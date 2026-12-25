@@ -9,6 +9,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/brew"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/chocolatey"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/flatpak"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/winget"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
@@ -78,6 +79,7 @@ func platformBackendsFor(goos string) platformBackendRegistry {
 		winget:     func() (driver.Driver, error) { return winget.New(), nil },
 		chocolatey: func() (driver.Driver, error) { return chocolatey.New(), nil },
 		brew:       func() (driver.Driver, error) { return brew.New(), nil },
+		flatpak:    func() (driver.Driver, error) { return flatpak.New(), nil },
 		nix:        func() (realizer.Realizer, error) { return nix.New(), nil },
 	})
 }

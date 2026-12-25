@@ -4,6 +4,7 @@
 package bundle
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -150,6 +151,16 @@ func TestCreateCaptureBundleZeroFilePlanIsTypedSkipAndCannotEnableV2(t *testing.
 	if result.ManifestVersion != 1 || len(result.Diagnostics) != 1 {
 		t.Fatalf("empty capture result = %+v", result)
 	}
+	archive, err := zip.OpenReader(request.OutputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	for _, entry := range archive.File {
+		if entry.Name != "manifest.jsonc" && entry.Name != "metadata.json" {
+			t.Fatalf("empty capture published a payload entry %q", entry.Name)
+		}
+	}
 	diagnostic := result.Diagnostics[0]
 	if diagnostic.Status != CaptureBundleStatusSkipped || diagnostic.Code != CaptureBundleDiagnosticEmpty || diagnostic.CaptureID != CaptureID(plan.Module.ID, plan.Set.ID, plan.Instance.ID) {
 		t.Fatalf("empty capture diagnostic = %+v", diagnostic)
@@ -166,7 +177,11 @@ func TestCreateCaptureBundleZeroFilePlanIsTypedSkipAndCannotEnableV2(t *testing.
 func TestCreateCaptureBundlePublishesVerifyContractOnlyForCapturedModules(t *testing.T) {
 	dir := t.TempDir()
 	captured := testLegacyCaptureModule(t, dir, "apps.captured", "captured")
-	captured.Verify = []modules.VerifyDef{{Type: "file-exists", Path: `%APPDATA%\Captured\settings.json`}}
+	captured.Restore[0].Target = `%APPDATA%\Captured\settings.json`
+	captured.Verify = []modules.VerifyDef{
+		{Type: "file-exists", Path: `%APPDATA%\Captured\settings.json`},
+		{Type: "file-exists", Path: `%APPDATA%\Captured\accounts.json`}, // the module does not save it
+	}
 
 	skipped := testLegacyCaptureModule(t, dir, "apps.skipped", "skipped")
 	skipped.Capture.Files[0].Source = filepath.Join(dir, "missing.json")
@@ -200,10 +215,11 @@ func TestCreateCaptureBundlePublishesVerifyContractOnlyForCapturedModules(t *tes
 }
 
 func TestCapturedModuleVerifiesIncludesSuccessfulLegacyAndGenerationLanes(t *testing.T) {
-	legacy := &modules.Module{ID: "apps.legacy", Verify: []modules.VerifyDef{{Type: "file-exists", Path: `%APPDATA%\Legacy\settings.json`}}}
+	legacy := &modules.Module{ID: "apps.legacy", Verify: []modules.VerifyDef{{Type: "file-exists", Path: `%APPDATA%\Legacy\settings.json`}},
+		Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/legacy/settings.json", Target: `%APPDATA%\Legacy\settings.json`}}}
 	generation := &modules.Module{ID: "apps.generation", Verify: []modules.VerifyDef{{Type: "command-exists", Command: "generation-app"}}}
 
-	projected, err := capturedModuleVerifies([]*modules.Module{legacy, generation}, nil)
+	projected, err := capturedModuleVerifies([]*modules.Module{legacy, generation}, nil, func(string, string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}

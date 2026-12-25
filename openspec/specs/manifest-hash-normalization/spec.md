@@ -67,8 +67,8 @@ The PowerShell engine and Go engine SHALL produce identical manifest hashes for 
 
 ### INV-HASH-2: Hash Reflects Source File, Not Expanded Manifest
 
-- The manifest hash is computed from the raw file content on disk (after CRLF normalization)
-- It does NOT reflect include resolution, configModules expansion, or any other post-load transformation
+- The manifest hash is computed from the raw content of the file and of its included files (after CRLF normalization)
+- It does NOT reflect configModules expansion or any other post-load transformation
 - A separate expanded-manifest hash exists for drift detection of the effective configuration
 
 ### INV-HASH-3: Algorithm Is SHA256 Truncated to 16 Hex

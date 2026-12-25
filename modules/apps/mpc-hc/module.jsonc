@@ -1,7 +1,8 @@
 {
   // Config Module: MPC-HC (Media Player Classic - Home Cinema)
   // Provides verify/restore/capture configuration for the clsid2 MPC-HC fork
-  // Settings stored in the Windows Registry under HKCU\Software\MPC-HC (installed mode)
+  // Settings live in named subkeys of HKCU\Software\MPC-HC\MPC-HC (installed mode)
+  // Excludes saved logins, the login of subtitle providers and the histories of opened files
 
   "id": "apps.mpc-hc",
   "displayName": "MPC-HC (Media Player Classic - Home Cinema)",
@@ -23,9 +24,90 @@
 
   "restore": [
     {
+      // Player options, without the login of subtitle providers
       "type": "registry-import",
-      "source": "./payload/apps/mpc-hc/MPC-HC.reg",
-      "target": "HKCU\\Software\\MPC-HC",
+      "source": "./payload/apps/mpc-hc/Settings.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Keyboard, mouse and remote control assignments
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/Commands2.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Commands2",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Mouse button assignments
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/Mouse.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Mouse",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Toolbar layout
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/Toolbars.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Toolbars",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // External filters
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/Filters.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Filters",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Options of the internal filters
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/InternalFilters.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Internal Filters",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Selected shaders
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/Shaders.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Shaders",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // File formats
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/FileFormats2.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\FileFormats2",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Capture device options
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/Capture.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Capture",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Digital TV options
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/DVBConfiguration2.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\DVBConfiguration2",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Column widths of dialogs
+      "type": "registry-import",
+      "source": "./payload/apps/mpc-hc/Dialogs.reg",
+      "target": "HKCU\\Software\\MPC-HC\\MPC-HC\\Dialogs",
       "backup": true,
       "optional": true
     }
@@ -34,12 +116,45 @@
   "capture": {
     "files": [],
     "registryKeys": [
-      // Whole settings tree: HKCU\Software\MPC-HC\MPC-HC and its subkeys
-      // (Settings, Commands2 keybindings, Filters, Internal Filters, Shaders,
-      //  FileFormats, ToolBars, Favorites, etc.). Recursive .reg export.
-      { "key": "HKCU\\Software\\MPC-HC", "dest": "apps/mpc-hc/MPC-HC.reg", "optional": true }
+      // Named subkeys only: the parent key also holds saved logins and the histories of opened files
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "dest": "apps/mpc-hc/Settings.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Commands2", "dest": "apps/mpc-hc/Commands2.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Mouse", "dest": "apps/mpc-hc/Mouse.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Toolbars", "dest": "apps/mpc-hc/Toolbars.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Filters", "dest": "apps/mpc-hc/Filters.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Internal Filters", "dest": "apps/mpc-hc/InternalFilters.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Shaders", "dest": "apps/mpc-hc/Shaders.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\FileFormats2", "dest": "apps/mpc-hc/FileFormats2.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Capture", "dest": "apps/mpc-hc/Capture.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\DVBConfiguration2", "dest": "apps/mpc-hc/DVBConfiguration2.reg", "optional": true },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Dialogs", "dest": "apps/mpc-hc/Dialogs.reg", "optional": true }
     ]
   },
 
-  "notes": "MPC-HC (clsid2 fork) stores all settings in the Windows Registry under HKCU\\Software\\MPC-HC\\MPC-HC by default; the installed/winget build writes no INI in AppData or Program Files unless portable mode is explicitly enabled. Captures the full HKCU\\Software\\MPC-HC tree (preferences, Commands2 keyboard bindings, filters, shaders, file associations, toolbars). Recent-file/MediaHistory subkeys are nested in the same key and included; they hold no credentials. Portable mpc-hc64.ini (only present when 'Store settings to .ini file' is enabled next to the exe) is not captured. No sensitive auth data. Confidence: high - registry path HKCU\\Software\\MPC-HC\\MPC-HC and registry-only default confirmed by the clsid2/mpc-hc GitHub repo and multiple independent sources."
+  "secrets": {
+    "registryKeys": [
+      "HKCU\\Software\\MPC-HC\\MPC-HC\\Logins",
+      "HKCU\\Software\\MPC-HC\\MPC-HC\\MediaHistory",
+      "HKCU\\Software\\MPC-HC\\MPC-HC\\PlaylistHistory",
+      "HKCU\\Software\\MPC-HC\\MPC-HC\\Recent File List",
+      "HKCU\\Software\\MPC-HC\\MPC-HC\\Recent Dub List",
+      "HKCU\\Software\\MPC-HC\\MPC-HC\\Favorites"
+    ],
+    "registryValues": [
+      // User name and password of each subtitle provider
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "SubtitlesProviders" },
+      // Free command line of yt-dlp, which accepts a login
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "YDLCommandLine" },
+      // The files and the folders that a person opened last
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "LastQuickOpenPath" },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "LastFileOpenDirPath" },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "LastFileSaveCopyPath" },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Settings", "valueName": "LastOpenDir" },
+      { "key": "HKCU\\Software\\MPC-HC\\MPC-HC\\Dialogs\\DebugShaders", "valueName": "LastFile" }
+    ],
+    "warning": "SubtitlesProviders holds the user name and the password of each subtitle provider, and the password is easy to recover. YDLCommandLine is a free command line of yt-dlp and can hold a login. Older versions keep saved logins in the subkey Logins. The histories and the favourites hold opened addresses, which can include a login. The last files and folders stay behind too. None of them is captured or restored. Enter the login of the subtitle providers again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "The installed MPC-HC (clsid2 fork) keeps its settings in the registry below HKCU\\Software\\MPC-HC\\MPC-HC. Captures these subkeys: Settings (player options), Commands2 and Mouse (key and button assignments), Toolbars, Filters, Internal Filters, Shaders, FileFormats2, Capture, DVBConfiguration2 and Dialogs. The last files and folders stay behind (LastQuickOpenPath, LastFileOpenDirPath, LastFileSaveCopyPath and LastOpenDir of Settings, and LastFile of Dialogs), and so do two other values of Settings: SubtitlesProviders (the user name and password of each subtitle provider, together with the choice of providers) and YDLCommandLine (free options of yt-dlp). Not captured: Logins (saved logins of older versions), the histories MediaHistory, PlaylistHistory, Recent File List and Recent Dub List, and Favorites, because an opened address can include a login. Choose the subtitle providers, enter their logins and add the favourites again on a new PC. Portable mode keeps the settings in mpc-hc64.ini next to the program and is not captured."
 }

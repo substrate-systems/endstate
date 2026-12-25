@@ -9,7 +9,11 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
 )
 
 // envNamePattern restricts a secret's env-variable name to a valid shell/Nix
@@ -156,7 +160,7 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 	for i := range m.Apps {
 		app := m.Apps[i]
 		canonicalDriver, known := normalizeAppDriver(app.Driver)
-		if !known {
+		if !known || strings.EqualFold(strings.TrimSpace(app.Driver), "nix") && (app.Refs["linux"] == "" && app.Refs["darwin"] == "" || app.Source != "") {
 			errs = append(errs, ValidationError{
 				Code:    "UNSUPPORTED_APP_DRIVER",
 				Message: fmt.Sprintf("app %q: unsupported driver %q", app.ID, app.Driver),
@@ -181,9 +185,22 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 				Message: fmt.Sprintf(`app %q: "manual.verifyPath" is required when "manual" is present`, app.ID),
 			})
 		}
+		for _, ref := range app.Refs {
+			if RefStartsWithDash(ref) {
+				errs = append(errs, ValidationError{Code: "INVALID_PACKAGE_REF", Message: fmt.Sprintf(`app %q: package reference %q must not start with "-"`, app.ID, ref)})
+			}
+		}
 		errs = append(errs, validateBrewApp(app)...)
 		errs = append(errs, validateChocolateyApp(app)...)
+		errs = append(errs, validateFlatpakApp(app)...)
+		errs = append(errs, validateManagerKeys(fmt.Sprintf("app %q: equivalents", app.ID), app.Equivalents)...)
 	}
+	errs = append(errs, validateManagerKeys("sourceInventory", m.SourceInventory)...)
+	sectionManagers := make(map[string][]string, len(m.SourceInventorySections))
+	for manager := range m.SourceInventorySections {
+		sectionManagers[manager] = nil
+	}
+	errs = append(errs, validateManagerKeys("sourceInventorySections", sectionManagers)...)
 	// home-manager: the three inputs — settings (a declarative catalog the engine
 	// compiles), config (a home.nix the engine wraps), and flake (a direct
 	// flakeref) — are mutually exclusive; exactly one home-manager input.
@@ -209,6 +226,16 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 	return errs
 }
 
+// RefStartsWithDash reports a package reference, or the cask name in it, that starts
+// with "-". No driver has a package with such a name.
+func RefStartsWithDash(ref string) bool {
+	ref = strings.TrimSpace(ref)
+	if kind, rest, found := strings.Cut(ref, ":"); found && strings.EqualFold(kind, "cask") {
+		ref = strings.TrimSpace(rest)
+	}
+	return strings.HasPrefix(ref, "-")
+}
+
 // normalizeAppDriver canonicalizes the stable package-backend names while
 // keeping an omitted driver empty so platform defaults remain backward
 // compatible. Recognition is global and host-independent; platform support is
@@ -216,11 +243,58 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 func normalizeAppDriver(name string) (string, bool) {
 	canonical := strings.ToLower(strings.TrimSpace(name))
 	switch canonical {
-	case "", "winget", "chocolatey", "brew":
+	case "nix":
+		// The empty internal lane owns Nix on both Unix hosts.
+		return "", true
+	case "", "winget", "chocolatey", "brew", "flatpak":
 		return canonical, true
 	default:
 		return canonical, false
 	}
+}
+
+// appDriverOS names the one OS each named per-package driver runs on. The
+// backend registry registers drivers from it and catalogue validation rejects
+// a platforms.<os> install driver that its OS cannot run.
+var appDriverOS = map[string]string{
+	"winget":     "windows",
+	"chocolatey": "windows",
+	"brew":       "darwin",
+	"flatpak":    "linux",
+}
+
+// AppDriverOS returns the OS a canonical named driver runs on, or "" for the
+// platform default (the empty driver).
+func AppDriverOS(canonical string) string { return appDriverOS[canonical] }
+
+// NormalizeAppDriver is the exported form of the manifest's driver rule, so a
+// catalogue module's install driver is checked against the same set.
+func NormalizeAppDriver(name string) (string, bool) { return normalizeAppDriver(name) }
+
+func validateFlatpakApp(app App) []ValidationError {
+	if app.Driver == "flatpak" && app.Refs["linux"] == "" {
+		return []ValidationError{{
+			Code:    "FLATPAK_DRIVER_REQUIRES_LINUX_REF",
+			Message: fmt.Sprintf(`app %q: driver:"flatpak" requires a "linux" ref (a Flathub application ID)`, app.ID),
+		}}
+	}
+	return nil
+}
+
+// validateManagerKeys rejects a manager key outside the supported set, so a
+// typo such as "yum" fails at load instead of never matching.
+func validateManagerKeys(field string, byManager map[string][]string) []ValidationError {
+	var errs []ValidationError
+	for key := range byManager {
+		if !distro.IsManager(key) {
+			errs = append(errs, ValidationError{
+				Code:    "UNSUPPORTED_PACKAGE_MANAGER",
+				Message: fmt.Sprintf("%s: unsupported package manager %q (supported: apt, dnf, pacman, zypper)", field, key),
+			})
+		}
+	}
+	sort.Slice(errs, func(i, j int) bool { return errs[i].Message < errs[j].Message })
+	return errs
 }
 
 func validateChocolateyApp(app App) []ValidationError {
@@ -230,7 +304,19 @@ func validateChocolateyApp(app App) []ValidationError {
 			Message: fmt.Sprintf(`app %q: driver:"chocolatey" requires a "windows" ref`, app.ID),
 		}}
 	}
+	if app.Driver == "chocolatey" && RefIsEveryChocolateyPackage(app.Refs["windows"]) {
+		return []ValidationError{{
+			Code:    "INVALID_PACKAGE_REF",
+			Message: fmt.Sprintf(`app %q: package reference %q: Chocolatey reads "all" as every package, not as one`, app.ID, app.Refs["windows"]),
+		}}
+	}
 	return nil
+}
+
+// RefIsEveryChocolateyPackage reports a reference that Chocolatey does not read as a
+// package: the word "all", also in a list that semicolons separate.
+func RefIsEveryChocolateyPackage(ref string) bool {
+	return slices.ContainsFunc(strings.Split(ref, ";"), func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), "all") })
 }
 
 // validateBrewApp enforces the brew driver routing rules (host-independent, so a

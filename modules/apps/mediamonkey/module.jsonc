@@ -1,8 +1,6 @@
 {
   // Config Module: MediaMonkey (v5)
-  // Provides verify/restore/capture configuration for MediaMonkey 5 media library manager
-  // Curated module - captures user settings (.ini + persistent.json), excludes the
-  // large library database, metadata cache, and the registry license/registration key
+  // Installs MediaMonkey and captures nothing: add-ons keep their options in the files of the program
 
   "id": "apps.mediamonkey",
   "displayName": "MediaMonkey",
@@ -15,61 +13,28 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\MediaMonkey5\\MediaMonkey.ini" }
+    { "type": "file-exists", "path": "%ProgramFiles(x86)%\\MediaMonkey 5\\MediaMonkey.exe" }
   ],
 
-  "restore": [
-    {
-      // Main per-user settings (INI). May embed the registration key - see sensitive note.
-      "type": "copy",
-      "source": "./payload/apps/mediamonkey/MediaMonkey.ini",
-      "target": "%APPDATA%\\MediaMonkey5\\MediaMonkey.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Per-user UI/view state (window layout, panel state) - JSON, editable in MM5.
-      "type": "copy",
-      "source": "./payload/apps/mediamonkey/persistent.json",
-      "target": "%APPDATA%\\MediaMonkey5\\persistent.json",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\MediaMonkey5\\MediaMonkey.ini", "dest": "apps/mediamonkey/MediaMonkey.ini", "optional": true },
-      { "source": "%APPDATA%\\MediaMonkey5\\persistent.json", "dest": "apps/mediamonkey/persistent.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Large library database (file metadata, play history, playlists) - not portable settings
-      "**\\MM5.DB",
-      "**\\MM5.DB-*",
-      "**\\*.DB",
-      "**\\*.DB-wal",
-      "**\\*.DB-shm",
-      // Metadata / album-art cache
-      "**\\MetadataCache\\**",
-      // Logs, temp, lock and crash artifacts
-      "**\\*.log",
-      "**\\Logs\\**",
-      "**\\Temp\\**",
-      "**\\*.lock",
-      "**\\*.tmp"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
-      "%APPDATA%\\MediaMonkey5\\MediaMonkey.ini"
+      // Every script writes its options here (SDB.IniFile), and the licence can be here too
+      "%APPDATA%\\MediaMonkey5\\MediaMonkey.ini",
+      // Every add-on writes its options here (app.setValue), also logins
+      "%APPDATA%\\MediaMonkey5\\persistent.json"
     ],
     "registryKeys": [
       "HKCU\\Software\\MediaMonkey"
     ],
-    "warning": "MediaMonkey stores its Gold license registration (username/password key pair) at HKCU\\Software\\MediaMonkey, and the registration may also be cached in MediaMonkey.ini. The registry key is NOT captured. The .ini is captured for user preferences but may contain the license - review before sharing and re-register on a fresh machine if needed.",
+    "warning": "MediaMonkey.ini and persistent.json hold the options of MediaMonkey together with the options of every add-on, and an add-on can keep the login of an online service there. The licence is in the registry, and it can be in MediaMonkey.ini too. None of them is captured or restored. Set the options and register again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures MediaMonkey 5 per-user settings: MediaMonkey.ini (preferences) and persistent.json (UI/view layout) under %APPDATA%\\MediaMonkey5\\. Excludes the large MM5.DB library database, MetadataCache, logs, temp and lock files. The HKCU\\Software\\MediaMonkey registry key (license registration + some Views config) is intentionally NOT captured because it holds the license; re-register after restore. Confidence: medium - file paths confirmed by official MediaMonkey knowledge base, but exact split of which settings live in .ini vs persistent.json vs registry is not fully documented."
+  "notes": "Captures nothing. MediaMonkey keeps its options in MediaMonkey.ini and persistent.json in %APPDATA%\\MediaMonkey5. The add-ons keep their options in the same two files, also the login of an online service, so neither is captured. The licence is in the registry key HKCU\\Software\\MediaMonkey, which is not captured. Set the options and register again on a new PC. The library (MM5.DB) is not part of this module. Confidence: medium - the source of two public add-ons for the files, the knowledge base of the vendor for the licence."
 }

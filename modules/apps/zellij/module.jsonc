@@ -9,7 +9,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": [],
+    "winget": ["Zellij.Zellij"],
     "exe": ["zellij.exe", "zellij"],
     "uninstallDisplayName": ["^Zellij"],
     "pathExists": [
@@ -63,5 +63,12 @@
     ]
   },
 
-  "notes": "Captures Zellij user config from %APPDATA%\\Zellij\\config: config.kdl (keybindings/options), custom layouts (layouts\\*.kdl), and themes (themes\\*.kdl). On Windows the Rust dirs crate resolves the config dir to %APPDATA%\\Zellij\\config; verify with `zellij setup --check`. Compiled WASM plugins and session/plugin caches (separate ZELLIJ_CACHE_DIR) are excluded. Not distributed via winget. Confidence: medium - Windows path %APPDATA%\\Zellij\\config confirmed by two Zellij GitHub issues (#4819, #4938); layouts/themes subfolder layout confirmed by official docs."
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "zellij" }
+    }
+  },
+
+  "notes": "Captures Zellij user config from %APPDATA%\\Zellij\\config: config.kdl (keybindings/options), custom layouts (layouts\\*.kdl), and themes (themes\\*.kdl). On Windows the Rust dirs crate resolves the config dir to %APPDATA%\\Zellij\\config; verify with `zellij setup --check`. Compiled WASM plugins and session/plugin caches (separate ZELLIJ_CACHE_DIR) are excluded. Confidence: medium - Windows path %APPDATA%\\Zellij\\config confirmed by two Zellij GitHub issues (#4819, #4938); layouts/themes subfolder layout confirmed by official docs."
 }

@@ -39,12 +39,18 @@ When a registry capture entry is equal to or inside a declared secret key, names
 
 ### Requirement: Validation mode keeps the strict registry boundary
 
-In the internal validation mode, capture SHALL keep failing a module whose registry capture overlaps its secret boundary, as before this change.
+In the internal validation mode, capture SHALL fail a module when a registry capture entry is equal to or inside a declared secret key, names a declared secret value, or cannot be checked against the module's secrets. It SHALL filter a secret below a captured key out of the export, as production does.
 
-#### Scenario: Validation mode fails on overlap
+#### Scenario: Validation mode fails on an entry inside a secret
 
-- **WHEN** a validation-mode capture selects a module whose registry capture overlaps its declared secrets
+- **WHEN** a validation-mode capture selects a module whose registry capture entry is equal to or inside a declared secret key
 - **THEN** capture fails before it reads the registry
+
+#### Scenario: Validation mode filters a secret below a captured key
+
+- **WHEN** a validation-mode capture exports a key that has a declared secret key below it
+- **THEN** the bundle contains the other keys and values of the captured key
+- **AND** the bundle does not contain the secret key
 
 ### Requirement: The shipped catalog is consistent with its secrets
 
@@ -54,3 +60,23 @@ The release test suite SHALL fail when a shipped module's registry capture contr
 
 - **WHEN** a shipped module captures a registry key that its own secret declaration covers
 - **THEN** the catalog integrity test fails
+
+### Requirement: A recorded list of what a person typed stays behind
+
+A shipped module SHALL declare as secret every place in which its app records commands, addresses, servers, query parameters or searches while a person types them. In the registry, the module names the value or the subkey of the list, so the other settings of the key still travel. A thing that a person saved on purpose, such as a bookmark, a snippet, a playlist or a connection, is no such list.
+
+#### Scenario: The list is a registry value
+
+- **WHEN** an app keeps the typed commands in one value beside its options
+- **THEN** the saved setup holds the options
+- **AND** it does not hold the value
+
+### Requirement: A file with a recorded list stays behind as a whole
+
+A shipped module SHALL withhold a file as a whole when its app keeps a list of what a person typed in it, because capture does not leave out a part of a file. The module notes SHALL name the list and say what the person has to set again.
+
+#### Scenario: The list is a part of the options file
+
+- **WHEN** an app keeps the typed searches in its options file
+- **THEN** the file is not in the saved setup
+- **AND** the other files of the module are in it

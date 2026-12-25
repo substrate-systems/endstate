@@ -8,12 +8,11 @@
     to generate representative config files for module validation.
 
     Configures:
-    - Preferences (agprefs file)
     - Develop Presets (sample XMP preset)
-    - Export Presets (sample export preset)
     - Filename Templates (sample template)
 
     DOES NOT configure:
+    - Preferences and export presets, which the module does not capture
     - Adobe account credentials
     - Catalog files (.lrcat)
     - Cached previews
@@ -46,56 +45,16 @@ Write-Host ""
 # PATHS
 # ============================================================================
 $lrDir = Join-Path $env:APPDATA "Adobe\Lightroom"
-$prefsDir = Join-Path $lrDir "Preferences"
 $developPresetsDir = Join-Path $lrDir "Develop Presets\User Presets"
-$exportPresetsDir = Join-Path $lrDir "Export Presets"
 $filenameTemplatesDir = Join-Path $lrDir "Filename Templates"
 
-$prefsPath = Join-Path $prefsDir "Lightroom Classic CC 7 Preferences.agprefs"
-
 # Ensure directories exist
-foreach ($dir in @($prefsDir, $developPresetsDir, $exportPresetsDir, $filenameTemplatesDir)) {
+foreach ($dir in @($developPresetsDir, $filenameTemplatesDir)) {
     if (-not (Test-Path $dir)) {
         Write-Step "Creating directory: $dir"
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
 }
-
-# ============================================================================
-# PREFERENCES
-# ============================================================================
-Write-Step "Writing preferences..."
-
-$prefs = @'
-AgPreferences_0_2 = {
-    catalog = {
-        lastCatalog = "C:\\Users\\placeholder\\Pictures\\Lightroom\\Lightroom Catalog.lrcat",
-    },
-    develop = {
-        defaultDevelopSettings = "Adobe Default",
-        autoToneEnabled = true,
-    },
-    export = {
-        lastExportDirectory = "C:\\Users\\placeholder\\Pictures\\Exports",
-    },
-    general = {
-        language = "en",
-        showSplashScreen = false,
-        checkForUpdates = true,
-    },
-    import = {
-        showImportDialog = true,
-    },
-    performance = {
-        useGraphicsProcessor = true,
-        cacheSize = 20,
-    },
-}
-'@
-
-$prefs | Set-Content -Path $prefsPath -Encoding UTF8
-
-Write-Pass "Preferences written to: $prefsPath"
 
 # ============================================================================
 # DEVELOP PRESET
@@ -143,43 +102,6 @@ $developPreset | Set-Content -Path $developPresetPath -Encoding UTF8
 Write-Pass "Develop preset written to: $developPresetPath"
 
 # ============================================================================
-# EXPORT PRESET
-# ============================================================================
-Write-Step "Writing sample export preset..."
-
-$exportPresetPath = Join-Path $exportPresetsDir "Endstate Web Export.lrtemplate"
-
-$exportPreset = @'
-s = {
-    id = "placeholder-export-0000-0000-000000000001",
-    internalName = "Endstate Web Export",
-    title = "Endstate Web Export",
-    type = "Export",
-    value = {
-        collisionHandling = "ask",
-        export_colorSpace = "sRGB",
-        export_compression = 80,
-        export_destinationType = "specificFolder",
-        export_format = "JPEG",
-        export_postProcessing = "doNothing",
-        export_reimportExportedPhoto = false,
-        export_selectedTextFontSize = 12,
-        export_useSubfolder = false,
-        export_videoFormat = "4dbf4aef-564d-4938-a4f2-f5d7f4e38f4f",
-        size_maxHeight = 2048,
-        size_maxWidth = 2048,
-        size_resolution = 72,
-        size_resolutionUnits = "inch",
-        size_units = "pixels",
-    },
-}
-'@
-
-$exportPreset | Set-Content -Path $exportPresetPath -Encoding UTF8
-
-Write-Pass "Export preset written to: $exportPresetPath"
-
-# ============================================================================
 # FILENAME TEMPLATE
 # ============================================================================
 Write-Step "Writing sample filename template..."
@@ -207,7 +129,7 @@ Write-Pass "Filename template written to: $filenameTemplatePath"
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($prefsPath, $developPresetPath, $exportPresetPath, $filenameTemplatePath)
+$seededFiles = @($developPresetPath, $filenameTemplatePath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }
@@ -224,9 +146,7 @@ Write-Host "=" * 60 -ForegroundColor Cyan
 Write-Host ""
 
 Write-Step "Files created:"
-Write-Host "  - $prefsPath" -ForegroundColor Gray
 Write-Host "  - $developPresetPath" -ForegroundColor Gray
-Write-Host "  - $exportPresetPath" -ForegroundColor Gray
 Write-Host "  - $filenameTemplatePath" -ForegroundColor Gray
 Write-Host ""
 

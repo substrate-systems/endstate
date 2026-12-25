@@ -30,7 +30,9 @@ var (
 		}
 		return found, value.Type, value.Data, keyFound, nil
 	}
-	registrySetWriteNative = func(key, valueName, valueType, data string) error {
+	// registrySetReadRawNative reads a value of any type as it is stored.
+	registrySetReadRawNative = registryvalue.ReadRaw
+	registrySetWriteNative   = func(key, valueName, valueType, data string) error {
 		hive, subkey, err := splitHKCUKey(key)
 		if err != nil {
 			return err
@@ -45,6 +47,21 @@ var (
 		return deleteRegistryValue(hive, subkey, valueName)
 	}
 )
+
+// WritePreference changes a single application preference after the caller
+// has checked the binding and recorded its prior value in the run journal.
+func WritePreference(key, name, kind, data string, remove bool) error {
+	if err := ValidateRegistryTarget(key); err != nil {
+		return err
+	}
+	if name == "" || (kind != "REG_DWORD" && kind != "REG_SZ") {
+		return fmt.Errorf("invalid named preference")
+	}
+	if remove {
+		return registrySetDeleteNative(key, name)
+	}
+	return registrySetWriteNative(key, name, kind, data)
+}
 
 // RestoreRegistrySet implements the value-level registry-set restore strategy.
 // It sets a single named value (entry.ValueName of entry.ValueType to
@@ -117,6 +134,21 @@ func RestoreRegistrySet(entry RestoreAction, opts RestoreOptions) (*RestoreResul
 		return result, nil
 	}
 
+	// The backup holds the text of a value. A value that has more than its text is left alone too.
+	if existed && curType != "REG_DWORD" {
+		_, stored, found, err := registrySetReadRawNative(nativeKey, entry.ValueName)
+		if err != nil || !found {
+			result.Status = "failed"
+			result.Error = registrySetUnreadablePriorMessage
+			return result, nil
+		}
+		if !registryvalue.Holds(curData, stored) {
+			result.Status = "failed"
+			result.Error = registrySetUnsupportedPriorMessage
+			return result, nil
+		}
+	}
+
 	// Record the prior value BEFORE writing (backup-before-overwrite). This is
 	// unconditional for registry-set: the value-level default is
 	// backup-and-overwrite (see design.md), distinct from file-restore's skip.
@@ -150,6 +182,11 @@ func RestoreRegistrySet(entry RestoreAction, opts RestoreOptions) (*RestoreResul
 	result.BackupPath = backupPath
 	result.BackupCreated = true
 
+	finished, ok := recordWrite(entry, result, opts)
+	if !ok {
+		return result, nil
+	}
+
 	// Create the key if missing, then write the value.
 	if err := registrySetWriteNative(nativeKey, entry.ValueName, desiredType, entry.Data); err != nil {
 		result.Status = "failed"
@@ -157,6 +194,8 @@ func RestoreRegistrySet(entry RestoreAction, opts RestoreOptions) (*RestoreResul
 		return result, nil
 	}
 	_ = keyExisted
+	reachedWritten(result.Target)
+	finished()
 
 	result.Status = "restored"
 	return result, nil
@@ -223,27 +262,6 @@ func deleteRegistryValue(hive registry.Key, subkey, valueName string) error {
 		return fmt.Errorf("cannot delete registry value: %w", err)
 	}
 	return nil
-}
-
-// revertRegistrySet undoes a registry-set write using the prior-value sidecar:
-// it restores the exact prior type+data, or deletes the value when it was
-// absent before the write.
-func revertRegistrySet(backup *registrySetBackup) error {
-	hive, subkey, err := splitHKCUKey(backup.Key)
-	if err != nil {
-		return err
-	}
-	if !backup.Existed {
-		return deleteRegistryValue(hive, subkey, backup.ValueName)
-	}
-	if backup.PriorType == "" {
-		// Prior value had an unsupported type we could not reconstruct; the
-		// safest reversible action is to leave the write in place rather than
-		// guess. Report as a no-op error so the caller can record a skip.
-		return fmt.Errorf("registry-set revert: prior value %s\\%s had an unsupported type; left in place",
-			backup.Key, backup.ValueName)
-	}
-	return writeRegistryValue(hive, subkey, backup.ValueName, backup.PriorType, backup.PriorData)
 }
 
 // normalizeData canonicalises desired data for the idempotent-equality check so

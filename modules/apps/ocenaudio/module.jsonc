@@ -1,7 +1,6 @@
 {
   // Config Module: ocenaudio
-  // Provides verify/capture configuration for ocenaudio (cross-platform audio editor)
-  // Capture-only module — no shipped payload; restore array is empty
+  // Install-only: no public source says what the settings hold, so nothing is captured or restored.
 
   "id": "apps.ocenaudio",
   "displayName": "ocenaudio",
@@ -20,31 +19,20 @@
   "restore": [],
 
   "capture": {
-    "files": [
-      // Main preferences file
-      { "source": "%APPDATA%\\ocenaudio\\ocenaudio.conf", "dest": "apps/ocenaudio/ocenaudio.conf", "optional": true },
-      // Keyboard shortcuts
-      { "source": "%APPDATA%\\ocenaudio\\shortcuts.xml", "dest": "apps/ocenaudio/shortcuts.xml", "optional": true },
-      // VST plug-in list (user-installed plugins, not the binaries themselves)
-      { "source": "%APPDATA%\\ocenaudio\\plugins.xml", "dest": "apps/ocenaudio/plugins.xml", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\Cache\\**",
-      "**\\cache\\**",
-      "**\\Temp\\**",
-      "**\\*.lock",
-      "**\\recent*"
-    ]
+    "files": []
   },
 
   "secrets": {
-    "files": [],
+    "files": [
+      "%APPDATA%\\ocenaudio\\ocenaudio.conf",
+      "%APPDATA%\\ocenaudio\\plugins.xml",
+      "%APPDATA%\\ocenaudio\\shortcuts.xml"
+    ],
+    "warning": "No public source says what the settings of ocenaudio hold. Nothing is captured or restored. Set the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures ocenaudio preferences, keyboard shortcuts, and plugin list from %APPDATA%\\ocenaudio\\. Config filenames inferred from common Qt/cross-platform audio editor conventions — verify against an installed instance. No credentials or sensitive data expected.",
+  "notes": "Install-only. ocenaudio keeps its data in %LOCALAPPDATA%\\ocenaudio, and no public source says what the files there hold. So nothing is captured. Set the options and the shortcuts again on a new PC. Confidence: low - no documentation of the settings files was found.",
 
   "curation": {
     "snapshotRoots": [

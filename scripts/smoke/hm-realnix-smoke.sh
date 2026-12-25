@@ -26,6 +26,7 @@ fail()  { echo "FAIL: $*" >&2; exit 1; }
 # ---------------------------------------------------------------------------
 
 TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(cd "$TMP_ROOT" && pwd -P)"
 SMOKE_HOME="${TMP_ROOT}/home"
 SMOKE_STATE="${TMP_ROOT}/endstate-root"
 SMOKE_BIN="${TMP_ROOT}/bin"
@@ -66,6 +67,8 @@ echo "    built: ${ENGINE_BIN}"
 
 phase "Writing smoke manifest"
 
+printf '%s\n' 'declared dot target' > "${TMP_ROOT}/dot-file-source"
+
 cat > "${SMOKE_MANIFEST}" << 'MANIFEST'
 {
   "version": 1,
@@ -73,6 +76,7 @@ cat > "${SMOKE_MANIFEST}" << 'MANIFEST'
   "apps": [],
   "homeManager": {
     "settings": {
+      "files": { "./dot/file": "./dot-file-source" },
       "git": {
         "userName": "Smoke Test User",
         "userEmail": "smoke@endstate-ci.example",
@@ -133,12 +137,16 @@ echo "    apply output written to ${APPLY_OUT}"
 # ---------------------------------------------------------------------------
 # Phase 4: Assertions
 #
-# home-manager with programs.git.enable + extraConfig writes the git identity
+# home-manager with programs.git.enable + settings writes the git identity
 # into $XDG_CONFIG_HOME/git/config (XDG path) or ~/.config/git/config.
 # We check both canonical locations.
 # ---------------------------------------------------------------------------
 
 phase "Asserting managed config is present"
+
+if ! cmp -s "${TMP_ROOT}/dot-file-source" "${SMOKE_HOME}/dot/file"; then
+  fail "The declared ./dot/file target did not activate with its source bytes."
+fi
 
 GIT_CFG_CANDIDATES=(
   "${SMOKE_HOME}/.config/git/config"

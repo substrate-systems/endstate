@@ -41,8 +41,10 @@ func executeInstallJourney(ctx context.Context, runtime *scenarioRuntime, execut
 	if failure := assertInstallVerifier(runtime, false); failure != nil {
 		return failResult(failure)
 	}
-	if failure := timed("apply-dry-run", func() *Failure { return executor.ApplyDryRun(ctx, runtime) }); failure != nil {
-		return failResult(failure)
+	if len(runtime.InstallPlan.PackageKeys) != 0 { // without a package there is nothing to plan
+		if failure := timed("apply-dry-run", func() *Failure { return executor.ApplyDryRun(ctx, runtime) }); failure != nil {
+			return failResult(failure)
+		}
 	}
 	result.AssertionCounts[validationmatrix.AssertionAppReferences] = 1
 	if failure := assertInstallVerifier(runtime, false); failure != nil {

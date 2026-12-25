@@ -24,12 +24,12 @@
   // tree (used by <=1.9.0 and still honored as a data dir). The verify check below
   // simply asserts the binary is on PATH.
   "verify": [
-    { "type": "command-exists", "command": "retroarch" }
+    { "type": "file-exists", "path": "%APPDATA%\\RetroArch" }
   ],
 
   "restore": [
     {
-      // Per-core / per-game config overrides + input remaps (config/remaps/<core>/)
+      // Core options and input remaps (config/remaps/<core>/)
       "type": "copy",
       "source": "./payload/apps/retroarch/config",
       "target": "%APPDATA%\\RetroArch\\config",
@@ -61,9 +61,9 @@
 
   "capture": {
     "files": [
-      // Per-core/per-game overrides (.cfg/.opt) and input remaps (.rmp) under config/.
-      // NOTE: we explicitly exclude the global retroarch.cfg here because it carries
-      // plaintext credentials (cheevos_*, *_stream_key, netplay_password, webdav_*).
+      // Core options (.opt), shader presets and input remaps (.rmp) under config/. The secrets
+      // block withholds the override files (.cfg), because an override can hold a password. A
+      // pattern in excludeGlobs would also drop retroarch-core-options.cfg below.
       { "source": "%APPDATA%\\RetroArch\\config", "dest": "apps/retroarch/config", "optional": true },
       // Aggregated per-core option values - settings only, no credentials.
       { "source": "%APPDATA%\\RetroArch\\retroarch-core-options.cfg", "dest": "apps/retroarch/retroarch-core-options.cfg", "optional": true },
@@ -95,11 +95,14 @@
 
   "secrets": {
     "files": [
-      "%APPDATA%\\RetroArch\\retroarch.cfg"
+      "%APPDATA%\\RetroArch\\retroarch.cfg",
+      // Up to 1.22.2, an override file saves each changed option, also netplay_password,
+      // webdav_password, the stream keys and kiosk_mode_password
+      "%APPDATA%\\RetroArch\\config\\**.cfg"
     ],
-    "warning": "The main retroarch.cfg stores credentials inline in plaintext (cheevos_password, cheevos_token, twitch_stream_key, youtube_stream_key, netplay_password, netplay_spectate_password, webdav_username, webdav_password). It is NOT captured or auto-restored. Reconfigure RetroAchievements / streaming / netplay / cloud-sync logins after restore.",
+    "warning": "retroarch.cfg holds the login of RetroAchievements, the stream keys, and the netplay and WebDAV passwords in plain text. An override file (.cfg below config) can hold the same options. None of them is captured or restored. Set the options and enter the logins again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures RetroArch per-core/per-game config overrides, input remaps, and aggregated core options from %APPDATA%\\RetroArch (the legacy/fallback data dir; portable installs keep these next to retroarch.exe, which is not env-var-addressable). The main retroarch.cfg is deliberately excluded because RetroArch stores credentials inline in it (RetroAchievements, Twitch/YouTube stream keys, netplay, WebDAV). Cores, BIOS/system, ROM saves, states, thumbnails, assets, shaders, and downloads are excluded as large/rebuildable content. Confidence: medium - portable exe-relative layout cannot be expressed with env vars, so capture targets the documented %APPDATA% fallback tree; credential-bearing retroarch.cfg confirmed by libretro GitHub issue #18766 and excluded."
+  "notes": "Captures the core options (.opt files and retroarch-core-options.cfg), the shader presets and the input remaps of RetroArch from %APPDATA%\\RetroArch. The main options (retroarch.cfg) are not captured, because the file holds logins in plain text: RetroAchievements, stream keys, netplay and WebDAV. The override files of a core or a game (.cfg below config) are not captured either, because up to version 1.22.2 an override can hold the same options. Set them again on a new PC. Cores, system files, saves, states, thumbnails, assets, shaders and downloads are excluded. A portable install keeps its files beside retroarch.exe and is not captured. Confidence: medium - RetroArch source (configuration.c) for the logins."
 }

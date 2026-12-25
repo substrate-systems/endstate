@@ -1,8 +1,7 @@
 {
   // Config Module: MySQL Workbench
-  // Provides verify/restore/capture configuration for Oracle's MySQL Workbench GUI
-  // Curated module - captures connections, server instances, preferences and user content;
-  // excludes the encrypted password vault (DPAPI-bound, non-portable), caches, logs and UI state.
+  // Captures the connections, server instances and preferences of MySQL Workbench. Only the
+  // preferences are put back: a restore would replace the connections here. The password vault, the SQL history, the snippets and the scripts can hold passwords and are not captured.
 
   "id": "apps.mysql-workbench",
   "displayName": "MySQL Workbench",
@@ -15,63 +14,14 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\MySQL\\Workbench\\wb_options.xml" }
+    { "type": "file-exists", "path": "%APPDATA%\\MySQL\\Workbench" }
   ],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/mysql-workbench/connections.xml",
-      "target": "%APPDATA%\\MySQL\\Workbench\\connections.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/mysql-workbench/server_instances.xml",
-      "target": "%APPDATA%\\MySQL\\Workbench\\server_instances.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/mysql-workbench/wb_options.xml",
       "target": "%APPDATA%\\MySQL\\Workbench\\wb_options.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/mysql-workbench/snippets",
-      "target": "%APPDATA%\\MySQL\\Workbench\\snippets",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/mysql-workbench/scripts",
-      "target": "%APPDATA%\\MySQL\\Workbench\\scripts",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/mysql-workbench/modules",
-      "target": "%APPDATA%\\MySQL\\Workbench\\modules",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/mysql-workbench/libraries",
-      "target": "%APPDATA%\\MySQL\\Workbench\\libraries",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/mysql-workbench/sql_history",
-      "target": "%APPDATA%\\MySQL\\Workbench\\sql_history",
       "backup": true,
       "optional": true
     }
@@ -84,36 +34,22 @@
       // Managed server instance definitions (start/stop, config file path, etc.)
       { "source": "%APPDATA%\\MySQL\\Workbench\\server_instances.xml", "dest": "apps/mysql-workbench/server_instances.xml", "optional": true },
       // User preferences (configured + default)
-      { "source": "%APPDATA%\\MySQL\\Workbench\\wb_options.xml", "dest": "apps/mysql-workbench/wb_options.xml", "optional": true },
-      // User-created content directories
-      { "source": "%APPDATA%\\MySQL\\Workbench\\snippets", "dest": "apps/mysql-workbench/snippets", "optional": true },
-      { "source": "%APPDATA%\\MySQL\\Workbench\\scripts", "dest": "apps/mysql-workbench/scripts", "optional": true },
-      { "source": "%APPDATA%\\MySQL\\Workbench\\modules", "dest": "apps/mysql-workbench/modules", "optional": true },
-      { "source": "%APPDATA%\\MySQL\\Workbench\\libraries", "dest": "apps/mysql-workbench/libraries", "optional": true },
-      // Daily SQL statement history (useful reference; no credentials)
-      { "source": "%APPDATA%\\MySQL\\Workbench\\sql_history", "dest": "apps/mysql-workbench/sql_history", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Encrypted password vault - DPAPI-bound to the current Windows user, non-portable, sensitive
-      "**\\workbench_user_data.dat",
-      // Caches, logs, audit cache, transient UI/session state
-      "**\\cache\\**",
-      "**\\log\\**",
-      "**\\audit_cache\\**",
-      "**\\sql_workspaces\\**",
-      "**\\wb_state.xml",
-      "**\\*.column_widths",
-      "**\\*.autosave"
+      { "source": "%APPDATA%\\MySQL\\Workbench\\wb_options.xml", "dest": "apps/mysql-workbench/wb_options.xml", "optional": true }
     ]
   },
 
   "secrets": {
     "files": [
-      "%APPDATA%\\MySQL\\Workbench\\workbench_user_data.dat"
+      "%APPDATA%\\MySQL\\Workbench\\workbench_user_data.dat",
+      "%APPDATA%\\MySQL\\Workbench\\sql_history",
+      "%APPDATA%\\MySQL\\Workbench\\snippets",
+      "%APPDATA%\\MySQL\\Workbench\\scripts",
+      "%APPDATA%\\MySQL\\Workbench\\modules",
+      "%APPDATA%\\MySQL\\Workbench\\libraries"
     ],
-    "warning": "workbench_user_data.dat is the MySQL Workbench password vault, encrypted with the Windows DPAPI bound to the original user account. It cannot be decrypted on any other machine or account and MUST NOT be captured or restored. Re-enter connection passwords after restore.",
+    "warning": "workbench_user_data.dat is the password vault. The SQL history keeps every statement, also one that sets a password, and a snippet, a script or a plugin module can hold a login. None of this is captured or restored. Enter the connection passwords and add the snippets and scripts again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures MySQL Workbench connections.xml, server_instances.xml and wb_options.xml plus user content (snippets, scripts, modules, libraries, sql_history) from %APPDATA%\\MySQL\\Workbench\\. Excludes caches, logs, audit_cache, transient UI/session state, and the encrypted workbench_user_data.dat password vault (DPAPI-bound, non-portable) - passwords must be re-entered after restore. Confidence: high - file locations and the vault behaviour are confirmed by the official MySQL Workbench Manual (dev.mysql.com)."
+  "notes": "Captures the connections (connections.xml, without their passwords), server instances (server_instances.xml) and preferences (wb_options.xml) of MySQL Workbench from %APPDATA%\\MySQL\\Workbench. A restore puts back only the preferences. The two lists stay in the save, because a restore would replace the connections of the new PC, and Workbench finds a saved password only through its connection. Copy both files from the save yourself while Workbench is closed, if the new PC has no connections yet. The password vault, the SQL history, the snippets, the scripts and the plugin modules can hold passwords, so they are not captured: enter the passwords and add the snippets and scripts again on a new PC. Caches, logs and window state are not captured. wb_options.xml has an old entry for the login of a proxy (ProxyUserPwd). No dialog of the program fills it, and version 8 does not have it. If you wrote a login there by hand, it is saved."
 }

@@ -60,5 +60,13 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "driver": "packagekit", "ref": "alacritty" },
+      "note": "The terminal uses the host graphics stack. Existing distribution packages count as present."
+    }
+  },
+
   "notes": "Captures Alacritty's hand-edited TOML config (fonts, colors, keybindings, window, shell) from %APPDATA%\\alacritty\\, plus the legacy alacritty.yml and an optional themes/ directory of imported color schemes. Alacritty stores no settings in the Windows Registry and keeps no credentials, caches, or session state in its config directory, so there is nothing sensitive to exclude beyond stray logs/.git. Confidence: high - config path %APPDATA%\\alacritty\\alacritty.toml and registry-free design confirmed by official Alacritty documentation."
 }

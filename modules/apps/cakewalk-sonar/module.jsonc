@@ -1,9 +1,7 @@
 {
   // Config Module: Cakewalk by BandLab / Cakewalk Sonar
   // Provides verify/restore/capture configuration for the Cakewalk DAW
-  // Mixed module - captures the Cakewalk Core settings folder (INI/profiles) plus
-  // the HKCU application/key-binding registry hive. Capture-only: payload files
-  // are populated at the user's capture time.
+  // Captures named files of the Cakewalk Core settings folder, and no registry key.
 
   "id": "apps.cakewalk-sonar",
   "displayName": "Cakewalk by BandLab / Cakewalk Sonar",
@@ -16,33 +14,50 @@
   },
 
   "verify": [
-    // Cakewalk stores all general app settings + key bindings under this HKCU key.
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Cakewalk Music Software" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Cakewalk\\Cakewalk Core\\Cakewalk.exe" }
   ],
 
   "restore": [
     {
-      // Cakewalk Core: Aud.ini (audio), Cakewalk.ini (general), TTSSeq.ini (MIDI),
-      // ctrlsurface*.dat (control surfaces). excludes logs/dumps/caches.
+      // The options of the audio, the program and the MIDI, and the control surfaces
       "type": "copy",
-      "source": "./payload/apps/cakewalk-sonar/Cakewalk Core",
-      "target": "%APPDATA%\\Cakewalk\\Cakewalk Core",
+      "source": "./payload/apps/cakewalk-sonar/Aud.ini",
+      "target": "%APPDATA%\\Cakewalk\\Cakewalk Core\\Aud.ini",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.log",
-        "**\\*.dmp",
-        "**\\Crash*\\**",
-        "**\\MiniDumps\\**",
-        "**\\Cache\\**",
-        "**\\*.tmp"
-      ]
+      "optional": true
     },
     {
-      // General application settings, key bindings, effects presets, color settings.
-      "type": "registry-import",
-      "source": "./payload/apps/cakewalk-sonar/CakewalkMusicSoftware.reg",
-      "target": "HKCU\\Software\\Cakewalk Music Software",
+      "type": "copy",
+      "source": "./payload/apps/cakewalk-sonar/Cakewalk.ini",
+      "target": "%APPDATA%\\Cakewalk\\Cakewalk Core\\Cakewalk.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/cakewalk-sonar/TTSSeq.ini",
+      "target": "%APPDATA%\\Cakewalk\\Cakewalk Core\\TTSSeq.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/cakewalk-sonar/ctrlsurface.dat",
+      "target": "%APPDATA%\\Cakewalk\\Cakewalk Core\\ctrlsurface.dat",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/cakewalk-sonar/ctrlsurface_UWP.dat",
+      "target": "%APPDATA%\\Cakewalk\\Cakewalk Core\\ctrlsurface_UWP.dat",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/cakewalk-sonar/Config Profiles",
+      "target": "%APPDATA%\\Cakewalk\\Cakewalk Core\\Config Profiles",
       "backup": true,
       "optional": true
     }
@@ -50,12 +65,13 @@
 
   "capture": {
     "files": [
-      // Roaming Cakewalk Core folder: Aud.ini, Cakewalk.ini, TTSSeq.ini,
-      // ctrlsurface.dat / ctrlsurface_UWP.dat, and Config Profiles (.ccp).
-      { "source": "%APPDATA%\\Cakewalk\\Cakewalk Core", "dest": "apps/cakewalk-sonar/Cakewalk Core", "optional": true }
-    ],
-    "registryKeys": [
-      { "key": "HKCU\\Software\\Cakewalk Music Software", "dest": "apps/cakewalk-sonar/CakewalkMusicSoftware.reg", "optional": true }
+      // The options of the audio, the program and the MIDI, and the control surfaces
+      { "source": "%APPDATA%\\Cakewalk\\Cakewalk Core\\Aud.ini", "dest": "apps/cakewalk-sonar/Aud.ini", "optional": true },
+      { "source": "%APPDATA%\\Cakewalk\\Cakewalk Core\\Cakewalk.ini", "dest": "apps/cakewalk-sonar/Cakewalk.ini", "optional": true },
+      { "source": "%APPDATA%\\Cakewalk\\Cakewalk Core\\TTSSeq.ini", "dest": "apps/cakewalk-sonar/TTSSeq.ini", "optional": true },
+      { "source": "%APPDATA%\\Cakewalk\\Cakewalk Core\\ctrlsurface.dat", "dest": "apps/cakewalk-sonar/ctrlsurface.dat", "optional": true },
+      { "source": "%APPDATA%\\Cakewalk\\Cakewalk Core\\ctrlsurface_UWP.dat", "dest": "apps/cakewalk-sonar/ctrlsurface_UWP.dat", "optional": true },
+      { "source": "%APPDATA%\\Cakewalk\\Cakewalk Core\\Config Profiles", "dest": "apps/cakewalk-sonar/Config Profiles", "optional": true }
     ],
     "excludeGlobs": [
       "**\\*.log",
@@ -67,5 +83,5 @@
     ]
   },
 
-  "notes": "Captures the Cakewalk Core settings folder under %APPDATA%\\Cakewalk\\Cakewalk Core (Aud.ini audio config, Cakewalk.ini general settings, TTSSeq.ini MIDI config, ctrlsurface*.dat control-surface config, and Config Profiles .ccp files) plus the HKCU\\Software\\Cakewalk Music Software registry hive, which holds general application settings, key bindings, effects presets and color settings. Logs, crash dumps and caches are excluded. No credentials are stored here; BandLab account sign-in is handled separately and is not captured. Confidence: high - file location and registry key confirmed by official Cakewalk documentation (backup/restore guide, INI_Files doc, and the Clean Install knowledge base article)."
+  "notes": "Captures named files of Cakewalk from %APPDATA%\\Cakewalk\\Cakewalk Core: the audio options (Aud.ini), the general options (Cakewalk.ini), the MIDI options (TTSSeq.ini), the control surfaces (ctrlsurface.dat, ctrlsurface_UWP.dat) and Config Profiles. The registry key HKCU\\Software\\Cakewalk Music Software is not captured, because no public source lists all that it holds. Shortcuts, colours and effect presets are in that key: export them in Cakewalk, and import them on a new PC. Other files of the folder do not travel, because plug-ins can write there. The login of the BandLab account is in another place and is not captured. Confidence: high - Cakewalk documentation (backup and restore guide, the page on the .ini files, and the article on a clean installation)."
 }

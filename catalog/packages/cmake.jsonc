@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "cmake",
+  "displayName": "CMake",
+  "nix": { "attribute": "cmake" },
+  "aliases": {
+    "debian": ["cmake"],
+    "rpm": ["cmake"],
+    "arch": ["cmake"],
+    "executable": ["cmake"]
+  }
+}

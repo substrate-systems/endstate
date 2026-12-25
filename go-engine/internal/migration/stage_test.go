@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -289,6 +290,29 @@ func TestStageRejectsTempParentAtOrInsidePayloadBeforeCreation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A save as it is passes without a file that it does not hold. The result of an
+// upgrade has to hold every file that the new generation checks.
+func TestStageChecksAnUpgradedSetForEveryFile(t *testing.T) {
+	validations := []modules.ValidationDef{{Type: "json-parse", Path: "absent.json"}}
+	payload, tempParent := newStagePayload(t, map[string]string{"settings.json": `{"generation":1}`})
+	request := directStageRequest(t, payload, tempParent, validations)
+	staged, err := NewEngine().Stage(context.Background(), request)
+	if err != nil {
+		t.Fatalf("without an upgrade: %v", err)
+	}
+	staged.Close()
+
+	from := request.SourceGeneration
+	request.TargetGeneration = &modules.GenerationDef{ID: "upgraded", Validate: validations}
+	request.MigrationEdges = []modules.MigrationEdgeDef{{
+		From: from, To: "upgraded",
+		Operations: []modules.MigrationOperationDef{{Type: "json-set", Path: "settings.json", JSONPath: "$.generation", Value: 2}},
+		Validate:   []modules.ValidationDef{{Type: "json-parse", Path: "settings.json"}},
+	}}
+	_, err = NewEngine().Stage(context.Background(), request)
+	assertStageError(t, err, CodeValidationFailed, PhaseTargetValidation, -1, "", string(configvalidate.CodePathNotFound))
 }
 
 func TestStageDirectAlwaysRunsFinalValidation(t *testing.T) {
@@ -582,5 +606,38 @@ func assertStageError(t *testing.T, err error, code ErrorCode, phase StagePhase,
 	}
 	if typed.Phase != phase || typed.EdgeIndex != edgeIndex || typed.IntegrityCode != integrityCode || typed.ValidationCode != validationCode {
 		t.Fatalf("Stage error context = phase %q edge %d integrity %q validation %q", typed.Phase, typed.EdgeIndex, typed.IntegrityCode, typed.ValidationCode)
+	}
+}
+
+func TestStagePlatformBridgeKeepsEqualLocalIDsAndValidatesTransformedPayload(t *testing.T) {
+	for _, invalid := range []bool{false, true} {
+		t.Run(fmt.Sprint(invalid), func(t *testing.T) {
+			payload, parent := newStagePayload(t, map[string]string{"settings.json": `{"theme":"dark"}`})
+			mapping := &modules.PlatformMappingDef{ID: "bridge", From: modules.PlatformMappingEndpoint{Platform: "linux", ConfigSetID: "source", GenerationID: "g1"}, To: modules.PlatformMappingEndpoint{Platform: "darwin", ConfigSetID: "renamed", GenerationID: "g1"}, Operations: []modules.MigrationOperationDef{{Type: "file-move", Source: "settings.json", Target: "mapped.json"}}, Validate: []modules.ValidationDef{{Type: "json-path-exists", Path: "mapped.json", JSONPath: "$.theme"}}}
+			if invalid {
+				mapping.Validate[0].JSONPath = "$.missing"
+			}
+			request := StageRequest{CaptureID: "capture", PayloadRoot: payload, PayloadManifest: mustStageManifest(t, payload), SourceGeneration: "g1", TargetGeneration: &modules.GenerationDef{ID: "g1"}, Mapping: mapping, TempParent: parent}
+			staged, err := NewEngine().Stage(context.Background(), request)
+			if invalid {
+				if CodeOf(err) != CodeValidationFailed {
+					t.Fatalf("invalid transformed payload accepted: %v", err)
+				}
+				entries, readErr := os.ReadDir(parent)
+				if readErr != nil || len(entries) != 0 {
+					t.Fatalf("failed mapping retained stage: %v, %v", entries, readErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer staged.Close()
+			assertStageFile(t, staged.Root, "mapped.json", `{"theme":"dark"}`)
+			if !reflect.DeepEqual(staged.MigrationPath, []string{"g1", "g1"}) {
+				t.Fatalf("platform lineage collapsed: %v", staged.MigrationPath)
+			}
+			assertStageFile(t, payload, "settings.json", `{"theme":"dark"}`)
+		})
 	}
 }

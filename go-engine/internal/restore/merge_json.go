@@ -17,7 +17,7 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 		Source: source,
 		Target: target,
 	}
-	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
+	boundary := targetBoundary(opts)
 
 	// Check source exists.
 	if _, err := boundary.stat("source-stat", source); os.IsNotExist(err) {
@@ -97,19 +97,9 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 		result.Status = "restored"
 		return result, nil
 	}
-	// Backup target if exists and backup requested.
-	if entry.Backup {
-		if _, statErr := boundary.stat("target-backup-stat", target); statErr == nil {
-			backupDir := restoreBackupDirectory(opts)
-			backupPath, backupErr := CreateBackupWithValidation(target, backupDir, opts.ValidationContext)
-			if backupErr != nil {
-				result.Status = "failed"
-				result.Error = fmt.Sprintf("backup failed: %v", backupErr)
-				return result, nil
-			}
-			result.BackupPath = backupPath
-			result.BackupCreated = true
-		}
+	finished, ok := beginFileWrite(entry, target, result, opts)
+	if !ok {
+		return result, nil
 	}
 
 	if err := boundary.atomicWrite("target-atomic-write", target, append(mergedBytes, '\n'), 0o644); err != nil {
@@ -117,6 +107,7 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 		result.Error = fmt.Sprintf("write failed: %v", err)
 		return result, nil
 	}
+	finished()
 
 	result.Status = "restored"
 	return result, nil

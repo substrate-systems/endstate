@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "carapace",
+  "displayName": "Carapace",
+  "nix": { "attribute": "carapace" },
+  "aliases": {
+    "executable": ["carapace"]
+  }
+}

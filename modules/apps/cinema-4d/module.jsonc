@@ -1,7 +1,7 @@
 {
   // Config Module: Maxon Cinema 4D
   // Provides verify/restore/capture configuration for Cinema 4D (Maxon 3D/motion-graphics suite)
-  // Curated module - captures preferences, custom layouts, and scripts
+  // Curated module - captures layouts, shortcuts and scripts; the program preferences can hold a token
   // Note: No winget ID - installs via the Maxon App. Preferences folder is version-specific.
 
   "id": "apps.cinema-4d",
@@ -18,20 +18,12 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\prefs" }
+    { "type": "file-exists", "path": "%APPDATA%\\Maxon" }
   ],
 
   "restore": [
     {
-      // Main preferences (Edit > Preferences), UI color schemes, startup layout, and shortcuts (R25+)
-      "type": "copy",
-      "source": "./payload/apps/cinema-4d/prefs",
-      "target": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\prefs",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Custom interface layouts
+      // The layouts and the scripts of the person
       "type": "copy",
       "source": "./payload/apps/cinema-4d/layout",
       "target": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\layout",
@@ -39,7 +31,6 @@
       "optional": true
     },
     {
-      // User scripts (Python/C.O.F.F.E.E.)
       "type": "copy",
       "source": "./payload/apps/cinema-4d/scripts",
       "target": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\scripts",
@@ -50,9 +41,9 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\prefs", "dest": "apps/cinema-4d/prefs", "optional": true },
+      // The layouts and the scripts of the person
       { "source": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\layout", "dest": "apps/cinema-4d/layout", "optional": true },
-      { "source": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\scripts", "dest": "apps/cinema-4d/scripts", "optional": true }
+      { "source": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\scripts", "dest": "apps/cinema-4d/scripts", "optional": true, "includeGlobs": ["*.py", "*.pyp", "*.tif", "*.png"] }
     ],
     "excludeGlobs": [
       "**\\_assetcache\\**",
@@ -65,9 +56,20 @@
       "**\\crashes\\**",
       "**\\*.dmp",
       // License-binding state (machine/account-specific, not a portable preference)
-      "**\\licensetype.prf"
+      "**\\licensetype.prf",
+      // The program preferences, with the security token of Team Render
+      "**\\Cinema 4D.prf"
     ]
   },
 
-  "notes": "Captures Cinema 4D preferences (prefs/: main preferences file, UI color schemes, startup layout, and R25+ shortcuts), custom layouts (library/layout/), and user scripts (library/scripts/). The preferences folder is version- and install-specific (%APPDATA%\\Maxon\\Maxon Cinema 4D <version>_<hash>\\), so paths use a wildcard. Downloaded asset cache (_assetcache/), the user asset repository (userrepository/, potentially very large), third-party plugin binaries (plugins/), caches/logs/crash dumps, and license-binding state (licensetype.prf, machine/account-specific) are excluded. The Maxon-account password is NOT stored here - automatic-login credentials live in config.txt under the install/resource folder (Program Files), outside the captured prefs. No winget ID - installs via the Maxon App. Confidence: high - folder layout confirmed by Maxon Knowledge Base and corroborating community sources."
+  "secrets": {
+    "files": [
+      // The options of the program, with the security token of Team Render, and of every plug-in
+      "%APPDATA%\\Maxon\\Maxon Cinema 4D**\\prefs\\**"
+    ],
+    "warning": "The folder prefs holds the options of Cinema 4D, also the security token of Team Render, and the options of the plug-ins. It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Saves nothing today: the name of the folder holds the version and a random part (Maxon Cinema 4D <version>_<hash>), and Endstate does not follow a wildcard in these paths yet. Copy the folder library yourself. When Endstate follows the wildcard, this module captures the layouts (library\\layout) and the scripts (library\\scripts) from %APPDATA%\\Maxon\\Maxon Cinema 4D <version>_<hash>. The options (prefs) stay out, because the folder holds the security token of Team Render and the options of every plug-in. Set the options again on a new PC. The licence, downloaded assets, plug-ins, caches and crash reports are excluded too. Cinema 4D is not on winget; it installs through the Maxon App. From the scripts only .py and .pyp files and their icons will travel. Confidence: medium - the Maxon help pages for the folders and for the token."
 }

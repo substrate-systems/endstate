@@ -1,55 +1,160 @@
 {
   // Config Module: ripgrep
-  // Provides verify/capture/restore configuration for ripgrep (rg)
-  // ripgrep has NO fixed default config path — it reads the file named by RIPGREP_CONFIG_PATH.
-  // This module captures the two established conventions for that file.
+  // ripgrep reads only the file named by RIPGREP_CONFIG_PATH. Endstate captures
+  // reviewed user-config conventions on each supported platform.
 
+  "moduleSchemaVersion": 3,
   "id": "apps.ripgrep",
   "displayName": "ripgrep",
   "sensitivity": "low",
 
-  "matches": {
-    "winget": ["BurntSushi.ripgrep.MSVC"],
-    "exe": ["rg.exe"],
-    "uninstallDisplayName": ["^ripgrep"]
-  },
-
-  "verify": [
-    { "type": "command-exists", "command": "rg" }
-    // Note: ripgrep has no config unless RIPGREP_CONFIG_PATH is set, so verify only
-    // confirms the binary is installed, not that a config file exists.
-  ],
-
-  "restore": [
-    {
-      // Most common convention: ~/.ripgreprc (point RIPGREP_CONFIG_PATH at it)
-      "type": "copy",
-      "source": "./payload/apps/ripgrep/.ripgreprc",
-      "target": "~/.ripgreprc",
-      "backup": true,
-      "optional": true
+  "platforms": {
+    "windows": {
+      "realization": "endstate-restore",
+      "matches": {
+        "winget": ["BurntSushi.ripgrep.MSVC"],
+        "exe": ["rg.exe"],
+        "uninstallDisplayName": ["^ripgrep"]
+      },
+      "verify": [
+        { "type": "command-exists", "command": "rg" }
+      ],
+      "restore": [
+        {
+          "type": "copy",
+          "source": "./payload/apps/ripgrep/.ripgreprc",
+          "target": "${home}/.ripgreprc",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/ripgrep/config",
+          "target": "${windows.appdata}/ripgrep/config",
+          "backup": true,
+          "optional": true
+        }
+      ],
+      "capture": {
+        "files": [
+          { "source": "${home}/.ripgreprc", "dest": "apps/ripgrep/.ripgreprc", "optional": true },
+          { "source": "${windows.appdata}/ripgrep/config", "dest": "apps/ripgrep/config", "optional": true }
+        ],
+        "excludeGlobs": ["**/*.log"]
+      }
     },
-    {
-      // XDG-style convention used by some Windows setups: %APPDATA%\ripgrep\config
-      "type": "copy",
-      "source": "./payload/apps/ripgrep/config",
-      "target": "%APPDATA%\\ripgrep\\config",
-      "backup": true,
-      "optional": true
-    }
-  ],
 
-  "capture": {
-    "files": [
-      // Default flags, type definitions, and glob rules (one shell-arg per line)
-      { "source": "~/.ripgreprc", "dest": "apps/ripgrep/.ripgreprc", "optional": true },
-      // Alternate XDG-style location
-      { "source": "%APPDATA%\\ripgrep\\config", "dest": "apps/ripgrep/config", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**/*.log"
-    ]
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "ripgrep" },
+      "equivalents": { "apt": ["ripgrep"], "dnf": ["ripgrep"], "pacman": ["ripgrep"] },
+      "realization": "endstate-restore",
+      "matches": {
+        "pathExists": [
+          "${home}/.ripgreprc",
+          "${xdg.config}/ripgrep/config",
+          "${xdg.config}/ripgrep/ripgreprc"
+        ]
+      },
+      "verify": [
+        {
+          "type": "command-exists",
+          "command": "rg"
+        }
+      ],
+      "homeManagerAdapter": {
+        "id": "ripgrep",
+        "reviewFingerprint": "d60ee9bd5e8317d2c9e32dc47cf82798e275cf99a397b36ebbcbcfa3801514e2",
+        "configSetId": "default",
+        "generationId": "g2"
+      },
+      "config": {
+        "instanceDetectors": [
+          {
+            "id": "default",
+            "type": "path",
+            "glob": "${home}"
+          }
+        ],
+        "sets": [
+          {
+            "id": "default",
+            "generations": [
+              {
+                "id": "g2",
+                "order": 2,
+                "capture": {
+                  "files": [
+                    {
+                      "source": "${home}/.ripgreprc",
+                      "dest": "apps/ripgrep/.ripgreprc",
+                      "optional": true
+                    },
+                    {
+                      "source": "${xdg.config}/ripgrep/config",
+                      "dest": "apps/ripgrep/config",
+                      "optional": true
+                    },
+                    {
+                      "source": "${xdg.config}/ripgrep/ripgreprc",
+                      "dest": "apps/ripgrep/ripgreprc",
+                      "optional": true
+                    }
+                  ],
+                  "excludeGlobs": [
+                    "**/*.log"
+                  ]
+                },
+                "restore": [
+                  {
+                    "type": "copy",
+                    "source": "apps/ripgrep/.ripgreprc",
+                    "target": "${home}/.ripgreprc",
+                    "backup": true,
+                    "optional": true
+                  },
+                  {
+                    "type": "copy",
+                    "source": "apps/ripgrep/config",
+                    "target": "${xdg.config}/ripgrep/config",
+                    "backup": true,
+                    "optional": true
+                  },
+                  {
+                    "type": "copy",
+                    "source": "apps/ripgrep/ripgreprc",
+                    "target": "${xdg.config}/ripgrep/ripgreprc",
+                    "backup": true,
+                    "optional": true
+                  }
+                ],
+                "validate": [
+                  {
+                    "type": "settings-codec",
+                    "path": "apps/ripgrep/.ripgreprc",
+                    "codec": "ripgrep-portable-arguments-v1",
+                    "optional": true
+                  },
+                  {
+                    "type": "settings-codec",
+                    "path": "apps/ripgrep/config",
+                    "codec": "ripgrep-portable-arguments-v1",
+                    "optional": true
+                  },
+                  {
+                    "type": "settings-codec",
+                    "path": "apps/ripgrep/ripgreprc",
+                    "codec": "ripgrep-portable-arguments-v1",
+                    "optional": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
   },
 
-  "notes": "Captures the ripgrep config file (default flags, custom --type definitions, glob rules) from both the dominant ~/.ripgreprc convention and the alternate %APPDATA%\\ripgrep\\config location. ripgrep has no built-in default config path: it only reads the file named by the RIPGREP_CONFIG_PATH environment variable, which the user must set (typically in their shell rc). No credentials are involved. Confidence: medium - ripgrep's RIPGREP_CONFIG_PATH mechanism and the ~/.ripgreprc convention are confirmed by the official ripgrep GUIDE, but there is no single canonical path so the location is convention-dependent."
+  "notes": "Linux captures only reviewed portable preference arguments. Unsupported arguments make the complete file unavailable. Windows retains its existing file capture. ripgrep reads the path selected by RIPGREP_CONFIG_PATH; Endstate does not configure that environment variable."
 }

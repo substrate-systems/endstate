@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.docker-desktop",
-  "moduleRevision": "ab149575cc41a633fa478e7732b8896e2373aa1f1b306e2a95fb85c51af90e63",
+  "moduleRevision": "8468b0fb9666858fb5d2c1dd399d1c7c83cbc6e900e7c690083dbfe70b7bc952",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

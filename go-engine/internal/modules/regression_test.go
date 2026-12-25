@@ -5,10 +5,11 @@ package modules
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// TestPowerToysModule_ExcludesUpdatesDir is a regression guard for the
+// TestPowerToysModule_LeavesUpdatesDirBehind is a regression guard for the
 // PowerToys self-update installer bloat.
 //
 // Background: substrate PR #15's hosted-backup e2e verification surfaced a
@@ -19,9 +20,10 @@ import (
 // Logs/Temp/Cache/GPUCache/Crashpad but not the Updates/ dir where the
 // installer accumulates.
 //
-// This test asserts the PowerToys module excludes the Updates/ dir so the
-// same regression can't slip back in.
-func TestPowerToysModule_ExcludesUpdatesDir(t *testing.T) {
+// The module now names the files that it captures. This test asserts that none
+// of them is, contains or lies in the Updates/ dir, so the same regression
+// can't slip back in.
+func TestPowerToysModule_LeavesUpdatesDirBehind(t *testing.T) {
 	// Load the real production modules catalog (not testdata).
 	modulesRoot := filepath.Join("..", "..", "..", "modules", "apps")
 	catalog, err := LoadCatalog(modulesRoot)
@@ -35,20 +37,14 @@ func TestPowerToysModule_ExcludesUpdatesDir(t *testing.T) {
 	if mod.Capture == nil {
 		t.Fatal("apps.powertoys has no Capture section")
 	}
-	found := false
-	for _, glob := range mod.Capture.ExcludeGlobs {
-		// Match either backslash- or forward-slash-style globs.
-		if glob == "**\\Updates\\**" || glob == "**/Updates/**" {
-			found = true
-			break
-		}
+	if len(mod.Capture.Files) == 0 {
+		t.Fatal("apps.powertoys captures no file")
 	}
-	if !found {
-		t.Errorf(
-			"apps.powertoys module excludeGlobs missing **\\Updates\\** (or forward-slash equivalent).\n"+
-				"got: %v\n"+
-				"PowerToys' Updates/ dir contains downloaded self-update installers (~400 MiB) — see substrate PR #15 regression notes.",
-			mod.Capture.ExcludeGlobs,
-		)
+	updates := `%localappdata%\microsoft\powertoys\updates\`
+	for _, file := range mod.Capture.Files {
+		source := strings.ToLower(file.Source) + `\`
+		if strings.HasPrefix(updates, source) || strings.HasPrefix(source, updates) {
+			t.Errorf("apps.powertoys captures %s, which takes the self-update installers of Updates (~400 MiB) along", file.Source)
+		}
 	}
 }

@@ -125,3 +125,23 @@ func TestSelectGeneration_SingleSelectorlessGenerationIsCatchAll(t *testing.T) {
 		t.Fatalf("SelectGeneration = %+v, %v; want stable g1", got, err)
 	}
 }
+
+// Package managers put their own parts around the version of the app.
+func TestAppVersionLeavesOutThePartsOfThePackageManager(t *testing.T) {
+	for installed, want := range map[string]string{
+		"31.0.1":                  "31.0.1",
+		"30.2.3+dfsg-2":           "30.2.3",
+		"1:30.2.3+dfsg-2~bpo12+1": "30.2.3",
+		"2:33.0.3-1":              "33.0.3",
+		"31.0.0-1.fc42":           "31.0.0",
+		"31.0.0~rc1":              "31.0.0",
+		"31":                      "31",
+		"unknown":                 "",
+		"r1234.abcdef0-1":         "",
+		"":                        "",
+	} {
+		if got := AppVersion(installed); got != want {
+			t.Errorf("AppVersion(%q) = %q, want %q", installed, got, want)
+		}
+	}
+}

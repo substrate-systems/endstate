@@ -14,9 +14,11 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
@@ -116,9 +118,16 @@ func validationModuleAuthorityIsPinned(mod *modules.Module) bool {
 	if err != nil {
 		return false
 	}
+	if mod.SourceSchemaVersion == 3 {
+		pinned = modules.ProjectModuleForPlatform(pinned, mod.Platform)
+		if pinned == nil {
+			return false
+		}
+	}
 	liveDeclarations, pinnedDeclarations := *mod, *pinned
 	liveDeclarations.FilePath, liveDeclarations.ModuleDir, liveDeclarations.Tier = "", "", ""
 	pinnedDeclarations.FilePath, pinnedDeclarations.ModuleDir, pinnedDeclarations.Tier = "", "", ""
+	liveDeclarations.Former = nil // the catalogue adds them, not the module
 	return reflect.DeepEqual(liveDeclarations, pinnedDeclarations)
 }
 
@@ -171,7 +180,7 @@ func deriveValidationInstancePolicies(context *validationmode.Context, session *
 		if instance.Version != expected.Version {
 			return nil, validationPreflightFailure(session, coordinate+".version", "instance-provenance", isolationReasonUnsafePath)
 		}
-		policy := validationmode.HostPathPolicy{InstanceRoot: instance.Root, InstanceAlias: alias}
+		policy := validationmode.HostPathPolicy{InstanceRoot: instance.Root, InstanceAlias: alias, InstanceDetectorPattern: detector.Glob}
 		if _, err := context.ResolveHostPath(`${instance.root}\probe`, policy); err != nil {
 			return nil, validationPreflightFailure(session, coordinate+".root", "instance-provenance", isolationReasonUnsafePath)
 		}
@@ -192,13 +201,10 @@ func validationPathInstanceLocator(root string) string {
 }
 
 func validationDetectorPattern(context *validationmode.Context, authored string) (string, string, error) {
-	if _, err := context.ResolveHostPath(validationHostProbe(authored), validationmode.HostPathPolicy{}); err != nil {
+	if _, err := context.ResolveHostPath(validationHostProbe(authored), validationmode.HostPathPolicy{AllowRoot: true}); err != nil {
 		return "", "", err
 	}
-	normalized := authored
-	if strings.HasPrefix(authored, `~\`) || strings.HasPrefix(authored, "~/") {
-		normalized = `%USERPROFILE%\` + authored[2:]
-	}
+	normalized := validationmode.NormalizeProductionAuthoredPath(authored)
 	if !strings.HasPrefix(normalized, "%") {
 		return "", "", validationmode.ErrUnsafePath
 	}
@@ -213,6 +219,9 @@ func validationDetectorPattern(context *validationmode.Context, authored string)
 		return "", "", validationmode.ErrUnsafePath
 	}
 	suffix := strings.TrimLeft(normalized[closing+1:], `\/`)
+	if config.IsEngineCoordinatePath(authored) {
+		root = config.QuoteGlobLiteral(root)
+	}
 	return alias, filepath.Join(root, filepath.FromSlash(strings.ReplaceAll(suffix, `\`, "/"))), nil
 }
 
@@ -235,7 +244,9 @@ func validationDiscoveredPathInstance(context *validationmode.Context, mod *modu
 	if err != nil {
 		return nil, err
 	}
-	discovered, err := modules.DiscoverInstances(mod, nil, modules.DiscoveryOptions{Glob: func(requested string) ([]string, error) {
+	discovered, err := modules.DiscoverInstances(mod, nil, modules.DiscoveryOptions{ResolveHostPath: func(authored string) (string, error) {
+		return context.ResolveHostPattern(authored, validationmode.HostPathPolicy{AllowRoot: true})
+	}, Glob: func(requested string) ([]string, error) {
 		if requested == detector.Glob || strings.EqualFold(filepath.Clean(requested), filepath.Clean(pattern)) {
 			return append([]string(nil), matches...), nil
 		}
@@ -267,7 +278,7 @@ func validateValidationManifestContracts(session *ValidationModeSession, mod *mo
 	}
 	captureOnlyProvenance := validationModuleDeclaresCaptureOnlyProvenance(mod)
 	requiresModuleProvenance := len(mf.Restore) > 0 || legacyLayout != "" || captureOnlyProvenance && len(mf.Verify) > 0
-	if requiresModuleProvenance && !seenModule || seenModule && !requiresModuleProvenance && !captureOnlyProvenance {
+	if requiresModuleProvenance && !seenModule || seenModule && !requiresModuleProvenance && !captureOnlyProvenance && !validationModuleIsVerifyOnlyWithoutPackage(mod) {
 		return validationPreflightFailure(session, "configModules", "module-provenance", isolationReasonUnsafePath)
 	}
 
@@ -296,6 +307,13 @@ func validateValidationManifestContracts(session *ValidationModeSession, mod *mo
 	return validateValidationConfigCaptures(session, mod, mf, plans, portableRoot)
 }
 
+// A module that no package manager has and that only declares verifiers is
+// reachable by its name alone, so configModules is its sole provenance.
+func validationModuleIsVerifyOnlyWithoutPackage(mod *modules.Module) bool {
+	return mod != nil && mod.EffectiveSchemaVersion() == 1 && len(mod.Verify) > 0 && len(mod.Restore) == 0 && !mod.Capture.HasCaptureWork() &&
+		len(mod.Matches.Winget) == 0 && len(mod.Matches.Chocolatey) == 0
+}
+
 func validationModuleDeclaresCaptureOnlyProvenance(mod *modules.Module) bool {
 	if mod == nil || mod.EffectiveSchemaVersion() != 1 || mod.Capture == nil || len(mod.Restore) != 0 {
 		return false
@@ -304,8 +322,8 @@ func validationModuleDeclaresCaptureOnlyProvenance(mod *modules.Module) bool {
 }
 
 // validationContractKey is one manifest entry that a module projects. An
-// optional entry is a capture-bound registry value: capture leaves it out when
-// the value was not set on the captured PC.
+// optional entry is a capture-bound registry value or a check for a settings file:
+// capture leaves it out when the captured PC did not have the value or the file.
 type validationContractKey struct {
 	key      string
 	optional bool
@@ -416,7 +434,9 @@ func validateValidationConfigCaptures(session *ValidationModeSession, mod *modul
 		if generation == nil {
 			return validationPreflightFailure(session, prefix+".sourceGeneration", "module-provenance", isolationReasonUnsafePath)
 		}
-		if capture.SourceGenerationFingerprint != generation.Fingerprint {
+		// A save made with a released definition carries that definition's fingerprint and revision
+		released := capture.SourceGenerationFingerprint != generation.Fingerprint
+		if released && !slices.Contains(generation.AcceptsSourceFingerprints, capture.SourceGenerationFingerprint) {
 			return validationPreflightFailure(session, prefix+".sourceGenerationFingerprint", "module-provenance", isolationReasonUnsafePath)
 		}
 		detector := validationInstanceDetector(mod, capture.SourceInstance.DetectorID)
@@ -447,13 +467,16 @@ func validateValidationConfigCaptures(session *ValidationModeSession, mod *modul
 		if capture.CaptureID != expectedID {
 			return validationPreflightFailure(session, prefix+".captureId", "module-provenance", isolationReasonUnsafePath)
 		}
-		if capture.CaptureModule.SchemaVersion != 2 {
+		if capture.CaptureModule.SchemaVersion != mod.AuthoredSchemaVersion() {
 			return validationPreflightFailure(session, prefix+".captureModule.schemaVersion", "module-provenance", isolationReasonUnsafePath)
 		}
-		if capture.CaptureModule.ContentHash != mod.Revision {
+		if capture.SourcePlatform != mod.Platform {
+			return validationPreflightFailure(session, prefix+".sourcePlatform", "module-provenance", isolationReasonUnsafePath)
+		}
+		if revision := capture.CaptureModule.ContentHash; !validationSHA256Pattern.MatchString(revision) || (revision != mod.Revision) != released {
 			return validationPreflightFailure(session, prefix+".captureModule.contentHash", "module-provenance", isolationReasonUnsafePath)
 		}
-		if capture.CaptureModule.SnapshotPath != validationSnapshotPath(mod) {
+		if capture.CaptureModule.SnapshotPath != validationSnapshotPath(mod.ID, capture.CaptureModule.ContentHash) {
 			return validationPreflightFailure(session, prefix+".captureModule.snapshotPath", "module-provenance", isolationReasonUnsafePath)
 		}
 		if capture.PayloadRoot != bundle.ConfigPayloadRoot(mod.ID, expectedID) {
@@ -530,8 +553,8 @@ func validationCapturePlanIndex(plans []validationProductionConfigPlan, setID, g
 	return -1
 }
 
-func validationSnapshotPath(mod *modules.Module) string {
-	return path.Join("provenance", "modules", validationSafeModuleID(mod.ID)+"-"+mod.Revision+".json")
+func validationSnapshotPath(moduleID, revision string) string {
+	return path.Join("provenance", "modules", validationSafeModuleID(moduleID)+"-"+revision+".json")
 }
 
 func validationSafeModuleID(moduleID string) string {
@@ -595,7 +618,7 @@ func projectModuleVerifies(mod *modules.Module) []validationContractKey {
 			Type: value.Type, Command: value.Command, Path: value.Path,
 			ValueName: value.ValueName, ValueType: value.ValueType, Data: value.Data,
 		})
-		result = append(result, validationContractKey{key: key, optional: bound})
+		result = append(result, validationContractKey{key: key, optional: bound || mod.ChecksSettings(value)})
 	}
 	return result
 }
@@ -703,7 +726,7 @@ func walkValidationModuleDeclarations(context *validationmode.Context, session *
 			if detector.Type != "path" {
 				continue
 			}
-			if err := preflightHostPath(context, session, fmt.Sprintf("config.instanceDetectors[%d].glob", detectorIndex), detector.Glob, validationmode.HostPathPolicy{}); err != nil {
+			if err := preflightHostPath(context, session, fmt.Sprintf("config.instanceDetectors[%d].glob", detectorIndex), detector.Glob, validationmode.HostPathPolicy{AllowRoot: true}); err != nil {
 				return err
 			}
 		}

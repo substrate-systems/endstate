@@ -1,7 +1,8 @@
 {
   // Config Module: Godot Engine
   // Provides verify/restore/capture configuration for the Godot Engine editor
-  // Editor settings, layouts, keybindings, themes, and script templates live under %APPDATA%\Godot\
+  // Captures the editor layouts, text editor themes, script templates and feature profiles.
+  // The editor settings (editor_settings-*.tres) hold a password field and are not captured.
 
   "id": "apps.godot",
   "displayName": "Godot Engine",
@@ -17,44 +18,61 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Godot\\editor_layouts.cfg" }
+    { "type": "file-exists", "path": "%APPDATA%\\Godot" }
   ],
 
   "restore": [
     {
-      // Whole editor settings/data directory; caches and large blobs excluded below
+      // Saved dock layouts
       "type": "copy",
-      "source": "./payload/apps/godot/Godot",
-      "target": "%APPDATA%\\Godot",
+      "source": "./payload/apps/godot/editor_layouts.cfg",
+      "target": "%APPDATA%\\Godot\\editor_layouts.cfg",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\export_templates\\**",
-        "**\\projects\\**",
-        "**\\*.log",
-        "**\\logs\\**",
-        "**\\crash_*",
-        "**\\*.tmp"
-      ]
+      "optional": true
+    },
+    {
+      // Colour themes of the script editor
+      "type": "copy",
+      "source": "./payload/apps/godot/text_editor_themes",
+      "target": "%APPDATA%\\Godot\\text_editor_themes",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Script templates that a person writes
+      "type": "copy",
+      "source": "./payload/apps/godot/script_templates",
+      "target": "%APPDATA%\\Godot\\script_templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Lists of the editor features that a person switched off
+      "type": "copy",
+      "source": "./payload/apps/godot/feature_profiles",
+      "target": "%APPDATA%\\Godot\\feature_profiles",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Entire editor config/data dir (%APPDATA%\Godot\): editor_settings-N.tres,
-      // editor_layouts.cfg (layouts + keybindings), text_editor_themes\, script_templates\,
-      // feature_profiles\. Caches, export templates, and project metadata excluded.
-      { "source": "%APPDATA%\\Godot", "dest": "apps/godot/Godot", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\export_templates\\**",
-      "**\\projects\\**",
-      "**\\*.log",
-      "**\\logs\\**",
-      "**\\crash_*",
-      "**\\*.tmp"
+      { "source": "%APPDATA%\\Godot\\editor_layouts.cfg", "dest": "apps/godot/editor_layouts.cfg", "optional": true },
+      { "source": "%APPDATA%\\Godot\\text_editor_themes", "dest": "apps/godot/text_editor_themes", "optional": true },
+      { "source": "%APPDATA%\\Godot\\script_templates", "dest": "apps/godot/script_templates", "optional": true, "includeGlobs": ["*.gd", "*.cs"] },
+      { "source": "%APPDATA%\\Godot\\feature_profiles", "dest": "apps/godot/feature_profiles", "optional": true }
     ]
   },
 
-  "notes": "Captures the Godot editor settings directory at %APPDATA%\\Godot\\: editor settings (editor_settings-N.tres), editor layouts and keybindings (editor_layouts.cfg), text editor themes (text_editor_themes\\), script templates (script_templates\\), and feature profiles (feature_profiles\\). Excludes downloaded export templates (large binary blobs), per-machine project list metadata (projects\\), and logs/temp. The editor cache lives separately at %TEMP%\\Godot\\ and is not captured. Godot stores no credentials in editor settings. Confidence: high - %APPDATA%\\Godot\\ confirmed by official Godot data_paths docs and EditorPaths class (get_config_dir/get_data_dir) plus multiple community sources."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Godot\\editor_settings-*",
+      "%APPDATA%\\Godot\\keystores"
+    ],
+    "warning": "The editor settings (editor_settings-*.tres) hold the password of the editor file server, and an editor plugin can store an API key there. The keystores folder holds a generated signing key for Android. None of this is captured or restored. Set the editor options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures these items of the Godot editor from %APPDATA%\\Godot: the saved dock layouts (editor_layouts.cfg), the colour themes of the script editor (text_editor_themes), the script templates (script_templates) and the feature profiles (feature_profiles). The editor settings (editor_settings-*.tres) hold the options and the shortcuts together with the password of the editor file server, so they are not captured: set the options and the shortcuts again on a new PC. Export templates, the project list, favourites and logs are not captured. From the script templates only .gd and .cs files travel. Confidence: high - the folder names are in the EditorPaths class of Godot."
 }

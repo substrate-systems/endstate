@@ -220,3 +220,82 @@ func snapshotCapture(snapshot ModuleSnapshot) manifest.ConfigCapture {
 func strconvQuote(value string) string {
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), `"`, `\"`) + `"`
 }
+
+func TestSchemaV3SnapshotBindsCaptureToExactAuthoredSource(t *testing.T) {
+	raw, err := os.ReadFile("../../../modules/apps/ripgrep/module.jsonc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authored := parseSnapshotModule(t, raw)
+	source := modules.ProjectModuleForPlatform(authored, "linux")
+	root := t.TempDir()
+	snapshot, err := WriteModuleSnapshot(root, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture := manifest.ConfigCapture{ModuleID: source.ID, ConfigSetID: "default", SourcePlatform: "linux", SourceGeneration: "g2", SourceGenerationFingerprint: source.Config.Sets[0].Generations[0].Fingerprint, CaptureModule: manifest.CaptureModuleProvenance{SchemaVersion: 3, ContentHash: snapshot.ContentHash, SnapshotPath: snapshot.Path}}
+	if err := VerifyModuleSnapshot(root, capture); err != nil {
+		t.Fatalf("exact authored source: %v", err)
+	}
+	tests := []struct {
+		name   string
+		mutate func(*manifest.ConfigCapture)
+	}{
+		{"module", func(c *manifest.ConfigCapture) { c.ModuleID = "apps.foreign" }},
+		{"variant", func(c *manifest.ConfigCapture) { c.SourcePlatform = "windows" }},
+		{"missing variant", func(c *manifest.ConfigCapture) { c.SourcePlatform = "" }},
+		{"inconsistent evidence platform", func(c *manifest.ConfigCapture) {
+			c.SourceInstance.Evidence = &manifest.ConfigSourceInstanceEvidence{Type: "path", Platform: "windows"}
+		}},
+		{"set", func(c *manifest.ConfigCapture) { c.ConfigSetID = "foreign" }},
+		{"generation", func(c *manifest.ConfigCapture) { c.SourceGeneration = "g1" }},
+		{"fingerprint", func(c *manifest.ConfigCapture) { c.SourceGenerationFingerprint = strings.Repeat("a", 64) }},
+		{"downgraded schema", func(c *manifest.ConfigCapture) { c.CaptureModule.SchemaVersion = 2; c.SourcePlatform = "" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			candidate := capture
+			tt.mutate(&candidate)
+			if err := VerifyModuleSnapshot(root, candidate); IntegrityDiagnosticCode(err) != IntegritySnapshotConflict {
+				t.Fatalf("forged source accepted: %v", err)
+			}
+		})
+	}
+	legacy := parseSnapshotModule(t, snapshotModuleJSON("apps.legacy"))
+	legacySnapshot, err := WriteModuleSnapshot(root, legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture.CaptureModule = manifest.CaptureModuleProvenance{SchemaVersion: 3, ContentHash: legacySnapshot.ContentHash, SnapshotPath: legacySnapshot.Path}
+	if err := VerifyModuleSnapshot(root, capture); IntegrityDiagnosticCode(err) != IntegritySnapshotConflict {
+		t.Fatalf("synthetically upgraded source accepted: %v", err)
+	}
+}
+
+func TestLegacySnapshotMappingLinkRequiresExactIdentityWithoutChangingLegacyReads(t *testing.T) {
+	raw := []byte(`{"moduleSchemaVersion":2,"id":"apps.link","displayName":"Link fixture","config":{"instanceDetectors":[{"id":"default","type":"path","glob":"${home}"}],"sets":[{"id":"preferences","generations":[{"id":"g1","order":1}]}]}}`)
+	mod, err := modules.ParseModuleJSON(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	snapshot, err := WriteModuleSnapshot(root, mod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture := manifest.ConfigCapture{ModuleID: mod.ID, ConfigSetID: "preferences", SourceGeneration: "g1", SourceGenerationFingerprint: mod.Config.Sets[0].Generations[0].Fingerprint, CaptureModule: manifest.CaptureModuleProvenance{SchemaVersion: 2, SnapshotPath: snapshot.Path, ContentHash: snapshot.ContentHash}}
+	linked, err := VerifyModuleSnapshotLink(root, capture)
+	if err != nil || !linked {
+		t.Fatalf("genuine legacy source linkage: %v, %v", linked, err)
+	}
+	for _, change := range []func(*manifest.ConfigCapture){func(c *manifest.ConfigCapture) { c.ModuleID = "apps.other" }, func(c *manifest.ConfigCapture) { c.ConfigSetID = "other" }, func(c *manifest.ConfigCapture) { c.SourceGeneration = "g2" }, func(c *manifest.ConfigCapture) { c.SourceGenerationFingerprint = strings.Repeat("a", 64) }} {
+		candidate := capture
+		change(&candidate)
+		if linked, err := VerifyModuleSnapshotLink(root, candidate); err != nil || linked {
+			t.Fatalf("mismatched legacy source acquired mapping linkage: %v, %v", linked, err)
+		}
+		if err := VerifyModuleSnapshot(root, candidate); err != nil {
+			t.Fatalf("legacy same-platform behavior strengthened: %v", err)
+		}
+	}
+}

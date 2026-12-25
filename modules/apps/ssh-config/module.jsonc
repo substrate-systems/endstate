@@ -63,7 +63,7 @@
     "restorer": "block"
   },
 
-  "notes": "Captures ONLY the SSH client config file (%USERPROFILE%\\.ssh\\config), which contains Host aliases, HostName mappings, User settings, IdentityFile references, and other client preferences. Private keys (id_rsa, id_ed25519, *.pem, *.key), authorized_keys, and known_hosts are explicitly blocked from capture and restore. After restore, users must separately provision their private keys via secure transfer or generate new key pairs. SSH is typically installed as a Windows Optional Feature or bundled with Git for Windows — there is no winget ID for the SSH client itself.",
+  "notes": "Captures ONLY the SSH client config file (%USERPROFILE%\\.ssh\\config), which contains Host aliases, HostName mappings, User settings, IdentityFile references, and other client preferences. Private keys (id_rsa, id_ed25519, *.pem, *.key), authorized_keys, and known_hosts are explicitly blocked from capture and restore. After restore, users must separately provision their private keys via secure transfer or generate new key pairs. SSH is typically installed as a Windows Optional Feature or bundled with Git for Windows — there is no winget ID for the SSH client itself. A login that you type into the config file, for example into ProxyCommand, is saved as it is.",
 
   "curation": {
     "snapshotRoots": [

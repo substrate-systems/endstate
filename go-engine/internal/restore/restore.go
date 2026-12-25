@@ -10,10 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -39,6 +42,9 @@ type RestoreAction struct {
 	ValueName string `json:"valueName,omitempty"`
 	ValueType string `json:"valueType,omitempty"`
 	Data      string `json:"data,omitempty"`
+
+	// LeaveOut are the keys that a registry-import does not write.
+	LeaveOut []manifest.RegistryKeyLeftOut `json:"-"`
 }
 
 // requiredSourceMissingMessage is the failure message for a required restore
@@ -51,7 +57,8 @@ type RestoreResult struct {
 	ID                  string   `json:"id"`
 	Source              string   `json:"source"`
 	Target              string   `json:"target"`
-	Status              string   `json:"status"` // restored, skipped_up_to_date, skipped_missing_source, failed
+	Status              string   `json:"status"`           // restored, skipped_up_to_date, skipped_missing_source, failed
+	Reason              string   `json:"reason,omitempty"` // ReasonNetworkPathNotChecked or empty
 	BackupPath          string   `json:"backupPath,omitempty"`
 	BackupCreated       bool     `json:"backupCreated"`
 	TargetExistedBefore bool     `json:"targetExistedBefore"`
@@ -71,6 +78,14 @@ type RestoreResult struct {
 	// backslash, so only the parts identify the value. They stay off the wire.
 	RegistryKey       string `json:"-"`
 	RegistryValueName string `json:"-"`
+	// Record is the number of the record that was published before the write, or 0.
+	Record int `json:"-"`
+	// Untouched says that the entry failed or skipped a locked file, and that its target still is
+	// as it was before, so there is nothing to undo.
+	Untouched bool `json:"-"`
+	// recorded says that the entry was ready to write its target, so TargetExistedBefore
+	// says what the write replaced.
+	recorded bool
 }
 
 // RestoreOptions holds configuration for a restore run.
@@ -78,9 +93,13 @@ type RestoreOptions struct {
 	DryRun            bool
 	BackupDir         string
 	ManifestDir       string
+	Archive           bool // the setup is an archive in ManifestDir
 	ExportRoot        string
 	RunID             string
 	ValidationContext *validationmode.Context
+	// Recorder keeps what is needed to undo a write before the write. Without one, a restore
+	// that stops early cannot be undone.
+	Recorder EntryRecorder
 }
 
 // ActionDescriptor resolves the stable event identity and concrete paths for
@@ -92,6 +111,69 @@ type ActionDescriptor struct {
 	RestoreType   string
 	TargetExisted bool
 	Label         string
+	// TargetUnchecked says that a preview did not look at the target, because
+	// it is on a network share.
+	TargetUnchecked bool
+}
+
+// ReasonNetworkPathNotChecked says that a plan or a preview did not look at a
+// path, because it is on a network share.
+const ReasonNetworkPathNotChecked = "network_path_not_checked"
+
+// previewLeavesSource reports whether a preview does not look at the source, because it
+// leads to a network share from one of dirs. A preview contacts no server. An error says
+// that a link on the way cannot be followed, so the preview cannot tell what a restore reads.
+func previewLeavesSource(source string, dirs []string, opts RestoreOptions) (bool, error) {
+	if !opts.DryRun || opts.ValidationContext != nil || source == "" {
+		return false, nil
+	}
+	source = expandPath(source)
+	if filepath.IsAbs(source) || len(dirs) == 0 {
+		dirs = []string{""}
+	}
+	for _, dir := range dirs {
+		if share, err := safepath.LeadsToShare(dir, source); err != nil || share != "" {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// BehindLinkBesideArchive fails for a source that a link beside an archive leads elsewhere.
+// The archive is the setup, and a link beside it is no part of it.
+func BehindLinkBesideArchive(action RestoreAction, opts RestoreOptions) error {
+	beside := RestoreOptions{ManifestDir: opts.ManifestDir}
+	if !opts.Archive || resolveSource(action.Source, opts) != resolveSource(action.Source, beside) {
+		return nil
+	}
+	if place := SourceLeadsTo(action, beside); place != "" {
+		return fmt.Errorf("the source %s is not in the archive: a link beside the archive leads to %s", action.Source, place)
+	}
+	return nil
+}
+
+// previewLeavesTarget is previewLeavesSource for the target. A restore refuses a target
+// behind a link, and finds that out before it looks behind the link, so the text decides.
+func previewLeavesTarget(target string, opts RestoreOptions) bool {
+	return opts.DryRun && opts.ValidationContext == nil && safepath.NetworkShare(expandPath(target)) != ""
+}
+
+// sourceDirs gives the folders that hold a relative source, in the order of resolveSource.
+func sourceDirs(opts RestoreOptions) []string {
+	return slices.DeleteFunc([]string{opts.ExportRoot, opts.ManifestDir}, func(dir string) bool { return dir == "" })
+}
+
+// DescribeTarget returns the target that a restore of action writes. It expands
+// the path as RunRestore does and looks nothing up.
+func DescribeTarget(action RestoreAction) string {
+	switch action.Type {
+	case "registry-set":
+		return registrySetTarget(action)
+	case "registry-import":
+		return action.Target
+	default:
+		return resolveTarget(action.Target)
+	}
 }
 
 // DescribeAction performs the same path resolution used by RunRestore so a
@@ -123,21 +205,26 @@ func DescribeAction(action RestoreAction, opts RestoreOptions) ActionDescriptor 
 		}
 		return descriptor
 	}
+	descriptor.Target = DescribeTarget(action)
 	switch restoreType {
 	case "registry-set":
-		descriptor.Target = registrySetTarget(action)
 		descriptor.TargetExisted = describeRegistryTargetExists(action)
 		return descriptor
 	case "registry-import":
 		descriptor.Source = resolveSource(action.Source, opts)
-		descriptor.Target = action.Target
 		descriptor.TargetExisted = describeRegistryTargetExists(action)
 		return descriptor
-	case "delete-glob":
-		descriptor.Target = resolveTarget(action.Target)
+	case "delete-glob": // has no source
 	default:
 		descriptor.Source = resolveSource(action.Source, opts)
-		descriptor.Target = resolveTarget(action.Target)
+	}
+	if descriptor.TargetUnchecked = previewLeavesTarget(action.Target, opts); descriptor.TargetUnchecked {
+		return descriptor
+	}
+	if opts.DryRun {
+		if share, err := safepath.LeadsToShare("", descriptor.Target); err != nil || share != "" {
+			return descriptor
+		}
 	}
 	_, err := os.Stat(descriptor.Target)
 	descriptor.TargetExisted = err == nil
@@ -206,6 +293,9 @@ func resolveSource(source string, opts RestoreOptions) string {
 	if opts.ExportRoot != "" {
 		candidate := filepath.Join(opts.ExportRoot, expanded)
 		candidate = filepath.Clean(candidate)
+		if leaves, err := previewLeavesSource(expanded, []string{opts.ExportRoot}, opts); leaves || err != nil {
+			return candidate
+		}
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
@@ -275,8 +365,30 @@ func RunRestore(entries []RestoreAction, opts RestoreOptions, emitter *events.Em
 			if entry.Type == "registry-set" {
 				result.RegistryKey, result.RegistryValueName = entry.Key, entry.ValueName
 			}
+			result.Untouched = leftUntouched(entry, result, opts)
 			emitRestoreItemEvent(emitter, entry, result)
 			results = append(results, result)
+		}
+
+		leaves, linkErr := previewLeavesSource(entry.Source, sourceDirs(opts), opts)
+		if err := BehindLinkBesideArchive(entry, opts); err != nil {
+			leaves, linkErr = false, err
+		}
+		if leaves || linkErr != nil || previewLeavesTarget(entry.Target, opts) {
+			look := DescribeAction(entry, opts)
+			r := RestoreResult{
+				ID: id, Source: look.Source, Target: look.Target, Status: "restored",
+				Reason: ReasonNetworkPathNotChecked, TargetExistedBefore: look.TargetExisted,
+				Warnings: append(CheckSensitivePath(look.Source), CheckSensitivePath(look.Target)...),
+			}
+			if linkErr != nil {
+				r.Status, r.Reason, r.Error = "failed", "", linkErr.Error()
+			}
+			if strategyType != "copy" {
+				r.RestoreType = strategyType
+			}
+			record(r)
+			continue
 		}
 
 		// delete-glob: no source path, may produce multiple results.
@@ -494,7 +606,9 @@ func RunRestore(entries []RestoreAction, opts RestoreOptions, emitter *events.Em
 		if result.Target == "" {
 			result.Target = target
 		}
-		result.TargetExistedBefore = targetExisted
+		if !result.recorded {
+			result.TargetExistedBefore = targetExisted
+		}
 		if strategyType != "copy" {
 			result.RestoreType = strategyType
 		}
@@ -543,7 +657,7 @@ func emitRestoreItemEvent(emitter *events.Emitter, entry RestoreAction, result R
 	switch result.Status {
 	case "restored":
 		itemStatus = "installed"
-		reason = ""
+		reason = result.Reason
 	case "skipped_up_to_date":
 		itemStatus = "skipped"
 		reason = "already_installed"

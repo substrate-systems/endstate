@@ -248,7 +248,7 @@ func validateV2Transaction(ctx context.Context, runtime *scenarioRuntime, root s
 	if lineage.RunID != descriptor.RunID || lineage.CaptureID != plan.CaptureID || lineage.ModuleID != runtime.Module.ID || lineage.ConfigSetID != plan.Compiled.Set.ID ||
 		lineage.TargetInstanceID != targetInstanceID || lineage.SourceGeneration != plan.Compiled.Generation.ID || lineage.TargetGeneration != targetGenerationID ||
 		!slices.Equal(lineage.MigrationPath, wantMigrationPath) || lineage.SourceGenerationFingerprint != plan.Compiled.Generation.Fingerprint ||
-		lineage.CaptureModuleRevision != runtime.Module.Revision || lineage.RestoreModuleRevision != runtime.Module.Revision {
+		lineage.CaptureModuleRevision != runtime.captureModule().Revision || lineage.RestoreModuleRevision != runtime.Module.Revision {
 		return v2TransactionBinding{}, fail(contractCode, "rebuild", "intent.lineage", "transaction lineage differs from exact schema-v2 resolution")
 	}
 	actions := intent.Actions()
@@ -547,6 +547,14 @@ func validateV2RevertStorage(runtime *scenarioRuntime, before v2StorageSnapshot,
 	relative, _ := filepath.Rel(filepath.Join(runtime.Root, "state", "config-restore"), filepath.Join(binding.Root, "reverted.json"))
 	relative = filepath.ToSlash(relative)
 	allowed := map[string]struct{}{relative: {}}
+	// The engine keeps this folder for the marks of a revert that runs. After a finished revert it is
+	// empty: a mark in it is an uncited member.
+	if entry, exists := after.store["reverting"]; exists {
+		if entry.Kind != "directory" {
+			return fail(CodeRevertFailure, "revert", "storage", "config-restore store scaffolding is malformed")
+		}
+		allowed["reverting"] = struct{}{}
+	}
 	if difference := boundaryAdditionsDifference(before.store, before.storeExisted, after.store, after.storeExisted, allowed); difference != "" {
 		return fail(CodeRevertFailure, "revert", "storage", "revert store delta differs from one durable member marker: "+difference)
 	}

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.qbittorrent",
-  "moduleRevision": "883e8407bba06b862edb96444c0b338b00d54685868bbbf394c36bf34b6fc0b6",
+  "moduleRevision": "aab97fb2155a05971dca5bb0535e64e8b0d0d13e1f3df473a31ac2f7e849b95f",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

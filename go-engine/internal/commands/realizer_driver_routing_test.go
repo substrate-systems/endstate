@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -22,7 +21,7 @@ func unsupportedHostDriverApp(driverName string) manifest.App {
 		ID:          driverName + "-app",
 		DisplayName: driverName + " app",
 		Driver:      driverName,
-		Refs:        map[string]string{runtime.GOOS: driverName + ".package"},
+		Refs:        map[string]string{hostOSFn(): driverName + ".package"},
 	}
 }
 
@@ -31,7 +30,7 @@ func TestPartitionRealizerLanes_ExplicitPackageDriversNeverReachNix(t *testing.T
 	wingetApp := unsupportedHostDriverApp("winget")
 	chocoApp := unsupportedHostDriverApp("chocolatey")
 
-	brew, unsupported, realizerApps := partitionRealizerLanes([]manifest.App{nixApp, wingetApp, chocoApp})
+	brew, unsupported, realizerApps := partitionRealizerLanes([]manifest.App{nixApp, wingetApp, chocoApp}, hostOSFn())
 
 	if len(brew) != 0 {
 		t.Fatalf("brew apps = %+v, want none", brew)
@@ -112,7 +111,7 @@ func TestRunVerifyRealizer_UnsupportedDriverIsVisibleSkip(t *testing.T) {
 }
 
 func TestRunApply_RealizerConsentFollowsOpeningPlanPhase(t *testing.T) {
-	path := writeLaneManifest(t, fmt.Sprintf(`{"id":"ripgrep","refs":{"%s":"nixpkgs#ripgrep"}}`, runtime.GOOS))
+	path := writeLaneManifest(t, fmt.Sprintf(`{"id":"ripgrep","refs":{"%s":"nixpkgs#ripgrep"}}`, hostOSFn()))
 	fr := &fakeRealizer{}
 	origBootstrap := bootstrapBackendsFn
 	origEmitter := newApplyEmitterFn
@@ -176,7 +175,7 @@ func TestRunApply_RealizerDryRunNeverMutatesBackendBootstrap(t *testing.T) {
 		{name: "explicit bootstrap authorization", authorize: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			path := writeLaneManifest(t, fmt.Sprintf(`{"id":"ripgrep","refs":{"%s":"nixpkgs#ripgrep"}}`, runtime.GOOS))
+			path := writeLaneManifest(t, fmt.Sprintf(`{"id":"ripgrep","refs":{"%s":"nixpkgs#ripgrep"}}`, hostOSFn()))
 			fr := &fakeRealizer{}
 			installCalls, verifyCalls := 0, 0
 			bs := &bootstrap.Bootstrapper{

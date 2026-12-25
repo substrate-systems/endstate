@@ -5,8 +5,11 @@ package validationharness
 
 import (
 	"archive/zip"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
+	"path"
 	"reflect"
 	"sort"
 	"strings"
@@ -23,6 +26,25 @@ func inspectCaptureContractArtifact(runtime *scenarioRuntime, zipPath string) (c
 		runtime.validationContext().ValidateSandboxPath(zipPath) != nil || !fixtureContained(runtime.Root, zipPath) {
 		return captureContractEvidence{}, fail(CodeIsolationFailure, "capture", "artifact", "capture contract artifact left validation authority")
 	}
+	if runtime.CapturePlan.generationPlan != nil {
+		adapter, failure := captureContractGenerationRuntime(runtime)
+		if failure != nil {
+			return captureContractEvidence{}, failure
+		}
+		evidence, failure := inspectGenerationCaptureArtifact(adapter, zipPath)
+		if failure != nil {
+			return captureContractEvidence{}, failure
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(manifest.StripJsoncComments(evidence.V2.Entries["manifest.jsonc"]), &fields) != nil || !captureContractVerifierProjectionExact(fields["verify"], runtime) {
+			return captureContractEvidence{}, fail(CodeArtifactContract, "capture", "manifest.verify", "flat schema-v3 verifier differs from production")
+		}
+		count := len(evidence.V2.Capture.PayloadManifest)
+		return captureContractEvidence{ArtifactPath: zipPath, AssertionCounts: map[string]int{
+			validationmatrix.AssertionCaptured: count, validationmatrix.AssertionContent: count,
+			validationmatrix.AssertionPayload: count, validationmatrix.AssertionProvenance: 1,
+		}}, nil
+	}
 	info, err := os.Lstat(zipPath)
 	if err != nil || safepath.IsLinkOrReparse(info) || !info.Mode().IsRegular() {
 		return captureContractEvidence{}, fail(CodeArtifactContract, "capture", "artifact", "capture contract artifact is absent, linked, or not regular")
@@ -34,10 +56,9 @@ func inspectCaptureContractArtifact(runtime *scenarioRuntime, zipPath string) (c
 	if len(runtime.CapturePlan.Targets) == 0 || len(entries) != len(runtime.CapturePlan.Targets)+2 {
 		return captureContractEvidence{}, fail(CodeArtifactContract, "capture", "artifact", "capture contract ZIP does not contain the exact payload set")
 	}
-	expectedPayloads := captureContractPayloadPaths(runtime)
 	expectedPayloadKeys := make(map[string]struct{}, len(runtime.CapturePlan.Targets))
-	for _, payload := range expectedPayloads {
-		expectedPayloadKeys[strings.ToLower(payload)] = struct{}{}
+	for _, target := range runtime.CapturePlan.Targets {
+		expectedPayloadKeys[strings.ToLower(captureContractArtifactFile(runtime, target))] = struct{}{}
 	}
 	if !captureContractArtifactNamesExact(zipPath, captureContractArtifactNames(runtime)...) {
 		return captureContractEvidence{}, fail(CodeArtifactContract, "capture", "artifact", "capture contract ZIP member casing or portable names are not exact")
@@ -53,7 +74,7 @@ func inspectCaptureContractArtifact(runtime *scenarioRuntime, zipPath string) (c
 		}
 	}
 	for _, target := range runtime.CapturePlan.Targets {
-		payload, exists := entries[strings.ToLower(v1ArtifactPayloadPath(runtime.Module.ID, target.Destination))]
+		payload, exists := entries[strings.ToLower(captureContractArtifactFile(runtime, target))]
 		if !exists || !reflect.DeepEqual(payload, target.Content) {
 			return captureContractEvidence{}, fail(CodeArtifactContract, "capture", target.Coordinate, "capture contract ZIP lacks the exact deterministic payload")
 		}
@@ -71,15 +92,31 @@ func inspectCaptureContractArtifact(runtime *scenarioRuntime, zipPath string) (c
 	}}, nil
 }
 
+func validateSelectedCaptureOrigin(fields map[string]json.RawMessage) *Failure {
+	if captureOS, ok := liveRawString(fields["captureOs"]); !ok || captureOS != "windows" {
+		return fail(CodeArtifactContract, "capture", "manifest.captureOs", "capture host does not match the Windows scenario")
+	}
+	if string(fields["additiveOnly"]) != "true" {
+		return fail(CodeArtifactContract, "capture", "manifest.additiveOnly", "a selected capture must not authorize removals")
+	}
+	return nil
+}
+
 func validateCaptureContractManifest(runtime *scenarioRuntime, raw []byte) *Failure {
 	var fields map[string]json.RawMessage
 	clean := manifest.StripJsoncComments(raw)
-	wantFields := []string{"version", "name", "captured", "apps", "verify", "configModules"}
+	wantFields := []string{"version", "name", "captured", "captureOs", "additiveOnly", "apps", "configModules"}
+	if len(captureContractVerifies(runtime)) != 0 {
+		wantFields = append(wantFields, "verify")
+	}
 	if len(runtime.CapturePlan.Restores) != 0 {
 		wantFields = append(wantFields, "restore")
 	}
 	if rejectDuplicateJSONFields(clean) != nil || json.Unmarshal(clean, &fields) != nil || !exactRawFields(fields, wantFields...) {
 		return fail(CodeArtifactContract, "capture", "manifest", "capture contract manifest has a foreign, absent, or explicitly empty legacy field")
+	}
+	if failure := validateSelectedCaptureOrigin(fields); failure != nil {
+		return failure
 	}
 	var version int
 	var name, capturedAt string
@@ -116,13 +153,26 @@ func validateCaptureContractManifest(runtime *scenarioRuntime, raw []byte) *Fail
 	return nil
 }
 
+// captureContractVerifies gives the checks that a save of the fixture has. The fixture has
+// every file that the module captures.
+func captureContractVerifies(runtime *scenarioRuntime) []manifest.VerifyEntry {
+	var want []manifest.VerifyEntry
+	for _, verifier := range runtime.CapturePlan.Verifiers {
+		if mod := runtime.Module; mod != nil && mod.ChecksSettings(verifier) && !mod.Brings(verifier, func(string) bool { return true }) {
+			continue
+		}
+		want = append(want, manifest.VerifyEntry{Type: verifier.Type, Command: verifier.Command, Path: verifier.Path, ValueName: verifier.ValueName, ValueType: verifier.ValueType, Data: verifier.Data})
+	}
+	return want
+}
+
 func captureContractVerifierProjectionExact(raw json.RawMessage, runtime *scenarioRuntime) bool {
 	if runtime == nil || runtime.CapturePlan == nil {
 		return false
 	}
-	want := make([]manifest.VerifyEntry, 0, len(runtime.CapturePlan.Verifiers))
-	for _, verifier := range runtime.CapturePlan.Verifiers {
-		want = append(want, manifest.VerifyEntry{Type: verifier.Type, Command: verifier.Command, Path: verifier.Path, ValueName: verifier.ValueName, ValueType: verifier.ValueType, Data: verifier.Data})
+	want := captureContractVerifies(runtime)
+	if len(want) == 0 {
+		return len(raw) == 0
 	}
 	encoded, err := json.Marshal(want)
 	if err != nil {
@@ -180,11 +230,41 @@ func captureContractModuleName(runtime *scenarioRuntime) string {
 	return strings.TrimPrefix(runtime.Module.ID, "apps.")
 }
 
+// captureContractArtifactFile is the one file that a target puts into the save.
+func captureContractArtifactFile(runtime *scenarioRuntime, target CaptureContractTarget) string {
+	payload := v1ArtifactPayloadPath(runtime.Module.ID, target.Destination)
+	if target.Directory {
+		payload += "/" + target.Included
+	}
+	return payload
+}
+
 func captureContractArtifactNames(runtime *scenarioRuntime) []string {
 	moduleDirectory := "configs/" + captureContractModuleName(runtime) + "/"
-	payloads := append([]string(nil), captureContractPayloadPaths(runtime)...)
-	sort.Strings(payloads)
-	return append(append([]string{"configs/", moduleDirectory}, payloads...), "manifest.jsonc", "metadata.json")
+	members := map[string]struct{}{}
+	for _, target := range runtime.CapturePlan.Targets {
+		file := captureContractArtifactFile(runtime, target)
+		members[file] = struct{}{}
+		if !target.Directory {
+			continue
+		}
+		folder := v1ArtifactPayloadPath(runtime.Module.ID, target.Destination)
+		for parent := path.Dir(file); strings.HasPrefix(parent+"/", folder+"/"); parent = path.Dir(parent) {
+			members[parent+"/"] = struct{}{}
+		}
+		for _, relative := range target.Retained {
+			members[folder+"/"+relative+"/"] = struct{}{}
+		}
+	}
+	names := make([]string, 0, len(members))
+	for name := range members {
+		names = append(names, name)
+	}
+	// The engine walks each folder in the order of its names, so a folder sorts
+	// by its name alone, before the slash.
+	walked := func(name string) string { return strings.ReplaceAll(name, "/", "\x00") }
+	sort.Slice(names, func(left, right int) bool { return walked(names[left]) < walked(names[right]) })
+	return append(append([]string{"configs/", moduleDirectory}, names...), "manifest.jsonc", "metadata.json")
 }
 
 func captureContractArtifactNamesExact(zipPath string, expected ...string) bool {
@@ -202,4 +282,44 @@ func captureContractArtifactNamesExact(zipPath string, expected ...string) bool 
 		}
 	}
 	return true
+}
+
+// The capture-contract adapter shares generation artifact checks without
+// claiming generation-v2 validation, restore, or migration proof.
+func captureContractGenerationRuntime(runtime *scenarioRuntime) (*scenarioRuntime, *Failure) {
+	if runtime == nil || runtime.Module == nil || !runtime.Module.UsesImplicitConfigGeneration() || runtime.CapturePlan == nil || runtime.CapturePlan.generationPlan == nil {
+		return nil, fail(CodeGenerationContract, "capture", "plan", "flat schema-v3 generation authority is absent")
+	}
+	pinned := runtime.CapturePlan.generationPlan
+	if pinned.Instance.ID == "" {
+		return nil, fail(CodeGenerationContract, "capture", "instance", "flat schema-v3 instance was not bound during fixture planning")
+	}
+	plan := &V2FixturePlan{context: runtime.validationContext(), Instance: pinned.Instance, TargetInstance: pinned.Instance,
+		CaptureID: bundle.CaptureID(pinned.Module.ID, pinned.Set.ID, pinned.Instance.ID),
+		Compiled:  v2CompiledFixture{ModuleID: pinned.Module.ID, ModuleRevision: pinned.Module.Revision, Set: *pinned.Set, Generation: *pinned.Generation, TargetGeneration: *pinned.Generation},
+	}
+	for _, target := range runtime.CapturePlan.Targets {
+		fixture := V2FixtureTarget{Coordinate: target.Coordinate, Authored: target.AuthoredSource, Destination: target.Destination, Resolved: target.Resolved, Optional: target.Optional,
+			Members: []V2FixtureFile{{Relative: ".", Path: target.Resolved, Captured: target.Content}},
+		}
+		plan.CaptureTargets = append(plan.CaptureTargets, fixture)
+		plan.Targets = append(plan.Targets, fixture)
+	}
+	adapter := *runtime
+	adapter.V2Plan = plan
+	return &adapter, nil
+}
+
+func expectedCaptureContractGeneration(runtime *scenarioRuntime) (manifest.ConfigCapture, *Failure) {
+	pinned := runtime.CapturePlan.generationPlan
+	projected, err := bundle.ProjectCapturePlanningManifest(nil, nil, []bundle.ConfigSetCapturePlan{*pinned})
+	if err != nil || len(projected.ConfigCaptures) != 1 {
+		return manifest.ConfigCapture{}, fail(CodeGenerationContract, "capture", "plan", "flat schema-v3 capture projection failed")
+	}
+	capture := projected.ConfigCaptures[0]
+	for _, target := range runtime.CapturePlan.Targets {
+		digest := sha256.Sum256(target.Content)
+		capture.PayloadManifest = append(capture.PayloadManifest, manifest.PayloadManifestEntry{RelativePath: target.Destination, Size: int64(len(target.Content)), SHA256: fmt.Sprintf("%x", digest)})
+	}
+	return capture, nil
 }

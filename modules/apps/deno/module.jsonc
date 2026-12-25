@@ -1,0 +1,24 @@
+{
+  "id": "apps.deno",
+  "displayName": "Deno",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["DenoLand.Deno"],
+    "exe": ["deno.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "deno" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "deno" }
+    }
+  }
+}

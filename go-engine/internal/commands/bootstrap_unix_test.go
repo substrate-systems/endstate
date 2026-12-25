@@ -71,6 +71,43 @@ func TestRunBootstrap_UnixInstallsBinaryAndSymlink(t *testing.T) {
 	}
 }
 
+func TestRunBootstrap_UnixInstallsRuntimeData(t *testing.T) {
+	_, xdg := setupUnixHome(t)
+	source := t.TempDir()
+	seedCatalog(t, source, "example")
+	runtimeFiles := []string{
+		"modules/windows-settings/example/module.jsonc",
+		"catalog/packages/example.jsonc",
+		"catalog/home-manager/registry.jsonc",
+		"bundles/example.jsonc",
+	}
+	for _, rel := range runtimeFiles {
+		path := filepath.Join(source, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(rel), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	data, ierr := RunBootstrap(BootstrapFlags{RepoRoot: source})
+	if ierr != nil {
+		t.Fatalf("RunBootstrap returned error: %v", ierr)
+	}
+	bd := data.(*BootstrapData)
+	if len(bd.CatalogInstalled) != 4 {
+		t.Errorf("catalogInstalled = %v, want modules, payload, catalog and bundles", bd.CatalogInstalled)
+	}
+	for _, rel := range runtimeFiles {
+		path := filepath.Join(xdg, "endstate", "bin", filepath.FromSlash(rel))
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != rel {
+			t.Errorf("installed %s = %q, err = %v", rel, got, err)
+		}
+	}
+}
+
 func TestRunBootstrap_UnixDefaultsToLocalShareWhenXDGUnset(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -127,9 +164,7 @@ func TestRunBootstrap_UnixIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestRunBootstrap_UnixRePointsExistingNonSymlink verifies that a pre-existing
-// regular file at the symlink target is replaced (never nested or errored on).
-func TestRunBootstrap_UnixRePointsExistingNonSymlink(t *testing.T) {
+func TestRunBootstrap_PreservesUnrelatedUserCommand(t *testing.T) {
 	home, _ := setupUnixHome(t)
 
 	binDir := filepath.Join(home, ".local", "bin")
@@ -141,15 +176,10 @@ func TestRunBootstrap_UnixRePointsExistingNonSymlink(t *testing.T) {
 		t.Fatalf("setup stale file: %v", err)
 	}
 
-	if _, ierr := RunBootstrap(BootstrapFlags{}); ierr != nil {
-		t.Fatalf("RunBootstrap returned error: %v", ierr)
+	if _, ierr := RunBootstrap(BootstrapFlags{}); ierr == nil {
+		t.Fatal("expected a command conflict")
 	}
-
-	info, err := os.Lstat(shimPath)
-	if err != nil {
-		t.Fatalf("shim missing: %v", err)
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		t.Error("expected the stale regular file to be replaced by a symlink")
+	if data, err := os.ReadFile(shimPath); err != nil || string(data) != "stale" {
+		t.Fatal("the pre-existing user command changed")
 	}
 }

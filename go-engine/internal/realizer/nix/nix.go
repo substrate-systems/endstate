@@ -12,14 +12,21 @@ package nix
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
 // Runner executes `nix <args...>` and returns captured stdout/stderr, the
@@ -36,15 +43,17 @@ type ScriptRunner func(path string, args ...string) (stdout, stderr []byte, exit
 
 // Backend implements realizer.Realizer over the Nix CLI.
 type Backend struct {
+	prepared []realizer.Installable
+	rootDirs []string
+	// Script executes an activation script; nil selects the native process.
+	Script ScriptRunner
 	// Profile is the Endstate-managed nix profile path.
 	Profile string
 	// Pin is the base flakeref a bare attribute is expanded against (e.g.
 	// "nixpkgs" or a rev-pinned "github:NixOS/nixpkgs/<rev>").
 	Pin string
-	// HomePin is the pinned home-manager flakeref the engine runs the
-	// home-manager CLI from (`nix run <HomePin> -- switch`), so the user never
-	// installs home-manager. Overridable via ENDSTATE_HOME_MANAGER_PIN; mirrors
-	// Pin/ENDSTATE_NIXPKGS_PIN.
+	// HomePin exposes the Home Manager input paired with the release's Nixpkgs
+	// input. Generated configurations use ENDSTATE_HOME_MANAGER_PIN when set.
 	HomePin string
 	// Run executes nix; defaults to the real exec runner.
 	Run Runner
@@ -56,10 +65,6 @@ type Backend struct {
 	// Tests (in-package) set this to drive Realize's atomicity detection
 	// hermetically without a real generation switch.
 	genFn func() int
-	// homeGenFn overrides home-manager generation reading; nil means read the
-	// home-manager profile symlink. Tests set it so ActivateHome's success path
-	// is exercised hermetically without a real home-manager switch.
-	homeGenFn func() int
 }
 
 // gen returns the active generation number, via genFn when set (tests) else by
@@ -87,37 +92,41 @@ func DefaultProfile() string {
 	if p := os.Getenv("ENDSTATE_NIX_PROFILE"); p != "" {
 		return p
 	}
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "state")
+	return filepath.Join(profileStateHome(), "endstate", "nix-profile")
+}
+
+// Profile locations use native host paths and ignore relative XDG roots.
+func profileStateHome() string {
+	if base := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(base) {
+		return base
 	}
-	return filepath.Join(base, "endstate", "nix-profile")
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "state")
 }
 
 func defaultPin() string {
 	if p := os.Getenv("ENDSTATE_NIXPKGS_PIN"); p != "" {
 		return p
 	}
-	// Default base flakeref. For full reproducibility a production pin is a
-	// rev-locked "github:NixOS/nixpkgs/<rev>"; the registry "nixpkgs" is the
-	// pragmatic default (on Determinate Nix it resolves via the pinned weekly
-	// registry).
-	return "nixpkgs"
+	inputs, err := releaseinputs.Load()
+	if err != nil {
+		panic(fmt.Sprintf("invalid embedded Nix input manifest: %v", err))
+	}
+	return inputs.Nixpkgs.FlakeRef
 }
 
-// defaultHomePin returns the pinned home-manager flakeref the engine runs the
-// home-manager CLI from, overridable via ENDSTATE_HOME_MANAGER_PIN (mirrors
-// ENDSTATE_NIXPKGS_PIN). The default tracks the home-manager flake's default
-// branch; a production deployment pins a rev or release branch
-// ("github:nix-community/home-manager/<rev|release>") for full reproducibility.
-// This pin only selects the home-manager CLI binary — the user's flake supplies
-// its own home-manager library and nixpkgs.
+// defaultHomePin selects the Home Manager input for generated configurations.
+// The release owns its compatible revision-locked pair; an environment override
+// remains inspectable in the generated configuration's effective resolution.
 func defaultHomePin() string {
 	if p := os.Getenv("ENDSTATE_HOME_MANAGER_PIN"); p != "" {
 		return p
 	}
-	return "github:nix-community/home-manager"
+	inputs, err := releaseinputs.Load()
+	if err != nil {
+		panic(fmt.Sprintf("invalid embedded Nix input manifest: %v", err))
+	}
+	return inputs.HomeManager.FlakeRef
 }
 
 // nixArgs returns the full nix argv with the experimental features the
@@ -143,11 +152,8 @@ func nixArgs(args []string) []string {
 // nixBin resolves the nix binary: ENDSTATE_NIX_BIN, else PATH, else the
 // Determinate default install location.
 func nixBin() string {
-	if p := os.Getenv("ENDSTATE_NIX_BIN"); p != "" {
+	if p := bootstrap.NixBinary(); p != "" {
 		return p
-	}
-	if _, err := exec.LookPath("nix"); err == nil {
-		return "nix"
 	}
 	return "/nix/var/nix/profiles/default/bin/nix"
 }
@@ -177,6 +183,9 @@ func defaultRunner(args ...string) ([]byte, []byte, int, error) {
 // same exit/err convention as defaultRunner.
 func defaultScriptRunner(path string, args ...string) ([]byte, []byte, int, error) {
 	cmd := exec.Command(path, args...)
+	// Home Manager's native driver 0 owns its profile at writeBoundary. Preserve
+	// ambient driver hooks and set only its supported backup variable per process.
+	cmd.Env = append(os.Environ(), "HOME_MANAGER_BACKUP_EXT=endstate-backup")
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
@@ -194,6 +203,9 @@ func defaultScriptRunner(path string, args ...string) ([]byte, []byte, int, erro
 // execScript runs a store-path script via runScript when set (tests) else the
 // real exec runner.
 func (b *Backend) execScript(path string, args ...string) ([]byte, []byte, int, error) {
+	if b.Script != nil {
+		return b.Script(path, args...)
+	}
 	if b.runScript != nil {
 		return b.runScript(path, args...)
 	}
@@ -209,12 +221,41 @@ func (b *Backend) ResolveInstallable(ref string) string {
 	if strings.Contains(r, "#") {
 		return r
 	}
-	for _, scheme := range []string{"github:", "git+", "path:", "flake:", "tarball:", "file:", "/", "."} {
-		if strings.HasPrefix(r, scheme) {
-			return r
-		}
+	// The URI parser recognises schemes without maintaining a second Nix
+	// protocol registry. Native Nix still validates the complete installable.
+	if parsed, err := url.Parse(r); err == nil && parsed.Scheme != "" {
+		return r
+	}
+	if strings.HasPrefix(r, "/") || strings.HasPrefix(r, ".") {
+		return r
 	}
 	return b.Pin + "#" + r
+}
+
+// bareRef returns the bare attribute that names an installed package: a saved manifest
+// records the pinned source, and a request without one means the same package at the
+// revision that is installed. It is "" for a package of another source.
+func (b *Backend) bareRef(r *realizer.InputResolution) string {
+	if r == nil {
+		return ""
+	}
+	source, attribute, _ := strings.Cut(r.ExpandedRef, "#")
+	if repository := flakeRepository(source); repository == "" || repository != flakeRepository(b.Pin) {
+		return ""
+	}
+	return attribute
+}
+
+// flakeRepository returns the GitHub repository of a flakeref without its revision, or ""
+// for every other form, and for a folder or another host that the query names.
+func flakeRepository(ref string) string {
+	path, query, _ := strings.Cut(ref, "?")
+	path, github := strings.CutPrefix(path, "github:")
+	parts := strings.SplitN(path, "/", 3)
+	if !github || len(parts) < 2 || strings.Contains(query, "dir=") || strings.Contains(query, "host=") {
+		return ""
+	}
+	return strings.ToLower(parts[0] + "/" + parts[1])
 }
 
 // generation reads the active generation number from the profile symlink
@@ -241,14 +282,18 @@ func (b *Backend) Current() (realizer.Set, error) {
 		return empty, classify(-1, parseInternalJSON(stderr), false)
 	}
 	if exit != 0 {
-		// A profile that does not exist yet lists as empty rather than an error.
-		return empty, nil
+		return empty, &realizer.Error{Code: envelope.ErrRealizerUnavailable, Stage: "inventory", Subcode: "profile_read"}
 	}
 	set, perr := parseProfileList(stdout)
-	if perr != nil {
-		return empty, nil
+	if perr != nil || len(bytes.TrimSpace(stdout)) == 0 {
+		return empty, &realizer.Error{Code: envelope.ErrRealizerUnavailable, Stage: "inventory", Subcode: "profile_json"}
 	}
 	set.Generation = b.generation()
+	provision.BindResolutions(set, b.prepared)
+	for key, element := range set.Elements {
+		element.DefaultRef = b.bareRef(element.Resolution)
+		set.Elements[key] = element
+	}
 	return set, nil
 }
 
@@ -256,13 +301,15 @@ func (b *Backend) Current() (realizer.Set, error) {
 // without mutating state. An installable is considered present when its leaf
 // attribute matches an installed element name or attrPath.
 func (b *Backend) Plan(desired []realizer.Installable) (realizer.Diff, error) {
+	// A read-only preview compares requested identities with local evidence.
+	// Apply prepares immutable inputs before it mutates the profile.
 	cur, err := b.Current()
 	if err != nil {
 		return realizer.Diff{}, err
 	}
 	var d realizer.Diff
 	for _, ins := range desired {
-		if isPresent(cur, ins.Ref) {
+		if installablePresent(cur, ins) {
 			d.Present = append(d.Present, ins)
 		} else {
 			d.ToAdd = append(d.ToAdd, ins)
@@ -277,11 +324,11 @@ func isPresent(set realizer.Set, ref string) bool {
 	if leaf == "" {
 		return false
 	}
-	if _, ok := set.Elements[leaf]; ok {
+	if element, ok := set.Elements[leaf]; ok && element.ID == "" {
 		return true
 	}
 	for _, e := range set.Elements {
-		if e.Name == leaf || attrLeaf(e.AttrPath) == leaf {
+		if e.ID == "" && (e.Name == leaf || attrLeaf(e.AttrPath) == leaf) {
 			return true
 		}
 	}
@@ -289,9 +336,11 @@ func isPresent(set realizer.Set, ref string) bool {
 }
 
 // Realize adds the given installables in one `nix profile add`, an atomic
-// generation switch. It receives only the to-add set. On any failure the prior
-// generation is left intact (spike-confirmed) and Result.Err carries the
-// classified engine code.
+// generation switch. It receives only the to-add set. A failed add leaves the
+// prior generation intact (spike-confirmed). When the failure belongs to single
+// packages, Realize leaves exactly those out, lists them in Result.Failed and
+// adds the rest, so a run still makes at most one generation. Otherwise
+// Result.Err carries the classified engine code for the whole set.
 func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error) {
 	res := realizer.Result{FromGeneration: -1, ToGeneration: -1}
 	if len(toAdd) == 0 {
@@ -301,35 +350,258 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 		return res, nil
 	}
 
+	if needsPreparation(toAdd) {
+		defer func() { b.FinalizePreparation(res.Advanced) }()
+		var err error
+		toAdd, err = b.Prepare(toAdd)
+		if err != nil {
+			if rerr, ok := err.(*realizer.Error); ok {
+				res.Err = rerr
+				return res, nil
+			}
+			return res, err
+		}
+	}
+	// Only this backend's native preflight authorizes a profile mutation. A
+	// foreign DTO must be prepared first; otherwise the caller retries explicitly.
+	for _, item := range toAdd {
+		owned := false
+		for _, prepared := range b.prepared {
+			if item.ID == prepared.ID && item.Ref == prepared.Ref && item.AllowUnfree == prepared.AllowUnfree && item.Resolution == prepared.Resolution {
+				owned = true
+				break
+			}
+		}
+		if !owned {
+			res.Err = unresolved(fmt.Errorf("mutation has no prepared native resolution"))
+			return res, nil
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(b.Profile), 0o755); err != nil {
 		res.Err = &realizer.Error{Code: envelope.ErrInternalError, Subcode: "profile-dir", Stage: "commit", Raw: err.Error()}
 		return res, nil
 	}
 
+	// Each round learns a build failure or a conflict that it did not know, so
+	// the loop ends. The set follows from what is known, in request order: the
+	// first of two conflicting packages stays, and one stays out only while the
+	// package that blocks it is in.
+	known := setKnowledge{failed: map[int]realizer.ItemFailure{}, conflicts: map[[2]int]*realizer.Error{}}
+	var remaining []int
+	for {
+		remaining, res.Failed = known.settle(toAdd)
+		if len(remaining) == 0 {
+			break
+		}
+		items := make([]realizer.Installable, len(remaining))
+		for i, position := range remaining {
+			items[i] = toAdd[position]
+		}
+		res.Err = nil
+		p, err := b.add(items, &res)
+		if err != nil {
+			res.Err = err
+			return res, nil
+		}
+		if res.Err == nil || res.Advanced || !b.learn(&known, toAdd, remaining, p, res.Err) {
+			break
+		}
+	}
+	if !res.Advanced {
+		// Nothing was installed, so only the failures of single packages stand.
+		res.Failed = known.failed
+	}
+
+	if res.Advanced {
+		for _, position := range remaining {
+			if err := b.observeOutputs(toAdd[position].Resolution); err != nil {
+				res.Err = &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "output-provenance", Stage: "commit", Raw: err.Error()}
+				break
+			}
+		}
+	}
+	cur, _ := b.Current()
+	res.After = cur
+	return res, nil
+}
+
+// setKnowledge is what failed adds showed about the requested packages, by
+// position in the request.
+type setKnowledge struct {
+	// failed holds each package that fails whatever else is in the set.
+	failed map[int]realizer.ItemFailure
+	// conflicts holds pairs that cannot be in one profile, the earlier one first.
+	conflicts map[[2]int]*realizer.Error
+}
+
+// settle returns the packages to add and why each other one stays out.
+func (k setKnowledge) settle(items []realizer.Installable) ([]int, map[int]realizer.ItemFailure) {
+	var in []int
+	out := map[int]realizer.ItemFailure{}
+next:
+	for i := range items {
+		if failure, bad := k.failed[i]; bad {
+			out[i] = failure
+			continue
+		}
+		for _, earlier := range in {
+			if err := k.conflicts[[2]int{earlier, i}]; err != nil {
+				out[i] = realizer.ItemFailure{Err: err, ConflictsWith: items[earlier].Ref}
+				continue next
+			}
+		}
+		in = append(in, i)
+	}
+	return in, out
+}
+
+// add runs one `nix profile add` over items and records the generation change
+// and the classified failure in res. It returns an error only when an item has
+// no usable prepared identity.
+func (b *Backend) add(items []realizer.Installable, res *realizer.Result) (parsedLog, *realizer.Error) {
+	args := []string{"profile", "add", "--profile", b.Profile}
+	for _, ins := range items {
+		mutation, err := mutationRef(ins)
+		if err != nil {
+			return parsedLog{}, unresolved(err)
+		}
+		args = append(args, mutation)
+	}
 	before := b.gen()
 	res.FromGeneration = before
-
-	args := []string{"profile", "add", "--profile", b.Profile}
-	for _, ins := range toAdd {
-		args = append(args, b.ResolveInstallable(ins.Ref))
-	}
-	args = append(args, "--log-format", "internal-json")
-
-	_, stderr, exit, err := b.Run(args...)
+	_, stderr, exit, err := b.Run(append(args, "--log-format", "internal-json")...)
 	p := parseInternalJSON(stderr)
 	if err != nil { // spawn failure
 		res.Err = classify(-1, p, false)
-		return res, nil
+		return p, nil
 	}
-
 	after := b.gen()
 	res.ToGeneration = after
 	res.Advanced = after > before
 	if exit != 0 || !res.Advanced {
 		res.Err = classify(exit, p, res.Advanced)
 	}
+	return p, nil
+}
 
-	cur, _ := b.Current()
-	res.After = cur
-	return res, nil
+func mutationRef(ins realizer.Installable) (string, error) {
+	r := ins.Resolution
+	source := strings.TrimPrefix(r.WrapperURL, "path:")
+	if !storePath(source) || !strings.HasPrefix(r.AttrPath, "packages."+nixSystem()+".p") || len(r.Outputs) == 0 {
+		return "", fmt.Errorf("invalid prepared native identity")
+	}
+	_, attr, _ := strings.Cut(r.AttrPath, "packages."+nixSystem()+".")
+	mutation := r.WrapperURL + "#" + attr + "^" + strings.Join(r.Outputs, ",")
+	if mutation != r.MutationRef {
+		return "", fmt.Errorf("prepared mutation reference changed")
+	}
+	return mutation, nil
+}
+
+// learn records which packages of set caused a failed add, and reports whether it
+// found any. Only a failure that belongs to a package is searched: a daemon,
+// permission, network or store failure would meet every package, so nothing is
+// blamed and the set fails.
+func (b *Backend) learn(known *setKnowledge, items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
+	if failure.Subcode == "collision" { // needs no connection
+		return known.learnConflict(items, set, p, failure)
+	}
+	if p.offline() && failure.Code == envelope.ErrInstallFailed && failure.Subcode != "store" {
+		failure.Subcode = "network"
+		return false
+	}
+	switch failure.Subcode {
+	case "build", "eval", "":
+	default:
+		return false
+	}
+	if failure.Code != envelope.ErrInstallFailed {
+		return false
+	}
+	failed := map[int]realizer.ItemFailure{}
+	for _, position := range set {
+		mutation, err := mutationRef(items[position])
+		if err != nil {
+			return false
+		}
+		_, stderr, exit, err := b.Run("build", "--no-link", mutation, "--log-format", "internal-json")
+		if err != nil {
+			return false
+		}
+		if exit == 0 {
+			continue
+		}
+		log := parseInternalJSON(stderr)
+		own := classify(exit, log, false)
+		if own.Code != envelope.ErrInstallFailed || own.Subcode == "network" || own.Subcode == "store" || log.offline() {
+			return false // the backend failed during the search, which proves nothing
+		}
+		switch {
+		case log.warned("network"):
+			own.Subcode = "network" // the connection can be the cause of this one
+		case own.Subcode == "":
+			own.Subcode = "build"
+		}
+		failed[position] = realizer.ItemFailure{Err: own}
+	}
+	for position, own := range failed {
+		known.failed[position] = own
+	}
+	return len(failed) > 0
+}
+
+// conflictPaths captures the two files that Nix names in a file conflict.
+var conflictPaths = regexp.MustCompile(`(?s)already provides the following file:\s*"?(/nix/store/[^/\s"]+)/.*?from the new package:\s*"?(/nix/store/[^/\s"]+)/`)
+
+// learnConflict records the package to leave out of a file conflict. Nix orders
+// the two by profile element name, so its "new" package can be the one that is
+// already installed. The installed one stays; of two requested packages the
+// later one is left out.
+func (k *setKnowledge) learnConflict(items []realizer.Installable, set []int, p parsedLog, failure *realizer.Error) bool {
+	paths := conflictPaths.FindStringSubmatch(strings.Join(p.errorMsgs, "\n"))
+	if paths == nil {
+		return false
+	}
+	owner := func(storePath string) int {
+		for _, position := range set {
+			for _, output := range items[position].Resolution.OutputPaths {
+				if output == storePath {
+					return position
+				}
+			}
+		}
+		return -1
+	}
+	later, earlier, earlierPath := owner(paths[1]), owner(paths[2]), paths[2]
+	if later < earlier {
+		later, earlier, earlierPath = earlier, later, paths[1]
+	}
+	switch {
+	case later == earlier: // neither is requested, or one package names both files
+		return false
+	case earlier < 0:
+		_, name, _ := strings.Cut(path.Base(earlierPath), "-")
+		k.failed[later] = realizer.ItemFailure{Err: failure, ConflictsWithInstalled: name}
+	default:
+		k.conflicts[[2]int{earlier, later}] = failure
+	}
+	return true
+}
+
+func needsPreparation(items []realizer.Installable) bool {
+	for _, item := range items {
+		if item.Resolution == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func installablePresent(set realizer.Set, ins realizer.Installable) bool {
+	for _, element := range set.Elements {
+		if realizer.Matches(element, ins) {
+			return true
+		}
+	}
+	return isPresent(set, ins.Ref)
 }

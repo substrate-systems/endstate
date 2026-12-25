@@ -1,0 +1,25 @@
+{
+  "id": "apps.nodejs",
+  "displayName": "Node.js",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["OpenJS.NodeJS"],
+    "exe": ["node.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "node" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "nodejs" },
+      "equivalents": { "apt": ["nodejs", "npm"], "dnf": ["nodejs", "npm"], "pacman": ["nodejs", "npm"] }
+    }
+  }
+}

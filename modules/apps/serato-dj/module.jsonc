@@ -23,31 +23,12 @@
 
   "capture": {
     "files": [
-      // Application preferences and settings
-      { "source": "%APPDATA%\\Serato\\Serato DJ Pro", "dest": "apps/serato-dj/Serato DJ Pro", "optional": true },
-
-      // _Serato_ folder under Music: crates, cue points, waveform data, smart crates
-      // NOTE: This folder can be very large if waveform overview data is present;
-      // cache sub-folders are excluded via excludeGlobs below.
-      { "source": "%USERPROFILE%\\Music\\_Serato_", "dest": "apps/serato-dj/_Serato_", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Waveform cache (large binary blobs, rebuilt on analysis)
-      "**\\_Serato_\\PlugIns\\**",
-      "**\\_Serato_\\BPMCache\\**",
-      "**\\_Serato_\\Waveforms\\**",
-      "**\\_Serato_\\Soundswitch\\**",
-      // Crash and diagnostic logs
-      "**\\Logs\\**",
-      "**\\log\\**",
-      "**\\*.log",
-      "**\\*.dmp",
-      // Temporary and lock files
-      "**\\*.tmp",
-      "**\\*.lock",
-      // Serato DJ scratch/temp recordings
-      "**\\Recording\\**",
-      "**\\Recordings\\**"
+      // List of the tracks in the library
+      { "source": "%USERPROFILE%\\Music\\_Serato_\\database V2", "dest": "apps/serato-dj/database V2", "optional": true },
+      // Crates: one file for each
+      { "source": "%USERPROFILE%\\Music\\_Serato_\\Subcrates", "dest": "apps/serato-dj/Subcrates", "optional": true },
+      // Smart crates: one file for each
+      { "source": "%USERPROFILE%\\Music\\_Serato_\\SmartCrates", "dest": "apps/serato-dj/SmartCrates", "optional": true }
     ]
   },
 
@@ -63,5 +44,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Serato DJ Pro application settings (%APPDATA%\\Serato\\Serato DJ Pro) and the _Serato_ library metadata folder (%USERPROFILE%\\Music\\_Serato_) including crates, cue points, and smart crates. Waveform/BPM cache excluded (large, rebuilt on analysis). License files blocked from restore (machine-bound). Confidence: medium — folder layout confirmed from Serato documentation; exact settings.xml name may vary by minor version."
+  "notes": "Captures the crates, the smart crates and the track list (database V2) of the Serato library from %USERPROFILE%\\Music\\_Serato_. The settings folder %APPDATA%\\Serato\\Serato DJ Pro is not captured: no public source lists its files, and it can hold licence data. Nothing is restored: since version 4, Serato DJ Pro keeps its library in %LOCALAPPDATA%\\Serato\\Library and writes the _Serato_ folder again when it quits. The crates name each track by its path on the old PC. Confidence: high for database V2 and Subcrates, which the Mixxx source reads (src/library/serato/seratofeature.cpp). Medium for SmartCrates: the serato-tools source reads this folder (src/serato_tools/library.py), and Mixxx names it Smart Crates."
 }

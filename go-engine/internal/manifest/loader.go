@@ -4,6 +4,7 @@
 package manifest
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,7 +12,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ErrValidation distinguishes a syntactically valid manifest that violates
@@ -75,6 +79,11 @@ func loadManifestInternal(absPath string, visited map[string]bool, inheritedVers
 		return nil, fmt.Errorf("manifest: cannot read %q: %w", absPath, err)
 	}
 
+	return parseManifest(data, absPath, visited, inheritedVersion, root, validationCapture, allowValidationProjection, nil)
+}
+
+// Captures are self-contained. Never resolve a bundle include against the recipient's filesystem.
+func parseManifest(data []byte, absPath string, visited map[string]bool, inheritedVersion int, root bool, validationCapture *App, allowValidationProjection bool, bundleOS *string) (*Manifest, error) {
 	clean := StripJsoncComments(data)
 
 	// Dispatch on the raw version before unmarshalling into the typed Manifest.
@@ -100,6 +109,20 @@ func loadManifestInternal(absPath string, visited map[string]bool, inheritedVers
 		return nil, fmt.Errorf("manifest: JSON parse error in %q: %w", absPath, err)
 	}
 	m.Version = version
+	if bundleOS != nil {
+		if len(m.Includes) != 0 {
+			return nil, fmt.Errorf("%w: a capture bundle cannot include external manifests", ErrValidation)
+		}
+		if *bundleOS != "" {
+			if m.CaptureOS != "" && m.CaptureOS != *bundleOS {
+				return nil, fmt.Errorf("%w: conflicting capture systems", ErrValidation)
+			}
+			m.CaptureOS = *bundleOS
+		}
+	}
+	if m.CaptureOS != "" && m.CaptureOS != "windows" && m.CaptureOS != "linux" && m.CaptureOS != "darwin" {
+		return nil, fmt.Errorf("%w: unknown capture system", ErrValidation)
+	}
 	if root && validationCapture != nil && len(m.Includes) > 0 {
 		return nil, fmt.Errorf("manifest: validation error in %q: %w: private validation capture manifests must not declare includes", absPath, ErrValidation)
 	}
@@ -127,8 +150,18 @@ func loadManifestInternal(absPath string, visited map[string]bool, inheritedVers
 			return nil, err
 		}
 	}
+	m.Hash = hashManifest(data, m.Hash)
 	if root {
-		m.Apps = excludeApps(m.Apps, m.Exclude)
+		m.OutsideIncludes = outsideFolder(filepath.Dir(absPath), m.included)
+		m.Apps, m.ExcludedApps = PartitionApps(m.Apps, m.Exclude)
+		seen := make(map[[2]string]bool)
+		for _, s := range m.Settings {
+			key := [2]string{s.ModuleID, s.ID}
+			if seen[key] || s.ID == "" || s.AppID == "" || s.ModuleID == "" || s.SourceOS == "" || m.CaptureOS != "" && m.CaptureOS != s.SourceOS {
+				return nil, fmt.Errorf("%w: missing, inconsistent or duplicate setting identity", ErrValidation)
+			}
+			seen[key] = true
+		}
 	}
 
 	if version == 2 {
@@ -177,20 +210,32 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 	m.Includes = nil
 
 	for _, inc := range includes {
+		share, err := safepath.LeadsToShare(basePath, inc)
+		if err != nil {
+			return fmt.Errorf("manifest: cannot follow the links of include %q: %w", inc, err)
+		}
+		if share != "" {
+			return fmt.Errorf("%w: include %q is on a network share; keep a copy next to the manifest", ErrValidation, inc)
+		}
 		inclPath := inc
 		if !filepath.IsAbs(inclPath) {
 			inclPath = filepath.Join(basePath, inclPath)
 		}
 
-		inclPath = filepath.Clean(inclPath)
-
-		included, err := loadManifestInternal(inclPath, visited, parentVersion, false, nil, false)
+		included, err := loadManifestInternal(filepath.Clean(inclPath), visited, parentVersion, false, nil, false)
 		if err != nil {
 			return fmt.Errorf("manifest: failed to load include %q: %w", inc, err)
 		}
 
+		if included.CaptureOS != "" && included.CaptureOS != m.CaptureOS {
+			return fmt.Errorf("%w: use a different system capture as its own input", ErrValidation)
+		}
+		m.Hash += included.Hash
+		m.included = append(append(m.included, filepath.Clean(inclPath)), included.included...)
 		// Merge: included apps are appended after the parent's own apps.
 		m.Apps = append(m.Apps, included.Apps...)
+		m.Settings = append(m.Settings, included.Settings...)
+		m.AdditiveOnly = m.AdditiveOnly || included.AdditiveOnly
 
 		// Merge restore and verify entries as well (matching PS Resolve-ManifestIncludes).
 		m.Restore = append(m.Restore, included.Restore...)
@@ -203,38 +248,64 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 	return nil
 }
 
-func excludeApps(apps []App, exclude []string) []App {
-	if len(exclude) == 0 {
-		return apps
+// outsideFolder gives each of files that is not below dir, once, as the place that its links
+// lead to. The files were read, so what cannot be resolved counts by its text.
+func outsideFolder(dir string, files []string) []string {
+	resolved := func(path string) string {
+		if place, err := filepath.EvalSymlinks(path); err == nil {
+			return place
+		}
+		return path
 	}
-	excluded := make(map[string]struct{}, len(exclude))
-	for _, ref := range exclude {
-		excluded[ref] = struct{}{}
-	}
-	filtered := make([]App, 0, len(apps))
-	for _, app := range apps {
-		if _, found := excluded[app.Refs["windows"]]; !found {
-			filtered = append(filtered, app)
+	var outside []string
+	root := resolved(dir)
+	for _, file := range files {
+		place := resolved(file)
+		relative, err := filepath.Rel(root, place)
+		if (err != nil || !filepath.IsLocal(relative)) && !slices.Contains(outside, place) {
+			outside = append(outside, place)
 		}
 	}
-	return filtered
+	return outside
 }
 
-// HashManifest computes the hex-encoded SHA256 hash of the manifest file at
-// path. The hash is computed over the raw file content after normalizing CRLF
-// to LF, ensuring cross-platform consistency with the PowerShell engine which
-// applies the same normalization before hashing.
-func HashManifest(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("manifest: cannot read %q for hashing: %w", path, err)
+// PartitionApps splits apps into those an exclusion keeps and those it removes.
+// An exclusion names a package ref and removes every app that carries it,
+// whatever platform the ref is for, so it holds wherever the manifest is applied.
+// The loader applies it once to the root manifest; nothing downstream repeats it.
+func PartitionApps(apps []App, exclude []string) (kept, excluded []App) {
+	if len(exclude) == 0 {
+		return apps, nil
 	}
+	named := make(map[string]struct{}, len(exclude))
+	for _, ref := range exclude {
+		named[ref] = struct{}{}
+	}
+	kept = make([]App, 0, len(apps))
+	for _, app := range apps {
+		if appCarriesExcludedRef(app, named) {
+			excluded = append(excluded, app)
+		} else {
+			kept = append(kept, app)
+		}
+	}
+	return kept, excluded
+}
 
-	// Normalize CRLF → LF for cross-platform hash consistency.
-	normalized := strings.ReplaceAll(string(data), "\r\n", "\n")
+func appCarriesExcludedRef(app App, excluded map[string]struct{}) bool {
+	for _, ref := range app.Refs {
+		if _, found := excluded[ref]; found {
+			return true
+		}
+	}
+	return false
+}
 
-	sum := sha256.Sum256([]byte(normalized))
-	return hex.EncodeToString(sum[:]), nil
+// hashManifest is Manifest.Hash of a file with these bytes, whose includes have the
+// hashes included.
+func hashManifest(data []byte, included string) string {
+	sum := sha256.Sum256(append(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")), included...))
+	return hex.EncodeToString(sum[:])[:16]
 }
 
 // StripJsoncComments removes single-line (//) and block (/* ... */) comments

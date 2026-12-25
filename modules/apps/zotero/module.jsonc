@@ -2,8 +2,8 @@
   // Config Module: Zotero
   // Provides verify/restore/capture configuration for Zotero (reference manager)
   // Firefox/Gecko-architecture app: settings live in a Mozilla-style profile directory.
-  // Captures the preferences file (prefs.js) only; excludes the library database,
-  // attachment storage, caches, and the credential/login store.
+  // Captures the plug-ins and the layout of the lists by name. The options (prefs.js), the logins,
+  // the library and the list of the profiles stay behind.
 
   "id": "apps.zotero",
   "displayName": "Zotero",
@@ -19,90 +19,31 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Zotero\\Zotero\\profiles.ini" }
+    { "type": "file-exists", "path": "%APPDATA%\\Zotero\\Zotero" }
   ],
 
   "restore": [
     {
-      // profiles.ini maps the profile name to its randomized profile folder.
-      // Restoring it preserves the profile mapping created at capture time.
-      "type": "copy",
-      "source": "./payload/apps/zotero/profiles.ini",
-      "target": "%APPDATA%\\Zotero\\Zotero\\profiles.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Preferences (Zotero + Mozilla prefs, mixed). The profile folder name is
-      // a random string; the leaf 'Profiles' tree is captured wholesale below.
+      // Plug-ins and the layout of the lists. The name of the profile folder is random, so the
+      // whole tree is named here, and capture names the files
       "type": "copy",
       "source": "./payload/apps/zotero/Profiles",
       "target": "%APPDATA%\\Zotero\\Zotero\\Profiles",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\logins.json",
-        "**\\key3.db",
-        "**\\key4.db",
-        "**\\cert8.db",
-        "**\\cert9.db",
-        "**\\secmod.db",
-        "**\\pkcs11.txt",
-        "**\\cookies.sqlite*",
-        "**\\permissions.sqlite*",
-        "**\\webappsstore.sqlite*",
-        "**\\storage.sqlite*",
-        "**\\formhistory.sqlite*",
-        "**\\sessionstore*",
-        "**\\sessionCheckpoints.json",
-        "**\\cache2\\**",
-        "**\\startupCache\\**",
-        "**\\safebrowsing\\**",
-        "**\\crashes\\**",
-        "**\\minidumps\\**",
-        "**\\datareporting\\**",
-        "**\\*.log"
-      ]
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // profiles.ini: maps profile name -> randomized profile directory.
-      { "source": "%APPDATA%\\Zotero\\Zotero\\profiles.ini", "dest": "apps/zotero/profiles.ini", "optional": true },
-      // The Profiles tree holds prefs.js (the actual preferences). Captured as a
-      // directory because the profile folder name is a random string; sensitive
-      // credential/login files and caches are stripped via excludeGlobs.
-      { "source": "%APPDATA%\\Zotero\\Zotero\\Profiles", "dest": "apps/zotero/Profiles", "optional": true }
+      // The name of the profile folder is random, so the files that travel are named here. Not
+      // profiles.ini: Zotero finds its profile, and with it the signed-in account, through it
+      { "source": "%APPDATA%\\Zotero\\Zotero\\Profiles", "dest": "apps/zotero/Profiles", "optional": true, "includeGlobs": ["treePrefs.json", "xulstore.json", "user.js", "*.xpi"] }
     ],
     "excludeGlobs": [
-      // Credential / login / key stores (Firefox-style login manager) — NEVER capture.
-      "**\\logins.json",
-      "**\\key3.db",
-      "**\\key4.db",
-      "**\\cert8.db",
-      "**\\cert9.db",
-      "**\\secmod.db",
-      "**\\pkcs11.txt",
-      // Cookies and other session/state databases.
-      "**\\cookies.sqlite*",
-      "**\\permissions.sqlite*",
-      "**\\webappsstore.sqlite*",
-      "**\\storage.sqlite*",
-      "**\\formhistory.sqlite*",
-      "**\\sessionstore*",
-      "**\\sessionCheckpoints.json",
-      // Caches, crash dumps, telemetry, logs.
       "**\\cache2\\**",
       "**\\startupCache\\**",
-      "**\\safebrowsing\\**",
-      "**\\crashes\\**",
-      "**\\minidumps\\**",
-      "**\\datareporting\\**",
-      "**\\*.log",
-      // Library database + attachments live in the separate DATA directory
-      // (default %USERPROFILE%\\Zotero), but guard against any profile-local copies.
-      "**\\zotero.sqlite*",
+      // The library and the attachments are in the data folder; this is for a copy in the profile
       "**\\storage\\**"
     ]
   },
@@ -110,12 +51,16 @@
   "secrets": {
     "files": [
       "%APPDATA%\\Zotero\\Zotero\\Profiles\\*\\logins.json",
-      "%APPDATA%\\Zotero\\Zotero\\Profiles\\*\\key3.db",
-      "%APPDATA%\\Zotero\\Zotero\\Profiles\\*\\key4.db"
+      "%APPDATA%\\Zotero\\Zotero\\Profiles\\*\\key3.db*",
+      "%APPDATA%\\Zotero\\Zotero\\Profiles\\*\\key4.db*",
+      // A copy of logins.json
+      "%APPDATA%\\Zotero\\Zotero\\Profiles\\*\\logins-backup.json",
+      // The options of Zotero and of its plug-ins, also the key of an online service
+      "%APPDATA%\\Zotero\\Zotero\\Profiles\\*\\prefs.js*"
     ],
-    "warning": "Zotero stores its sync API key in a Firefox-style login manager (logins.json + key3.db/key4.db). These contain account credentials and MUST NOT be auto-restored. Re-enter your Zotero sync login after restore.",
+    "warning": "logins.json and its copy logins-backup.json hold the key of the Zotero account and the WebDAV password, and key3.db and key4.db hold the key to them. prefs.js holds the options, and a plug-in can keep the key of an online service there. None of them is captured or restored. Set the options and sign in again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Zotero preferences (prefs.js inside the Mozilla-style profile under %APPDATA%\\Zotero\\Zotero\\Profiles\\<random>) plus profiles.ini. The library database (zotero.sqlite) and attachment storage live in the separate data directory (default %USERPROFILE%\\Zotero) and are NOT captured — they are large and managed by Zotero's own sync. Sync credentials (logins.json, key3.db/key4.db), cookies, session/state databases, caches, and crash dumps are explicitly excluded. Confidence: high - profile path and contents confirmed by official Zotero documentation (profile_directory, zotero_data) and credential storage confirmed by Zotero forums."
+  "notes": "Captures three things from the profile of Zotero in %APPDATA%\\Zotero\\Zotero\\Profiles\\<random>: the installed plug-ins (.xpi), the layout of the lists (treePrefs.json, xulstore.json) and user.js. Every other file stays behind. The options (prefs.js) are not captured, because plug-ins keep their options in the same file, also the key of an online service. A login that you type into user.js is saved as it is. The login of the Zotero account (logins.json, logins-backup.json, key3.db, key4.db) and the cookies are never captured. The list of the profiles (profiles.ini) is not captured either: a restore of it would hide the profile in which you signed in on the new PC. So Zotero on a new PC opens a profile of its own and does not look into the restored folder. To use the restored files, copy them into the new profile while Zotero is closed. The library (zotero.sqlite) and the attachments are in the data folder and are not part of this module; they come back through the sync of Zotero. Confidence: high - Zotero documentation and source, and Firefox source for the login files."
 }

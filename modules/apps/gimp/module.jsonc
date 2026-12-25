@@ -13,7 +13,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\GIMP\\2.10\\gimprc" }
+    { "type": "file-exists", "path": "%APPDATA%\\GIMP\\2.10" }
   ],
 
   "restore": [
@@ -60,7 +60,7 @@
       { "source": "%APPDATA%\\GIMP\\2.10\\sessionrc", "dest": "apps/gimp/sessionrc", "optional": true },
       { "source": "%APPDATA%\\GIMP\\2.10\\toolrc", "dest": "apps/gimp/toolrc", "optional": true },
       { "source": "%APPDATA%\\GIMP\\2.10\\brushes", "dest": "apps/gimp/brushes", "optional": true },
-      { "source": "%APPDATA%\\GIMP\\2.10\\scripts", "dest": "apps/gimp/scripts", "optional": true }
+      { "source": "%APPDATA%\\GIMP\\2.10\\scripts", "dest": "apps/gimp/scripts", "optional": true, "includeGlobs": ["*.scm"] }
     ],
     "excludeGlobs": [
       "**\\tmp\\**",
@@ -69,5 +69,5 @@
     ]
   },
 
-  "notes": "Captures GIMP preferences, session layout, tool options, custom brushes, and Script-Fu scripts. Version-specific config folder (2.10). Config at %APPDATA%\\GIMP\\2.10\\."
+  "notes": "Captures GIMP preferences, session layout, tool options, custom brushes, and Script-Fu scripts. Version-specific config folder (2.10). Config at %APPDATA%\\GIMP\\2.10\\. From the folder scripts only .scm files travel. Every other file there stays behind, because a script can keep a login beside itself."
 }

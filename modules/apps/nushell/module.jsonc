@@ -61,7 +61,7 @@
       { "source": "%APPDATA%\\nushell\\env.nu", "dest": "apps/nushell/env.nu", "optional": true },
       { "source": "%APPDATA%\\nushell\\login.nu", "dest": "apps/nushell/login.nu", "optional": true },
       // Auto-loaded *.nu fragments (custom commands, aliases, completions)
-      { "source": "%APPDATA%\\nushell\\autoload", "dest": "apps/nushell/autoload", "optional": true }
+      { "source": "%APPDATA%\\nushell\\autoload", "dest": "apps/nushell/autoload", "optional": true, "includeGlobs": ["*.nu"] }
     ],
     "excludeGlobs": [
       // Command history is a state/log store, not portable config
@@ -75,5 +75,5 @@
     ]
   },
 
-  "notes": "Captures Nushell startup config scripts (config.nu, env.nu, login.nu) and the autoload/ directory of custom commands and aliases from %APPDATA%\\nushell. Command history (history.txt / history.sqlite3) and the regenerated plugin.msgpackz signature registry are excluded as state/cache rather than portable settings. config.nu/env.nu are plain scripts that could in principle hold a user-typed secret, but Nushell does not store credentials there by default. Confidence: high - config directory and file names confirmed by official Nushell docs (nushell.sh/book/configuration)."
+  "notes": "Captures Nushell startup config scripts (config.nu, env.nu, login.nu) and the autoload/ directory of custom commands and aliases from %APPDATA%\\nushell. Command history (history.txt / history.sqlite3) and the regenerated plugin.msgpackz signature registry are excluded as state/cache rather than portable settings. A login that you type into one of these scripts is saved as it is. From the folder autoload only .nu files travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - config directory and file names confirmed by official Nushell docs (nushell.sh/book/configuration)."
 }

@@ -1,7 +1,7 @@
 {
   // Config Module: nomacs
-  // Provides verify/restore/capture configuration for nomacs (Qt image viewer)
-  // Settings stored in a single Qt INI file under %APPDATA%
+  // Install-only: the settings file of nomacs (Qt image viewer) also holds the searches that a
+  // person typed, so nothing is captured or restored.
 
   "id": "apps.nomacs",
   "displayName": "nomacs",
@@ -17,27 +17,20 @@
     { "type": "file-exists", "path": "%APPDATA%\\nomacs\\Image Lounge\\settings.ini" }
   ],
 
-  "restore": [
-    {
-      "type": "merge-ini",
-      "source": "./payload/apps/nomacs/settings.ini",
-      "target": "%APPDATA%\\nomacs\\Image Lounge\\settings.ini",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      // Single Qt INI holding view/keyboard/plugin preferences and window state
-      { "source": "%APPDATA%\\nomacs\\Image Lounge\\settings.ini", "dest": "apps/nomacs/settings.ini", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\*.log",
-      "**\\*.lock"
-    ]
+    "files": []
   },
 
-  "notes": "Captures nomacs preferences (view, keyboard shortcuts, plugin settings) from the single Qt INI file at %APPDATA%\\nomacs\\Image Lounge\\settings.ini. The file also holds transient window geometry/recent-files state, but merge-ini restore is non-destructive. No credentials involved. Confidence: high - official nomacs reset-settings and multi-user docs both confirm %APPDATA%\\nomacs\\Image Lounge\\settings.ini."
+  "secrets": {
+    "files": [
+      // searchHistory: the searches that a person typed
+      "%APPDATA%\\nomacs\\Image Lounge\\settings.ini"
+    ],
+    "warning": "nomacs keeps the searches that a person typed and the recent folders in settings.ini, together with the options. The file is not captured or restored. Set the options again after a rebuild, or copy the file yourself.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. nomacs keeps its options in one file, %APPDATA%\\nomacs\\Image Lounge\\settings.ini, and in the same file the searches that a person typed (searchHistory) and the recent folders. So the file is not captured. Set the options again on a new PC, or copy the file yourself while nomacs is closed. Confidence: high - nomacs source (DkSettings.cpp)."
 }

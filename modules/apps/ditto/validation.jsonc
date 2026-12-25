@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ditto",
-  "moduleRevision": "48e6123ae1ea8ab150bfd36e92d953558166ed08eb12ac457884dd08d48550d6",
+  "moduleRevision": "6c353ef4c9dc139aa109f0f218ffe4bbbee8d48efffcddc1f68c65c6070b7e80",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

@@ -14,7 +14,7 @@
   },
 
   "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Meltytech\\Shotcut" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Shotcut\\shotcut.exe" }
   ],
 
   "restore": [
@@ -58,7 +58,7 @@
       { "source": "%LOCALAPPDATA%\\Meltytech\\Shotcut\\transitions", "dest": "apps/shotcut/transitions", "optional": true }
     ],
     "registryKeys": [
-      // Layout, UI preferences, recent projects, defaults
+      // Layout, UI preferences, defaults
       { "key": "HKCU\\Software\\Meltytech\\Shotcut", "dest": "apps/shotcut/Settings.reg", "optional": true }
     ],
     "excludeGlobs": [
@@ -73,5 +73,23 @@
     ]
   },
 
-  "notes": "Captures Shotcut UI settings/layouts/recents from the registry (HKCU\\Software\\Meltytech\\Shotcut) plus user presets, profiles (custom video modes) and favorited transitions from %LOCALAPPDATA%\\Meltytech\\Shotcut. Autosave, thumbnails, proxies, the sqlite db and logs are excluded. By default Shotcut keeps settings in the registry, not an INI; an INI only appears if a custom App Data Directory is configured. No credentials. Confidence: high - official Shotcut configuration notes confirm registry-default settings and the App Data Directory subfolder layout."
+  "secrets": {
+    "registryValues": [
+      // The key of an AI service that the person types into the options
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut\\coproducer", "valueName": "apiKey" },
+      // The recent files and addresses of older versions; newer ones keep them in recent.ini
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut", "valueName": "recent" },
+      // The folders and the files that a person opened last
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut", "valueName": "openPath" },
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut", "valueName": "savePath" },
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut", "valueName": "projectsFolder" },
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut", "valueName": "lastBackupDateTimeMap" },
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut\\encode", "valueName": "path" },
+      { "key": "HKCU\\Software\\Meltytech\\Shotcut\\files", "valueName": "currentDir" }
+    ],
+    "warning": "The registry key of Shotcut can hold the key of an AI service (coproducer, apiKey). This value is not captured or restored. Enter it again after a rebuild. The list of recent files and addresses (recent) stays behind too, and so do the last folders.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures Shotcut UI settings/layouts from the registry (HKCU\\Software\\Meltytech\\Shotcut) plus user presets, profiles (custom video modes) and favorited transitions from %LOCALAPPDATA%\\Meltytech\\Shotcut. Autosave, thumbnails, proxies, the sqlite db and logs are excluded. By default Shotcut keeps settings in the registry, not an INI; an INI only appears if a custom App Data Directory is configured. The key of an AI service (coproducer, apiKey) stays behind; enter it again on a new PC. The list of recent files and addresses (recent, or recent.ini in newer versions) stays behind too, and so do the last folders (openPath, savePath, projectsFolder, path of encode and currentDir of files) and the list of the saved projects (lastBackupDateTimeMap). The address of an AI service (coproducer, baseUrl) is saved as it is, with a login that you typed into it. Confidence: high - official Shotcut configuration notes confirm registry-default settings and the App Data Directory subfolder layout."
 }

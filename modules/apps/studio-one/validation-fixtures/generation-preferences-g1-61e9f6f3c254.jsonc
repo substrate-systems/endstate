@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  // The definition that was released with this fingerprint. The capture uses it, the restore uses the current one
+  "sourceModule": "modules/apps/studio-one/validation-fixtures/module-g1-61e9f6f3c254.jsonc",
+  "sourceVersion": "7",
+  "instanceLocator": "Studio One 7",
+  "entries": [
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[0]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[0]",
+      "kind": "directory",
+      "format": "tree",
+      "members": [
+        { "path": "Studio One.settings", "format": "file" },
+        { "path": "MusicDevices.settings", "format": "file" }
+      ]
+    }
+  ]
+}

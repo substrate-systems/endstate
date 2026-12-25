@@ -110,11 +110,11 @@ A file is considered a **valid profile manifest** if and only if:
 |-------|------|-------------|
 | `name` | string | Profile name (human-readable identifier) |
 | `captured` | string | ISO 8601 timestamp of when profile was captured |
-| `includes` | array | Paths to included manifest files |
+| `includes` | array | Paths to included manifest files. An include on a network share, or one that leads there through a link, is not opened and fails with `MANIFEST_VALIDATION_ERROR`, unless the including manifest lies on that share. A file outside the folder of the root manifest is loaded, and `plan`, `apply`, `restore`, `rebuild` and `verify` name it in the warning `include_outside_setup` |
 | `restore` | array | Configuration restore operations |
 | `verify` | array | Verification steps |
 | `configModules` | array | Config module references |
-| `exclude` | `string[]` | Winget IDs to remove from merged app list (composition) |
+| `exclude` | `string[]` | Package refs to remove from merged app list (composition); an app that carries one for any platform is removed |
 | `excludeConfigs` | `string[]` | Config module IDs to suppress from restore (composition) |
 | `configCaptures` | array | Version-2 per-instance/per-config-set provenance and payload records; required for version 2 |
 
@@ -146,10 +146,10 @@ Each entry in the `apps` array must have:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `id` | string | Yes | Stable cross-platform app identifier |
+| `id` | string | Yes | Stable cross-platform app identifier. Apps can share one. `--only` needs an id without a comma and without spaces around it |
 | `driver` | string | No | Package driver selector: `winget`, `chocolatey`, or `brew` (case-insensitive) |
 | `source` | string | No | For WinGet apps only: `winget` or `msstore` (case-insensitive; normalized lowercase) |
-| `refs` | object | No | Platform-specific package references |
+| `refs` | object | No | Platform-specific package references. One that starts with `-` is invalid, and so is `all` for `chocolatey`. Without one for the current system, an app with `manual` is manual; any other app is skipped on Linux and macOS, and on Windows uses the first one in alphabetical order of the systems |
 | `refs.windows` | string | No | Windows package ID interpreted by the selected Windows driver |
 
 **Note:** For backward compatibility, app entries with missing `id` are accepted but flagged as warnings.
@@ -213,6 +213,7 @@ Test-ProfileManifest -Path <path>
 | `MISSING_APPS` | No `apps` field present |
 | `INVALID_APPS_TYPE` | `apps` is not an array |
 | `INVALID_APP_ENTRY` | App entry missing required `id` field (warning) |
+| `INVALID_PACKAGE_REF` | A package reference in `refs` starts with `-`, also after `cask:`, or is `all` for the driver `chocolatey`, which reads it as every package |
 
 ---
 
@@ -331,7 +332,7 @@ endstate profile inspect <manifest-path> --json
 
 `inspect` accepts only an extracted manifest path. It can read extracted artifact files, allowed inspect-only includes, sibling capture/config metadata, verified `provenance/modules/` snapshots, and the trusted current module catalog through its pure loader. The catalog is enrichment-only: it cannot add ownership and inspection never invokes its matchers. Inspection does not accept or extract a bundle, resolve a profile name, or inspect a directory.
 
-Inspect-only includes are relative `.json`, `.jsonc`, or `.json5` paths that resolve inside the root manifest directory. Absolute, extensionless/profile-name, directory, bundle, and root-escaping includes fail with `MANIFEST_VALIDATION_ERROR`; inspection never extracts them. It observes composition, applies root-only exact `refs.windows` `exclude` to Apps and root-only `excludeConfigs` to settings ownership, and ignores exclusions declared by included manifests.
+Inspect-only includes are relative `.json`, `.jsonc`, or `.json5` paths that resolve inside the root manifest directory. Absolute, extensionless/profile-name, directory, bundle, and root-escaping includes fail with `MANIFEST_VALIDATION_ERROR`; inspection never extracts them. It observes composition, applies root-only exact `exclude` package refs, of any platform, to Apps and root-only `excludeConfigs` to settings ownership, and ignores exclusions declared by included manifests.
 
 Inspection is an artifact-only boundary: it MUST NOT invoke drivers or matchers, detect current-machine state, plan, preview, apply, restore, or mutate any input. Missing input is a structured usage failure; missing, unparsable, and invalid manifests use the standard `MANIFEST_NOT_FOUND`, `MANIFEST_PARSE_ERROR`, and `MANIFEST_VALIDATION_ERROR` JSON errors.
 

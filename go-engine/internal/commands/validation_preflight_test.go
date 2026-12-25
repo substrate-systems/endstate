@@ -80,6 +80,54 @@ func TestPreflightValidationProductionModuleRequiresCatalogAuthority(t *testing.
 	}
 }
 
+func TestPreflightValidationProductionModuleReprojectsPinnedSchemaV3Authority(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*modules.Module)
+		wantErr bool
+	}{
+		{name: "exact Windows projection"},
+		{name: "mutated Windows projection", wantErr: true, mutate: func(mod *modules.Module) {
+			mod.Config.Sets[0].Generations[0].Restore[0].Target = `${windows.appdata}/ripgrep/forged`
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			authored, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+			if err != nil {
+				t.Fatal(err)
+			}
+			catalog := modules.FilterCatalogForPlatform(authored, "windows")
+			candidate := catalog["apps.ripgrep"]
+			if candidate == nil || candidate.SourceSchemaVersion != 3 || candidate.Platform != "windows" {
+				t.Fatalf("production ripgrep Windows projection = %+v", candidate)
+			}
+			if tt.mutate != nil {
+				tt.mutate(candidate)
+			}
+
+			if got := validationModuleAuthorityIsPinned(candidate); got == tt.wantErr {
+				t.Fatalf("pinned schema-v3 authority = %v, want %v", got, !tt.wantErr)
+			}
+			if !tt.wantErr {
+				return
+			}
+			context, session := validationPreflightSessionFor(t, "ripgrep")
+			err = preflightValidationProductionModule(validationProductionModulePreflight{
+				Context: context, Session: session, Catalog: catalog, Modules: []*modules.Module{candidate},
+				Manifest: manifestForValidationModule(candidate), PortableRoot: context.Root(),
+			})
+			if !errors.Is(err, validationmode.ErrUnsafePath) {
+				t.Fatalf("error = %v, want unsafe path", err)
+			}
+			if got := session.IsolationError(); got == nil || !strings.Contains(got.Error(), "coordinate=modules") {
+				t.Fatalf("isolation = %v", got)
+			}
+		})
+	}
+}
+
 func TestPreflightValidationProductionModuleAcceptsEstablishedCaptureProjection(t *testing.T) {
 	mod := loadValidationProductionModule(t, "notepad-plus-plus")
 	for _, test := range []struct {
@@ -163,9 +211,9 @@ func TestWalkValidationRestoreRoutesRegistryImportTargetThroughRegistryPreflight
 }
 
 func TestPreflightValidationProductionModuleAcceptsReviewedCaptureOnlyProvenance(t *testing.T) {
-	mod := loadValidationProductionModule(t, "mgba")
+	mod := loadValidationProductionModule(t, "parsec")
 	valid := manifestForValidationModule(mod)
-	context, session := validationPreflightSessionFor(t, "mgba")
+	context, session := validationPreflightSessionFor(t, "parsec")
 	if err := preflightValidationProductionModule(validationProductionModulePreflight{
 		Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: valid, PortableRoot: context.Root(),
 	}); err != nil {
@@ -184,7 +232,7 @@ func TestPreflightValidationProductionModuleAcceptsReviewedCaptureOnlyProvenance
 			candidate := *valid
 			candidate.ConfigModules = append([]string(nil), valid.ConfigModules...)
 			test.mutate(&candidate)
-			context, session := validationPreflightSessionFor(t, "mgba")
+			context, session := validationPreflightSessionFor(t, "parsec")
 			err := preflightValidationProductionModule(validationProductionModulePreflight{
 				Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: &candidate, PortableRoot: context.Root(),
 			})
@@ -281,6 +329,23 @@ func TestPreflightValidationProductionModuleRejectsFabricatedCaptureOnlyProvenan
 	})
 	if !errors.Is(err, validationmode.ErrUnsafePath) || session.IsolationError() == nil || !strings.Contains(session.IsolationError().Error(), "coordinate=configModules") {
 		t.Fatalf("captureless fabricated provenance error=%v isolation=%v", err, session.IsolationError())
+	}
+}
+
+// No package leads to such a module, so its name is the only provenance that a
+// manifest can carry. A module that has a package stays refused above.
+func TestPreflightValidationProductionModuleAcceptsVerifyOnlyModuleWithoutAPackage(t *testing.T) {
+	for _, name := range []string{"fastrawviewer", "flycast", "remmina", "rpcs3", "waveform"} {
+		t.Run(name, func(t *testing.T) {
+			mod := loadValidationProductionModule(t, name)
+			mf := manifestForValidationModule(mod)
+			context, session := validationPreflightSessionFor(t, name)
+			if err := preflightValidationProductionModule(validationProductionModulePreflight{
+				Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: mf, PortableRoot: context.Root(),
+			}); err != nil {
+				t.Fatalf("verify-only preflight: %v; isolation=%v", err, session.IsolationError())
+			}
+		})
 	}
 }
 
@@ -389,6 +454,51 @@ func TestPreflightValidationProductionModuleValidatesV2CaptureProvenance(t *test
 	}
 	if !bytes.Equal(beforeSnapshot, mod.CanonicalSnapshot()) || beforeRevision != mod.Revision || !validationEqualStrings(beforeFingerprints, validationGenerationFingerprints(mod)) {
 		t.Fatal("preflight mutated module snapshot, revision, or generation fingerprints")
+	}
+}
+
+// A save that was made with a released definition names that definition. The current
+// module has to accept its fingerprint, and the revision must not be the current one.
+func TestPreflightValidationProductionModuleAcceptsAnAcceptedSourceGeneration(t *testing.T) {
+	fingerprint, revision := strings.Repeat("e", 64), strings.Repeat("d", 64)
+	accepting := loadValidationProductionModule(t, "owncloud")
+	accepting.Config.Sets[0].Generations[0].AcceptsSourceFingerprints = []string{fingerprint}
+	accepting = repinValidationModule(t, accepting)
+	save := func(mod *modules.Module, fingerprint, revision string) *manifest.Manifest {
+		mf := validationConfigCaptureManifest(mod)
+		mf.ConfigCaptures[0].SourceGenerationFingerprint = fingerprint
+		mf.ConfigCaptures[0].CaptureModule.ContentHash = revision
+		mf.ConfigCaptures[0].CaptureModule.SnapshotPath = path.Join("provenance", "modules", mod.ID+"-"+revision+".json")
+		return mf
+	}
+	foreignSnapshot := save(accepting, fingerprint, revision)
+	foreignSnapshot.ConfigCaptures[0].CaptureModule.SnapshotPath = validationSnapshotPath(accepting.ID, accepting.Revision)
+	tests := []struct {
+		name, coordinate string
+		mod              *modules.Module
+		manifest         *manifest.Manifest
+	}{
+		{name: "accepted source", mod: accepting, manifest: save(accepting, fingerprint, revision)},
+		{name: "source that is not accepted", coordinate: "sourceGenerationFingerprint", mod: accepting, manifest: save(accepting, strings.Repeat("c", 64), revision)},
+		{name: "accepted source with the current revision", coordinate: "captureModule.contentHash", mod: accepting, manifest: save(accepting, fingerprint, accepting.Revision)},
+		{name: "accepted source without a revision", coordinate: "captureModule.contentHash", mod: accepting, manifest: save(accepting, fingerprint, "")},
+		{name: "current source with a released revision", coordinate: "captureModule.contentHash", mod: accepting, manifest: save(accepting, accepting.Config.Sets[0].Generations[0].Fingerprint, revision)},
+		{name: "accepted source with the current snapshot", coordinate: "captureModule.snapshotPath", mod: accepting, manifest: foreignSnapshot},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, session := validationPreflightSessionFor(t, "owncloud")
+			err := validateValidationConfigCaptures(session, tt.mod, tt.manifest, []validationProductionConfigPlan{validationConfigPlan(tt.mod)}, t.TempDir())
+			if tt.coordinate == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if got := session.IsolationError(); !errors.Is(err, validationmode.ErrUnsafePath) || got == nil || !strings.Contains(got.Error(), "coordinate=configCaptures[0]."+tt.coordinate) {
+				t.Fatalf("error = %v, isolation error = %v, want coordinate %s", err, got, tt.coordinate)
+			}
+		})
 	}
 }
 
@@ -900,13 +1010,13 @@ func TestPreflightValidationProductionModuleRejectsNonExactProvenance(t *testing
 		}, wantCoordinate: "restore"},
 		{name: "duplicate restore", mutate: func(_ *modules.Module, input *validationProductionModulePreflight) {
 			input.Manifest.Restore = append(input.Manifest.Restore, input.Manifest.Restore[0])
-		}, wantCoordinate: "restore[6]"},
+		}, wantCoordinate: "restore[5]"},
 		{name: "arbitrary restore", mutate: func(mod *modules.Module, input *validationProductionModulePreflight) {
 			input.Manifest.Restore = append(input.Manifest.Restore, manifest.RestoreEntry{
 				Type: "registry-set", FromModule: mod.ID, Key: `HKCU\Software\Arbitrary`,
 				ValueName: "token", Data: "registry-value-secret",
 			})
-		}, wantCoordinate: "restore[6]"},
+		}, wantCoordinate: "restore[5]"},
 		{name: "wrong restore module", mutate: func(_ *modules.Module, input *validationProductionModulePreflight) {
 			input.Manifest.Restore[0].FromModule = "apps.extra"
 		}, wantCoordinate: "restore[0].fromModule"},
@@ -1187,7 +1297,7 @@ func validationConfigCaptureManifest(mod *modules.Module) *manifest.Manifest {
 			SnapshotPath: path.Join("provenance", "modules", mod.ID+"-"+mod.Revision+".json"),
 		},
 		PayloadRoot:     bundle.ConfigPayloadRoot(mod.ID, captureID),
-		PayloadManifest: []manifest.PayloadManifestEntry{{RelativePath: "owncloud.cfg", Size: 1, SHA256: strings.Repeat("a", 64)}},
+		PayloadManifest: []manifest.PayloadManifestEntry{{RelativePath: "local/sync-exclude.lst", Size: 1, SHA256: strings.Repeat("a", 64)}},
 	}}}
 }
 
@@ -1207,7 +1317,7 @@ func validationMixedLegacyManifest(mod *modules.Module) *manifest.Manifest {
 
 func validationConfigPlan(mod *modules.Module) validationProductionConfigPlan {
 	return validationProductionConfigPlan{
-		SetID: "preferences", GenerationID: "g1",
+		SetID: "ignored-files", GenerationID: "g1",
 		Instance: modules.ConfigInstance{
 			ID: "instance-installed", ModuleID: mod.ID, DetectorID: "installed",
 			Version:  modules.NewVersionEvidence("2.4"),
@@ -1306,4 +1416,38 @@ func validationPreflightSessionWithInventory(t *testing.T, shortID string, inven
 	// RegistryGuard itself has dedicated native-boundary coverage.
 	session.registryGuard = &countingRegistryIsolationGuard{}
 	return context, session
+}
+
+func TestPreflightValidationFlatPlatformGenerationUsesContainedHomeDetector(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	literalTemp := filepath.Join(t.TempDir(), "validation[set]")
+	if err := os.MkdirAll(literalTemp, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, literalTemp)
+	}
+
+	authored, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := modules.ProjectModuleForPlatform(authored["apps.ripgrep"], "windows")
+	catalog := map[string]*modules.Module{candidate.ID: candidate}
+	context, session := validationPreflightSessionFor(t, "ripgrep")
+	planning := planCaptureConfigWithValidation(catalog, nil, nil, context, captureSelection{})
+	if len(planning.GenerationPlans) != 1 {
+		t.Fatalf("contained shorthand discovery failed: %+v", planning.PreplanningDiagnostics)
+	}
+	projected, err := bundle.ProjectCapturePlanningManifest(nil, nil, planning.GenerationPlans)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preparation := &captureConfigPreparation{Catalog: catalog, Planning: planning}
+	plans, instances := validationCapturePlanningFacts(preparation)
+	if err := preflightValidationProductionModule(validationProductionModulePreflight{Context: context, Session: session, Catalog: catalog, Modules: planning.Modules, Manifest: projected, PortableRoot: context.Root(), ConfigPlans: plans, Instances: instances}); err != nil {
+		t.Fatalf("flat schema-v3 capture preflight: %v", err)
+	}
 }

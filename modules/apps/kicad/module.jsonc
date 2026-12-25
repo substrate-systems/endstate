@@ -21,59 +21,328 @@
   ],
 
   "restore": [
-    // KiCad keeps each minor version's settings in its own subfolder under %APPDATA%\kicad.
-    // Restore the whole versioned config tree per supported version; missing versions are skipped.
     {
+      // ---- KiCad 9.0 ----
       "type": "copy",
-      "source": "./payload/apps/kicad/7.0",
-      "target": "%APPDATA%\\kicad\\7.0",
+      "source": "./payload/apps/kicad/9.0-kicad.json",
+      "target": "%APPDATA%\\kicad\\9.0\\kicad.json",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\3d\\**",
-        "**\\*.lock",
-        "**\\*.log",
-        "**\\Cache\\**"
-      ]
+      "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/kicad/8.0",
-      "target": "%APPDATA%\\kicad\\8.0",
+      "source": "./payload/apps/kicad/9.0-kicad_common.json",
+      "target": "%APPDATA%\\kicad\\9.0\\kicad_common.json",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\3d\\**",
-        "**\\*.lock",
-        "**\\*.log",
-        "**\\Cache\\**"
-      ]
+      "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/kicad/9.0",
-      "target": "%APPDATA%\\kicad\\9.0",
+      "source": "./payload/apps/kicad/9.0-gerbview.json",
+      "target": "%APPDATA%\\kicad\\9.0\\gerbview.json",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\3d\\**",
-        "**\\*.lock",
-        "**\\*.log",
-        "**\\Cache\\**"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-pcb_calculator.json",
+      "target": "%APPDATA%\\kicad\\9.0\\pcb_calculator.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-cvpcb.json",
+      "target": "%APPDATA%\\kicad\\9.0\\cvpcb.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-3d_viewer.json",
+      "target": "%APPDATA%\\kicad\\9.0\\3d_viewer.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-bitmap2component.json",
+      "target": "%APPDATA%\\kicad\\9.0\\bitmap2component.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-user.hotkeys",
+      "target": "%APPDATA%\\kicad\\9.0\\user.hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-colors",
+      "target": "%APPDATA%\\kicad\\9.0\\colors",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-sym-lib-table",
+      "target": "%APPDATA%\\kicad\\9.0\\sym-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-fp-lib-table",
+      "target": "%APPDATA%\\kicad\\9.0\\fp-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-design-block-lib-table",
+      "target": "%APPDATA%\\kicad\\9.0\\design-block-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/9.0-template",
+      "target": "%APPDATA%\\kicad\\9.0\\template",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- KiCad 8.0 ----
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-kicad.json",
+      "target": "%APPDATA%\\kicad\\8.0\\kicad.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-kicad_common.json",
+      "target": "%APPDATA%\\kicad\\8.0\\kicad_common.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-gerbview.json",
+      "target": "%APPDATA%\\kicad\\8.0\\gerbview.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-pcb_calculator.json",
+      "target": "%APPDATA%\\kicad\\8.0\\pcb_calculator.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-cvpcb.json",
+      "target": "%APPDATA%\\kicad\\8.0\\cvpcb.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-3d_viewer.json",
+      "target": "%APPDATA%\\kicad\\8.0\\3d_viewer.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-bitmap2component.json",
+      "target": "%APPDATA%\\kicad\\8.0\\bitmap2component.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-user.hotkeys",
+      "target": "%APPDATA%\\kicad\\8.0\\user.hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-colors",
+      "target": "%APPDATA%\\kicad\\8.0\\colors",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-sym-lib-table",
+      "target": "%APPDATA%\\kicad\\8.0\\sym-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-fp-lib-table",
+      "target": "%APPDATA%\\kicad\\8.0\\fp-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-design-block-lib-table",
+      "target": "%APPDATA%\\kicad\\8.0\\design-block-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/8.0-template",
+      "target": "%APPDATA%\\kicad\\8.0\\template",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- KiCad 7.0 ----
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-kicad.json",
+      "target": "%APPDATA%\\kicad\\7.0\\kicad.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-kicad_common.json",
+      "target": "%APPDATA%\\kicad\\7.0\\kicad_common.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-gerbview.json",
+      "target": "%APPDATA%\\kicad\\7.0\\gerbview.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-pcb_calculator.json",
+      "target": "%APPDATA%\\kicad\\7.0\\pcb_calculator.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-cvpcb.json",
+      "target": "%APPDATA%\\kicad\\7.0\\cvpcb.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-3d_viewer.json",
+      "target": "%APPDATA%\\kicad\\7.0\\3d_viewer.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-bitmap2component.json",
+      "target": "%APPDATA%\\kicad\\7.0\\bitmap2component.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-user.hotkeys",
+      "target": "%APPDATA%\\kicad\\7.0\\user.hotkeys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-colors",
+      "target": "%APPDATA%\\kicad\\7.0\\colors",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-sym-lib-table",
+      "target": "%APPDATA%\\kicad\\7.0\\sym-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-fp-lib-table",
+      "target": "%APPDATA%\\kicad\\7.0\\fp-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-design-block-lib-table",
+      "target": "%APPDATA%\\kicad\\7.0\\design-block-lib-table",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/kicad/7.0-template",
+      "target": "%APPDATA%\\kicad\\7.0\\template",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Capture each version's settings directory as a whole. Each directory contains the
-      // JSON settings files (kicad_common.json, kicad.json, eeschema.json, pcbnew.json,
-      // 3d_viewer.json, gerbview.json, pl_editor.json, footprint/symbol editor settings),
-      // the global library tables (sym-lib-table, fp-lib-table), *.hotkeys files,
-      // and the colors/ and templates/ subdirectories.
-      { "source": "%APPDATA%\\kicad\\7.0", "dest": "apps/kicad/7.0", "optional": true },
-      { "source": "%APPDATA%\\kicad\\8.0", "dest": "apps/kicad/8.0", "optional": true },
-      { "source": "%APPDATA%\\kicad\\9.0", "dest": "apps/kicad/9.0", "optional": true }
+      // ---- KiCad 9.0 ----
+      { "source": "%APPDATA%\\kicad\\9.0\\kicad.json", "dest": "apps/kicad/9.0-kicad.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\kicad_common.json", "dest": "apps/kicad/9.0-kicad_common.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\gerbview.json", "dest": "apps/kicad/9.0-gerbview.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\pcb_calculator.json", "dest": "apps/kicad/9.0-pcb_calculator.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\cvpcb.json", "dest": "apps/kicad/9.0-cvpcb.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\3d_viewer.json", "dest": "apps/kicad/9.0-3d_viewer.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\bitmap2component.json", "dest": "apps/kicad/9.0-bitmap2component.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\user.hotkeys", "dest": "apps/kicad/9.0-user.hotkeys", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\colors", "dest": "apps/kicad/9.0-colors", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\sym-lib-table", "dest": "apps/kicad/9.0-sym-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\fp-lib-table", "dest": "apps/kicad/9.0-fp-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\design-block-lib-table", "dest": "apps/kicad/9.0-design-block-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\9.0\\template", "dest": "apps/kicad/9.0-template", "optional": true },
+      // ---- KiCad 8.0 ----
+      { "source": "%APPDATA%\\kicad\\8.0\\kicad.json", "dest": "apps/kicad/8.0-kicad.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\kicad_common.json", "dest": "apps/kicad/8.0-kicad_common.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\gerbview.json", "dest": "apps/kicad/8.0-gerbview.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\pcb_calculator.json", "dest": "apps/kicad/8.0-pcb_calculator.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\cvpcb.json", "dest": "apps/kicad/8.0-cvpcb.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\3d_viewer.json", "dest": "apps/kicad/8.0-3d_viewer.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\bitmap2component.json", "dest": "apps/kicad/8.0-bitmap2component.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\user.hotkeys", "dest": "apps/kicad/8.0-user.hotkeys", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\colors", "dest": "apps/kicad/8.0-colors", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\sym-lib-table", "dest": "apps/kicad/8.0-sym-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\fp-lib-table", "dest": "apps/kicad/8.0-fp-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\design-block-lib-table", "dest": "apps/kicad/8.0-design-block-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\8.0\\template", "dest": "apps/kicad/8.0-template", "optional": true },
+      // ---- KiCad 7.0 ----
+      { "source": "%APPDATA%\\kicad\\7.0\\kicad.json", "dest": "apps/kicad/7.0-kicad.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\kicad_common.json", "dest": "apps/kicad/7.0-kicad_common.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\gerbview.json", "dest": "apps/kicad/7.0-gerbview.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\pcb_calculator.json", "dest": "apps/kicad/7.0-pcb_calculator.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\cvpcb.json", "dest": "apps/kicad/7.0-cvpcb.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\3d_viewer.json", "dest": "apps/kicad/7.0-3d_viewer.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\bitmap2component.json", "dest": "apps/kicad/7.0-bitmap2component.json", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\user.hotkeys", "dest": "apps/kicad/7.0-user.hotkeys", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\colors", "dest": "apps/kicad/7.0-colors", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\sym-lib-table", "dest": "apps/kicad/7.0-sym-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\fp-lib-table", "dest": "apps/kicad/7.0-fp-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\design-block-lib-table", "dest": "apps/kicad/7.0-design-block-lib-table", "optional": true },
+      { "source": "%APPDATA%\\kicad\\7.0\\template", "dest": "apps/kicad/7.0-template", "optional": true }
     ],
     "excludeGlobs": [
       // 3d/ is a downloaded 3D-model/library cache (large binary blobs), not user settings.
@@ -87,5 +356,32 @@
     ]
   },
 
-  "notes": "Captures KiCad's per-version user settings directories under %APPDATA%\\kicad\\<version>\\ (JSON app settings, global sym-lib-table/fp-lib-table, *.hotkeys, colors/ themes, templates/). The 3d/ model cache, lock files, and logs are excluded. KiCad settings contain no credentials. Project files (.kicad_pro/.kicad_prl) live with each project and are out of scope. Confidence: high - config path and file layout confirmed by official KiCad docs (docs.kicad.org) and the KiCad.info FAQ; versioned subfolder scheme overridable via KICAD_CONFIG_HOME."
+  "secrets": {
+    "files": [
+      // The token of an HTTP library
+      "%APPDATA%\\kicad\\**.kicad_httplib",
+      // The login of a database library
+      "%APPDATA%\\kicad\\**.kicad_dbl",
+      // find_replace: the searches and the replacements that a person typed
+      "%APPDATA%\\kicad\\9.0\\eeschema.json",
+      "%APPDATA%\\kicad\\9.0\\symbol_editor.json",
+      "%APPDATA%\\kicad\\9.0\\pcbnew.json",
+      "%APPDATA%\\kicad\\9.0\\fpedit.json",
+      "%APPDATA%\\kicad\\9.0\\pl_editor.json",
+      "%APPDATA%\\kicad\\8.0\\eeschema.json",
+      "%APPDATA%\\kicad\\8.0\\symbol_editor.json",
+      "%APPDATA%\\kicad\\8.0\\pcbnew.json",
+      "%APPDATA%\\kicad\\8.0\\fpedit.json",
+      "%APPDATA%\\kicad\\8.0\\pl_editor.json",
+      "%APPDATA%\\kicad\\7.0\\eeschema.json",
+      "%APPDATA%\\kicad\\7.0\\symbol_editor.json",
+      "%APPDATA%\\kicad\\7.0\\pcbnew.json",
+      "%APPDATA%\\kicad\\7.0\\fpedit.json",
+      "%APPDATA%\\kicad\\7.0\\pl_editor.json"
+    ],
+    "warning": "A library file for a server or a database (*.kicad_httplib, *.kicad_dbl) holds its token or its password. It is not captured or restored. Create the library again after a rebuild. The options of the five editors hold the searches that a person typed, so they are not captured either.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures named files of KiCad from the folder of each version, %APPDATA%\\kicad\\<version>, for the versions 9.0, 8.0 and 7.0: the options that all programs share (kicad_common.json), the options of the project manager, the viewers and the tools (.json), the shortcuts (user.hotkeys), the colour themes (colors), the library tables (sym-lib-table, fp-lib-table, design-block-lib-table) and the templates. Library files for a server or a database (*.kicad_httplib, *.kicad_dbl) are not captured, because they hold a token or a password. The options of the schematic, symbol, board, footprint and drawing sheet editors (eeschema.json, symbol_editor.json, pcbnew.json, fpedit.json, pl_editor.json) are not captured, because each file also holds the searches and the replacements that a person typed (find_replace). Set them again on a new PC, or copy the files yourself. Other files of the folder do not travel, because plug-ins write there too (scripting, plugins). Install the plug-ins again on a new PC. The project files lie with each project and are not part of this module. A login that you type into the address of a library is saved as it is. Confidence: high - KiCad documentation and source."
 }

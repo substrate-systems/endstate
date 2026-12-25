@@ -191,13 +191,13 @@ func validateSnapshotRequest(ctx context.Context, request SnapshotRequest) (*Mat
 			return nil, "", fmt.Errorf("action[%d] is not marked snapshot-required", index)
 		}
 		copy.Actions[index] = cloneAction(action)
-		if action.Kind != ActionRegistrySet {
+		if action.Kind != ActionRegistrySet && action.Kind != ActionDesktopValue {
 			ioAction, err := resolveActionForHostIO(action, request.Boundary, request.Set.instance)
 			if err != nil {
 				return nil, "", fmt.Errorf("action[%d]: %w", index, err)
 			}
 			if err := validateSnapshotPathSeparation(root, ioAction.Target); err != nil {
-				return nil, "", fmt.Errorf("action[%d] target: %w", index, err)
+				return nil, "", fmt.Errorf("action[%d] target %s: %w", index, action.Target, err)
 			}
 			if action.Kind == ActionCopy {
 				if err := validateSnapshotPathSeparation(root, ioAction.Source); err != nil {
@@ -214,7 +214,7 @@ func validateSnapshotPathSeparation(transactionRoot, path string) error {
 		return fmt.Errorf("filesystem action path must be clean and absolute")
 	}
 	if filesystemTargetsOverlap(canonicalFilesystemTarget(transactionRoot), canonicalFilesystemTarget(path)) {
-		return fmt.Errorf("filesystem action path overlaps transaction root")
+		return fmt.Errorf("it contains the folder where Endstate keeps its state, or lies in it, so Endstate cannot keep a copy of it")
 	}
 	return nil
 }
@@ -237,6 +237,9 @@ func prepareSnapshotAction(
 	}
 	result := preparedInternal{record: record, ioAction: ioAction}
 	switch action.Kind {
+	case ActionDesktopValue:
+		return prepareDesktopSnapshot(ctx, result, actionDirectory, finalDirectory, boundary)
+
 	case ActionCopy, ActionWriteFile, ActionDeleteFile:
 		missingParents, err := findMissingTransactionParents(ctx, ioAction.Target)
 		if err != nil {
@@ -250,12 +253,9 @@ func prepareSnapshotAction(
 			}
 			result.record.missingParents = append(result.record.missingParents, identity)
 		}
-		prior, err := scanFilesystemState(ctx, ioAction.Target)
+		prior, desired, sourceDigest, _, err := observeFilesystemAction(ctx, ioAction)
 		if err != nil {
 			return result, err
-		}
-		if (action.Kind == ActionWriteFile || action.Kind == ActionDeleteFile) && prior.Kind == StateDirectory {
-			return result, fmt.Errorf("%s target changed to a directory", action.Kind)
 		}
 		backupPath := ""
 		if prior.Kind != StateAbsent {
@@ -285,28 +285,8 @@ func prepareSnapshotAction(
 		}
 		result.priorFS = prior
 		result.record.prior = stateRecord(prior, backupPath)
-		switch action.Kind {
-		case ActionCopy:
-			source, err := scanFilesystemState(ctx, ioAction.Source)
-			if err != nil {
-				return result, err
-			}
-			if source.Kind == StateAbsent || action.SourceIsDirectory != (source.Kind == StateDirectory) {
-				return result, fmt.Errorf("copy source kind differs from materialized action")
-			}
-			desired, err := desiredCopyState(prior, source, action.Exclude)
-			if err != nil {
-				return result, err
-			}
-			result.record.sourceDigest = source.Digest
-			result.record.desired = stateRecord(desired, "")
-		case ActionWriteFile:
-			desired := desiredWriteState(prior, action.DesiredContent)
-			result.record.desired = stateRecord(desired, "")
-		case ActionDeleteFile:
-			desired := absentFilesystemState()
-			result.record.desired = stateRecord(desired, "")
-		}
+		result.record.sourceDigest = sourceDigest
+		result.record.desired = stateRecord(desired, "")
 		return result, nil
 	case ActionRegistrySet:
 		prior, err := readRegistrySnapshot(ctx, registryReader, action.RegistryValue)
@@ -349,6 +329,9 @@ func verifyPreparedAction(ctx context.Context, registryReader RegistryReader, bo
 	action := prepared.record.action
 	ioAction := prepared.ioAction
 	switch action.Kind {
+	case ActionDesktopValue:
+		return verifyPreparedDesktop(ctx, prepared)
+
 	case ActionCopy, ActionWriteFile, ActionDeleteFile:
 		for _, parent := range prepared.ioMissingParents {
 			if boundary != nil {

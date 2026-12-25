@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.conda",
-  "moduleRevision": "aebbe5297b5021edd951f37fe43bf331880f292917317183cd9468a3bfdc901b",
+  "moduleRevision": "bee378138169feb0ca733f1404dcb53efdbb08af21beed5ca5f0a7bf96d4348f",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

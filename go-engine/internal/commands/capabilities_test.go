@@ -15,7 +15,7 @@ func TestPlatformInfoFor_UsesStableRegistryOrder(t *testing.T) {
 		drivers []string
 	}{
 		{goos: "windows", drivers: []string{"winget", "chocolatey"}},
-		{goos: "linux", drivers: []string{"nix"}},
+		{goos: "linux", drivers: []string{"nix", "flatpak"}},
 		{goos: "darwin", drivers: []string{"nix", "brew"}},
 		{goos: "plan9", drivers: []string{}},
 	}
@@ -29,6 +29,34 @@ func TestPlatformInfoFor_UsesStableRegistryOrder(t *testing.T) {
 				t.Errorf("platformInfoFor(%q).Drivers = %v, want %v", tt.goos, got.Drivers, tt.drivers)
 			}
 		})
+	}
+}
+
+func TestLinuxDiscoveryCapabilitiesExposeThinGUIContractAndImmutableInputs(t *testing.T) {
+	feature := linuxDiscoveryFeatureFor("linux")
+	if !feature.Supported || feature.SchemaVersion != "1.0" || feature.PlatformModuleSchemaVersion != 3 {
+		t.Fatalf("linux discovery feature = %+v", feature)
+	}
+	if !feature.ImmutableInputs || len(feature.NixpkgsRevision) != 40 || len(feature.HomeManagerRevision) != 40 {
+		t.Fatalf("immutable input capability = %+v", feature)
+	}
+	wantAdapters := []string{
+		"endstate-profile",
+		"nix-user-profile",
+		"debian-explicit",
+		"rpm-explicit",
+		"zypper-explicit",
+		"arch-explicit",
+		"flatpak-applications",
+		"xdg-desktop-applications",
+		"home-manager-live-settings",
+		"catalog-config-paths", "catalog-executables",
+	}
+	if !reflect.DeepEqual(feature.Adapters, wantAdapters) {
+		t.Fatalf("linux discovery adapters = %v, want %v", feature.Adapters, wantAdapters)
+	}
+	if other := linuxDiscoveryFeatureFor("windows"); other.Supported || len(other.Adapters) != 0 {
+		t.Fatalf("non-Linux host advertised Linux discovery: %+v", other)
 	}
 }
 
@@ -74,6 +102,29 @@ func TestRunCapabilities_HostedBackupIfChangedAdvertised(t *testing.T) {
 
 	if !ifChangedBool {
 		t.Error("capabilities.features.hostedBackup.ifChanged = false, want true")
+	}
+}
+
+// A client reads the word for entries without a module from the capabilities.
+func TestCapabilitiesGiveTheWordForEntriesWithoutAModule(t *testing.T) {
+	data, envErr := RunCapabilities()
+	if envErr != nil {
+		t.Fatal(envErr)
+	}
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Features struct {
+			RestoreFilter map[string]any `json:"restoreFilter"`
+		} `json:"features"`
+	}
+	if err := json.Unmarshal(encoded, &got); err != nil {
+		t.Fatal(err)
+	}
+	if filter := got.Features.RestoreFilter; len(filter) != 1 || filter["manifestEntries"] != "_manifest" {
+		t.Errorf("features.restoreFilter = %v", filter)
 	}
 }
 
@@ -199,4 +250,20 @@ func TestRunCapabilities_AdvertisesProfileInspection(t *testing.T) {
 	if value, ok := features["profileInspection"].(bool); !ok || !value {
 		t.Fatalf("features.profileInspection = %#v, want true", features["profileInspection"])
 	}
+}
+
+// A client that offers "run the check now against another state folder" reads
+// the schedule flags to know the engine accepts --state-root.
+func TestRunCapabilities_ScheduleFlagsIncludeStateRoot(t *testing.T) {
+	result, err := RunCapabilities()
+	if err != nil {
+		t.Fatalf("RunCapabilities returned error: %v", err)
+	}
+	flags := result.(CapabilitiesData).Commands["schedule"].Flags
+	for _, flag := range flags {
+		if flag == "--state-root" {
+			return
+		}
+	}
+	t.Errorf("commands.schedule.flags does not contain --state-root; got %v", flags)
 }

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.smartmontools",
+  "moduleRevision": "13876d9e9e73d65d99ba74a7fd424f8e7dbfe09a489cebb2a8da7c852af9495e",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

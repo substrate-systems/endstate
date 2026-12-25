@@ -7,11 +7,12 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 )
 
@@ -52,21 +53,14 @@ var ExecCommandContext = exec.CommandContext
 // individual check failures are encoded in the DoctorResult payload.
 func RunDoctor(flags DoctorFlags) (interface{}, *envelope.Error) {
 	var checks []DoctorCheck
-
-	// 1. Check winget available (returns 1-2 checks)
-	checks = append(checks, checkWinget()...)
-
-	// 2. Check PowerShell available
-	checks = append(checks, checkPowerShell())
-
-	// 3. Check profiles directory
-	checks = append(checks, checkProfilesDir())
-
-	// 4. Check state directory writable
-	checks = append(checks, checkStateDir())
-
-	// 5. Check engine version
-	checks = append(checks, checkEngineVersion())
+	if runtime.GOOS == "windows" {
+		checks = append(checks, checkWinget()...)
+		checks = append(checks, checkPowerShell())
+	}
+	if runtime.GOOS == "linux" {
+		checks = append(checks, checkPackageKit())
+	}
+	checks = append(checks, checkProfilesDir(), checkStateDir(), checkEngineVersion())
 
 	// Build summary
 	summary := DoctorSummary{Total: len(checks)}
@@ -82,6 +76,24 @@ func RunDoctor(flags DoctorFlags) (interface{}, *envelope.Error) {
 	}
 
 	return &DoctorResult{Checks: checks, Summary: summary}, nil
+}
+
+func checkPackageKit() DoctorCheck {
+	info, err := packagekit.Probe(context.Background())
+	check := DoctorCheck{Name: "packagekit", Status: "warn"}
+	if err != nil {
+		check.Message = "PackageKit could not report its capabilities."
+		check.Detail = err.Error()
+		return check
+	}
+	check.Detail = info.Backend + " " + info.Version
+	if !info.Resolve {
+		check.Message = "PackageKit does not advertise package lookup."
+	} else {
+		check.Status = "pass"
+		check.Message = "PackageKit advertises package lookup."
+	}
+	return check
 }
 
 // checkWinget verifies that winget is available and returns its version.
@@ -172,46 +184,33 @@ func checkProfilesDir() DoctorCheck {
 // checkStateDir verifies that the state directory is writable by creating and
 // removing a temporary file.
 func checkStateDir() DoctorCheck {
-	root := config.ResolveRepoRoot()
-	if root == "" {
-		return DoctorCheck{
-			Name:    "state-dir",
-			Status:  "fail",
-			Message: "State directory not writable",
-			Detail:  "cannot resolve repo root",
-		}
-	}
-
-	stateDir := filepath.Join(root, "state")
-
-	// Ensure the state directory exists (create if needed).
-	if err := os.MkdirAll(stateDir, 0755); err != nil {
-		return DoctorCheck{
-			Name:    "state-dir",
-			Status:  "fail",
-			Message: "State directory not writable",
-			Detail:  stateDir,
-		}
-	}
-
-	// Try to write and remove a temp file.
-	tmpFile := filepath.Join(stateDir, ".doctor-probe")
-	if err := os.WriteFile(tmpFile, []byte("probe"), 0644); err != nil {
-		return DoctorCheck{
-			Name:    "state-dir",
-			Status:  "fail",
-			Message: "State directory not writable",
-			Detail:  stateDir,
-		}
-	}
-	os.Remove(tmpFile)
-
-	return DoctorCheck{
+	stateDir := config.StateRoot()
+	check := DoctorCheck{
 		Name:    "state-dir",
-		Status:  "pass",
-		Message: "State directory writable",
+		Status:  "fail",
+		Message: "State directory not writable",
 		Detail:  stateDir,
 	}
+	if stateDir == "" {
+		check.Detail = "cannot resolve state directory"
+		return check
+	}
+	if err := os.MkdirAll(stateDir, 0755); err != nil {
+		return check
+	}
+	probe, err := os.CreateTemp(stateDir, ".doctor-probe-*")
+	if err != nil {
+		return check
+	}
+	_, writeErr := probe.WriteString("probe")
+	closeErr := probe.Close()
+	removeErr := os.Remove(probe.Name())
+	if writeErr != nil || closeErr != nil || removeErr != nil {
+		return check
+	}
+	check.Status = "pass"
+	check.Message = "State directory writable"
+	return check
 }
 
 // checkEngineVersion reports the engine version. It comes from the version

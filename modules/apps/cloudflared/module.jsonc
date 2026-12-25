@@ -1,0 +1,24 @@
+{
+  "id": "apps.cloudflared",
+  "displayName": "cloudflared",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Cloudflare.cloudflared"],
+    "exe": ["cloudflared.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\cloudflared\\cloudflared.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "cloudflared" }
+    }
+  }
+}

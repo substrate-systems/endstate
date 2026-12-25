@@ -1,7 +1,7 @@
 {
   // Config Module: Scribus
   // Provides verify/restore/capture configuration for Scribus (open-source desktop publishing)
-  // Curated module - captures user preferences, color palettes, scrapbook and scripts; excludes caches/state
+  // Curated module - captures colour palettes, shapes, scrapbook and scripts; the options file holds the passwords of a PDF export
 
   "id": "apps.scribus",
   "displayName": "Scribus",
@@ -18,26 +18,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Scribus\\scribus150.rc" }
+    { "type": "file-exists", "path": "%APPDATA%\\Scribus" }
   ],
 
   "restore": [
-    {
-      // Main preferences file (recent files, keyboard shortcuts, PDF export, font settings). XML despite .rc extension.
-      "type": "copy",
-      "source": "./payload/apps/scribus/scribus150.rc",
-      "target": "%APPDATA%\\Scribus\\scribus150.rc",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Window geometry / dialog placement saved on close
-      "type": "copy",
-      "source": "./payload/apps/scribus/prefs150.xml",
-      "target": "%APPDATA%\\Scribus\\prefs150.xml",
-      "backup": true,
-      "optional": true
-    },
     {
       // Font selection / usability state
       "type": "copy",
@@ -98,15 +82,13 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Scribus\\scribus150.rc", "dest": "apps/scribus/scribus150.rc", "optional": true },
-      { "source": "%APPDATA%\\Scribus\\prefs150.xml", "dest": "apps/scribus/prefs150.xml", "optional": true },
       { "source": "%APPDATA%\\Scribus\\checkfonts150.xml", "dest": "apps/scribus/checkfonts150.xml", "optional": true },
       { "source": "%APPDATA%\\Scribus\\scribusshapes.xml", "dest": "apps/scribus/scribusshapes.xml", "optional": true },
       { "source": "%APPDATA%\\Scribus\\scribus-short-words.rc", "dest": "apps/scribus/scribus-short-words.rc", "optional": true },
       { "source": "%APPDATA%\\Scribus\\swatches", "dest": "apps/scribus/swatches", "optional": true },
       { "source": "%APPDATA%\\Scribus\\palettes", "dest": "apps/scribus/palettes", "optional": true },
       { "source": "%APPDATA%\\Scribus\\scrapbook", "dest": "apps/scribus/scrapbook", "optional": true },
-      { "source": "%APPDATA%\\Scribus\\scripts", "dest": "apps/scribus/scripts", "optional": true }
+      { "source": "%APPDATA%\\Scribus\\scripts", "dest": "apps/scribus/scripts", "optional": true, "includeGlobs": ["*.py", "*.ui", "*.png", "*.svg"] }
     ],
     "excludeGlobs": [
       "**\\cache\\**",
@@ -122,5 +104,16 @@
     ]
   },
 
-  "notes": "Captures Scribus user preferences (scribus150.rc, prefs150.xml, font/shape state), color swatches and palettes, scrapbook, and user scripts from %APPDATA%\\Scribus\\. Excludes image cache, loaded spelling dictionaries, saved fonts, browsing-history/bookmark state (doc), downloads, and temp files. Scribus stores all settings in files (no HKCU registry usage) and no credentials are involved. Version-specific filenames (150) match Scribus 1.5/1.6; 1.7+ uses 170 equivalents not yet covered. Confidence: high - file locations confirmed by official Scribus docs (configfiles.html) and Scribus community forum/wiki."
+  "secrets": {
+    "files": [
+      // The options, with the owner and the user password of a PDF export (PassOwner, PassUser): 1.5 and 1.6 write 150, 1.7 writes 172
+      "%APPDATA%\\Scribus\\scribus1*.rc",
+      // The options of the plug-ins and scripts
+      "%APPDATA%\\Scribus\\prefs1*.xml"
+    ],
+    "warning": "scribus150.rc holds the options of Scribus, and it can hold the owner and the user password of a PDF export in plain text (PassOwner, PassUser). prefs150.xml holds the options of the plug-ins. Neither is captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the font checks, the shapes, the short words, the colour swatches, the palettes, the scrapbook and the scripts of Scribus from %APPDATA%\\Scribus. The options file scribus150.rc is not captured, because it can hold the passwords of a PDF export (PassOwner, PassUser). The file prefs150.xml is not captured either, because the plug-ins keep their options there. Set the options again on a new PC. Caches, dictionaries, fonts, downloads and temporary files are excluded. The file names with 150 belong to the versions 1.5 and 1.6; version 1.7 uses 172 and the same rule holds there. A login that you type into a script is saved as it is. From the folder scripts only .py files, dialogs and pictures travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - Scribus documentation and source (prefsmanager.cpp)."
 }

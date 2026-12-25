@@ -1,6 +1,22 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generations": [
+    {
+      "moduleId": "apps.owncloud",
+      "configSetId": "ignored-files",
+      "generationId": "g1",
+      "fingerprints": [
+        "e28b80a07e0619f15853eb176c91c0e7fb7b1758ddb61b90b0eb0684f6c2b183"
+      ]
+    },
+    {
+      "moduleId": "apps.owncloud",
+      "configSetId": "ignored-files",
+      "generationId": "g2",
+      "fingerprints": [
+        "28fb0dfc61a9b013717f687e85ad6e955a596e802c76d93b324dddff6de12681"
+      ]
+    },
     {
       "moduleId": "apps.owncloud",
       "configSetId": "preferences",
@@ -18,11 +34,58 @@
       ]
     },
     {
+      "moduleId": "apps.poetry",
+      "platform": "linux",
+      "configSetId": "default",
+      "generationId": "g1",
+      "fingerprints": [
+        "3a59541f5f400ce4e18d5f552d4da8fe7896b36754b01264a841891d92a92f54",
+        "412a10b0adc1bba663474bcc56106b0f80503fc22d2dfd6a2550e8043545def7"
+      ]
+    },
+    {
+      "moduleId": "apps.poetry",
+      "platform": "windows",
+      "configSetId": "default",
+      "generationId": "g1",
+      "fingerprints": [
+        "0b453b9b6aa00bda7936d87d2fe259950a2e6bea8c8c565f2c16e2cfd8e98626"
+      ]
+    },
+    {
+      "moduleId": "apps.ripgrep",
+      "platform": "linux",
+      "configSetId": "default",
+      "generationId": "g1",
+      "fingerprints": [
+        "3bede2cdfb82497e37821a0e1208f496a99c9def4ecc8e2ba9dcf2c82e34f866"
+      ]
+    },
+    {
+      "moduleId": "apps.ripgrep",
+      "platform": "linux",
+      "configSetId": "default",
+      "generationId": "g2",
+      "fingerprints": [
+        "57322ef13d2162dd00557f1836ee628c7327e4b68456a05648830ecb8bd34c4b"
+      ]
+    },
+    {
+      "moduleId": "apps.ripgrep",
+      "platform": "windows",
+      "configSetId": "default",
+      "generationId": "g1",
+      "fingerprints": [
+        "011f3c517cfaa40d3e4eb5102fd3eba986f31bc45c2c83c98773a8d2a6ff71a0"
+      ]
+    },
+    {
       "moduleId": "apps.studio-one",
       "configSetId": "preferences",
       "generationId": "g1",
       "fingerprints": [
         "61e9f6f3c25454a210cf6ad4e5d304ab61667f82b20bf92208c0bc47cbd0c84f",
+        "a272e7cb5957dbb401cdc0f6cfab114452dbb61c9d27b7d13ff0fd27abfbabd0",
         "abc0141add2928b64ab8fd6b82319c2f57fb086c1ed4b16b776b991d22882444"
       ]
     },
@@ -32,6 +95,24 @@
       "generationId": "g1",
       "fingerprints": [
         "97631ba2d2e55f7c7c9e8fe94e03865c131be253f0a8e205580e85ebb13fb637"
+      ]
+    },
+    {
+      "moduleId": "desktop.gnome-clock-show-date",
+      "platform": "linux",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "5cc784c665734d8b94a5435e18cca47bcd38a6e0d6a0c0d466de9b10b232e7fe"
+      ]
+    },
+    {
+      "moduleId": "desktop.kde-electric-border-maximize",
+      "platform": "linux",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c6caa020f377b7fd7bcc867b84494deaafa9fb2a306c7ac6a3bbde3e557807dd"
       ]
     }
   ]

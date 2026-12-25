@@ -1,0 +1,15 @@
+{
+  // Nix "ansible" is ansible-core, which brings the community collections with it.
+  // The distribution package named "ansible" is that community bundle in a version of
+  // its own, so only ansible-core maps exactly and catalog/alternatives.json offers the rest.
+  "schemaVersion": 1,
+  "id": "ansible",
+  "displayName": "Ansible",
+  "nix": { "attribute": "ansible" },
+  "aliases": {
+    "debian": ["ansible-core"],
+    "rpm": ["ansible-core"],
+    "arch": ["ansible-core"],
+    "executable": ["ansible"]
+  }
+}

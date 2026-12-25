@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.totalcommander",
-  "moduleRevision": "fa12fedc9329fb587fbc0e488620c26acc5f586841c8f5406b6ae28c2eea78a1",
+  "moduleRevision": "7b7bfc34a98b79c5469daedaeb30033dff867e7b2b8bc91a8a92a9c28892aab6",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

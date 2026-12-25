@@ -1,7 +1,7 @@
 {
   // Config Module: Claude Desktop
-  // Provides verify/restore/capture configuration for Claude Desktop (Anthropic)
-  // Primary value: MCP server configuration portability
+  // Install-only: the MCP server file and the app config of Claude Desktop (Anthropic) hold
+  // API keys and sign-in tokens, so nothing is captured or restored.
 
   "id": "apps.claude-desktop",
   "displayName": "Claude Desktop",
@@ -20,69 +20,30 @@
     { "type": "file-exists", "path": "%APPDATA%\\Claude\\claude_desktop_config.json" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/claude-desktop/claude_desktop_config.json",
-      "target": "%APPDATA%\\Claude\\claude_desktop_config.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/claude-desktop/config.json",
-      "target": "%APPDATA%\\Claude\\config.json",
-      "backup": true,
-      "optional": true
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Not installed. Anthropic ships its Linux beta only as a Debian package and from its own apt repository, and Endstate installs from neither. Use claude.ai in a browser, or on Debian or Ubuntu add Anthropic's repository yourself."
     }
-  ],
+  },
+
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\Claude\\claude_desktop_config.json", "dest": "apps/claude-desktop/claude_desktop_config.json", "optional": true },
-      { "source": "%APPDATA%\\Claude\\config.json", "dest": "apps/claude-desktop/config.json", "optional": true },
-      { "source": "%APPDATA%\\Claude\\extensions-installations.json", "dest": "apps/claude-desktop/extensions-installations.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\GPUCache\\**",
-      "**\\logs\\**",
-      "**\\Crashpad\\**",
-      "**\\blob_storage\\**",
-      "**\\Session Storage\\**",
-      "**\\Local Storage\\**",
-      "**\\IndexedDB\\**",
-      "**\\Code Cache\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      "%APPDATA%\\Claude\\claude_desktop_config.json",
+      "%APPDATA%\\Claude\\config.json",
       "%APPDATA%\\Claude\\Cookies",
-      "%APPDATA%\\Claude\\Local Storage\\*",
-      "%APPDATA%\\Claude\\Session Storage\\*"
+      "%APPDATA%\\Claude\\Local Storage",
+      "%APPDATA%\\Claude\\Session Storage"
     ],
-    "warning": "Claude Desktop session data contains auth tokens and cookies. These MUST NOT be auto-restored.",
+    "warning": "claude_desktop_config.json can hold the API keys of MCP servers, and config.json holds the sign-in token. The browser stores hold the session. None of this is captured or restored. Sign in and set up the MCP servers again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Claude Desktop MCP configuration (claude_desktop_config.json), app config (config.json), and extension installation records. Session data, auth tokens, and Electron state are explicitly excluded. The vm_bundles/ directory (~13 GB) contains extension runtimes and is NOT captured. Config at %APPDATA%\\Claude\\.",
-
-  "curation": {
-    "seed": null,
-    "snapshotRoots": [
-      "%APPDATA%"
-    ],
-    "excludePatterns": [
-      "**/*.log",
-      "**/Cache/**",
-      "**/GPUCache/**",
-      "**/Crashpad/**",
-      "**/blob_storage/**",
-      "**/Session Storage/**",
-      "**/Local Storage/**",
-      "**/IndexedDB/**",
-      "**/Code Cache/**"
-    ]
-  }
+  "notes": "Install-only. Claude Desktop keeps its settings in claude_desktop_config.json and config.json under %APPDATA%\\Claude, together with the API keys of MCP servers and the sign-in token, so the module neither captures nor restores them. Sign in, set up the MCP servers and install the extensions again on a new PC."
 }

@@ -3,7 +3,11 @@
 
 package nix
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+)
 
 // TestStorePathVersion covers the realistic store-path shapes emitted by
 // `nix profile list --json`. The parser is pure (no I/O) and best-effort:
@@ -180,5 +184,57 @@ func TestStorePathVersion_HyphenatedName(t *testing.T) {
 	})
 	if got != "10.2.0" {
 		t.Errorf("hyphenated name: got %q, want 10.2.0", got)
+	}
+}
+
+const testStoreHash = "/nix/store/abc1234567890abcdef1234567890abc-"
+
+// The Endstate profile names its elements p0, p1 and so on, so the package name
+// comes from the store path or from the attribute that was requested.
+func TestElementPackage(t *testing.T) {
+	owned := func(ref string, paths ...string) realizer.Element {
+		element := realizer.Element{ID: "app", Name: "p0", AttrPath: "packages.x86_64-linux.p0", Resolution: &realizer.InputResolution{ExpandedRef: ref}}
+		for _, path := range paths {
+			element.StorePaths = append(element.StorePaths, testStoreHash+path)
+		}
+		return element
+	}
+	unbound := func(paths ...string) realizer.Element {
+		element := owned("", paths...)
+		element.ID, element.Resolution = "", nil
+		return element
+	}
+	for name, test := range map[string]struct {
+		element               realizer.Element
+		wantName, wantVersion string
+	}{
+		"attribute names the package":    {owned("nixpkgs#ripgrep", "ripgrep-14.1.1"), "ripgrep", "14.1.1"},
+		"selected output":                {owned("nixpkgs#ripgrep^out", "ripgrep-14.1.1"), "ripgrep", "14.1.1"},
+		"full attribute path":            {owned("nixpkgs#legacyPackages.x86_64-linux.jq", "jq-1.8.1-bin", "jq-1.8.1-man"), "jq", "1.8.1"},
+		"attribute differs from name":    {owned("nixpkgs#nodejs_22", "nodejs-22.4.1"), "nodejs", "22.4.1"},
+		"name with a dash":               {owned("nixpkgs#chrome", "google-chrome-142.0.1"), "google-chrome", "142.0.1"},
+		"name with a digit":              {owned("nixpkgs#sevenzip", "7zz-24.08"), "7zz", "24.08"},
+		"date version":                   {owned("nixpkgs#tool", "some-package-2025-04-01"), "some-package", "2025-04-01"},
+		"version and date":               {owned("nixpkgs#tool", "tool-0.3-unstable-2025-04-01"), "tool", "0.3-unstable-2025-04-01"},
+		"named package, release label":   {owned("nixpkgs#tool", "tool-1.0-rc1"), "tool", "1.0-rc1"},
+		"named package, second number":   {owned("nixpkgs#tool", "tool-1.0-2"), "tool", "1.0-2"},
+		"no recorded resolution":         {unbound("ripgrep-14.1.1"), "ripgrep", "14.1.1"},
+		"unknown name, two numbers":      {unbound("font-7x13-1.0"), "", ""},
+		"unknown name, release label":    {unbound("tool-1.0-rc1"), "", ""},
+		"unknown word after the version": {owned("nixpkgs#python3", "python3-3.12.1-env"), "", ""},
+		"name continues after attribute": {owned("nixpkgs#go", "go-tools-2025.1"), "go-tools", "2025.1"},
+		"date of an unstable name":       {unbound("tool-unstable-2025-04-01"), "", ""},
+		"no version":                     {owned("nixpkgs#hello", "hello"), "", ""},
+		"outputs disagree":               {owned("nixpkgs#tool", "tool-1.0", "other-2.0"), "", ""},
+		"no store path":                  {owned("nixpkgs#ripgrep"), "", ""},
+		"not a store path":               {realizer.Element{Name: "p0", StorePaths: []string{"/nix/store/short-ripgrep-14.1.1"}}, "", ""},
+		"legacy element name":            {realizer.Element{Name: "ripgrep", StorePaths: []string{testStoreHash + "ripgrep-14.1.1"}}, "ripgrep", "14.1.1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gotName, gotVersion := ElementPackage(test.element)
+			if gotName != test.wantName || gotVersion != test.wantVersion {
+				t.Fatalf("ElementPackage = %q, %q; want %q, %q", gotName, gotVersion, test.wantName, test.wantVersion)
+			}
+		})
 	}
 }

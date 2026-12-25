@@ -1,7 +1,7 @@
 {
   // Config Module: Ditto
-  // Provides verify/restore/capture configuration for Ditto (clipboard manager)
-  // Curated module - captures application settings, excludes clipboard database
+  // Install-only: Ditto (clipboard manager) keeps its settings and its network password in one
+  // file, and its database holds copied text, so nothing is captured or restored.
 
   "id": "apps.ditto",
   "displayName": "Ditto",
@@ -17,49 +17,20 @@
     { "type": "file-exists", "path": "%APPDATA%\\Ditto\\Ditto.settings" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/ditto/Ditto.settings",
-      "target": "%APPDATA%\\Ditto\\Ditto.settings",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\Ditto\\Ditto.settings", "dest": "apps/ditto/Ditto.settings", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Ditto.db",
-      "**\\*.log",
-      "**\\*.tmp"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      "%APPDATA%\\Ditto\\Ditto.settings",
       "%APPDATA%\\Ditto\\Ditto.db"
     ],
-    "warning": "Ditto clipboard database may contain sensitive copied content (passwords, tokens, etc.). This MUST NOT be captured or restored.",
+    "warning": "Ditto.settings holds the network password that Ditto shares clips with, in plain text. Ditto.db holds the copied text, which can include passwords and tokens. Neither is captured or restored. Set the options and the network password again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Ditto application settings only. The clipboard database (Ditto.db) is explicitly excluded - it may contain sensitive copied content including passwords. Config at %APPDATA%\\Ditto\\.",
-
-  "curation": {
-    "seed": {
-      "type": "script",
-      "script": "seed.ps1"
-    },
-    "snapshotRoots": [
-      "%APPDATA%"
-    ],
-    "excludePatterns": [
-      "**/*.log",
-      "**/*.tmp",
-      "**/Ditto.db"
-    ]
-  }
+  "notes": "Install-only. Ditto keeps its settings in the registry (HKCU\\Software\\Ditto) or in Ditto.settings, together with the password that it uses to share clips with other computers. The password is in plain text, so the module neither captures nor restores the settings. The clipboard database (Ditto.db) can hold copied passwords and is not captured either. Set the options again on a new PC."
 }

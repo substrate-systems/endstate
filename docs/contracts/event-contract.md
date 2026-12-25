@@ -46,7 +46,7 @@ Every event **MUST** include:
 | `version` | integer | Event schema version (always `1` for this contract) |
 | `runId` | string | Run identifier, unique per run (e.g., `"apply-20250101-120000-123-9f3a1c2e"`) |
 | `timestamp` | string | RFC3339 UTC timestamp (informational; NDJSON line order is authoritative) |
-| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"` |
+| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"` |
 
 ### Event Types
 
@@ -65,7 +65,7 @@ Signals transition between engine phases.
 ```
 
 **Fields:**
-- `phase`: `"plan"` | `"apply"` | `"verify"` | `"capture"` | `"restore"`
+- `phase`: `"plan"` | `"apply"` | `"config"` (Home Manager) | `"verify"` | `"capture"` | `"restore"` | `"export"` | `"validate-export"` | `"backup-push"` | `"backup-pull"`
 
 **Guarantees:**
 - First event in stream is always a phase event
@@ -83,6 +83,46 @@ Capture MAY emit additive schema-v1 progress events with no invented percentage:
 ```
 
 `stage` is `inventory`, `settings`, or `packaging`. The applicable subset is monotonic: `inventory` precedes package-source enumeration; `settings` appears only when matched configuration collection begins; `packaging` precedes final artifact publication. The opening capture phase remains first and summary remains last. Capture package items use `status:"present"` and `reason:"detected"`.
+
+---
+
+#### Linux Discovery Events
+
+Linux discovery projections can precede the existing inventory progress stage.
+Linux capture emits `discovery-source` after normalized source enumeration and
+before any discovery item or fallback. Each event contains `source`, exactly one
+row from `discovery.sources[]` with the same state, counts, retries, and diagnostics.
+
+```json
+{"version":1,"runId":"capture-...","timestamp":"2026-11-06T12:00:00Z","event":"discovery-source","source":{"id":"rpm-explicit","state":"failed","discovered":0,"ignored":0,"retries":1,"reason":"source_failed","message":"This application source could not be read.","diagnostic":{"code":"command_failed","exitCode":1}}}
+```
+
+Source order follows the authoritative discovery result. Failed and unavailable
+source counts do not mean empty inventory. Clients show the source state and
+suppress inventory count labels unless `state` is `succeeded`.
+
+After successful reconciliation, Linux capture emits `discovery-item` for every
+public row, including rows outside `--only`. The closed `kind` vocabulary is
+`resolved`, `settings`, or `unresolved`. Exactly one corresponding field contains
+the unchanged typed row from `discovery.resolved[]`, `discovery.settings[]`, or
+`discovery.unresolved[]`. Other row fields are absent. Rows follow array order:
+resolved first, then settings, then unresolved.
+
+```json
+{"version":1,"runId":"capture-...","timestamp":"2026-11-06T12:00:00Z","event":"discovery-item","kind":"settings","settings":{"id":"settings.editor","displayName":"Editor settings","portability":"config_only","actions":[]}}
+```
+
+All-source failure emits available source statuses without candidate events.
+Managed-profile fallback keeps these statuses and warnings in `data.discovery`.
+All-failed and fallback aggregate counts describe incomplete coverage, never a
+complete empty inventory. A fatal discovery error keeps the normalized discovery
+object in `error.detail`.
+
+These events report observations. They do not grant execution, claim artifact
+publication, or replace the final envelope. Existing package `item`, opening
+`phase`, and terminal `summary` semantics remain unchanged. Disabled events emit
+nothing. Raw output, arbitrary error text, and host command paths never enter
+discovery diagnostics. See `cli-json-contract.md` for diagnostic and retry semantics.
 
 ---
 
@@ -119,24 +159,40 @@ Tracks progress of individual items (apps, configs, etc.).
 ```
 
 **Fields:**
-- `id` (string, required): Item identifier
+- `id` (string, required): Item identifier. For an app it is the package reference, or the app ID when the app has no package here, for example one that the person installs by hand (`driver` `"manual"`)
 - `driver` (string, required for package items): Resolved stable driver/backend name (e.g., `"winget"`, `"chocolatey"`, `"brew"`, or `"nix"`)
+- During verification, a captured setting set uses `driver:"config"` and its capture ID. A match emits `present`. Drift emits `failed`.
+- `otherSource` (string, optional): Package items only: the source of the package when it is not the standard one of its driver, for example `"github:example/tools"`. See *Package sources* in `cli-json-contract.md`.
 - `name` (string, optional): Human-readable display name (e.g., `"Visual Studio Code"`). When absent, consumers should format the `id` field for display.
 - `status` (string, required): One of:
   - `"to_install"` - Preview: will be installed
+  - `"would_revert"` - Preview (`revert --dry-run`): the item would be undone
   - `"installing"` - In progress
   - `"installed"` - Successfully installed
   - `"present"` - Already on system
   - `"skipped"` - Skipped by filter/policy
   - `"failed"` - Failed
+  - `"would_configure"`, `"configuring"`, `"configured"`, `"action_required"` - Only for the Home Manager configuration of a setup, in the phase `config`: a preview would activate it, the activation runs, it is active, or Endstate did not activate it because the person has a configuration of their own
+- An item with `name` `"home-manager"` is the Home Manager configuration of the setup, not an app. Its `id` is the configuration that Nix activates. The item also comes when the run leaves out the setup's own configuration and activates only selected config sets that Home Manager places. The `home-manager` row of `restoreEntries` then has `selected: false`.
 - `reason` (string | null, required): Optional reason code:
+  - `"external_home_manager"` - The person has a Home Manager configuration of their own, so `apply` leaves the one of the setup out. Emitted with status `action_required`; `message` names the next step
+  - `"home_manager_not_evaluated"` - `apply --dry-run` would activate the Home Manager configuration that the setup brings, and did not evaluate it. Emitted with status `would_configure`; `message` says that it was not checked
   - `"already_installed"`
+  - `"network_path_not_checked"` - `plan` or `apply --dry-run` did not look for this manual app, because its `verifyPath` leads to a network share. Emitted with status `skipped`
+  - `"dry_run"` - The item is a preview (`revert --dry-run` emits `would_revert` with this reason)
+  - `"revert_pending"` - `revert` leaves this desktop setting as the restore wrote it, because it cannot be undone now. Emitted with status `skipped`; `message` names the cause and the next step
+  - `"target_kept"` - `revert` keeps this file, folder or registry target, because it became a link, holds something that Endstate cannot copy, or has no usable copy of its content before this change any more. Emitted with status `skipped`; `message` names the cause, says that the undo of this change ends here, and names the copy of the earlier content when one is left
+  - `"setting_conflict"` - the undo of a restore, by `revert` or by the recovery that `apply` and `restore` begin with, keeps this desktop setting, because it changed after that restore. Emitted with status `skipped`; `message` says so. Also emitted with status `failed` for a Home Manager activation that `apply` leaves out, because it would write a setting that the recovery of the same command kept; `message` names the cause and the next step
+  - `"recovery_required"` - `apply` leaves out the Home Manager activation, because it would write a target of an interrupted restore that cannot be undone yet. Emitted with status `failed`; `message` names the cause and the next step
   - `"filtered"`
   - `"filtered_runtime"`
   - `"filtered_store"`
   - `"sensitive_excluded"`
   - `"detected"`
   - `"install_failed"`
+  - `"build_failed"` - The Nix package could not be built on this system. It is left out and the other packages are installed
+  - `"source_unreadable"` - Nix could not read the package source of the app. Only the apps of that source fail; `message` names the source
+  - `"file_conflict"` - Another package already provides one of its files. It is left out and the other packages are installed; `message` names the other package
   - `"cancelled_by_user"` - Install aborted because the user declined/dismissed an elevation prompt (deterministic exit-code allowlist)
   - `"user_denied"` - User cancelled/denied installation (heuristic, unreliable)
   - `"missing"` - App not installed (verify phase)
@@ -160,7 +216,7 @@ Tracks progress of individual items (apps, configs, etc.).
 
 **Guarantees:**
 - Same `id` may appear multiple times (status transitions)
-- Terminal statuses (`installed`, `present`, `skipped`, `failed`) indicate no further transitions within the same phase
+- Terminal statuses (`installed`, `present`, `skipped`, `failed`, `configured`, `action_required`) indicate no further transitions within the same phase
 
 ---
 
@@ -193,6 +249,7 @@ Emitted at end of each phase with aggregate counts.
 - One summary event emitted per phase
 - Last event in stream is always a summary event (for the final phase)
 - `total = success + skipped + failed`
+- In the `plan` phase, `success` counts the items already present and the items the plan will install, `skipped` counts the items left alone, and `failed` counts only the items the plan could not determine. A planned install (`to_install`) is not a failure, so `failed` in the plan summary agrees with `failed` in the final result.
 
 ---
 
@@ -277,7 +334,7 @@ Tracks progress of individual restore actions during apply with `--EnableRestore
   - `"skipped_up_to_date"` - The target already has the desired state, so nothing needed to change. An optional `delete-glob` action whose target directory is absent reports this status, because there is nothing to delete.
   - `"skipped_missing_source"` - An optional input is not included in the saved setup.
   - `"failed"` - The action could not complete. A required input that the saved setup does not include fails with the message "The saved setup does not include this required file."; `source` carries the path.
-- `reason` (string | null, required): Reason for skip/failure, or null. The codes are `already_up_to_date`, `source_missing`, and `restore_failed`.
+- `reason` (string | null, required): Reason for skip/failure, or null. The codes are `already_up_to_date`, `source_missing`, and `restore_failed`. In a dry run, `restored` has the additive code `network_path_not_checked` when the source or the target is on a network share: the dry run did not look at it.
 - `backupPath` (string | null, required): Path to backup if created, or null
 - `targetExisted` (boolean, required): Whether the target file existed before restore
 - `message` (string, required): Plain-language message that the engine authors from the status and the run's dry-run flag. A dry run changes nothing, so its messages say what would happen and never claim a restore:
@@ -381,12 +438,14 @@ One event covers the **combined** set of backends a run needs and lacks, so the 
 **Fields:**
 - `backends` (array of string, required): Internal identifiers of the absent backends needing consent (e.g. `"brew"`, `"nix"`). Structured metadata the GUI maps back to the run — not user-facing copy.
 - `message` (string, required): The plain-language, product-neutral consent ask. Names no backend product.
-- `details` (array of string, optional): The exact installer commands the privileged step would run, one per backend — the inspectable "what will run" affordance. Omitted when empty.
+- `details` (array of string, optional): The exact installer commands the privileged step would run, one per backend — the inspectable "what will run" affordance. Omitted when empty. On Linux the `nix` entry is the command for this host: Fedora's own packages, the official installer, or the start of a stopped daemon. Where the engine cannot run the setup without a terminal, it is the command that the person can run.
 
 **Guarantees:**
 - At most ONE consent event per run, covering the combined set of absent needed backends (combined consent).
 - Emitted only by a mutating apply stage (including `rebuild`'s apply stage), and only when a needed backend is absent and consent has not yet been given. A present/working backend never emits it; `--bootstrap-backends` installs without emitting a request; `--no-bootstrap` skips without emitting a request.
 - The engine never installs a backend without explicit consent; absent a consent decision it defaults to skipping that backend's lane and continuing the run.
+- On Linux, `--bootstrap-backends` without root and without a terminal starts no setup on a host that needs one. The result then has the `backend_setup_manual` warning.
+- A consented setup that fails emits one `error` event with `scope: "engine"` and the tool's output, limited in length. A setup that was not authorized and a waiting system update emit none. The `backend_setup_*` warning in the result names the outcome (`cli-json-contract.md`).
 
 **Consumer notes:**
 - The GUI renders `message` as the dialog body and may reveal `details` behind a "show details" affordance; on the user's affirmative it re-invokes apply or rebuild with the existing `--bootstrap-backends` flag.
@@ -451,6 +510,20 @@ Reports the engine's final compatibility/target decision for one captured config
 - `reason` is a stable machine reason or `null`; the GUI does not derive it from module data.
 - `migrationPath` is the ordered generation path and is `[]` unless a migration is planned.
 - `label`, `message`, nullable `remediation`, and all technical detail are engine-authored. Consumers render them verbatim and do not recompute copy, compatibility, or evidence.
+
+A desktop generation uses the existing `config-resolution`, `restore-item`,
+and `config-migration` events. Its portable instance evidence uses
+`type: "desktop"`, `backend: "gsettings"` or `backend: "kconfig"`, and `platform: "linux"`,
+with the release that the running desktop states as its version.
+A `restore-item` uses `restorer: "desktop-value"` and the case-sensitive target
+identity `gsettings:<backing-directory><key>` or `kconfig:<file>[<group>]<key>`.
+The identity of a KDE target in a nested group adds one `[<subgroup>]` per segment before the key,
+as in `kconfig:<file>[<group>][<subgroup>]<key>`. An integer or string KDE target has the same
+shape; its `min`, `max`, and `format` appear in no event.
+Events omit the private runtime scope and effective defaults. `features.desktopSettings` in
+`capabilities` advertises desktop support.
+A desktop refusal keeps the stable `config-resolution` reason; its cause appears
+only in engine-authored message or detail text, which is not a machine reason.
 
 **Guarantees:**
 

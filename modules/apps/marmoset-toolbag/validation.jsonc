@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.marmoset-toolbag",
-  "moduleRevision": "6b823ea8850bf3f824735ff0fdea272a73408467043d70b2a7c17b5c45fa99dd",
+  "moduleRevision": "6afa8d94d2b89e998460fc2d9a428431120c1259a8aa566ab4e4dc0f0d118236",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures Marmoset Toolbag user preferences, keybindings, and window layouts from %LOCALAPPDATA%\\Marmoset\\Toolbag. Shader and GPU caches, temp files, logs, and crash reports are excluded. License/activation files are listed in secrets and must not be auto-restored. No winget ID — vendor installer only. Confidence: medium (path inferred from vendor convention; verified against community reports). Authored excluded secret or machine-bound paths: %LOCALAPPDATA%\\Marmoset\\Toolbag\\license.dat, %LOCALAPPDATA%\\Marmoset\\Toolbag\\activation.dat, %LOCALAPPDATA%\\Marmoset\\Toolbag\\auth.json"
+          "evidence": "Authored module notes: Nothing is captured. No public source lists the files of the settings folder of Marmoset Toolbag, and the folder can hold the activation of the licence, so the secrets list withholds the whole folder. Toolbag 3, 4 and 5 read %LOCALAPPDATA%\\Marmoset Toolbag <version> and not the folder that the module names. Set the preferences again on a new PC. Confidence: medium - community reports name the folders; Marmoset does not document them. Authored secret warning: Nothing of Marmoset Toolbag is captured. Its settings folder can hold the activation of the licence. Authored excluded secret or machine-bound paths: %LOCALAPPDATA%\\Marmoset\\Toolbag"
         }
       }
     ]

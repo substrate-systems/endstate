@@ -1,7 +1,7 @@
 {
   // Config Module: OpenShot
   // Provides verify/restore/capture configuration for OpenShot (video editor)
-  // Capture-only module - captures application preferences; no shipped payload
+  // Captures and restores the application preferences and the keyboard shortcuts
 
   "id": "apps.openshot",
   "displayName": "OpenShot",
@@ -17,7 +17,15 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.openshot_qt\\openshot.settings" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/openshot/openshot.settings",
+      "target": "%USERPROFILE%\\.openshot_qt\\openshot.settings",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
@@ -44,5 +52,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures OpenShot user preferences (openshot.settings) from %USERPROFILE%\\.openshot_qt\\. No credentials or license data stored in settings file; sensitivity is none. Confidence: high - settings path confirmed by OpenShot source (openshot-qt repo, classes/app.py)."
+  "notes": "Captures OpenShot user preferences (openshot.settings) from %USERPROFILE%\\.openshot_qt\\. No credentials or license data stored in settings file; sensitivity is none. Confidence: high - settings path confirmed by OpenShot source (openshot-qt repo, classes/app.py). OpenShot puts the file over its own defaults at start. The file also holds window positions, the audio device, recent projects, the path of Blender and the folders for import, projects and export of the old PC: OpenShot starts without them, so set them again. It also holds unique_install_id, a random number that OpenShot sends with its usage reports: after a restore, both PCs report the same number."
 }

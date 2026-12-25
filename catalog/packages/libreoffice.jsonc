@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "libreoffice",
+  "displayName": "LibreOffice",
+  "nix": { "attribute": "libreoffice" },
+  "aliases": {
+    "debian": ["libreoffice", "libreoffice-core", "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-draw", "libreoffice-math", "libreoffice-base"],
+    "rpm": ["libreoffice", "libreoffice-core", "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-draw", "libreoffice-math", "libreoffice-base"],
+    "arch": ["libreoffice-fresh", "libreoffice-still"],
+    "flatpak": ["org.libreoffice.LibreOffice"]
+  },
+  "configModule": "apps.libreoffice"
+}

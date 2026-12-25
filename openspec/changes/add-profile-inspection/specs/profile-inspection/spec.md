@@ -3,7 +3,7 @@
 ### Requirement: Read-only extracted-profile inspection
 The system SHALL provide `endstate profile inspect <manifest-path> --json` as a read-only command. It MUST accept only an extracted manifest path and may read the extracted artifact files, inspect-only includes, sibling capture/config metadata, verified `provenance/modules/` snapshots, and the trusted current module catalog through its pure loader. The catalog is enrichment-only: no catalog entry may create ownership and no matcher may run. The command MUST NOT extract a bundle; invoke drivers or matchers; detect current-machine state; plan, preview, apply, restore, or mutate data.
 
-Inspect-only includes MUST be relative `.json`, `.jsonc`, or `.json5` paths that resolve inside the root manifest directory. Absolute, extensionless/profile-name, directory, bundle, and root-escaping includes MUST fail with `MANIFEST_VALIDATION_ERROR`; inspection MUST NOT extract them. The command MUST observe composition and apply only the root manifest's exact `refs.windows` `exclude` to Apps and root-only `excludeConfigs` to settings ownership; included manifests' exclusions MUST be ignored.
+Inspect-only includes MUST be relative `.json`, `.jsonc`, or `.json5` paths that resolve inside the root manifest directory. Absolute, extensionless/profile-name, directory, bundle, and root-escaping includes MUST fail with `MANIFEST_VALIDATION_ERROR`; inspection MUST NOT extract them. The command MUST observe composition and apply only the root manifest's exact `exclude` package refs, of any platform, to Apps and root-only `excludeConfigs` to settings ownership; included manifests' exclusions MUST be ignored.
 
 #### Scenario: Inspect an extracted composed manifest
 - **WHEN** a valid extracted root manifest contains allowed relative includes and root exclusions
@@ -46,6 +46,11 @@ For `not_in_profile`, the absent-owner key MUST be `package:` plus the complete 
 #### Scenario: Preserve duplicate-App ambiguity separately
 - **WHEN** two resolved Apps rows have the same verified owner ref, including duplicate manifest app identifiers preserved by composition
 - **THEN** the engine returns an `ambiguous` `settings:module:<canonical-module-key>` row with sorted Apps row IDs, no owner/app ID, and no marked Apps row
+
+#### Scenario: A portable setting names its app
+- **WHEN** a module carries portable settings that name one included Apps row, and another Apps row shares one of its refs
+- **THEN** the candidates are the Apps rows that the settings name, so the module is `included` for the named row and not `ambiguous`
+- **AND** a setting that names a root-excluded app gives no candidate and reads `not_in_profile` through that app's refs
 
 ### Requirement: Deterministic fields, labels, counts, and ordering
 `data.profile` MUST contain nullable `name`, nullable `capturedAt`, integer `manifestVersion`, and string `manifestPath`. Non-empty manifest `captured` MUST win for `capturedAt`; otherwise non-empty sibling metadata `capturedAt` MUST be used; otherwise it is null. A conflict MAY produce a diagnostic warning without changing that order.

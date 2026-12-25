@@ -230,7 +230,31 @@ only values are `endstate-cloud` (the normalized Endstate Cloud issuer) and
 unknown value as ineligible for Endstate Cloud invitations and subscription
 offers; it may still present ordinary self-hosted backup controls.
 
+A row in `actions[]` of `plan` or `apply` with `standsFor` is one that the engine made for saved settings of an app that the file does not list. The GUI shows it as settings, with an app that the person installs, and not as an app that the setup names. An older engine does not send the field, so the GUI must not read its absence there as "the setup names this app".
+
 For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, and `commands.rebuild.flags` advertise repeatable `--restore-target`. The GUI must capability-gate target selection rather than assuming a CLI version supports it.
+
+`features.desktopSettings` is the canonical gate for text about GNOME and KDE Plasma settings. `supported` is true on Linux and `backends` lists `gsettings` and `kconfig`. The GUI MUST treat an absent object as unsupported, MUST NOT look at the session itself, and renders the cause that the engine puts in a diagnostic or resolution message. Desktop modules use the id prefix `desktop.`.
+
+`features.restoreFilter` is the canonical gate for a choice of what a restore writes. When it is present, `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that selects what belongs to no module. When it is absent, the GUI MUST ask for an update of the engine before it offers that choice.
+
+- What a restore writes is in two lists, `restoreEntries` and `settings[]`. The GUI shows both. In a preview, `restoreEntries` keeps what the filter leaves out, with `selected: false`; `settings[]` does not hold it.
+- `_manifest` is one switch for all entries that belong to no module, together with the `homeManager` configuration, so the GUI offers one choice for all of them.
+- A row of `restoreEntries[]` with `sourceLeadsTo` reads its files from outside the setup, through a link in it. The GUI shows that place and treats the row as one whose `source` is written with it. The field is absent on an older engine, also for such a link.
+- The filter does not limit packages; `--only` leaves packages out, with the settings of their apps. A run with both writes only what both select. `_manifest` counts for both options: with it, a run with `--only` brings the setup's own part, whole: each entry that belongs to no module, and all of `homeManager`. Without it, a run with one of the two options never brings any of it. An engine has this rule when `commands.plan.flags` lists `--show-left-out`; with an older one the GUI leaves `--only` out to bring the own part. Apps can share an `id`, and `--only` then takes all of them, so the GUI offers one choice for all rows with one `id`.
+- `networkPaths` of `plan` lists the paths to a network share that a later `verify` or `rebuild` looks at, unless it runs with `--no-restore`, or with a filter or `--only` and no `_manifest` in the filter. They are the same with and without `--only` and a filter in `plan`. The GUI shows them before that run.
+- The entries of the setup's own `verify` follow the same switch. When it is off, `verify` and `rebuild` do not list them, and they count nowhere in the `summary`.
+- A filter brings back the settings of an older save too, also when their module has other targets now. An engine before this rule leaves them out, so with one a restore of the person's own save runs without a filter.
+- The warnings `restore_entries_not_selected` and `only_settings_left_out` name settings that the run does not bring. The GUI MUST show one whose `moduleId` the person chose, and MUST NOT then call the run complete without it. A row that such a warning is about has `claimedModule` and no `module`, so it is in the setup's own part, and `_manifest` brings it. A warning about a part of an entry or about a config set has no such row: the row has `module`, and `_manifest` does not bring what stays behind.
+- A GUI that shows a setup from someone else MUST call `plan` without `--target` first, because an answer for another system has no `restoreEntries` and no `networkPaths`. It may start a preview (`apply --dry-run` or `rebuild --dry-run`) only with the filter that the person chose. A preview evaluates no Home Manager configuration that the setup brings (`homeManager.flake`, `homeManager.config`): when `homeManager.reason` is `home_manager_not_evaluated`, the GUI MUST show that this part was not checked.
+
+When `commands.plan.flags` and `commands.apply.flags` list `--show-left-out`, the GUI takes what a setup has, and what a run would do, from one answer: `apply --dry-run --show-left-out` with the `--only`, `--restore-filter`, `--choices` and `--enable-restore` of the run.
+
+- It shows each row of the four lists, offers the choice from `selected`, and takes the counts from `summary`. It does not put rows of two answers together, and does not guess a reason that the engine did not give.
+- `selected: false` with a reason other than `not_checked` says why the row would not work, also before the person chooses it. `not_checked` means only that the engine did not ask, and the GUI does not show it as an obstacle.
+- Before the person chose anything, `--only ""` and `--restore-filter ""` give all rows and ask no package source but the standard one.
+
+When `commands.apply.flags` lists `--expect-manifest-hash`, the GUI passes the `manifest.hash` of the answer that the person saw to the run that follows. On `MANIFEST_CHANGED` nothing happened: it shows the setup again. The hash does not cover the saved settings files; the CLI contract lists what it covers.
 
 `features.profileInspection` is the canonical gate for `profile inspect <manifest-path> --json`. When it is true, the GUI can inspect only an extracted manifest path. When it is absent or false, the GUI MUST show an update-required state and MUST NOT parse manifests, catalog metadata, snapshots, or current-machine state to infer settings ownership. The engine alone resolves restricted includes, root-only exclusions, saved-profile ownership, catalog enrichment, association, grouping, labels, counts, and ordering.
 
@@ -248,7 +272,7 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 - Package items use the CLI-resolved `driver`; the GUI never retries through a different package manager. Known unsupported-host drivers remain visible as skipped.
 - Capture may pass repeatable `--driver <name>` filters. With no filter, it captures all available drivers.
 - Prefer `packageModuleMap` (`driver:ref` keys, arrays of matching module IDs) for settings correlation; fall back to legacy Winget-only `configModuleMap`. Capture module metadata may add `chocolateyRefs` beside `wingetRefs`.
-- Parse additive warnings from capture, plan, apply, and verify as `{code,message,driver?,source?,ref?,moduleId?}`. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
+- Parse additive warnings from capture, plan, apply, verify, restore, revert and rollback as `{code,message,driver?,source?,ref?,moduleId?}`. Show the message of `restore_stopped_early`: an earlier restore stopped before it finished, and the engine gives this warning only once in a live command. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
 - `rebootRequired: true` on a successful apply item/item event is a restart-needed state, not a warning or failure.
 
 ### Capture Progress and Store Sources
@@ -260,6 +284,15 @@ WinGet capture includes `winget` and `msstore` by default. The GUI should expose
 ### Backend Bootstrap Consent
 
 The GUI renders the existing combined consent event and, after affirmative consent, reruns apply or rebuild with `--bootstrap-backends`. Explicit opt-out uses `--no-bootstrap`; rebuild propagates either flag to apply. The GUI never installs Chocolatey or another package backend directly.
+
+On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs need a one-time setup. `apply` without a bootstrap flag says the same beside its consent event:
+
+- `backend_setup_required`: the GUI can offer the setup. Consent is `--bootstrap-backends`, a decline is `--no-bootstrap`.
+- `backend_setup_manual`: the engine cannot run the setup from the GUI. Show the command from the message and offer to check again.
+
+The GUI starts the engine without a terminal as standard input, so that the system's authorization window asks for the password. The GUI never asks for, reads or forwards a password. While the setup runs, show that it is running: it can take minutes, and it has no progress events.
+
+After a run with consent, `backend_setup_cancelled`, `backend_setup_not_authorized`, `backend_setup_blocked`, `backend_setup_failed` or `backend_setup_manual` says why the programs were skipped. The other results of the run stand. `backend_setup_not_authorized` can mean that the person closed the window, because KDE does not report the difference, so offer to try again. Branch on the code, never on the message text.
 
 ### Dry-Run Disclosure
 

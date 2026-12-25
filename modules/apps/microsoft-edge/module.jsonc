@@ -1,0 +1,57 @@
+{
+  "id": "apps.microsoft-edge",
+  "displayName": "Microsoft Edge",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Microsoft.Edge"],
+    "exe": ["msedge.exe"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "portableSettings": {
+    "default.http": {
+      "type": "default-handler",
+      "targets": {
+        "linux": {
+          "format": "xdg-default",
+          "key": "x-scheme-handler/http",
+          "handler": "com.microsoft.Edge.desktop"
+        },
+        "windows": {
+          "format": "url-choice",
+          "key": "http",
+          "handler": "MSEdgeHTM"
+        }
+      }
+    },
+    "default.https": {
+      "type": "default-handler",
+      "targets": {
+        "linux": {
+          "format": "xdg-default",
+          "key": "x-scheme-handler/https",
+          "handler": "com.microsoft.Edge.desktop"
+        },
+        "windows": {
+          "format": "url-choice",
+          "key": "https",
+          "handler": "MSEdgeHTM"
+        }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.microsoft.Edge", "driver": "flatpak" }
+    }
+  }
+}

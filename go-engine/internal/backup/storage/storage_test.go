@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -230,6 +231,75 @@ func TestCreateVersionWithReplay_AbsentCapabilityRefusesPersistedOperation(t *te
 	}
 	if createPosts != 0 {
 		t.Errorf("create POSTs = %d, want 0 when discovery omits replay capability", createPosts)
+	}
+}
+
+// TestReplayCapability_FailedDiscoveryIsNotAnAbsentCapability: a computer that
+// is offline knows nothing about the capability, so the answer is the
+// discovery error and no create is sent.
+func TestReplayCapability_FailedDiscoveryIsNotAnAbsentCapability(t *testing.T) {
+	document := func(edit func(map[string]interface{})) func(string) (int, map[string]interface{}) {
+		return func(issuer string) (int, map[string]interface{}) {
+			doc := validDiscovery(issuer, issuer+"/api/backups")
+			edit(doc)
+			return http.StatusOK, doc
+		}
+	}
+	for _, tt := range []struct {
+		name      string
+		discovery func(issuer string) (int, map[string]interface{}) // nil: the connection breaks
+		want      bool
+		wantCode  envelope.ErrorCode
+	}{
+		{name: "advertised", want: true, discovery: document(func(doc map[string]interface{}) {
+			doc["endstate_extensions"].(map[string]interface{})["backup_api_capabilities"] = []string{oidc.VersionCreateOperationReplayCapability}
+		})},
+		{name: "absent", discovery: document(func(map[string]interface{}) {})},
+		{name: "malformed", discovery: document(func(doc map[string]interface{}) {
+			doc["endstate_extensions"].(map[string]interface{})["backup_api_capabilities"] = "yes"
+		})},
+		{name: "connection broken", wantCode: envelope.ErrBackendUnreachable},
+		{name: "service unavailable", wantCode: envelope.ErrBackendUnreachable, discovery: func(string) (int, map[string]interface{}) {
+			return http.StatusServiceUnavailable, nil
+		}},
+		{name: "other issuer", wantCode: envelope.ErrBackendIncompatible, discovery: document(func(doc map[string]interface{}) {
+			doc["issuer"] = "https://other.example.test"
+		})},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			srv := httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+			mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+				if tt.discovery == nil {
+					panic(http.ErrAbortHandler)
+				}
+				status, doc := tt.discovery(srv.URL)
+				w.WriteHeader(status)
+				_ = json.NewEncoder(w).Encode(doc)
+			})
+			var creates atomic.Int32
+			mux.HandleFunc("/api/backups/b-1/versions", func(w http.ResponseWriter, r *http.Request) {
+				creates.Add(1)
+				http.Error(w, "create should not be sent", http.StatusInternalServerError)
+			})
+			st := storage.New(srv.URL, oidc.NewClient(srv.URL, srv.Client()), client.New(client.Options{Tokens: client.Anonymous{}}))
+
+			got, err := st.SupportsVersionCreateOperationReplay(context.Background())
+			if tt.wantCode == "" {
+				if err != nil || got != tt.want {
+					t.Fatalf("capability = %t, %+v, want %t without an error", got, err, tt.want)
+				}
+				return
+			}
+			if err == nil || err.Code != tt.wantCode || got {
+				t.Fatalf("capability = %t, %+v, want error %s", got, err, tt.wantCode)
+			}
+			_, err = st.CreateVersionWithReplay(context.Background(), "b-1", []byte("enc-manifest"), []storage.ChunkMetaWire{{Index: 0}}, "persisted-operation-id")
+			if err == nil || err.Code != tt.wantCode || creates.Load() != 0 {
+				t.Fatalf("create = %+v after %d requests, want error %s and no request", err, creates.Load(), tt.wantCode)
+			}
+		})
 	}
 }
 

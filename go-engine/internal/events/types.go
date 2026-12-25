@@ -9,7 +9,10 @@
 // authoritative stdout JSON envelope.
 package events
 
-import "github.com/Artexis10/endstate/go-engine/internal/planner"
+import (
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
+)
 
 // BaseEvent contains the required fields that every event MUST include per
 // schema v1. Concrete event structs embed this type.
@@ -17,7 +20,7 @@ type BaseEvent struct {
 	Version   int    `json:"version"` // Always 1
 	RunID     string `json:"runId"`
 	Timestamp string `json:"timestamp"` // RFC3339 UTC
-	Event     string `json:"event"`     // "phase" | "progress" | "item" | "summary" | "error" | "artifact"
+	Event     string `json:"event"`     // Concrete event type in schema v1
 }
 
 // PhaseEvent signals a transition between engine phases.
@@ -40,11 +43,28 @@ type ItemEvent struct {
 	BaseEvent
 	ID             string `json:"id"`
 	Driver         string `json:"driver"`
+	OtherSource    string `json:"otherSource,omitempty"` // packages only; see packagesource.Other
 	Name           string `json:"name,omitempty"`
 	Status         string `json:"status"`
 	Reason         string `json:"reason"`
 	Message        string `json:"message,omitempty"`
 	RebootRequired bool   `json:"rebootRequired,omitempty"`
+}
+
+// DiscoverySourceEvent projects one normalized Linux source outcome.
+type DiscoverySourceEvent struct {
+	BaseEvent
+	Source discovery.SourceStatus `json:"source"`
+}
+
+// DiscoveryItemEvent projects one reconciled public row. The schema fixes Kind
+// to resolved/settings/unresolved and includes only its corresponding typed row.
+type DiscoveryItemEvent struct {
+	BaseEvent
+	Kind       string                       `json:"kind"`
+	Resolved   *discovery.ResolvedIntent    `json:"resolved,omitempty"`
+	Settings   *discovery.SettingsCandidate `json:"settings,omitempty"`
+	Unresolved *discovery.UnresolvedItem    `json:"unresolved,omitempty"`
 }
 
 // SummaryEvent is emitted at the end of each phase with aggregate counts.
@@ -85,6 +105,10 @@ type ConfigResolutionEvent struct {
 	SourceInstanceID            string                    `json:"sourceInstanceId,omitempty"`
 	TargetInstanceID            string                    `json:"targetInstanceId,omitempty"`
 	TargetCandidates            []planner.TargetInstance  `json:"targetCandidates"`
+	MappingID                   string                    `json:"mappingId,omitempty"`
+	TargetConfigSetID           string                    `json:"targetConfigSetId,omitempty"`
+	SourcePlatform              string                    `json:"sourcePlatform,omitempty"`
+	TargetPlatform              string                    `json:"targetPlatform,omitempty"`
 	SourceGeneration            string                    `json:"sourceGeneration,omitempty"`
 	SourceGenerationFingerprint string                    `json:"sourceGenerationFingerprint,omitempty"`
 	TargetGeneration            string                    `json:"targetGeneration,omitempty"`

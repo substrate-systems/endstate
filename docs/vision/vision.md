@@ -68,7 +68,7 @@ Explicit non-goals:
 - **Not an always-on agent** — it runs on demand, not continuously
 - **Not enterprise endpoint management** — it targets personal and small-team machines
 - **Not a replacement for OS installers** — it operates after the OS is installed
-- **Not cross-platform today** — Windows-first in implementation, platform-agnostic in design
+- **Not tied to one OS** — the engine runs on Windows, Linux and macOS; the desktop app runs on Windows only
 
 This project favors **clarity over cleverness** and **safety over speed**.
 

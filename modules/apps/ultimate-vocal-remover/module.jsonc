@@ -1,0 +1,23 @@
+{
+  "id": "apps.ultimate-vocal-remover",
+  "displayName": "Ultimate Vocal Remover",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Anjok07.UltimateVocalRemover"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Programs\\Ultimate Vocal Remover 6\\UVR.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Not installed. UVR 5 runs on Linux from its source tree in a Python environment, which Endstate cannot set up. Follow the project's Linux instructions if you want it."
+    }
+  }
+}

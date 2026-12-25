@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.netbird",
+  "moduleRevision": "2a9247939df6cbaf08df14d0ee3d63b41d081ea5769ac3eadf49c70b243d23ca",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

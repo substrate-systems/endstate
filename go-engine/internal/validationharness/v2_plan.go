@@ -77,7 +77,7 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 		return bad("instance", "production detector must resolve exactly one fixture instance")
 	}
 	instance := instances[0]
-	selected, err := modules.SelectGeneration(&compiled.Set, instance.Version)
+	selected, err := modules.SelectGeneration(&compiled.SourceSet, instance.Version)
 	if err != nil || selected == nil || selected.ID != compiled.Generation.ID || selected.Fingerprint != compiled.Generation.Fingerprint {
 		return bad("instance.version", "detected instance does not select the compiled production generation")
 	}
@@ -105,6 +105,7 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 		sourcePolicy := validationmode.HostPathPolicy{InstanceRoot: instance.Root}
 		if compiled.Detector.Type == "path" {
 			sourcePolicy.InstanceAlias = v2DetectorAlias(compiled.Detector.Glob)
+			sourcePolicy.InstanceDetectorPattern = compiled.Detector.Glob
 		}
 		capturePolicy := sourcePolicy
 		capturePolicy.AllowRoot = strings.EqualFold(entry.Capture.Source, "${instance.root}")
@@ -115,6 +116,7 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 		targetPolicy := validationmode.HostPathPolicy{InstanceRoot: targetInstance.Root}
 		if compiled.Detector.Type == "path" {
 			targetPolicy.InstanceAlias = v2DetectorAlias(compiled.Detector.Glob)
+			targetPolicy.InstanceDetectorPattern = compiled.Detector.Glob
 		}
 		restorePolicy := targetPolicy
 		restorePolicy.AllowRoot = strings.EqualFold(entry.Restore.Target, "${instance.root}")
@@ -193,7 +195,7 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 		plan.CaptureValidations += len(entry.Validations)
 		plan.MigrationValidations += len(entry.MigrationValidations)
 		plan.Validations += len(entry.TargetValidations)
-		if compiled.Migration == nil {
+		if compiled.Migration == nil && compiled.SourceModule == nil {
 			plan.Validations += len(entry.Validations)
 		}
 	}
@@ -286,6 +288,7 @@ func discoverV2FixtureInstances(context *validationmode.Context, mod *modules.Mo
 }
 
 func v2DetectorAlias(glob string) string {
+	glob = validationmode.NormalizeProductionAuthoredPath(glob)
 	if !strings.HasPrefix(glob, "%") {
 		return ""
 	}
@@ -509,9 +512,6 @@ func (plan *V2FixturePlan) compare(mutated bool) *Failure {
 			}
 		}
 		for _, excluded := range target.Excluded {
-			if !mutated && len(excluded.RestorePatterns) == 0 {
-				continue
-			}
 			relative := filepath.Clean(excluded.Relative)
 			expected[relative] = expectedFixtureEntry{Content: string(excluded.Mutated)}
 			for parent := filepath.Dir(relative); parent != "."; parent = filepath.Dir(parent) {

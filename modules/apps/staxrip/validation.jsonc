@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.staxrip",
-  "moduleRevision": "8a6d0ca38a3d552a723b13f1c465f2447f998cbdc9dcd4cfd85ed3745b31742a",
+  "moduleRevision": "8e5d038faac5903e426b25215a2ced2354b2993945ba3184c9d0994e1f911581",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Capture-only module for StaxRip video encoding frontend. Captures settings and encoder/filter templates from %APPDATA%\\StaxRip\\. No credentials or license blobs are stored by this app. Confidence: medium — config root inferred from app behaviour and community documentation; portable installs may store settings beside the exe instead."
+          "evidence": "Authored module notes: Captures the program settings (Settings.dat), the audio and video encoder profiles and the project templates from %APPDATA%\\StaxRip. StaxRip has no account. A person chooses the settings folder at the first start: settings beside the program or in %PROGRAMDATA% are not found. Nothing is restored: the folder of the new PC is not known before the first start, and Settings.dat and the templates are binary files that belong to one StaxRip version. Confidence: high - StaxRip source (General.vb, GlobalClass.vb)."
         }
       }
     ]

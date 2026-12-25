@@ -1,7 +1,7 @@
 {
   // Config Module: mGBA
-  // GBA/GBC/GB emulator - captures preferences (config.ini) only
-  // Capture-only: no payload shipped; restore[] is empty by design
+  // GBA/GBC/GB emulator - captures and restores the preferences (config.ini)
+  // and the settings of the window program (qt.ini)
 
   "id": "apps.mgba",
   "displayName": "mGBA",
@@ -14,14 +14,31 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\mGBA\\config.ini" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\mGBA\\mGBA.exe" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/mgba/config.ini",
+      "target": "%APPDATA%\\mGBA\\config.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/mgba/qt.ini",
+      "target": "%APPDATA%\\mGBA\\qt.ini",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\mGBA\\config.ini", "dest": "apps/mgba/config.ini", "optional": true }
+      { "source": "%APPDATA%\\mGBA\\config.ini", "dest": "apps/mgba/config.ini", "optional": true },
+      // Hotkeys, controller buttons, library view and window options
+      { "source": "%APPDATA%\\mGBA\\qt.ini", "dest": "apps/mgba/qt.ini", "optional": true }
     ],
     "excludeGlobs": [
       "**\\saves\\**",
@@ -38,5 +55,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures mGBA preferences (config.ini) at %APPDATA%\\mGBA\\. Saves, savestates, and screenshots excluded (user data, not config). Confidence: high — config.ini is the sole persistent preference file."
+  "notes": "Captures and restores the mGBA preferences at %APPDATA%\\mGBA: the emulator options (config.ini) and the settings of the window program (qt.ini), which are the hotkeys, the controller buttons, the library view and the recent games. Saves, savestates and screenshots are not captured: they are the games of the person. Both files can name folders of the old PC, and qt.ini can name recent games and start scripts there: mGBA opens without them, so choose them again. mGBA uses the saved window position only when a screen shows it. Confidence: high - mGBA source (src/core/config.c, src/platform/qt/ConfigController.cpp and Window.cpp)."
 }

@@ -1,6 +1,6 @@
 {
   // Config Module: paint.net
-  // Image editor - captures custom effects/plugins and user settings
+  // Image editor - captures the effect plug-ins; plug-ins keep their own files in the user folder
 
   "id": "apps.paint-net",
   "displayName": "paint.net",
@@ -13,18 +13,12 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\paint.net\\UserFiles" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\paint.net\\paintdotnet.exe" }
   ],
 
   "restore": [
     {
-      "type": "copy",
-      "source": "./payload/apps/paint-net/UserFiles",
-      "target": "%LOCALAPPDATA%\\paint.net\\UserFiles",
-      "backup": true,
-      "optional": true
-    },
-    {
+      // The effect plug-ins
       "type": "copy",
       "source": "./payload/apps/paint-net/Effects",
       "target": "%ProgramFiles%\\paint.net\\Effects",
@@ -35,8 +29,8 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\paint.net\\UserFiles", "dest": "apps/paint-net/UserFiles", "optional": true },
-      { "source": "%ProgramFiles%\\paint.net\\Effects", "dest": "apps/paint-net/Effects", "optional": true }
+      // The effect plug-ins
+      { "source": "%ProgramFiles%\\paint.net\\Effects", "dest": "apps/paint-net/Effects", "optional": true, "includeGlobs": ["*.dll", "*.deps.json"] }
     ],
     "excludeGlobs": [
       "**\\*.log",
@@ -44,5 +38,14 @@
     ]
   },
 
-  "notes": "Captures paint.net user files and third-party effect plugins. Core settings stored in registry. Effect DLLs in Program Files require elevation to restore. Config at %LOCALAPPDATA%\\paint.net\\."
+  "secrets": {
+    "files": [
+      // Plug-ins keep what they like in the user files of paint.net
+      "%LOCALAPPDATA%\\paint.net\\UserFiles"
+    ],
+    "warning": "Plug-ins keep files of their own in the user folder of paint.net, and a plug-in can keep a login there. The folder is not captured or restored. Set the plug-ins again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the effect plug-ins of paint.net (%ProgramFiles%\\paint.net\\Effects). The restore into Program Files needs administrator rights. The user files (%LOCALAPPDATA%\\paint.net\\UserFiles) are not captured, because plug-ins keep files of their own there, and no public source lists what they hold. paint.net keeps its options in the registry, and they are not captured. Set the options again on a new PC. From the folder Effects only the plug-ins (.dll, .deps.json) travel. Every other file there stays behind, because a plug-in can keep a login beside itself. Confidence: medium - the documentation of public plug-ins; the folder of the user files has no public description."
 }

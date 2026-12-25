@@ -1,0 +1,558 @@
+{
+  "version": 1,
+  "apps": [
+    {
+      "from": ["winget:Chocolatey.Chocolatey", "chocolatey:chocolatey"], "name": "Chocolatey", "what": "Package manager",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.chocolatey.org/en-us/"}
+      }}
+    },
+    {
+      "from": ["winget:Apple.AppleMobileDeviceSupport"], "name": "Apple Mobile Device Support", "what": "iPhone connection",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://libimobiledevice.org/"}
+      }}
+    },
+    {
+      "from": ["winget:Apple.AppleSoftwareUpdate"], "name": "Apple Software Update", "what": "Update tool",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/a/Apple/AppleSoftwareUpdate/2.6.3.1/Apple.AppleSoftwareUpdate.locale.en-US.yaml"}
+      }}
+    },
+    {
+      "from": ["winget:BrechtSanders.WinLibs.POSIX.MSVCRT"], "name": "WinLibs", "what": "C/C++ compiler",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "do": "If you build software, install gcc from your distribution.",
+        "sources": {"outcome": "https://winlibs.com/", "do": "https://packages.debian.org/stable/gcc"}
+      }}
+    },
+    {"from": ["winget:Brother.iPrintScan"], "name": "Brother iPrint&Scan", "what": "Printing and scanning"},
+    {"from": ["winget:EpicGames.EpicOnlineServices"], "name": "Epic Online Services", "what": "Online game service"},
+    {
+      "from": ["winget:Microsoft.AppInstaller"], "name": "App Installer", "what": "Package manager",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://learn.microsoft.com/en-us/windows/package-manager/winget/"}
+      }}
+    },
+    {
+      "from": ["winget:Microsoft.GameInput"], "name": "Microsoft GameInput", "what": "Controller support",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.kernel.org/input/gamepad.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.wsl", "what": "Linux on Windows",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://learn.microsoft.com/en-us/windows/wsl/about"}
+      }}
+    },
+    {
+      "from": ["winget:Microsoft.WinAppCli"], "name": "WinApp CLI", "what": "Developer tool",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://raw.githubusercontent.com/microsoft/winappCli/main/README.md"}
+      }}
+    },
+    {
+      "from": ["winget:Microsoft.WingetCreate"], "name": "WingetCreate", "what": "Developer tool",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://raw.githubusercontent.com/microsoft/winget-create/main/README.md"}
+      }}
+    },
+    {
+      "from": ["winget:Microsoft.XNARedist"], "name": "Microsoft XNA Framework", "what": "Game support files",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.microsoft.com/en-us/download/details.aspx?id=27598"}
+      }}
+    },
+    {
+      "from": ["winget:NSSM.NSSM"], "name": "NSSM", "what": "Service manager",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://systemd.io/"}
+      }}
+    },
+    {
+      "from": ["winget:Nvidia.PhysX"], "name": "NVIDIA PhysX", "what": "Game physics",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.nvidia.com/en-us/drivers/physx/physx-9-23-1019-driver/"}
+      }}
+    },
+    {
+      "from": ["winget:OpenAI.ChatGPT"], "name": "ChatGPT", "what": "AI assistant",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Ubuntu 24.04 or 26.04, Debian 13, or Fedora 43 or 44.",
+        "do": "Download it from the ChatGPT website.",
+        "risk": "The Linux version is a preview, so it is not finished.",
+        "sources": {
+          "outcome": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes",
+          "need": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes",
+          "do": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes",
+          "risk": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes"
+        }
+      }}
+    },
+    {
+      "from": ["winget:PACE.iLokLicenseManager"], "name": "iLok License Manager", "what": "Plugin licenses",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://paceap.com/ilok-user/"}
+      }}
+    },
+    {
+      "from": ["winget:PlayStation.PlayStationAccessories"], "name": "PlayStation Accessories", "what": "Controller settings",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://controller.dl.playstation.net/controller/lang/en/2100004.html"}
+      }}
+    },
+    {
+      "from": ["winget:Python.PythonInstallManager"], "name": "Python Install Manager", "what": "Python installer",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.python.org/3/using/unix.html"}
+      }}
+    },
+    {
+      "from": ["winget:RODE.RODECentral"], "name": "RODE Central", "what": "Microphone settings",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://rode.com/en/apps/rode-central"}
+      }}
+    },
+    {
+      "from": ["winget:RamenSoftware.Windhawk"], "name": "Windhawk", "what": "Windows tweaks",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://windhawk.net/"}
+      }}
+    },
+    {
+      "moduleId": "apps.fancontrol", "what": "Fan control",
+      "on": {"linux": {
+        "do": "For fan control, install CoolerControl yourself.",
+        "risk": "CoolerControl runs a service in the background.",
+        "sources": {"do": "https://docs.coolercontrol.org/", "risk": "https://gitlab.com/coolercontrol/coolercontrol/-/raw/main/README.md"}
+      }}
+    },
+    {
+      "moduleId": "apps.revo-uninstaller", "what": "Uninstaller",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.revouninstaller.com/"}
+      }}
+    },
+    {
+      "from": ["winget:WinFsp.WinFsp"], "name": "WinFsp", "what": "File system driver",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.kernel.org/doc/html/latest/filesystems/fuse/fuse.html"}
+      }}
+    },
+    {
+      "from": ["winget:namazso.PawnIO"], "name": "PawnIO", "what": "Hardware driver",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://pawnio.eu/"}
+      }}
+    },
+    {
+      "from": ["apt:apt-transport-https"], "name": "HTTPS support for apt", "what": "Package manager add-on",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://packages.debian.org/stable/apt-transport-https"}
+      }}
+    },
+    {
+      "from": ["apt:packages-microsoft-prod"], "name": "Microsoft package source", "what": "Package source",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Add it from Microsoft if you need its programs.",
+        "sources": {"outcome": "https://learn.microsoft.com/en-us/linux/packages", "do": "https://learn.microsoft.com/en-us/linux/packages"}
+      }}
+    },
+    {"from": ["apt:tailscale-archive-keyring"], "name": "Tailscale signing key", "what": "Signing key"},
+    {
+      "from": ["apt:locales"], "name": "Language data for Debian", "what": "Language data",
+      "on": {"linux": {
+        "do": "If your language is missing, install its language pack.",
+        "sources": {"do": "https://packages.fedoraproject.org/pkgs/glibc/glibc-langpack-nl/"}
+      }}
+    },
+    {"from": ["apt:xfonts-cyrillic", "apt:xfonts-scalable"], "name": "X11 fonts", "what": "Fonts"},
+    {
+      "from": ["apt:nvidia-container-toolkit", "dnf:nvidia-container-toolkit", "zypper:nvidia-container-toolkit"],
+      "name": "NVIDIA Container Toolkit", "what": "Graphics for containers",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs the NVIDIA graphics driver.",
+        "do": "Install it from NVIDIA's package source.",
+        "risk": "Its setup changes the container settings of the computer.",
+        "sources": {
+          "outcome": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html",
+          "need": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html",
+          "do": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html",
+          "risk": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
+        }
+      }}
+    },
+    {
+      "from": ["pacman:nvidia-container-toolkit"],
+      "name": "NVIDIA Container Toolkit", "what": "Graphics for containers",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs the NVIDIA graphics driver.",
+        "do": "Install nvidia-container-toolkit from your distribution or from NVIDIA.",
+        "risk": "Its setup changes the container settings of the computer.",
+        "sources": {
+          "outcome": "https://archlinux.org/packages/extra/x86_64/nvidia-container-toolkit/",
+          "need": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html",
+          "do": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html",
+          "risk": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
+        }
+      }}
+    },
+    {
+      "moduleId": "apps.claude-desktop", "what": "AI assistant",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Ubuntu 22.04 or Debian 12, or newer.",
+        "do": "Install it from Anthropic's package source.",
+        "risk": "The Linux version is a beta, so it is not finished.",
+        "sources": {
+          "outcome": "https://code.claude.com/docs/en/desktop-linux.md",
+          "need": "https://code.claude.com/docs/en/desktop-linux.md",
+          "do": "https://code.claude.com/docs/en/desktop-linux.md",
+          "risk": "https://code.claude.com/docs/en/desktop-linux.md"
+        }
+      }}
+    },
+    {
+      "moduleId": "apps.devin-desktop", "what": "AI code editor",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the Devin website.",
+        "sources": {"outcome": "https://docs.devin.ai/desktop/install.md", "do": "https://docs.devin.ai/desktop/install.md"}
+      }}
+    },
+    {
+      "moduleId": "apps.endstate", "what": "Computer setup",
+      "on": {
+        "linux": {"outcome": "not_needed", "sources": {"outcome": "https://github.com/substrate-systems/endstate"}},
+        "darwin": {"outcome": "not_needed", "sources": {"outcome": "https://github.com/substrate-systems/endstate"}}
+      }
+    },
+    {
+      "moduleId": "apps.nordvpn", "what": "VPN",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Follow NordVPN's steps for Linux, then log in.",
+        "sources": {
+          "outcome": "https://support.nordvpn.com/hc/en-us/articles/20196094470929-How-to-install-the-NordVPN-app-on-Linux-distributions",
+          "do": "https://support.nordvpn.com/hc/en-us/articles/20196094470929-How-to-install-the-NordVPN-app-on-Linux-distributions"
+        }
+      }}
+    },
+    {
+      "moduleId": "apps.shutter-encoder", "what": "Video converter",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the Shutter Encoder website.",
+        "sources": {"outcome": "https://www.shutterencoder.com/", "do": "https://www.shutterencoder.com/"}
+      }}
+    },
+    {
+      "moduleId": "apps.ultimate-vocal-remover", "what": "Audio separation",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Python and some setup in a terminal.",
+        "do": "Follow the Linux steps of the project.",
+        "sources": {
+          "outcome": "https://raw.githubusercontent.com/Anjok07/ultimatevocalremovergui/uvr5/README.md",
+          "need": "https://raw.githubusercontent.com/Anjok07/ultimatevocalremovergui/uvr5/README.md",
+          "do": "https://raw.githubusercontent.com/Anjok07/ultimatevocalremovergui/uvr5/README.md"
+        }
+      }}
+    },
+    {"from": ["winget:Adobe.CreativeCloud"], "name": "Adobe Creative Cloud", "what": "Adobe app suite"},
+    {"from": ["winget:FocusriteAudioEngineeringLtd.FocusriteControl"], "name": "Focusrite Control", "what": "Audio interface control"},
+    {"moduleId": "apps.special-k", "what": "Game tweaks"},
+    {"moduleId": "apps.rivatuner-statistics-server", "what": "Performance overlay"},
+    {"moduleId": "apps.notepad-plus-plus", "what": "Text editor"},
+    {"moduleId": "apps.irfanview", "what": "Image viewer"},
+    {"moduleId": "apps.foobar2000", "what": "Music player"},
+    {"moduleId": "apps.sharex", "what": "Screenshot tool"},
+    {"moduleId": "apps.powertoys", "what": "Windows tools"},
+    {"from": ["winget:LIGHTNINGUK.ImgBurn"], "name": "ImgBurn", "what": "Disc burner"},
+    {"from": ["winget:EpicGames.EpicGamesLauncher"], "name": "Epic Games Launcher", "what": "Game launcher"},
+    {"from": ["winget:GOG.Galaxy"], "name": "GOG GALAXY", "what": "Game launcher"},
+    {"moduleId": "apps.windows-terminal", "what": "Terminal"},
+    {"from": ["winget:ByteDance.CapCut"], "name": "CapCut", "what": "Video editor"},
+    {"moduleId": "apps.treesize-free", "what": "Disk space viewer"},
+    {"moduleId": "apps.hwinfo", "what": "Hardware overview"},
+    {"moduleId": "apps.gpu-z", "what": "Graphics card info"},
+    {"from": ["winget:CrystalDewWorld.CrystalDiskMark"], "name": "CrystalDiskMark", "what": "Disk speed test"},
+    {"moduleId": "apps.crystaldiskinfo", "what": "Drive health check"},
+    {
+      "from": ["winget:Seagate.SeaTools"], "name": "SeaTools", "what": "Drive health check",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download SeaTools for Linux from the Seagate website.",
+        "sources": {
+          "outcome": "https://www.seagate.com/support/downloads/seatools/",
+          "do": "https://www.seagate.com/support/downloads/seatools/"
+        }
+      }}
+    },
+    {
+      "from": ["winget:Qobuz.Qobuz"], "name": "Qobuz", "what": "Music streaming",
+      "on": {"linux": {
+        "do": "Play Qobuz in your browser.",
+        "sources": {"do": "https://www.qobuz.com/us-en/applications"}
+      }}
+    },
+    {"from": ["winget:Microsoft.Outlook"], "name": "Microsoft Outlook", "what": "Mail and calendar"},
+    {"from": ["winget:Google.GoogleDrive"], "name": "Google Drive", "what": "Cloud storage"},
+    {"from": ["apt:ansible"], "name": "Ansible", "what": "Automation tool"},
+    {"from": ["apt:build-essential"], "name": "Build tools for Debian", "what": "Build tools"},
+    {"from": ["apt:cargo"], "name": "Cargo", "what": "Rust build tool"},
+    {"from": ["apt:rustc"], "name": "Rust compiler", "what": "Rust compiler"},
+    {"from": ["apt:python3-pytest"], "name": "pytest", "what": "Python test tool"},
+    {"from": ["apt:docker-ce"], "name": "Docker Engine", "what": "Container engine"},
+    {"from": ["apt:docker-ce-cli"], "name": "Docker CLI", "what": "Docker command"},
+    {"from": ["apt:containerd.io"], "name": "containerd", "what": "Container runtime"},
+    {"from": ["apt:docker-compose-plugin"], "name": "Docker Compose", "what": "Docker add-on"},
+    {"from": ["apt:docker-buildx-plugin"], "name": "Docker Buildx", "what": "Docker add-on"},
+    {"from": ["apt:openssh-server"], "name": "OpenSSH server", "what": "Remote login"}
+  ],
+  "suggestions": [
+    {
+      "platform": "linux", "id": "krita", "what": "Painting program",
+      "lose": "It covers painting only, not the rest of Creative Cloud.",
+      "sources": {"lose": "https://krita.org/en/"}
+    },
+    {
+      "platform": "linux", "id": "gimp", "what": "Image editor",
+      "lose": "It covers image editing only, not the rest of Creative Cloud.",
+      "sources": {"lose": "https://www.gimp.org/"}
+    },
+    {
+      "platform": "linux", "id": "darktable", "what": "Raw photo editor",
+      "lose": "It reads only some of your Lightroom edits.",
+      "sources": {"lose": "https://docs.darktable.org/usermanual/stable/en/overview/sidecar-files/sidecar-import/"}
+    },
+    {
+      "platform": "linux", "id": "scarlett-controls", "what": "Scarlett mixer",
+      "need": "It works only with the models on its list, such as Scarlett or Vocaster.",
+      "sources": {"need": "https://raw.githubusercontent.com/geoffreybennett/alsa-scarlett-gui/0.5.1/README.md"}
+    },
+    {
+      "platform": "linux", "id": "mangohud", "what": "Performance overlay",
+      "do": "Add mangohud to the start command of each game.",
+      "sources": {"do": "https://raw.githubusercontent.com/flightlessmango/MangoHud/v0.8.4/README.md"}
+    },
+    {
+      "platform": "linux", "id": "mangohud", "from": ["winget:SpecialK.SpecialK"], "what": "Performance overlay",
+      "lose": "The HDR tools of Special K stay behind.",
+      "do": "Add mangohud to the start command of each game.",
+      "sources": {
+        "lose": "https://www.special-k.info/",
+        "do": "https://raw.githubusercontent.com/flightlessmango/MangoHud/v0.8.4/README.md"
+      }
+    },
+    {
+      "platform": "linux", "id": "gamescope", "what": "Game display tool",
+      "need": "With an NVIDIA card it needs driver 515 or newer.",
+      "do": "Add gamescope to the start command of each game.",
+      "sources": {
+        "need": "https://raw.githubusercontent.com/ValveSoftware/gamescope/3.17.0/README.md",
+        "do": "https://raw.githubusercontent.com/ValveSoftware/gamescope/3.17.0/README.md"
+      }
+    },
+    {
+      "platform": "linux", "id": "bottles", "what": "Runs Windows apps",
+      "do": "Install the Windows app yourself, inside Bottles.",
+      "risk": "Not every Windows app works in it.",
+      "sources": {
+        "do": "https://docs.usebottles.com/bottles/programs",
+        "risk": "https://gitlab.winehq.org/wine/wine/-/wikis/FAQ"
+      }
+    },
+    {
+      "platform": "linux", "id": "spectacle", "what": "Screenshot tool",
+      "lose": "Your ShareX upload settings stay behind.",
+      "sources": {"lose": "https://raw.githubusercontent.com/ShareX/ShareX/develop/README.md"}
+    },
+    {
+      "platform": "linux", "id": "krunner", "what": "Search launcher",
+      "lose": "It replaces only the search, not FancyZones and the other tools.",
+      "need": "It is part of the Plasma desktop.",
+      "sources": {
+        "lose": "https://learn.microsoft.com/en-us/windows/powertoys/",
+        "need": "https://src.fedoraproject.org/rpms/plasma-workspace/raw/f45/f/plasma-workspace.spec"
+      }
+    },
+    {"platform": "linux", "id": "k3b", "what": "Disc burner"},
+    {
+      "platform": "linux", "id": "heroic", "what": "Game launcher",
+      "do": "Log in again with your Epic Games, GOG or Amazon account.",
+      "risk": "Some online games do not run, because of their anti-cheat.",
+      "sources": {
+        "do": "https://raw.githubusercontent.com/Heroic-Games-Launcher/HeroicGamesLauncher/v2.22.4/README.md",
+        "risk": "https://raw.githubusercontent.com/Heroic-Games-Launcher/HeroicGamesLauncher/v2.22.4/README.md"
+      }
+    },
+    {
+      "platform": "linux", "id": "minigalaxy", "what": "GOG client",
+      "lose": "It shows only your GOG games, not those of other stores.",
+      "do": "Log in again with your GOG account.",
+      "sources": {
+        "lose": "https://www.gog.com/galaxy",
+        "do": "https://raw.githubusercontent.com/sharkwouter/minigalaxy/1.4.2/README.md"
+      }
+    },
+    {
+      "platform": "linux", "id": "kate", "what": "Text editor",
+      "lose": "Notepad++ plugins do not work in it.",
+      "sources": {"lose": "https://npp-user-manual.org/docs/plugins/"}
+    },
+    {"platform": "linux", "id": "konsole", "what": "Terminal"},
+    {
+      "platform": "linux", "id": "flameshot", "what": "Screenshot tool",
+      "lose": "It does not upload pictures, unless you build it yourself.",
+      "sources": {"lose": "https://raw.githubusercontent.com/flameshot-org/flameshot/v15.0.0/CMakeLists.txt"}
+    },
+    {"platform": "linux", "id": "kdenlive", "what": "Video editor"},
+    {
+      "platform": "linux", "id": "gwenview", "what": "Image viewer",
+      "lose": "IrfanView plugins do not work in it.",
+      "sources": {"lose": "https://www.irfanview.com/plugins.htm"}
+    },
+    {"platform": "linux", "id": "filelight", "what": "Disk space viewer"},
+    {"platform": "linux", "id": "mission-center", "what": "System monitor"},
+    {"platform": "linux", "id": "kdiskmark", "what": "Disk speed test"},
+    {
+      "platform": "linux", "id": "smartmontools", "what": "Drive health check",
+      "need": "You use it by typing commands in a terminal.",
+      "sources": {"need": "https://raw.githubusercontent.com/smartmontools/smartmontools/RELEASE_7_5/smartmontools/README"}
+    },
+    {
+      "platform": "linux", "id": "strawberry", "from": ["winget:PeterPawlowski.foobar2000"], "what": "Music player",
+      "lose": "foobar2000 components do not work in it.",
+      "sources": {"lose": "https://www.foobar2000.org/components"}
+    },
+    {
+      "platform": "linux", "id": "strawberry", "from": ["winget:Qobuz.Qobuz"], "what": "Music player",
+      "risk": "Its Qobuz support is unofficial.",
+      "sources": {"risk": "https://raw.githubusercontent.com/strawberrymusicplayer/strawberry/1.2.31/README.md"}
+    },
+    {
+      "platform": "linux", "id": "thunderbird", "what": "Mail and calendar",
+      "lose": "With Exchange accounts it does mail only, not calendar or contacts yet.",
+      "sources": {"lose": "https://blog.thunderbird.net/2026/09/thunderbird-desktop-new-protocol-support-microsoft-graph-api/"}
+    },
+    {
+      "platform": "linux", "id": "rclone", "what": "Cloud file tool",
+      "need": "You use it by typing commands in a terminal.",
+      "do": "Connect your Google account with rclone config.",
+      "sources": {
+        "need": "https://raw.githubusercontent.com/rclone/rclone/v1.76.0/README.md",
+        "do": "https://raw.githubusercontent.com/rclone/rclone/v1.76.0/docs/content/drive.md"
+      }
+    },
+    {
+      "platform": "linux", "id": "ansible-core", "what": "Automation tool",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3/pkgs/development/python-modules/ansible/core.nix"}
+    },
+    {
+      "platform": "linux", "id": "gcc", "what": "C compiler",
+      "lose": "make is not part of it.",
+      "sources": {"lose": "https://raw.githubusercontent.com/NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3/pkgs/build-support/cc-wrapper/default.nix"}
+    },
+    {
+      "platform": "linux", "id": "rustup", "what": "Rust installer",
+      "do": "Run rustup default stable once in a terminal to get Rust.",
+      "sources": {"do": "https://raw.githubusercontent.com/rust-lang/rustup/1.29.3/doc/user-guide/src/installation/other.md"}
+    },
+    {
+      "platform": "linux", "id": "pytest", "what": "Python test tool",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3/pkgs/development/python-modules/pytest/default.nix"}
+    },
+    {
+      "platform": "linux", "id": "moby-engine", "from": ["apt:docker-ce"], "what": "Container engine",
+      "sameApp": true,
+      "do": "Start the service yourself: sudo systemctl enable --now docker",
+      "risk": "Whoever may use it has full access to the computer.",
+      "sources": {
+        "sameApp": "https://src.fedoraproject.org/rpms/moby-engine/raw/f45/f/moby-engine.spec",
+        "do": "https://src.fedoraproject.org/rpms/moby-engine/raw/f45/f/moby-engine.spec",
+        "risk": "https://docs.docker.com/engine/security/"
+      }
+    },
+    {
+      "platform": "linux", "id": "moby-engine", "from": ["apt:docker-ce-cli"], "what": "Container engine",
+      "sameApp": true,
+      "do": "Start the service yourself: sudo systemctl enable --now docker",
+      "risk": "Whoever may use it has full access to the computer.",
+      "sources": {
+        "sameApp": "https://src.fedoraproject.org/rpms/moby-engine/raw/f45/f/moby-engine.spec",
+        "do": "https://src.fedoraproject.org/rpms/moby-engine/raw/f45/f/moby-engine.spec",
+        "risk": "https://docs.docker.com/engine/security/"
+      }
+    },
+    {
+      "platform": "linux", "id": "containerd", "what": "Container runtime",
+      "sameApp": true,
+      "do": "Start it, except on Debian and Ubuntu: sudo systemctl enable --now containerd",
+      "sources": {
+        "sameApp": "https://src.fedoraproject.org/rpms/containerd/raw/f45/f/containerd.spec",
+        "do": "https://src.fedoraproject.org/rpms/containerd/raw/f45/f/containerd.spec"
+      }
+    },
+    {
+      "platform": "linux", "id": "docker-compose", "what": "Docker add-on",
+      "sameApp": true,
+      "need": "It needs the Docker engine.",
+      "sources": {
+        "sameApp": "https://src.fedoraproject.org/rpms/docker-compose/raw/f45/f/docker-compose.spec",
+        "need": "https://src.fedoraproject.org/rpms/docker-compose/raw/f45/f/docker-compose.spec"
+      }
+    },
+    {
+      "platform": "linux", "id": "docker-buildx", "what": "Docker add-on",
+      "sameApp": true,
+      "need": "It needs the Docker engine.",
+      "sources": {
+        "sameApp": "https://src.fedoraproject.org/rpms/docker-buildx/raw/f45/f/docker-buildx.spec",
+        "need": "https://raw.githubusercontent.com/docker/buildx/v0.39.1/README.md"
+      }
+    },
+    {
+      "platform": "linux", "id": "openssh-server", "what": "Remote login",
+      "sameApp": true,
+      "do": "Start it, except on Debian and Ubuntu: sudo systemctl enable --now sshd",
+      "risk": "On Debian and Ubuntu, remote login is on as soon as it is installed.",
+      "sources": {
+        "sameApp": "https://src.fedoraproject.org/rpms/openssh/raw/f45/f/openssh.spec",
+        "do": "https://src.fedoraproject.org/rpms/openssh/raw/f45/f/openssh.spec",
+        "risk": "https://sources.debian.org/data/main/o/openssh/1:10.0p1-7+deb13u4/debian/rules"
+      }
+    },
+    {"platform": "linux", "id": "gsmartcontrol", "what": "Drive health check"},
+    {"platform": "linux", "id": "hardinfo2", "what": "Hardware overview"},
+    {"platform": "linux", "id": "nvtop", "what": "Graphics card monitor"}
+  ]
+}

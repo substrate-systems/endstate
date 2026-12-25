@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.shutter-encoder",
+  "moduleRevision": "0235c571fa455dc74a2b03c65742fdd3f94043fcd26bcd2b39e5dd0f6cc9d240",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

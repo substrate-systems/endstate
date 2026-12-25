@@ -1,8 +1,8 @@
 {
   // Config Module: Zed
-  // Provides verify/restore/capture configuration for the Zed editor
-  // File-based config under %APPDATA%\Zed; user data (db/extensions/logs) lives
-  // under %LOCALAPPDATA%\Zed and is intentionally NOT captured.
+  // Captures the key bindings, themes and snippets of the Zed editor from %APPDATA%\Zed.
+  // The settings and the tasks can hold API keys and are not captured. User data (db,
+  // extensions, logs) lives under %LOCALAPPDATA%\Zed and is not captured.
 
   "id": "apps.zed",
   "displayName": "Zed",
@@ -15,28 +15,14 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Zed\\settings.json" }
+    { "type": "file-exists", "path": "%APPDATA%\\Zed" }
   ],
 
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/zed/settings.json",
-      "target": "%APPDATA%\\Zed\\settings.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/zed/keymap.json",
       "target": "%APPDATA%\\Zed\\keymap.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/zed/tasks.json",
-      "target": "%APPDATA%\\Zed\\tasks.json",
       "backup": true,
       "optional": true
     },
@@ -58,12 +44,8 @@
 
   "capture": {
     "files": [
-      // User settings (JSON with // comments) - %APPDATA%\Zed\settings.json
-      { "source": "%APPDATA%\\Zed\\settings.json", "dest": "apps/zed/settings.json", "optional": true },
       // Keybindings - %APPDATA%\Zed\keymap.json
       { "source": "%APPDATA%\\Zed\\keymap.json", "dest": "apps/zed/keymap.json", "optional": true },
-      // Global task definitions
-      { "source": "%APPDATA%\\Zed\\tasks.json", "dest": "apps/zed/tasks.json", "optional": true },
       // User-installed custom themes (*.json)
       { "source": "%APPDATA%\\Zed\\themes", "dest": "apps/zed/themes", "optional": true },
       // User snippets
@@ -85,5 +67,150 @@
     ]
   },
 
-  "notes": "Captures Zed user configuration from %APPDATA%\\Zed: settings.json, keymap.json, tasks.json, and the custom themes and snippets directories. Runtime/user data under %LOCALAPPDATA%\\Zed (local DB, downloaded extensions, logs, crash reports, AI conversations/prompts) is excluded - it is regenerable and may contain session/AI history. Zed account sign-in uses a separate token not stored in these config files, so no credentials are captured. Confidence: high - settings.json, keymap.json, and themes paths confirmed by official Zed docs; tasks.json and snippets reside in the same %APPDATA%\\Zed config directory."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Zed\\settings.json",
+      "%APPDATA%\\Zed\\tasks.json"
+    ],
+    "warning": "settings.json can hold API keys and tokens of MCP servers, and a task in tasks.json can hold them in its environment. None of this is captured or restored. Set the options, the MCP servers and the tasks again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "portableSettings": {
+    "tab_size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "tab_size" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "tab_size" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "tab_size" }
+      }
+    },
+    "hard_tabs": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "hard_tabs" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "hard_tabs" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "hard_tabs" }
+      }
+    },
+    "show_wrap_guides": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "show_wrap_guides" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_wrap_guides" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_wrap_guides" }
+      }
+    },
+    "soft_wrap": {
+      "type": "choice",
+      "values": ["none", "prefer_line", "editor_width", "bounded", "preferred_line_length"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "soft_wrap" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "soft_wrap" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "soft_wrap" }
+      }
+    },
+    "format_on_save": {
+      "type": "choice",
+      "values": ["off", "on", "modifications", "modifications_if_available"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "format_on_save" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "format_on_save" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "format_on_save" }
+      }
+    },
+    "relative_line_numbers": {
+      "type": "choice",
+      "values": ["disabled", "enabled", "wrapped"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "relative_line_numbers" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "relative_line_numbers" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "relative_line_numbers" }
+      }
+    },
+    "buffer_font_size": {
+      "type": "integer",
+      "minimum": 6,
+      "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "buffer_font_size" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "buffer_font_size" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "buffer_font_size" }
+      }
+    },
+    "show_whitespaces": {
+      "type": "choice",
+      "values": ["none", "selection", "boundary", "trailing", "all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "show_whitespaces" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_whitespaces" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_whitespaces" }
+      }
+    },
+    "autosave": {
+      "type": "choice",
+      "values": ["off", "on_focus_change", "on_window_change"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "autosave" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "autosave" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "autosave" }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "dev.zed.Zed", "driver": "flatpak" },
+      // Names from the Zed Linux page, Terra, Arch extra and openSUSE. Debian and
+      // Ubuntu have no package.
+      "equivalents": { "dnf": ["zed"], "pacman": ["zed"], "zypper": ["zed"] },
+      // zed.dev/install.sh unpacks the app into the folder. nixpkgs names the
+      // program zeditor.
+      "otherCopies": { "snap": "zed", "nix": "zeditor", "folder": ".local/zed.app/bin" },
+      "restore": [
+        // settings.json and tasks.json are not captured any more. These entries
+        // restore them from an earlier capture, whose entries this list replaces.
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/settings.json",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/settings.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/keymap.json",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/keymap.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/tasks.json",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/tasks.json",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/themes",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/themes",
+          "backup": true,
+          "optional": true
+        },
+        {
+          "type": "copy",
+          "source": "./payload/apps/zed/snippets",
+          "target": "~/.var/app/dev.zed.Zed/config/zed/snippets",
+          "backup": true,
+          "optional": true
+        }
+      ]
+    }
+  },
+
+  "notes": "Captures the key bindings (keymap.json), the custom themes and the snippets of Zed from %APPDATA%\\Zed. settings.json and tasks.json can hold API keys and tokens, so they are not captured: set the options, the MCP servers and the tasks again on a new PC. Named editor preferences still move between systems on their own. User data under %LOCALAPPDATA%\\Zed (databases, extensions, logs) is not captured."
 }

@@ -5,15 +5,19 @@ package commands
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -44,12 +48,17 @@ type brewEnumerator interface {
 type realizerCaptureSelection struct {
 	nix      bool
 	brew     bool
+	flatpak  bool
 	explicit bool
+	// inventory reads the distribution manager's manual installs (Linux).
+	// It is not a driver, so only the default selection includes it.
+	inventory bool
 }
 
 func resolveRealizerCaptureSelection(flags CaptureFlags, goos string) (realizerCaptureSelection, *envelope.Error) {
 	if len(flags.Drivers) == 0 {
-		return realizerCaptureSelection{nix: true, brew: goos == "darwin"}, nil
+		linux := goos == "linux"
+		return realizerCaptureSelection{nix: true, brew: goos == "darwin", flatpak: linux, inventory: linux}, nil
 	}
 
 	supported := make(map[string]bool)
@@ -76,6 +85,8 @@ func resolveRealizerCaptureSelection(flags CaptureFlags, goos string) (realizerC
 			selection.nix = true
 		case "brew":
 			selection.brew = true
+		case "flatpak":
+			selection.flatpak = true
 		}
 	}
 	return selection, nil
@@ -113,6 +124,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	// --- 2. Read the installed set ---
 	emitter.EmitProgress("capture", "inventory")
+	var sourceWarnings []CommandWarning
 	cur := realizer.Set{Elements: map[string]realizer.Element{}}
 	if selection.nix {
 		if r == nil {
@@ -122,10 +134,17 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		cur, cerr = r.Current()
 		if cerr != nil {
 			if rerr, ok := cerr.(*realizer.Error); ok && isSystemic(rerr.Code) {
-				return nil, realizerEnvelopeError(rerr)
+				// On Linux other sources can still answer, so a Nix binary that
+				// cannot be spawned is reported unavailable. Any other systemic
+				// failure stays fatal: a silent empty Nix set could later prune
+				// the managed profile.
+				if !(nixAbsent(rerr) && captureGOOSFn() == "linux" && !selection.explicit) {
+					return nil, realizerEnvelopeError(rerr)
+				}
+				sourceWarnings = append(sourceWarnings, captureSourceUnavailable("nix", "Nix is not installed, so no Nix packages were captured."))
+			} else {
+				return nil, envelope.NewError(envelope.ErrCaptureFailed, "Cannot read the managed package profile.")
 			}
-			// Non-systemic read issue: treat as empty (capture an empty set),
-			// mirroring runVerifyRealizer.
 		}
 	}
 
@@ -138,20 +157,45 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	goos := captureGOOSFn()
 	captured := make([]capturedApp, 0, len(names))
+	var provenanceWarnings []CommandWarning
 	for _, name := range names {
 		el := cur.Elements[name]
-		ref := el.Name // bare attr -> apply's ResolveInstallable expands against the pin
-		ver := nix.StorePathVersion(el.Name, el.StorePaths)
-		captured = append(captured, capturedApp{
-			ID:               name,
+		ref := el.Name // Legacy profiles retain their existing compatibility path.
+		id := name
+		if el.ID != "" {
+			id = el.ID
+			ref = realizer.PortableRef(el.Resolution)
+		} else if strings.HasPrefix(el.URL, "path:/nix/store/") || strings.HasPrefix(el.OriginalURL, "path:/nix/store/") {
+			ref = ""
+		}
+		if addresses.HoldsLogin(ref) {
+			ref = ""
+		}
+		if ref == "" {
+			provenanceWarnings = append(provenanceWarnings, CommandWarning{Code: "input_provenance_unavailable", Message: "Package " + id + " has no portable immutable source; its native runtime reference was omitted."})
+			continue
+		}
+		ver := el.ObservedVersion
+		if ver == "" {
+			_, ver = nix.ElementPackage(el)
+		}
+		app := capturedApp{
+			ID:               id,
 			Refs:             map[string]string{goos: ref},
-			Name:             name,
+			Name:             id, // the element name of an owned app is p0, p1 and so on
 			Version:          ver,
 			Installed:        true,
 			InstalledVersion: ver,
 			Backend:          driverName,
-		})
-		emitter.EmitItem(ref, driverName, "present", "detected", fmt.Sprintf("Detected %s", name), name)
+			Equivalents:      flags.linuxEquivalents[id],
+		}
+		backend := driverName
+		if flatpakRef := flags.linuxFlatpakRefs[id]; flatpakRef != "" {
+			ref, backend = flatpakRef, "flatpak"
+			app.Refs, app.Driver, app.Backend = map[string]string{goos: ref}, backend, backend
+		}
+		captured = append(captured, app)
+		emitter.EmitItem(ref, backend, "present", "detected", fmt.Sprintf("Detected %s", id), id)
 	}
 
 	// --- 3b. Brew capture lane (darwin-only) ---
@@ -206,26 +250,105 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		}
 	}
 
+	// --- 3c. Flatpak capture lane (Linux-only) ---
+	copies := installedCopies{listing: flags.linuxFlatpakListing}
+	if copies.listing == discovery.SourceNotAvailable {
+		copies.listing = discovery.SourceSucceeded // no Flatpak, so no Flatpak apps
+	}
+	if selection.flatpak && captureGOOSFn() == "linux" {
+		flatpakApps, installed, warning, ferr := captureFlatpakApps(captured, selection.explicit)
+		if ferr != nil {
+			return nil, ferr
+		}
+		copies.flatpaks, copies.listing = installed, discovery.SourceSucceeded
+		if warning != nil {
+			copies.listing = discovery.SourceFailed
+		}
+		captured = append(captured, flatpakApps...)
+		for _, app := range flatpakApps {
+			emitter.EmitItem(app.Refs["linux"], "flatpak", "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
+		}
+		if warning != nil {
+			sourceWarnings = append(sourceWarnings, *warning)
+		}
+	}
+
+	// --- 3d. Distribution inventory (Linux-only, never apps) ---
+	var sourceInventory map[string][]string
+	var inventorySections map[string]map[string]string
+	inventoryRead := false
+	if flags.linuxInventory != nil && flags.Only == "" && !flags.Share {
+		inventoryRead = true
+		sourceInventory = make(map[string][]string)
+		for manager, names := range flags.linuxInventory {
+			if len(names) > 0 {
+				sourceInventory[manager] = names
+				if sections := flags.linuxSections[manager]; len(sections) > 0 {
+					if inventorySections == nil {
+						inventorySections = make(map[string]map[string]string)
+					}
+					inventorySections[manager] = sections
+				}
+			}
+		}
+	} else if selection.inventory && captureGOOSFn() == "linux" && strings.TrimSpace(flags.Only) == "" && !flags.Share {
+		var warning *CommandWarning
+		sourceInventory, warning = captureDistroInventory()
+		if warning != nil {
+			sourceWarnings = append(sourceWarnings, *warning)
+		}
+		inventoryRead = warning == nil
+	}
+
+	onComputer := asDetected(captured)
 	// Apply --only after BOTH lanes have contributed (realizer above, brew just
 	// now) and before the --update merge, matching the Windows path: a selection
 	// narrows what this run discovered, it never truncates an existing manifest.
-	appSelection, selectedApps, onlyErr := validateCaptureOnly(flags.Only, captured)
+	appSelection, selectedApps, onlyErr := validateCaptureOnlyWithSettings(
+		flags.Only,
+		captured,
+		flags.linuxSettingsApps,
+		flags.linuxSettingsModules,
+	)
 	if onlyErr != nil {
 		return nil, onlyErr
 	}
 	captured = selectedApps
 
 	// --- 4. If --update and --manifest: merge with existing manifest (host-keyed) ---
+	earlier := &manifest.Manifest{}
 	if flags.Update && flags.Manifest != "" {
 		existingMf, loadErr := loadManifest(flags.Manifest)
 		if loadErr != nil {
 			return nil, loadErr
 		}
+		if existingMf.CaptureOS != "" && existingMf.CaptureOS != captureGOOSFn() {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, "Update a capture on its source system. Use a new capture for this host.")
+		}
+		earlier = existingMf
 		// KNOWN PRE-EXISTING LIMITATION (LOW): --update dedups by host ref, not by
 		// app id. An app whose id is unchanged but whose host ref changed is treated
 		// as a new entry (and a renamed app keeps the old entry). This predates the
 		// brew two-lane work and is intentionally left unchanged here; revisit if
 		// ref churn causes duplicate/stale merged entries.
+		// A run that did not read the distribution manager (--only, --drivers
+		// without it, or a failed read) keeps the inventory it would truncate.
+		if !inventoryRead {
+			sourceInventory = existingMf.SourceInventory
+			inventorySections = existingMf.SourceInventorySections
+		} else if flags.linuxInventory != nil {
+			for manager, names := range existingMf.SourceInventory {
+				if _, read := flags.linuxInventory[manager]; !read {
+					sourceInventory[manager] = names
+					if sections := existingMf.SourceInventorySections[manager]; len(sections) > 0 {
+						if inventorySections == nil {
+							inventorySections = make(map[string]map[string]string)
+						}
+						inventorySections[manager] = sections
+					}
+				}
+			}
+		}
 		existingRefs := make(map[string]bool)
 		for _, app := range existingMf.Apps {
 			if ref, ok := app.Refs[goos]; ok {
@@ -245,7 +368,7 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			// previously-captured brew app round-trips through --update unchanged,
 			// while attaching current installed evidence only when the backend
 			// actually enumerated the same host ref in this run.
-			mergedApp := capturedApp{ID: app.ID, Refs: app.Refs, Driver: app.Driver, Version: app.Version, Source: app.Source}
+			mergedApp := capturedApp{Equivalents: app.Equivalents, ID: app.ID, Refs: app.Refs, Driver: app.Driver, Version: app.Version, Source: app.Source}
 			identity := realizerCaptureIdentity(app.Driver, app.Refs[goos], driverName)
 			if detected, ok := currentlyDetected[identity]; ok {
 				mergedApp.Name = detected.Name
@@ -253,6 +376,8 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 				mergedApp.InstalledVersion = detected.InstalledVersion
 				mergedApp.Backend = detected.Backend
 				mergedApp.Source = detected.Source
+				mergedApp.Equivalents = detected.Equivalents
+				mergedApp.detectedID = detected.detectedID
 			}
 			merged = append(merged, mergedApp)
 			usedIDs[strings.ToLower(strings.TrimSpace(app.ID))] = true
@@ -273,19 +398,28 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		captured = merged
 	}
 
+	captured, loginWarnings := withoutLogins(captured)
+	provenanceWarnings = append(provenanceWarnings, loginWarnings...)
+	everything := captured
+	captured, excludeErr := leaveOut(&flags, onComputer, everything, sourceInventory, earlier)
+	if excludeErr != nil {
+		return nil, excludeErr
+	}
 	included := len(captured)
 
 	// --- 5. Sanitize / sort by id ---
 	var outputApps interface{}
-	if flags.Sanitize {
+	if flags.Sanitize || flags.Portable {
 		sorted := make([]cleanApp, len(captured))
 		for i, app := range captured {
-			sorted[i] = cleanApp{ID: app.ID, Refs: app.Refs, Driver: app.Driver, Version: app.Version}
+			sorted[i] = cleanApp{Equivalents: app.Equivalents, ID: app.ID, Refs: app.Refs, Driver: app.Driver, Version: app.Version}
 		}
 		sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 		outputApps = sorted
 	} else {
-		sort.Slice(captured, func(i, j int) bool { return captured[i].ID < captured[j].ID })
+		for _, apps := range [][]capturedApp{everything, captured} {
+			sort.Slice(apps, func(i, j int) bool { return apps[i].ID < apps[j].ID })
+		}
 		outputApps = captured
 	}
 
@@ -298,14 +432,25 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		manifestName = flags.Profile
 	}
 
+	homeConfig, homeWarnings := recoverHomeManagerWithWarnings(flags, r)
+	provenanceWarnings = append(provenanceWarnings, homeWarnings...)
+	homeConfig, homeWarnings = projectCaptureHomeManager(homeConfig, &flags, appSelection)
+	provenanceWarnings = append(provenanceWarnings, homeWarnings...)
 	outManifest := captureManifestOutput{
-		Version:     1,
-		Name:        manifestName,
-		Captured:    time.Now().UTC().Format(time.RFC3339),
-		Apps:        outputApps,
-		HomeManager: recoverHomeManager(flags),
+		CaptureOS:               captureGOOSFn(),
+		Version:                 1,
+		Name:                    manifestName,
+		Captured:                time.Now().UTC().Format(time.RFC3339),
+		Apps:                    outputApps,
+		HomeManager:             homeConfig,
+		SourceInventory:         sourceInventory,
+		SourceInventorySections: inventorySections,
 	}
 
+	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.
+	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || flags.Only != "" || flags.exclusion.partial() || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
+	sourceWarnings = append(sourceWarnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
+	flags.exclusion.settle(&outManifest)
 	// --- 7. Write manifest as pretty-printed JSON (same as the winget path) ---
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
 	if marshalErr != nil {
@@ -313,6 +458,63 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 			envelope.ErrCaptureFailed,
 			fmt.Sprintf("Failed to marshal manifest: %v", marshalErr),
 		)
+	}
+	mustHold := flags.Exclude != "" && len(captured) == 0 && len(outManifest.Settings) == 0 && homeConfig == nil && !hasInventoryPackages(sourceInventory)
+	if mustHold && (flags.Sanitize || flags.Portable) {
+		return nil, nothingLeft()
+	}
+	manifestPath := outputPath
+	var preparedCapture *captureConfigPreparation
+	if (captureGOOSFn() == "linux" || mustHold) && !flags.Sanitize {
+		absoluteOutput, err := filepath.Abs(outputPath)
+		if err != nil {
+			return nil, envelope.NewError(envelope.ErrManifestWriteFailed, "The capture output path could not be resolved.")
+		}
+		request := captureConfigFinalizeRequest{
+			Flags: flags, ManifestPath: absoluteOutput, Apps: buildModuleMatchApps(everything),
+			Platform: captureGOOSFn(), Selection: appSelection, ValidationContext: currentValidationMode,
+		}
+		preparedCapture, err = prepareCaptureConfig(request)
+		if err != nil {
+			if selectionErr, ok := asCaptureSelectionError(err); ok {
+				return nil, selectionErr
+			}
+			return nil, envelope.NewError(envelope.ErrCaptureFailed, fmt.Sprintf("Failed to plan capture bundle: %v", err))
+		}
+		if err := preflightPreparedCaptureConfig(request, preparedCapture); err != nil {
+			return nil, err
+		}
+	}
+	// A capture that holds distribution packages is useful on its own: a move to
+	// another Linux host installs each package through a catalogue equivalent.
+	// A desktop setting is not, unless the person named it: every desktop has one, and
+	// it can be the inherited default, so it would hide that nothing was found.
+	plans := 0
+	var incidental map[string]bool
+	if preparedCapture != nil {
+		plans, incidental = len(preparedCapture.Planning.GenerationPlans), incidentalDesktopModules(flags, preparedCapture.Planning.GenerationPlans)
+	}
+	useful := preparedCapture != nil && slices.ContainsFunc(preparedCapture.Planning.GenerationPlans, func(plan bundle.ConfigSetCapturePlan) bool { return !incidental[plan.Module.ID] })
+	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && !useful {
+		counts := *flags.linuxDiscoveryCounts
+		message := fmt.Sprintf(
+			"Linux discovery found no portable applications or capturable settings: %d discovered, %d unresolved, %d ignored.",
+			counts.Discovered,
+			counts.Unresolved,
+			counts.Ignored,
+		)
+		if plans != 0 {
+			message += " A desktop setting alone is no setup; name its module with --only to capture it."
+		}
+		if flags.Exclude != "" {
+			return nil, nothingLeft()
+		}
+		if flags.Only != "" && preparedCapture != nil {
+			for _, diagnostic := range preparedCapture.Planning.PreplanningDiagnostics {
+				message += fmt.Sprintf(" %s: %s.", diagnostic.ModuleID, strings.TrimSuffix(diagnostic.Detail, "."))
+			}
+		}
+		return nil, envelope.NewError(envelope.ErrCaptureFailed, message).WithRemediation("Install a supported application or keep a reviewed settings file, then run capture again. Review unresolved items for missing package mappings.")
 	}
 	if dir := filepath.Dir(outputPath); dir != "" && dir != "." {
 		if mkdirErr := os.MkdirAll(dir, 0755); mkdirErr != nil {
@@ -325,7 +527,20 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	if flags.Sanitize {
 		emitter.EmitProgress("capture", "packaging")
 	}
-	if writeErr := os.WriteFile(outputPath, data, 0644); writeErr != nil {
+	if preparedCapture != nil {
+		path, err := intermediateManifest(outputPath)
+		if err != nil {
+			return nil, err
+		}
+		manifestPath = path
+		defer os.Remove(manifestPath)
+		if currentValidationMode != nil {
+			if err := preflightActiveValidationSandboxPaths(validationSandboxTarget("capture.intermediate", manifestPath)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if writeErr := os.WriteFile(manifestPath, data, 0644); writeErr != nil {
 		return nil, envelope.NewError(
 			envelope.ErrManifestWriteFailed,
 			fmt.Sprintf("Failed to write manifest file: %v", writeErr),
@@ -333,16 +548,16 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 	}
 
 	// --- 8. INV-CAPTURE-2: verify file exists and is non-empty ---
-	if fileInfo, statErr := os.Stat(outputPath); statErr != nil || fileInfo.Size() == 0 {
+	if fileInfo, statErr := os.Stat(manifestPath); statErr != nil || fileInfo.Size() == 0 {
 		return nil, envelope.NewError(
 			envelope.ErrManifestWriteFailed,
 			"Manifest file is empty or does not exist after write.",
 		).WithRemediation("Check disk space and directory permissions.")
 	}
 
-	absPath, absErr := filepath.Abs(outputPath)
+	absPath, absErr := filepath.Abs(manifestPath)
 	if absErr != nil {
-		absPath = outputPath
+		absPath = manifestPath
 	}
 
 	// --- 9. Build appsIncluded (package-scoped; source is the backend name) ---
@@ -365,14 +580,20 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 
 	// --- 10. Plan config capture and publish one canonical artifact ---
 	finalization, finalizeErr := finalizeCaptureConfig(captureConfigFinalizeRequest{
-		Flags: flags, ManifestPath: absPath,
-		Apps:              buildModuleMatchApps(captured),
+		Flags: flags, ManifestPath: absPath, Prepared: preparedCapture,
+		Apps:              buildModuleMatchApps(everything),
+		Platform:          captureGOOSFn(),
 		Selection:         appSelection,
 		ValidationContext: currentValidationMode,
+		HasInventory:      hasInventoryPackages(sourceInventory),
+		MustHold:          mustHold,
 		OnStage: func(stage bundle.Stage) {
 			emitter.EmitProgress("capture", string(stage))
 		},
 	})
+	if flags.Exclude != "" && errors.Is(finalizeErr, bundle.ErrNothingCaptured) {
+		return nil, nothingLeft()
+	}
 	if finalizeErr != nil {
 		return nil, envelope.NewError(
 			envelope.ErrCaptureFailed,
@@ -380,20 +601,19 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		)
 	}
 
-	// The realizer path collects no package CommandWarnings, so this is the
-	// whole set rather than an append.
-	var warnings []CommandWarning
+	warnings := append(sourceWarnings, provenanceWarnings...)
 	if finalization.CatalogUnavailable {
 		warnings = append(warnings, captureCatalogUnavailableWarning())
 	}
 	warnings = append(warnings, finalization.Warnings...)
+	warnings = append(warnings, flags.exclusion.warnings(finalization.ConfigModules, outManifest.Settings)...)
 
 	// --- 11. Emit artifact and summary events ---
 	emitter.EmitArtifact("capture", "manifest", finalization.OutputPath)
 	emitter.EmitSummary("capture", included, included, 0, 0)
 
 	return &CaptureResult{
-		AppsIncluded:         appsIncluded,
+		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
 		ConfigModules:        finalization.ConfigModules,
 		ConfigModuleMap:      finalization.ConfigModuleMap,
 		PackageModuleMap:     finalization.PackageModuleMap,
@@ -417,6 +637,8 @@ func runCaptureRealizerSelected(flags CaptureFlags, r realizer.Realizer, emitter
 		CaptureWarnings:     finalization.CaptureWarnings,
 		ConfigCapture:       captureConfigResultSummary(finalization),
 		Warnings:            warnings,
+
+		SourceInventoryCounts: inventoryPackageCounts(outManifest.SourceInventory),
 	}, nil
 }
 
@@ -431,39 +653,228 @@ func realizerCaptureIdentity(driverName, ref, defaultDriver string) string {
 // recoverHomeManager returns the home-manager configuration to record in the
 // captured manifest, or nil if none is known. The flake is recovered from the
 // engine's own provisioning history (home-manager does not persist the source
-// flakeref in a live install): the most-recent generation whose HomeManager is
-// set — provision.List is newest-first, and a later package-only apply records
-// HomeManager=nil, so the first match is the config still in effect. The read is
+// flakeref in a live install). New history must match the active native output;
+// legacy history retains its most-recent declaration compatibility. The read is
 // best-effort: an error or empty history simply yields nil (the field is
-// omitted; package capture is unaffected). On --update with no flake in history,
-// an existing manifest's homeManager block is preserved rather than dropped.
+// omitted; package capture is unaffected). Without output-backed history,
+// --update preserves an existing manifest's homeManager block.
 func recoverHomeManager(flags CaptureFlags) *manifest.HomeManagerConfig {
-	if gens, err := listGenerationsFn(); err == nil {
-		for _, g := range gens {
-			if g.HomeManager == nil {
-				continue
-			}
-			// Prefer the user's declared catalog settings, then the declared config
-			// path (a config/settings apply records the machine-local generated flake
-			// in Flake but the portable input in Settings/Config); fall back to a
-			// directly-declared flake. Secrets compose with the generated modes, so
-			// their REFERENCES (path/env/backend — never material) ride along; capture
-			// is reference-only by construction (HomeGenRef.Secrets holds no material).
-			if g.HomeManager.Settings != nil {
-				return &manifest.HomeManagerConfig{Settings: g.HomeManager.Settings, Secrets: g.HomeManager.Secrets}
-			}
-			if g.HomeManager.Config != "" {
-				return &manifest.HomeManagerConfig{Config: g.HomeManager.Config, Secrets: g.HomeManager.Secrets}
-			}
-			if g.HomeManager.Flake != "" {
-				return &manifest.HomeManagerConfig{Flake: g.HomeManager.Flake}
-			}
+	config, _ := recoverHomeManagerWithWarnings(flags, nil)
+	return config
+}
+
+// recoverHomeManagerWithWarnings gives the Home Manager declaration that a capture can write.
+func recoverHomeManagerWithWarnings(flags CaptureFlags, r realizer.Realizer) (*manifest.HomeManagerConfig, []CommandWarning) {
+	home, warnings := recoverHomeDeclaration(flags, r)
+	home, left := homeWithoutLogins(home)
+	return home, append(warnings, left...)
+}
+
+func recoverHomeDeclaration(flags CaptureFlags, r realizer.Realizer) (*manifest.HomeManagerConfig, []CommandWarning) {
+	if flags.Sanitize || flags.Portable {
+		return nil, nil
+	}
+	unavailable := func() (*manifest.HomeManagerConfig, []CommandWarning) {
+		return nil, []CommandWarning{{Code: "home_manager_provenance_unavailable", Message: "The active Home Manager declaration could not be recovered from matching source provenance."}}
+	}
+	gens, err := listGenerationsFn()
+	if err != nil {
+		return unavailable()
+	}
+	var active realizer.HomeObservation
+	if r != nil {
+		reader, ok := r.(realizer.HomeObserver)
+		if !ok {
+			return unavailable()
 		}
+		active, err = reader.ObserveHome()
+		if err != nil {
+			return unavailable()
+		}
+	}
+	matching, outputHistory := matchingHomeManagerReference(gens, active.ActivationOutput, 0)
+	if outputHistory {
+		if matching == nil || matching.ActivationFailed {
+			return unavailable()
+		}
+		// Output identity proves ownership; completion also requires the selected generation.
+		matching, _ = matchingHomeManagerReference(gens, active.ActivationOutput, active.Generation)
+		if matching == nil {
+			return unavailable()
+		}
+	}
+
+	homeHistory := false
+	for _, g := range gens {
+		if g == nil || g.HomeManager == nil {
+			continue
+		}
+		homeHistory = true
+		home := g.HomeManager
+		if home.ActivationFailed && !hasHomeOutputIdentity(home) && active.Present && home.Generation == active.Generation {
+			return unavailable()
+		}
+		if outputHistory && home != matching {
+			continue
+		}
+		if !outputHistory && r != nil && !homeManagerOwnsActive(home, active) {
+			continue
+		}
+		if home.ActivationFailed {
+			return unavailable()
+		}
+		if home.Kind != "" {
+			if home.Generated {
+				if home.Kind == "settings" {
+					source, err := loadManifest(home.SourceManifest)
+					if err != nil || source.HomeManager == nil || source.HomeManager.Settings == nil || home.SettingsDigest == "" || settingsDigest(source.HomeManager.Settings) != home.SettingsDigest {
+						return unavailable()
+					}
+					return &manifest.HomeManagerConfig{Settings: source.HomeManager.Settings, Secrets: home.Secrets}, nil
+				}
+				if home.Kind == "config" && home.Config != "" {
+					return &manifest.HomeManagerConfig{Config: home.Config, Secrets: home.Secrets}, nil
+				}
+				return unavailable()
+			}
+			if home.Kind == "flake" && home.Flake != "" {
+				return &manifest.HomeManagerConfig{Flake: home.Flake}, nil
+			}
+			return unavailable()
+		}
+		// Compatibility callers without a backend recover stored legacy declarations,
+		// without asserting that those declarations own a live native profile.
+		if home.Settings != nil {
+			return &manifest.HomeManagerConfig{Settings: home.Settings, Secrets: home.Secrets}, nil
+		}
+		if home.Config != "" {
+			return &manifest.HomeManagerConfig{Config: home.Config, Secrets: home.Secrets}, nil
+		}
+		if home.Flake != "" {
+			return &manifest.HomeManagerConfig{Flake: home.Flake}, nil
+		}
+	}
+	if homeHistory || active.Present {
+		// An observed output cannot prove an unrelated --update declaration.
+		// Omit it with a warning rather than export inputs that never activated.
+		return unavailable()
 	}
 	if flags.Update && flags.Manifest != "" {
-		if mf, loadErr := loadManifest(flags.Manifest); loadErr == nil && mf.HomeManager != nil {
-			return mf.HomeManager
+		if mf, err := loadManifest(flags.Manifest); err == nil && mf.HomeManager != nil {
+			return mf.HomeManager, nil
 		}
 	}
-	return nil
+	return nil, nil
+}
+
+// WarningCaptureSourceUnavailable reports a Linux package source that is not
+// installed or cannot be read. Capture continues with the other sources.
+const WarningCaptureSourceUnavailable = "capture_source_unavailable"
+
+func captureSourceUnavailable(source, message string) CommandWarning {
+	return CommandWarning{Code: WarningCaptureSourceUnavailable, Driver: source, Message: message}
+}
+
+// nixAbsent reports whether a realizer failure means the nix binary could not
+// be started, as opposed to an installed Nix that failed.
+func nixAbsent(rerr *realizer.Error) bool {
+	return rerr.Subcode == "spawn"
+}
+
+// captureFlatpakApps enumerates Flatpak apps as driver:"flatpak" apps keyed by
+// refs.linux, and returns every installed ref with its version. An unavailable
+// Flatpak is a warning, or an error when the operator selected the flatpak
+// driver explicitly.
+func captureFlatpakApps(captured []capturedApp, explicit bool) ([]capturedApp, map[string]string, *CommandWarning, *envelope.Error) {
+	fail := func(message string) ([]capturedApp, map[string]string, *CommandWarning, *envelope.Error) {
+		if explicit {
+			return nil, nil, nil, envelope.NewError(envelope.ErrCaptureFailed, "Explicit capture driver flatpak failed: "+message)
+		}
+		w := captureSourceUnavailable("flatpak", message)
+		return nil, nil, &w, nil
+	}
+	d, err := newFlatpakDriverFn()
+	if err != nil {
+		return fail("Flatpak is not installed, so no Flatpak apps were captured.")
+	}
+	enumerator, ok := d.(brewEnumerator)
+	if !ok {
+		return fail("The Flatpak driver cannot list installed apps.")
+	}
+	pkgs, err := enumerator.EnumerateInstalled()
+	if err != nil {
+		return fail("Listing Flatpak apps failed: " + err.Error())
+	}
+	usedIDs := make(map[string]bool, len(captured)+len(pkgs))
+	capturedRefs := map[string]bool{}
+	for _, app := range captured {
+		usedIDs[strings.ToLower(app.ID)] = true
+		if app.Driver == "flatpak" {
+			capturedRefs[app.Refs["linux"]] = true
+		}
+	}
+	apps := make([]capturedApp, 0, len(pkgs))
+	installed := make(map[string]string, len(pkgs))
+	for _, pkg := range pkgs {
+		installed[pkg.Ref] = pkg.Version
+		if capturedRefs[pkg.Ref] {
+			continue // discovery already recorded this program under its catalogue ID
+		}
+		name := pkg.DisplayName
+		if name == "" {
+			name = pkg.Ref
+		}
+		apps = append(apps, capturedApp{
+			ID:               deterministicCaptureID(name, "flatpak", usedIDs),
+			Refs:             map[string]string{"linux": pkg.Ref},
+			Driver:           "flatpak",
+			Name:             name,
+			Version:          pkg.Version,
+			Installed:        true,
+			InstalledVersion: pkg.Version,
+			Backend:          "flatpak",
+		})
+	}
+	return apps, installed, nil, nil
+}
+
+// captureDistroInventory reads the distribution manager's manual installs
+// into a sourceInventory section keyed by manager.
+func captureDistroInventory() (map[string][]string, *CommandWarning) {
+	host := newHostPackagesFn()
+	manager, err := host.Manager()
+	if err != nil {
+		w := captureSourceUnavailable("", "The distribution package manager is not supported, so its packages were not captured: "+err.Error())
+		return nil, &w
+	}
+	names, err := host.ManualInstalls(manager)
+	if err != nil {
+		w := captureSourceUnavailable(string(manager), "Reading the "+string(manager)+" package list failed, so its packages were not captured: "+err.Error())
+		return nil, &w
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	return map[string][]string{string(manager): names}, nil
+}
+
+// inventoryPackageCounts counts the packages each manager lists. It omits a
+// manager that lists none and returns nil when no manager lists any.
+func inventoryPackageCounts(inventory map[string][]string) map[string]int {
+	var counts map[string]int
+	for manager, names := range inventory {
+		if len(names) == 0 {
+			continue
+		}
+		if counts == nil {
+			counts = map[string]int{}
+		}
+		counts[manager] = len(names)
+	}
+	return counts
+}
+
+// hasInventoryPackages reports whether a manager lists at least one package.
+func hasInventoryPackages(inventory map[string][]string) bool {
+	return len(inventoryPackageCounts(inventory)) > 0
 }

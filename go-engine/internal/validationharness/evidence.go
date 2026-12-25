@@ -64,6 +64,10 @@ func validateVerifyEvidence(raw []byte, runtime *scenarioRuntime, phase string) 
 	}
 	expectedTypes, moduleTotal, captured := runtime.expectedVerifyResults()
 	expectedTotal := 1 + moduleTotal
+	expectConfig := runtime.V2Plan != nil
+	if expectConfig {
+		expectedTotal++
+	}
 	expectedSkipped := 0
 	if phase != "rebuild" {
 		expectedSkipped = captured
@@ -84,6 +88,13 @@ func validateVerifyEvidence(raw []byte, runtime *scenarioRuntime, phase string) 
 		if item.Status != "pass" || item.Reason != "" {
 			return fail(CodeEnvelopeContract, phase, "verify.results", "verifier item did not pass")
 		}
+		if item.Type == "config" {
+			if !expectConfig || item.ID != runtime.V2Plan.CaptureID || item.Driver != "" || item.Ref != "" {
+				return fail(CodeEnvelopeContract, phase, "verify.config", "captured settings identity differs from the planned capture")
+			}
+			expectConfig = false
+			continue
+		}
 		if item.Type == "app" {
 			appCount++
 			if item.ID != runtime.Inventory.AppID || item.Ref != runtime.Inventory.Ref || !strings.EqualFold(item.Driver, runtime.Inventory.Driver) {
@@ -95,6 +106,9 @@ func validateVerifyEvidence(raw []byte, runtime *scenarioRuntime, phase string) 
 			return fail(CodeEnvelopeContract, phase, "verify.results", "module verifier result has foreign attribution or type")
 		}
 		expectedTypes[item.Type]--
+	}
+	if expectConfig {
+		return fail(CodeEnvelopeContract, phase, "verify.config", "captured settings verification is absent")
 	}
 	if appCount != 1 {
 		return fail(CodeEnvelopeContract, phase, "verify.app", "verifier result must contain exactly one selected app")
@@ -350,7 +364,7 @@ func validateRevertEvidence(raw []byte, runtime *scenarioRuntime, binding rebuil
 	var data struct {
 		JournalUsed string `json:"journalUsed"`
 		Results     []struct {
-			Target     string `json:"target"`
+			TargetPath string `json:"targetPath"`
 			Action     string `json:"action"`
 			BackupUsed string `json:"backupUsed"`
 		} `json:"results"`
@@ -367,7 +381,7 @@ func validateRevertEvidence(raw []byte, runtime *scenarioRuntime, binding rebuil
 		return fail(CodeEnvelopeContract, "revert", "results", "fixture restore target identities are not unique")
 	}
 	for _, result := range data.Results {
-		key := strings.ToLower(result.Target)
+		key := strings.ToLower(result.TargetPath)
 		if _, ok := expected[key]; !ok || result.Action != "reverted" || result.BackupUsed == "" || result.BackupUsed != binding.BackupsByTarget[key] {
 			return fail(CodeEnvelopeContract, "revert", "results", "revert action is not exact backup restoration for a fixture target")
 		}

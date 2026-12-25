@@ -1,7 +1,7 @@
 {
   // Config Module: Kopia
-  // Provides verify/restore/capture configuration for Kopia (fast, encrypted backup tool + KopiaUI)
-  // Captures the repository connection definition only; excludes all credentials and caches
+  // Install-only: Kopia (fast, encrypted backup tool + KopiaUI) keeps the access key of
+  // the storage provider in its connection file, so nothing is captured or restored.
 
   "id": "apps.kopia",
   "displayName": "Kopia",
@@ -17,51 +17,20 @@
     { "type": "file-exists", "path": "%APPDATA%\\kopia\\repository.config" }
   ],
 
-  "restore": [
-    {
-      // Repository connection definition (storage backend, bucket/endpoint, cache config).
-      // NOTE: the per-repo password is NOT in this file on Windows (it lives in Windows
-      // Credential Manager), so after restore the user must reconnect / re-enter the password.
-      "type": "copy",
-      "source": "./payload/apps/kopia/repository.config",
-      "target": "%APPDATA%\\kopia\\repository.config",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      // The only locally-portable Kopia setting: the repository connection definition.
-      // Snapshot policies are stored INSIDE the repository (server-side), not locally,
-      // so they are not capturable here and come back automatically on reconnect.
-      { "source": "%APPDATA%\\kopia\\repository.config", "dest": "apps/kopia/repository.config", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Credentials and secrets - MUST NOT be captured
-      "**\\repository.config.kopia-password",
-      "**\\*.kopia-password",
-      // Transient update-tracking state
-      "**\\repository.config.update-info.json",
-      // Caches (metadata + content blobs) and logs live under %LOCALAPPDATA%\\kopia and
-      // KopiaUI logs under %APPDATA%\\kopia-ui; never config
-      "**\\kopia\\*-*\\**",
-      "**\\cli-logs\\**",
-      "**\\content-logs\\**",
-      "**\\logs\\**",
-      "**\\*.log",
-      "**\\Cache\\**",
-      "**\\cache\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
-      "%APPDATA%\\kopia\\repository.config.kopia-password"
+      "%APPDATA%\\kopia\\*.config",
+      "%APPDATA%\\kopia\\*.kopia-password"
     ],
-    "warning": "The repository.config.kopia-password file is the (base64-obfuscated) repository encryption password, and on Windows the password is normally held in Windows Credential Manager. Neither is captured or restored - the user must re-enter the repository password / reconnect after restore. The repository.config connection file can additionally embed plaintext storage-backend credentials for some backends; treat captured config as secret.",
+    "warning": "Kopia's connection file (repository.config) can hold the access key and session token of the storage provider in plain text, and a .kopia-password file holds the repository password. Neither is captured or restored. Connect to the repository again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures only Kopia's repository connection definition (%APPDATA%\\kopia\\repository.config) - the storage backend, bucket/endpoint, and cache settings. Snapshot/retention policies live inside the repository itself (server-side) and are not stored locally, so they are not captured and return automatically on reconnect. Excludes the password file, update-info state, and all caches/logs (%LOCALAPPDATA%\\kopia, kopia-ui logs). The repository password is held in Windows Credential Manager and is never captured; users must reconnect / re-enter it after restore. Confidence: high - config path %APPDATA%\\kopia\\repository.config and the Credential Manager password behavior are confirmed by official Kopia docs (FAQ, getting-started, command-line reference) and multiple community sources."
+  "notes": "Install-only. The connection file %APPDATA%\\kopia\\repository.config holds the storage provider, the bucket or endpoint and often the access key in plain text, so the module neither captures nor restores it. Connect to the repository again on a new PC. Snapshot and retention policies are in the repository and return with that connection. On Windows the repository password is in Credential Manager and is never captured. Confidence: high - the path and the credential fields are confirmed by the official Kopia documentation and source."
 }

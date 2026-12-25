@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "sox",
+  "displayName": "SoX",
+  "nix": { "attribute": "sox" },
+  "aliases": {
+    "debian": ["sox"],
+    "rpm": ["sox"],
+    "arch": ["sox"],
+    "executable": ["sox"]
+  }
+}

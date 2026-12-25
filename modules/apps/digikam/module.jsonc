@@ -1,8 +1,7 @@
 {
   // Config Module: digiKam
-  // Provides verify/restore/capture configuration for digiKam photo management
-  // Captures application preferences and UI config — NOT photo databases or thumbnails
-  // Config uses KDE framework (rc files / INI format)
+  // Install-only: the settings files of digiKam (photo management) can hold logins of the export
+  // tools, the database and a proxy, so nothing is captured or restored.
 
   "id": "apps.digikam",
   "displayName": "digiKam",
@@ -18,69 +17,29 @@
     { "type": "command-exists", "command": "digikam" }
   ],
 
-  "restore": [
-    // Main application config (album settings, icon display, thumbnails prefs, color management)
-    {
-      "type": "copy",
-      "source": "./payload/apps/digikam/digikamrc",
-      "target": "%LOCALAPPDATA%\\digikamrc",
-      "backup": true,
-      "optional": true
-    },
-    // System/platform config (window layout, toolbar state)
-    {
-      "type": "copy",
-      "source": "./payload/apps/digikam/digikam_systemrc",
-      "target": "%LOCALAPPDATA%\\digikam_systemrc",
-      "backup": true,
-      "optional": true
-    },
-    // Window state (maximized, position per screen resolution)
-    {
-      "type": "copy",
-      "source": "./payload/apps/digikam/digikamstaterc",
-      "target": "%APPDATA%\\digikam\\digikamstaterc",
-      "backup": true,
-      "optional": true
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.kde.digikam", "driver": "flatpak" },
+      "equivalents": { "dnf": ["digikam"] }
     }
-  ],
-
-  "capture": {
-    "files": [
-      // Main config — album settings, display prefs, color management, tool settings
-      { "source": "%LOCALAPPDATA%\\digikamrc", "dest": "apps/digikam/digikamrc", "optional": true },
-      // System config — window geometry, toolbar layout
-      { "source": "%LOCALAPPDATA%\\digikam_systemrc", "dest": "apps/digikam/digikam_systemrc", "optional": true },
-      // State config — window maximized state, per-resolution positions
-      { "source": "%APPDATA%\\digikam\\digikamstaterc", "dest": "apps/digikam/digikamstaterc", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Never capture photo databases, thumbnails, or face recognition data
-      "**\\*.db",
-      "**\\*.sqlite",
-      "**\\cache\\**",
-      "**\\facesengine\\**",
-      "**\\marble_data\\**",
-      "**\\icons-breeze\\**",
-      "**\\Temp\\**"
-    ]
   },
 
-  "notes": "Captures digiKam configuration using KDE's rc file format (INI-style). Files: digikamrc (main prefs — album settings, icon display, tooltip config, slideshow, color management, metadata read/write settings), digikam_systemrc (system/window config), and digikamstaterc (window state per screen resolution). Photo databases (digikam4.db, thumbnails-digikam.db, recognition.db) are NOT captured — they contain library catalog data tied to the source photo paths on this machine. Tag hierarchies are stored in the database and are not portable via config files alone. Database paths referenced in digikamrc will likely need updating after restore on a machine with different photo library paths. Config at %LOCALAPPDATA%\\digikamrc and %APPDATA%\\digikam\\.",
+  "restore": [],
 
-  "curation": {
-    "snapshotRoots": [
-      "%LOCALAPPDATA%",
-      "%APPDATA%\\digikam"
+  "capture": {
+    "files": []
+  },
+
+  "secrets": {
+    "files": [
+      "%LOCALAPPDATA%\\digikamrc",
+      "%LOCALAPPDATA%\\digikam_systemrc",
+      "%APPDATA%\\digikam\\digikamstaterc"
     ],
-    "excludePatterns": [
-      "**/*.db",
-      "**/*.sqlite",
-      "**/cache/**",
-      "**/facesengine/**",
-      "**/marble_data/**",
-      "**/icons-breeze/**",
-      "**/Temp/**"
-    ]
-  }
+    "warning": "digikamrc can hold the logins of the export tools and the password of the database, and digikam_systemrc can hold the password of a proxy. None of this is captured or restored. Set the options and sign in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. digiKam keeps its settings in digikamrc and digikam_systemrc under %LOCALAPPDATA% and its window state in digikamstaterc. The settings can hold the logins of the export tools, the database password and a proxy password, so the module captures none of these files. Set the options and add the collections again on a new PC. Photo databases and thumbnails are never captured."
 }

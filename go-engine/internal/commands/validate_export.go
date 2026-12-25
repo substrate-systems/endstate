@@ -9,6 +9,8 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ValidateExportFlags holds the parsed CLI flags for the validate-export command.
@@ -31,8 +33,11 @@ type ValidateExportData struct {
 	Errors     []string `json:"errors,omitempty"`
 }
 
+// reasonOutsideExport is the reason of a source that is not in the export folder.
+const reasonOutsideExport = "outside_export"
+
 // RunValidateExport checks whether all restore entry sources exist in the
-// export directory.
+// export directory and none leads out of it.
 func RunValidateExport(flags ValidateExportFlags) (interface{}, *envelope.Error) {
 	runID := buildRunID("validate-export")
 	emitter := events.NewEmitter(runID, flags.Events == "jsonl")
@@ -62,8 +67,23 @@ func RunValidateExport(flags ValidateExportFlags) (interface{}, *envelope.Error)
 	// --- 2. Check each restore entry source in export dir ---
 	for _, entry := range mf.Restore {
 		// Try export dir first (Model B).
-		candidate := filepath.Join(exportDir, entry.Source)
-		if _, err := os.Stat(candidate); err == nil {
+		candidate, inside := restore.SourceInExport(entry.Source, exportDir)
+		share, err := safepath.LeadsToShare(exportDir, candidate)
+		if share != "" || !inside {
+			// An export brings its own files. A source elsewhere is wrong also when the
+			// entry is optional, because the restore would still take the file.
+			reason, message := reasonOutsideExport, "Source is outside the export folder: "+entry.Source
+			if share != "" {
+				reason, message = restore.ReasonNetworkPathNotChecked, "Source on a network share, outside the export folder, not checked: "+entry.Source
+			}
+			errors = append(errors, message)
+			emitter.EmitItem(entry.Source, "validate", "fail", reason, message, "")
+			continue
+		}
+		if err == nil {
+			_, err = os.Stat(candidate)
+		}
+		if err == nil {
 			validCount++
 			emitter.EmitItem(entry.Source, "validate", "valid", "", "Found in export", "")
 			continue

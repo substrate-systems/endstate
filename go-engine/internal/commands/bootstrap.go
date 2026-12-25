@@ -4,16 +4,17 @@
 package commands
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 )
 
 // BootstrapFlags holds the parsed CLI flags for the bootstrap command.
 type BootstrapFlags struct {
-	// RepoRoot optionally specifies the repo root directory. Currently unused
-	// by the Go bootstrap implementation but accepted for forward compatibility.
+	// RepoRoot optionally specifies the source of the runtime catalog.
 	RepoRoot string
 	// Events controls streaming event output. "jsonl" enables it; "" disables.
 	Events string
@@ -30,9 +31,7 @@ type BootstrapData struct {
 	InstallPath string `json:"installPath"`
 	ShimPath    string `json:"shimPath"`
 	AddedToPath bool   `json:"addedToPath"`
-	// CatalogInstalled names the catalog trees copied into the install ("modules",
-	// "payload"). Empty means the install carries no config-module catalog, so
-	// capture from this install will record apps without their settings.
+	// CatalogInstalled names the runtime data trees copied into the install.
 	CatalogInstalled []string `json:"catalogInstalled"`
 }
 
@@ -63,7 +62,7 @@ func copyFile(src, dst string) error {
 // modules. Without them a PATH-invoked binary resolves no catalog and capture
 // degrades to an app list with no settings — the thing that makes Endstate more
 // than a package-list exporter.
-var catalogDirs = []string{"modules", "payload"}
+var catalogDirs = []string{"modules", "payload", "catalog"}
 
 // installCatalog refreshes the module catalog inside an install directory from
 // sourceRoot. Trees absent at the source are skipped, not an error: a bare
@@ -71,51 +70,80 @@ var catalogDirs = []string{"modules", "payload"}
 // bootstrap still succeeds so the shim and PATH entry land.
 //
 // Returns the names of the trees actually installed.
-func installCatalog(sourceRoot, installDir string) ([]string, error) {
+func installCatalog(sourceRoot, installDir string, extraDirs ...string) ([]string, error) {
 	if sourceRoot == "" {
 		return nil, nil
 	}
-	var installed []string
-	for _, name := range catalogDirs {
+	staging, err := os.MkdirTemp(installDir, ".catalog-")
+	if err != nil {
+		return nil, err
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			os.RemoveAll(staging)
+		}
+	}()
+	var installed, staged []string
+	for _, name := range slices.Concat(catalogDirs, extraDirs) {
 		src := filepath.Join(sourceRoot, name)
-		info, err := os.Stat(src)
-		if err != nil || !info.IsDir() {
+		info, err := os.Lstat(src)
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("runtime tree %s is a symlink", name)
+		}
+		if os.IsNotExist(err) || (err == nil && !info.IsDir()) {
 			continue
+		}
+		if err != nil {
+			return installed, err
 		}
 		dst := filepath.Join(installDir, name)
 		// Re-bootstrapping from an already-installed binary resolves the install
 		// itself as the source. Copying a tree onto itself would be destructive,
 		// so treat it as already current.
-		if samePath(src, dst) {
+		if destInfo, err := os.Stat(dst); err == nil && os.SameFile(info, destInfo) {
 			installed = append(installed, name)
 			continue
 		}
-		// Remove first so a refresh drops modules deleted upstream rather than
-		// leaving a union of old and new — a stale catalog is worse than none,
-		// because it silently captures against outdated module definitions.
-		if err := os.RemoveAll(dst); err != nil {
-			return installed, err
+		// Prepare every tree before replacing any installed data. A failed
+		// catalogue copy must leave the previous version usable.
+		if err := copyTree(src, filepath.Join(staging, name)); err != nil {
+			return nil, err
 		}
-		if err := copyTree(src, dst); err != nil {
-			return installed, err
-		}
+		staged = append(staged, name)
 		installed = append(installed, name)
 	}
+	var switched []string
+	for _, name := range staged {
+		dst := filepath.Join(installDir, name)
+		previous := filepath.Join(staging, "old-"+name)
+		err = os.Rename(dst, previous)
+		if err == nil || os.IsNotExist(err) {
+			switched = append(switched, name)
+			err = os.Rename(filepath.Join(staging, name), dst)
+		}
+		if err == nil {
+			continue
+		}
+		var recovery error
+		for i := len(switched) - 1; i >= 0; i-- {
+			id := switched[i]
+			target := filepath.Join(installDir, id)
+			if e := os.Rename(target, filepath.Join(staging, "new-"+id)); e != nil && !os.IsNotExist(e) {
+				recovery = errors.Join(recovery, e)
+				continue
+			}
+			if e := os.Rename(filepath.Join(staging, "old-"+id), target); e != nil && !os.IsNotExist(e) {
+				recovery = errors.Join(recovery, e)
+			}
+		}
+		if recovery != nil {
+			keep = true
+			return nil, fmt.Errorf("catalogue repair needed in %s: %w", staging, errors.Join(err, recovery))
+		}
+		return nil, err
+	}
 	return installed, nil
-}
-
-// samePath reports whether two paths refer to the same location, comparing
-// case-insensitively because Windows paths are.
-func samePath(a, b string) bool {
-	ca, err := filepath.Abs(a)
-	if err != nil {
-		return false
-	}
-	cb, err := filepath.Abs(b)
-	if err != nil {
-		return false
-	}
-	return strings.EqualFold(filepath.Clean(ca), filepath.Clean(cb))
 }
 
 // copyTree recursively copies the directory at src to dst.
@@ -131,6 +159,11 @@ func copyTree(src, dst string) error {
 		target := filepath.Join(dst, rel)
 		if info.IsDir() {
 			return os.MkdirAll(target, 0755)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			// A link would be left out of the install and the catalogue would look
+			// complete. Release archives and revision sync already refuse links.
+			return fmt.Errorf("cannot install %s: links are not supported in the catalogue", path)
 		}
 		if !info.Mode().IsRegular() {
 			return nil

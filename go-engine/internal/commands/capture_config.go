@@ -10,14 +10,18 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -92,6 +96,7 @@ type CaptureConfigSetResult struct {
 	ConfigSetID                 string                        `json:"configSetId"`
 	DisplayName                 string                        `json:"displayName"`
 	SourceInstance              manifest.ConfigSourceInstance `json:"sourceInstance"`
+	SourcePlatform              string                        `json:"sourcePlatform,omitempty"`
 	SourceGeneration            string                        `json:"sourceGeneration"`
 	SourceGenerationFingerprint string                        `json:"sourceGenerationFingerprint"`
 	CaptureModuleRevision       string                        `json:"captureModuleRevision"`
@@ -111,12 +116,20 @@ type captureConfigFinalizeRequest struct {
 	Flags        CaptureFlags
 	ManifestPath string
 	Apps         []manifest.App
+	// Platform selects the executable module variant. Empty retains the legacy
+	// Windows interpretation for direct unit/integration callers.
+	Platform string
 	// Selection is the parsed --only value. When active, the catalog is narrowed
 	// before planning so both module tiers are scoped from one place.
 	Selection captureSelection
 	// OnStage, when set, receives truthful bundle work boundaries (settings,
 	// packaging) so capture can translate them into schema-v1 progress events.
 	OnStage func(bundle.Stage)
+	// HasInventory marks a capture whose manifest lists distribution packages,
+	// so a capture with no configuration files is still worth publishing.
+	HasInventory bool
+	// MustHold refuses a save without settings, because --exclude left no app.
+	MustHold bool
 	// Prepared is populated only by active validation mode so command preflight
 	// can run before the intermediate manifest write. Ordinary capture keeps the
 	// established single finalize call and byte-identical ordering.
@@ -220,6 +233,9 @@ type captureConfigPlanning struct {
 	GenerationPlans        []bundle.ConfigSetCapturePlan
 	PreplanningDiagnostics []bundle.CaptureBundleDiagnostic
 	Candidates             []captureConfigCandidate
+	// DesktopAbsent is true when desktop modules were passed over because no desktop
+	// that the catalog serves runs in this session.
+	DesktopAbsent bool
 }
 
 type captureConfigCandidate struct {
@@ -247,6 +263,15 @@ type captureConfigPreparation struct {
 
 func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigPreparation, error) {
 	repoRoot := resolveRepoRootFn()
+	// Portable preferences already live in the manifest. Do not evaluate
+	// legacy collectors or Home Manager adapters for this export.
+	if request.Flags.Portable {
+		output, err := captureBundleOutputPath(request.Flags, request.ManifestPath)
+		if err != nil {
+			return nil, err
+		}
+		return &captureConfigPreparation{RepoRoot: repoRoot, OutputPath: output, ValidationContext: request.ValidationContext}, nil
+	}
 	catalog := map[string]*modules.Module{}
 	diagnostics := []modules.CatalogDiagnostic{}
 	if repoRoot != "" {
@@ -257,6 +282,38 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		catalog = loaded
 		diagnostics = loadedDiagnostics
 	}
+	platform := request.Platform
+	if platform == "" {
+		platform = "windows"
+	}
+	var authorities []hmregistry.Authority
+	if platform == "linux" {
+		var registry *hmregistry.Registry
+		var packages *packagecatalog.Catalog
+		if repoRoot != "" {
+			registryPath := filepath.Join(repoRoot, "catalog", "home-manager", "registry.jsonc")
+			if _, err := os.Stat(registryPath); err == nil {
+				registry, err = hmregistry.Load(registryPath)
+				if err != nil {
+					return nil, err
+				}
+			} else if !os.IsNotExist(err) {
+				return nil, err
+			}
+			packagePath := filepath.Join(repoRoot, "catalog", "packages")
+			if _, err := os.Stat(packagePath); err == nil {
+				packages, err = packagecatalog.Load(packagePath)
+				if err != nil {
+					return nil, err
+				}
+			} else if !os.IsNotExist(err) {
+				return nil, err
+			}
+		}
+		authorities = hmregistry.Join(registry, catalog, packages.Entries())
+	}
+	catalog = modules.FilterCatalogForPlatform(catalog, platform)
+	// Selection names authored identities; ownership can withhold their execution.
 	if request.Selection.active() {
 		scoped, scopeErr := scopeCatalogToSelection(catalog, request.Apps, request.Selection)
 		if scopeErr != nil {
@@ -264,12 +321,42 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		}
 		catalog = scoped
 	}
+	// Package matching and explicit selection cannot authorize a registry adapter.
+	for _, authority := range authorities {
+		observed := false
+		for _, file := range request.Flags.linuxConfigFiles {
+			if file.CandidateID == authority.ModuleID {
+				observed = true
+			}
+		}
+		if !authority.Supports(hmregistry.Capture) || !observed {
+			delete(catalog, authority.ModuleID)
+		}
+	}
+	catalog = request.Flags.exclusion.kept(catalog)
 	outputPath, err := captureBundleOutputPath(request.Flags, request.ManifestPath)
 	if err != nil {
 		return nil, err
 	}
+	planning := planCaptureConfigWithValidation(catalog, request.Apps, diagnostics, request.ValidationContext, request.Selection)
+	for index := range planning.GenerationPlans {
+		plan := &planning.GenerationPlans[index]
+		for _, authority := range authorities {
+			if authority.ModuleID != plan.Module.ID {
+				continue
+			}
+			plan.ObservedFiles = []bundle.SettingsFileCapturePlan{}
+			if plan.Set.ID == authority.ConfigSetID && plan.Generation.ID == authority.GenerationID {
+				for _, file := range request.Flags.linuxConfigFiles {
+					if file.CandidateID == plan.Module.ID {
+						plan.ObservedFiles = append(plan.ObservedFiles, file)
+					}
+				}
+			}
+		}
+	}
 	return &captureConfigPreparation{
-		RepoRoot: repoRoot, Catalog: catalog, Planning: planCaptureConfigWithValidation(catalog, request.Apps, diagnostics, request.ValidationContext, request.Selection),
+		RepoRoot: repoRoot, Catalog: catalog, Planning: planning,
 		OutputPath: outputPath, CatalogUnavailable: repoRoot == "", ValidationContext: request.ValidationContext,
 	}, nil
 }
@@ -329,14 +416,28 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 		relevantModuleIDs[mod.ID] = struct{}{}
 	}
 
+	desktopRuns := false
 	for _, mod := range generationModules {
 		candidateStart := len(planning.Candidates)
 		diagnosticStart := len(planning.PreplanningDiagnostics)
-		discovery := modules.DiscoveryOptions{}
+		discovery := modules.DiscoveryOptions{Desktop: desktopSettingsBackend}
 		if context != nil {
 			discovery.Glob = context.GlobSandboxPattern
+			discovery.ResolveHostPath = func(authored string) (string, error) {
+				return context.ResolveHostPattern(authored, validationmode.HostPathPolicy{AllowRoot: true})
+			}
 		}
 		instances, err := modules.DiscoverInstances(mod, capturePackageEvidence(mod, apps), discovery)
+		_, explicitlySelected := explicitModuleIDs[mod.ID]
+		if !explicitlySelected && errors.Is(err, desktopsettings.ErrNoSession) {
+			// The catalog serves every desktop, and this one does not run here. That
+			// is no failure of a capture that did not ask for its settings.
+			planning.DesktopAbsent = true
+			continue
+		}
+		var refusal *desktopsettings.Error
+		desktopRuns = desktopRuns || errors.As(err, &refusal) && !errors.Is(err, desktopsettings.ErrNoSession) ||
+			slices.ContainsFunc(instances, func(instance modules.ConfigInstance) bool { return instance.Evidence.Type == "desktop" })
 		if err != nil {
 			planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, bundle.CaptureBundleDiagnostic{
 				ModuleID: mod.ID,
@@ -364,13 +465,24 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 					generation, selectErr := modules.SelectGeneration(set, instance.Version)
 					if selectErr != nil {
 						code := modules.GenerationMatchCode(selectErr)
+						unserved := instance.Evidence.Type == "desktop" && code == modules.GenerationUnknown
+						if unserved && !explicitlySelected {
+							// Nobody asked for the settings of this desktop, and its release is
+							// the distribution's choice.
+							continue
+						}
 						status := bundle.CaptureBundleStatusSkipped
 						if code == "" {
 							code = CapturePlanningSelectionFailed
 							status = bundle.CaptureBundleStatusFailed
 						}
+						detail := selectErr.Error()
+						if unserved {
+							cause, remedy := modules.UnservedDesktop(set, instance.Evidence.Backend, instance.Version.Raw)
+							detail = cause + " " + remedy
+						}
 						planning.Candidates = append(planning.Candidates, candidate)
-						planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, planningDiagnostic(candidate, status, code, selectErr.Error()))
+						planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, planningDiagnostic(candidate, status, code, detail))
 						continue
 					}
 					candidate.Generation = generation
@@ -385,17 +497,17 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 						continue
 					}
 					planning.GenerationPlans = append(planning.GenerationPlans, bundle.ConfigSetCapturePlan{
-						Module: mod, Set: set, Generation: generation, Instance: instance,
+						Module: mod, Set: set, Generation: generation, Instance: instance, Desktop: desktopSettingsBackend,
 					})
 				}
 			}
 		}
-		_, explicitlySelected := explicitModuleIDs[mod.ID]
 		if explicitlySelected || len(planning.Candidates) > candidateStart || len(planning.PreplanningDiagnostics) > diagnosticStart {
 			planning.Modules = append(planning.Modules, mod)
 			relevantModuleIDs[mod.ID] = struct{}{}
 		}
 	}
+	planning.DesktopAbsent = planning.DesktopAbsent && !desktopRuns
 
 	for _, diagnostic := range catalogDiagnostics {
 		_, relevant := relevantModuleIDs[diagnostic.ModuleID]
@@ -473,6 +585,33 @@ func captureCatalogDiagnosticIsRelevant(diagnostic modules.CatalogDiagnostic, ap
 // by every package backend. The caller has already written and verified the
 // manifest at ManifestPath. Sanitized capture returns it untouched; every
 // other capture publishes exactly one zip, including install-only output.
+func preflightPreparedCaptureConfig(request captureConfigFinalizeRequest, prepared *captureConfigPreparation) *envelope.Error {
+	context := request.ValidationContext
+	if context == nil {
+		context = prepared.ValidationContext
+	}
+	if context == nil || prepared.ValidationPreflightComplete {
+		return nil
+	}
+	planningManifest, err := validationManifestFromCapturePreparation(prepared, request.Apps)
+	if err != nil {
+		return validationPreflightFailureEnvelope(currentValidationSession, "planning.materialized", "capture-projection")
+	}
+	configPlans, instances := validationCapturePlanningFacts(prepared)
+	if err := preflightActiveValidationCommand(validationProductionModulePreflight{
+		Catalog: prepared.Catalog, Modules: prepared.Planning.Modules, Manifest: planningManifest,
+		PortableRoot: validationManifestPortableRoot(request.ManifestPath), ConfigPlans: configPlans, Instances: instances,
+		SandboxTargets: []validationProductionSandboxTarget{
+			validationSandboxTarget("capture.output", request.ManifestPath),
+			validationSandboxTarget("capture.bundle", prepared.OutputPath),
+		},
+	}); err != nil {
+		return err
+	}
+	prepared.ValidationPreflightComplete = true
+	return nil
+}
+
 func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigFinalization, error) {
 	empty := emptyCaptureConfigFinalization(request.ManifestPath)
 	if request.Flags.Sanitize {
@@ -492,31 +631,21 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 	if validationContext == nil {
 		validationContext = prepared.ValidationContext
 	}
-	if validationContext != nil && !prepared.ValidationPreflightComplete {
-		planningManifest, projectionErr := validationManifestFromCapturePreparation(prepared, request.Apps)
-		if projectionErr != nil {
-			return nil, validationPreflightFailure(currentValidationSession, "planning.materialized", "capture-projection", isolationReasonUnsafePath)
-		}
-		configPlans, instances := validationCapturePlanningFacts(prepared)
-		if validationErr := preflightActiveValidationCommand(validationProductionModulePreflight{
-			Catalog: prepared.Catalog, Modules: planning.Modules, Manifest: planningManifest,
-			PortableRoot: validationManifestPortableRoot(request.ManifestPath), ConfigPlans: configPlans, Instances: instances,
-			SandboxTargets: []validationProductionSandboxTarget{
-				validationSandboxTarget("capture.output", request.ManifestPath),
-				validationSandboxTarget("capture.bundle", outputPath),
-			},
-		}); validationErr != nil {
-			return nil, fmt.Errorf("validation capture preflight failed")
-		}
+	if validationErr := preflightPreparedCaptureConfig(request, prepared); validationErr != nil {
+		return nil, fmt.Errorf("validation capture preflight failed")
 	}
 	bundleResult, err := createCaptureBundleFn(bundle.CaptureBundleRequest{
 		ManifestPath:           request.ManifestPath,
 		OutputPath:             outputPath,
+		OS:                     request.Platform,
 		EndstateVersion:        config.ReadVersion(prepared.RepoRoot),
 		Modules:                planning.Modules,
 		GenerationPlans:        planning.GenerationPlans,
+		RequireUsefulPayload:   request.MustHold || request.Platform == "linux" && request.Flags.linuxDiscoveryCounts != nil && !request.Flags.Update && len(request.Apps) == 0 && !request.HasInventory,
+		IncidentalModules:      incidentalDesktopModules(request.Flags, planning.GenerationPlans),
 		PreplanningDiagnostics: planning.PreplanningDiagnostics,
 		Share:                  request.Flags.Share,
+		OmitMachineName:        request.Flags.Portable,
 		Name:                   request.Flags.Name,
 		OnStage:                request.OnStage,
 		ValidationContext:      validationContext,
@@ -556,11 +685,22 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		ConfigsSkipped:       skipped,
 		ConfigsCaptureErrors: captureErrors,
 		CaptureWarnings:      nonNilCommandStrings(bundleResult.CaptureWarnings),
-		Warnings:             captureSecretScopeWarnings(planning, bundleResult),
+		Warnings:             append(captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning)...),
 		ConfigCapture:        configSummary,
 		SensitiveExcluded:    sensitiveExcluded,
 		CatalogUnavailable:   prepared.CatalogUnavailable,
 	}, nil
+}
+
+// intermediateManifest makes an empty file beside output for the manifest that a
+// bundle is built from. The caller removes it.
+func intermediateManifest(output string) (string, *envelope.Error) {
+	file, err := os.CreateTemp(filepath.Dir(output), ".endstate-capture-*.jsonc")
+	if err != nil {
+		return "", envelope.NewError(envelope.ErrManifestWriteFailed, "The intermediate capture manifest could not be created.")
+	}
+	_ = file.Close()
+	return file.Name(), nil
 }
 
 // captureCatalogUnavailableWarning is the warning surfaced when a capture could
@@ -676,7 +816,7 @@ func buildCaptureConfigSummary(planning captureConfigPlanning, result *bundle.Ca
 		}
 		summary.ConfigSets = append(summary.ConfigSets, CaptureConfigSetResult{
 			CaptureID: capture.CaptureID, ModuleID: capture.ModuleID, ConfigSetID: capture.ConfigSetID, DisplayName: displayName,
-			SourceInstance: capture.SourceInstance, SourceGeneration: capture.SourceGeneration, SourceGenerationFingerprint: capture.SourceGenerationFingerprint,
+			SourcePlatform: capture.SourcePlatform, SourceInstance: capture.SourceInstance, SourceGeneration: capture.SourceGeneration, SourceGenerationFingerprint: capture.SourceGenerationFingerprint,
 			CaptureModuleRevision: capture.CaptureModule.ContentHash, FilesCaptured: len(capture.PayloadManifest), Status: CaptureConfigStatusCaptured,
 		})
 		completed[capture.CaptureID] = struct{}{}
@@ -699,6 +839,7 @@ func buildCaptureConfigSummary(planning captureConfigPlanning, result *bundle.Ca
 			CaptureModuleRevision: candidate.Module.Revision, Status: diagnostic.Status, Reason: &reason,
 		}
 		if candidate.Generation != nil {
+			row.SourcePlatform = candidate.Module.Platform
 			row.SourceGeneration = candidate.Generation.ID
 			row.SourceGenerationFingerprint = candidate.Generation.Fingerprint
 		}
@@ -777,6 +918,11 @@ func buildCaptureModuleResults(planning captureConfigPlanning, result *bundle.Ca
 		captures[capture.ModuleID] = append(captures[capture.ModuleID], capture)
 	}
 
+	diagnostics := make(map[string][]bundle.CaptureBundleDiagnostic)
+	for _, diagnostic := range result.Diagnostics {
+		diagnostics[diagnostic.ModuleID] = append(diagnostics[diagnostic.ModuleID], diagnostic)
+	}
+
 	moduleResults := make([]CaptureModuleResult, 0, len(planning.Modules))
 	included := []string{}
 	skipped := []string{}
@@ -829,6 +975,8 @@ func buildCaptureModuleResults(planning captureConfigPlanning, result *bundle.Ca
 		moduleResults = append(moduleResults, CaptureModuleResult{
 			ID: mod.ID, AppID: shortID, DisplayName: mod.DisplayName, WingetRefs: safeStringSlice(mod.Matches.Winget), ChocolateyRefs: safeStringSlice(mod.Matches.Chocolatey),
 			Paths: uniqueSortedStrings(paths), FilesCaptured: filesCaptured, Status: status, Warnings: warnings,
+			Reason: captureModuleReason(status, legacy[mod.ID].Reason, diagnostics[mod.ID]), ByHand: legacy[mod.ID].ByHand,
+			NeverShared: bundle.ShareModuleDenied(mod.ID),
 		})
 	}
 	for _, legacyResult := range result.LegacyModules {
@@ -963,7 +1111,7 @@ func matchedPackageRef(mod *modules.Module, app manifest.App) (platform, ref str
 		selectedDriver := strings.ToLower(strings.TrimSpace(app.Driver))
 		if selectedDriver == "" {
 			selectedDriver = strings.ToLower(strings.TrimSpace(app.Backend))
-			if selectedDriver != "brew" && selectedDriver != "nix" {
+			if !slices.Contains([]string{"brew", "nix", "flatpak", modules.NativeDriver}, selectedDriver) {
 				selectedDriver = "winget"
 			}
 		}
@@ -971,7 +1119,7 @@ func matchedPackageRef(mod *modules.Module, app manifest.App) (platform, ref str
 		case "winget":
 		case "chocolatey":
 			declaredRefs = mod.Matches.Chocolatey
-		case "brew", "nix":
+		case "brew", "nix", "flatpak", modules.NativeDriver:
 			break
 		default:
 			return "", "", false
@@ -998,7 +1146,11 @@ func matchedPackageRef(mod *modules.Module, app manifest.App) (platform, ref str
 	if len(platforms) == 0 {
 		return "", "", false
 	}
-	return platforms[0], app.Refs[platforms[0]], true
+	platform = platforms[0]
+	if host := hostOSFn(); slices.Contains(platforms, host) {
+		platform = host // the package that this computer has
+	}
+	return platform, app.Refs[platform], true
 }
 
 func planningDiagnostic(candidate captureConfigCandidate, status, code, detail string) bundle.CaptureBundleDiagnostic {

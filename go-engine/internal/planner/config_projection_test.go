@@ -222,7 +222,7 @@ func TestProjectConfigResolution_AuthorsLockedReasonCopy(t *testing.T) {
 		{ReasonPayloadIntegrityFailed, "The captured settings payload failed integrity verification.", textPointer("Create a new backup or use an untampered backup.")},
 		{ReasonUnsupportedModuleSchema, "The current engine cannot safely interpret this module schema.", textPointer("Update Endstate or use a module schema supported by this engine.")},
 		{ReasonCatalogModuleMissing, "The current module catalog does not contain this application module.", textPointer("Install or update the module catalog, then retry.")},
-		{ReasonConfigSetMissing, "The current module no longer defines this config set.", textPointer("Update the module catalog or restore without this config set.")},
+		{ReasonConfigSetMissing, "This version of Endstate does not know these settings, so it does not restore them.", textPointer("Update Endstate. If it still does not know them, set them in the app itself. The saved files stay in the setup.")},
 		{ReasonSourceGenerationUnknown, "The current module does not recognize the captured configuration generation.", textPointer("Update the module catalog with the captured generation history.")},
 		{ReasonSourceGenerationDefinitionChanged, "The captured generation fingerprint is not accepted by the current module.", textPointer("Use a catalog that accepts this historical fingerprint or create a new backup.")},
 		{ReasonAppRunning, "The application must be closed before these settings can be restored.", textPointer("Close the application and retry.")},
@@ -236,6 +236,9 @@ func TestProjectConfigResolution_AuthorsLockedReasonCopy(t *testing.T) {
 		{ReasonCommitFailed, "The settings transaction failed while writing the target configuration.", textPointer("Review the target write failure, resolve its cause, and retry.")},
 		{ReasonTargetValidationFailed, "The restored target configuration failed validation.", textPointer("Review the target validation failure before retrying.")},
 		{ReasonJournalCompletionFailed, "The restore journal could not record transaction completion.", textPointer("Review the journal storage failure before retrying.")},
+		{ReasonHomeFilesWouldBeRemoved, "Activating only the selected settings would remove files of the active Home Manager configuration.", textPointer("Name in the filter every module that placed these files. If they come from your own Home Manager configuration, leave the selected settings out of the filter.")},
+		{ReasonDesktopChangeRefused, "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it.", textPointer("Follow the remedy in the cause, or leave this setting out of the restore, then retry.")},
+		{ReasonSettingConflict, "A desktop setting of this config set changed after an interrupted restore, so this command leaves it as it is.", textPointer("To write over the setting, run the command again after this one.")},
 		{ReasonAlreadyUpToDate, "The target already has the desired settings.", nil},
 	}
 

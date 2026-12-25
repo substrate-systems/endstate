@@ -140,6 +140,34 @@ func TestSyncRevisionsPreflightsBeforeWriting(t *testing.T) {
 	}
 }
 
+// The matrix runs on Windows. A module without a Windows variant has no sidecar and
+// must not stop the others, and a sidecar beside it would never be read.
+func TestSyncRevisionsPassesOverAModuleWithoutAWindowsVariant(t *testing.T) {
+	root, now := t.TempDir(), time.Date(2026, 7, 22, 0, 0, 0, 0, time.UTC)
+	alpha := writeModule(t, root, "alpha", schemaV1Module("apps.alpha", true))
+	writeValidation(t, root, "alpha", validV1Validation(alpha.ID, strings.Repeat("a", 64)))
+	dir := filepath.Join(root, "modules", "desktop", "clock")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linuxOnly, err := os.ReadFile(filepath.Join(productionCatalogRepoRoot(t), "modules", "desktop", "gnome-clock-show-date", "module.jsonc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "module.jsonc"), linuxOnly, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := SyncRevisions(root, true, now); err != nil || result.Updated != 1 {
+		t.Fatalf("SyncRevisions = %+v, %v", result, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "validation.jsonc"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SyncRevisions(root, false, now); ErrorCode(err) != CodeMismatchedSidecar {
+		t.Fatalf("a sidecar that nothing reads was accepted: %v", err)
+	}
+}
+
 func TestSyncRevisionsPreflightsProductionModuleValidationBeforeWriting(t *testing.T) {
 	root := t.TempDir()
 	alpha := writeModule(t, root, "alpha", schemaV1Module("apps.alpha", true))

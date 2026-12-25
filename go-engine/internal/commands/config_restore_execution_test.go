@@ -83,7 +83,7 @@ func TestLegacyRestoreExecutionThreadsValidationContextAndSemanticJournal(t *tes
 	if restoreOptions.ValidationContext != context {
 		t.Fatal("legacy restore options dropped validation context")
 	}
-	journalPath, err := writeLegacyConfigRestoreJournal(options, []restore.RestoreResult{{
+	journalPath, err := writeLegacyConfigRestoreJournal(t, options, []restore.RestoreResult{{
 		Source: "payload/settings.json", Target: `%APPDATA%\Vendor\settings.json`, Status: "restored", RestoreType: "copy",
 	}})
 	if err != nil {
@@ -227,7 +227,7 @@ func TestConfigRestoreExecutionEmitsExactlyOneDeleteGlobLifecycleForZeroOneOrMan
 				coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 			}
 			_, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-				RestoreEnabled: true, DryRun: true, ManifestDir: t.TempDir(),
+				RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: t.TempDir(),
 				Emitter: events.NewEmitterWithWriter("delete-glob-events", true, buffer),
 			})
 			if envErr != nil {
@@ -276,7 +276,7 @@ func TestConfigRestoreExecutionKeepsDuplicateInputActionsAsDistinctLifecycles(t 
 		coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 	}
 	_, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		Emitter: events.NewEmitterWithWriter("duplicate-action-events", true, buffer),
 	})
 	if envErr != nil {
@@ -330,7 +330,7 @@ func TestConfigRestoreExecutionPreviewMessagesNeverClaimARestore(t *testing.T) {
 		coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 	}
 	_, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		Emitter: events.NewEmitterWithWriter("preview-messages", true, buffer),
 	})
 	if envErr != nil {
@@ -358,6 +358,30 @@ func TestConfigRestoreExecutionPreviewMessagesNeverClaimARestore(t *testing.T) {
 	if _, err := os.Stat(present); !os.IsNotExist(err) {
 		t.Fatalf("preview wrote the target: %v", err)
 	}
+}
+
+// writeLegacyConfigRestoreJournal runs the journal steps of a restore with these results.
+func writeLegacyConfigRestoreJournal(t *testing.T, options configRestoreExecutionOptions, results []restore.RestoreResult) (string, error) {
+	t.Helper()
+	if options.StateDir == "" {
+		options.StateDir = t.TempDir()
+		if options.ValidationContext != nil {
+			options.StateDir = filepath.Join(options.ValidationContext.Root(), "state")
+		}
+	}
+	guard, err := configrestore.BeginLiveWithBoundary(
+		context.Background(), options.StateDir, options.RunID, nil, newConfigRestoreHostBoundary(options.ValidationContext),
+	)
+	if err != nil {
+		return "", err
+	}
+	defer guard.Close()
+	if _, err := guard.RecordEntries(configrestore.RestoreJournal{
+		LogsDir: options.JournalLogsDir, ManifestPath: options.ManifestPath, ManifestDir: options.ManifestDir, ExportRoot: options.ExportRoot,
+	}); err != nil {
+		return "", err
+	}
+	return guard.FinishEntries(results)
 }
 
 func TestWriteLegacyConfigRestoreJournalReturnsExactAbsolutePathWithoutConfiguredLogsDir(t *testing.T) {
@@ -393,7 +417,7 @@ func TestWriteLegacyConfigRestoreJournalReturnsExactAbsolutePathWithoutConfigure
 		t.Fatal(err)
 	}
 
-	path, err := writeLegacyConfigRestoreJournal(configRestoreExecutionOptions{
+	path, err := writeLegacyConfigRestoreJournal(t, configRestoreExecutionOptions{
 		RunID: "restore-exact-path", ManifestDir: working,
 	}, []restore.RestoreResult{{ID: "legacy", Status: "restored", RestoreType: "copy"}})
 	if err != nil {
@@ -409,7 +433,7 @@ func TestWriteLegacyConfigRestoreJournalDoesNotOverwriteSameRunID(t *testing.T) 
 	working := t.TempDir()
 	logs := filepath.Join(working, "missing", "nested", "logs")
 	options := configRestoreExecutionOptions{RunID: "restore-same-second", JournalLogsDir: logs, ManifestDir: working}
-	firstPath, err := writeLegacyConfigRestoreJournal(options, []restore.RestoreResult{{
+	firstPath, err := writeLegacyConfigRestoreJournal(t, options, []restore.RestoreResult{{
 		ID: "first", Target: "first-target", Status: "restored", RestoreType: "copy",
 	}})
 	if err != nil {
@@ -419,7 +443,7 @@ func TestWriteLegacyConfigRestoreJournalDoesNotOverwriteSameRunID(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	secondPath, err := writeLegacyConfigRestoreJournal(options, []restore.RestoreResult{{
+	secondPath, err := writeLegacyConfigRestoreJournal(t, options, []restore.RestoreResult{{
 		ID: "second", Target: "second-target", Status: "restored", RestoreType: "copy",
 	}})
 	if err != nil {
@@ -428,7 +452,7 @@ func TestWriteLegacyConfigRestoreJournalDoesNotOverwriteSameRunID(t *testing.T) 
 	if firstPath == secondPath {
 		t.Fatalf("same run ID reused immutable journal path %q", firstPath)
 	}
-	thirdPath, err := writeLegacyConfigRestoreJournal(options, []restore.RestoreResult{{
+	thirdPath, err := writeLegacyConfigRestoreJournal(t, options, []restore.RestoreResult{{
 		ID: "third", Target: "third-target", Status: "restored", RestoreType: "copy",
 	}})
 	if err != nil {
@@ -459,32 +483,6 @@ func TestWriteLegacyConfigRestoreJournalDoesNotOverwriteSameRunID(t *testing.T) 
 	}
 	if latest != thirdPath {
 		t.Fatalf("latest same-run publication = %q, want third %q", latest, thirdPath)
-	}
-}
-
-func TestEnsureDurableConfigRestoreDirectoryCreatesNestedChain(t *testing.T) {
-	root := t.TempDir()
-	target := filepath.Join(root, "one", "two", "logs")
-	created, err := ensureDurableConfigRestoreDirectory(target, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !created {
-		t.Fatal("new nested directory chain was not reported as created")
-	}
-	info, err := os.Stat(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !info.IsDir() {
-		t.Fatalf("target mode = %v, want directory", info.Mode())
-	}
-	created, err = ensureDurableConfigRestoreDirectory(target, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if created {
-		t.Fatal("existing directory was reported as newly created")
 	}
 }
 
@@ -625,6 +623,7 @@ type recordingLiveConfigRestoreGuard struct {
 	registered  []string
 	registerErr error
 	closeCount  int
+	journal     configrestore.RestoreJournal
 }
 
 func (guard *recordingLiveConfigRestoreGuard) CreateTransactionRoot(captureID string) (string, error) {
@@ -637,12 +636,35 @@ func (guard *recordingLiveConfigRestoreGuard) DiscardTransactionRoot(root string
 	return os.RemoveAll(root)
 }
 
-func (guard *recordingLiveConfigRestoreGuard) RegisterLegacyJournal(path string) (*configrestore.StoreMember, error) {
+func (guard *recordingLiveConfigRestoreGuard) RecordEntries(journal configrestore.RestoreJournal) (restore.EntryRecorder, error) {
+	guard.journal = journal
+	return nil, nil
+}
+
+func (guard *recordingLiveConfigRestoreGuard) FinishEntries(results []restore.RestoreResult) (string, error) {
+	if len(results) == 0 {
+		return "", nil
+	}
+	if err := restore.WriteJournal(guard.journal.LogsDir, "recording", guard.journal.ManifestPath, guard.journal.ManifestDir, guard.journal.ExportRoot, results); err != nil {
+		return "", err
+	}
+	path := filepath.Join(guard.journal.LogsDir, "restore-journal-recording.json")
 	guard.registered = append(guard.registered, path)
 	if guard.registerErr != nil {
-		return nil, guard.registerErr
+		return path, &configrestore.JournalRegistrationError{Err: guard.registerErr}
 	}
-	return nil, nil
+	return path, nil
+}
+
+func (*recordingLiveConfigRestoreGuard) StoppedRestores() []configrestore.StoppedRestore { return nil }
+
+func (*recordingLiveConfigRestoreGuard) SetAside() []*configrestore.PendingRevert { return nil }
+
+func (*recordingLiveConfigRestoreGuard) Recovered() []configrestore.GenerationRevertAction {
+	return nil
+}
+func (*recordingLiveConfigRestoreGuard) KeptInRecovery() []string {
+	return nil
 }
 
 func (guard *recordingLiveConfigRestoreGuard) Close() error {
@@ -1066,7 +1088,7 @@ func TestConfigRestoreExecutionStreamsFinalPreflightCollisionResolutionOnce(t *t
 		runtime: runtime, coordinator: &staticConfigRestoreCoordinator{preview: final, final: final},
 	}
 	result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(),
 		Emitter: events.NewEmitterWithWriter("collision-resolution-events", true, buffer),
 	})
 	if envErr != nil {
@@ -1123,7 +1145,7 @@ func TestConfigRestoreExecutionBlocksGenerationAndLegacyCollisionBeforeEitherRun
 		runtime: runtime, coordinator: &staticConfigRestoreCoordinator{preview: final, final: final},
 	}
 	result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 	})
 	if envErr != nil {
 		t.Fatalf("execute: %+v", envErr)
@@ -1165,7 +1187,7 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 			coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 1 || len(result.RestoreItems) != 0 ||
 			result.Plan.Sets[0].Resolution.Reason == nil || *result.Plan.Sets[0].Resolution.Reason != planner.ReasonTargetCollision {
@@ -1199,7 +1221,7 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 			coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 2 || len(result.RestoreItems) != 0 {
 			t.Fatalf("result=%+v error=%+v", result, envErr)
@@ -1234,7 +1256,7 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 			runtime: runtime, coordinator: &staticConfigRestoreCoordinator{preview: final, final: final},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 1 || len(result.RestoreItems) != 1 ||
 			result.Plan.Sets[0].Resolution.Reason == nil || *result.Plan.Sets[0].Resolution.Reason != planner.ReasonTargetCollision ||
@@ -1275,7 +1297,7 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 			runtime: runtime, coordinator: &staticConfigRestoreCoordinator{preview: final, final: final},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 2 {
 			t.Fatalf("result=%+v error=%+v", result, envErr)
@@ -1391,7 +1413,7 @@ func TestConfigRestoreExecutionRejectsLegacyScopeEscapesDuringUnifiedPreflight(t
 			coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-			RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 		})
 		if envErr != nil || len(result.Plan.Sets) != 1 || len(result.RestoreItems) != 0 ||
 			result.Plan.Sets[0].Resolution.Status != planner.StatusFailed || result.Plan.Sets[0].Resolution.Reason == nil ||
@@ -1425,7 +1447,7 @@ func TestConfigRestoreExecutionRejectsLegacyScopeEscapesDuringUnifiedPreflight(t
 			runtime:     newConfigRestoreRuntimeFromInputs(inputs, emptyConfigCatalogSnapshot()),
 			coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 		}
-		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{RestoreEnabled: true, DryRun: true})
+		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{RestoreEnabled: true, DryRun: true, StateDir: t.TempDir()})
 		if envErr != nil || len(result.Plan.Sets) != 1 || result.Plan.Sets[0].Resolution.Reason == nil ||
 			*result.Plan.Sets[0].Resolution.Reason != planner.ReasonStagingValidationFailed {
 			t.Fatalf("result=%+v error=%+v", result, envErr)
@@ -1468,7 +1490,7 @@ func TestConfigRestoreExecutionCollidesCaseAliasesOnInsensitiveVolume(t *testing
 		coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
 	}
 	result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
-		RestoreEnabled: true, DryRun: true, ManifestDir: manifestDir,
+		RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
 	})
 	if envErr != nil || len(result.Plan.Sets) != 2 {
 		t.Fatalf("result=%+v error=%+v", result, envErr)
@@ -1700,7 +1722,8 @@ func configRestoreExecutionFixture(t *testing.T, captureIDs ...string) (*configR
 		}
 		generation := &modules.GenerationDef{ID: "g1", Order: 1, Fingerprint: digest}
 		set := planner.PlanSet{
-			Source: source, TargetInstances: []planner.TargetInstance{target}, TargetGenerationDef: generation,
+			SettingsStrategy: "endstate-restore",
+			Source:           source, TargetInstances: []planner.TargetInstance{target}, TargetGenerationDef: generation,
 			Resolution: planner.ConfigResolution{
 				CaptureID: captureID, ModuleID: source.ModuleID, ConfigSetID: source.ConfigSetID,
 				TargetInstanceID: target.ID, SourceGeneration: "g1", TargetGeneration: "g1",

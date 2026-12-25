@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.wiztree",
-  "moduleRevision": "e59191202c31320cd7aa3acdf5cf1282dc3de8622c81baefb8a0a518c4832a34",
+  "moduleRevision": "e5d3edc3467db4fe1b994515bed3e2aa1ef2012165c8cd294ed8274c245fe09a",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

@@ -55,7 +55,7 @@ func TestPlatformBackendRegistry_Contents(t *testing.T) {
 		supported     []string
 	}{
 		{goos: "windows", drivers: []string{"winget", "chocolatey"}, defaultDriver: "winget", supported: []string{"winget", "chocolatey"}},
-		{goos: "linux", drivers: []string{}, realizer: "nix", supported: []string{"nix"}},
+		{goos: "linux", drivers: []string{"flatpak"}, realizer: "nix", supported: []string{"nix", "flatpak"}},
 		{goos: "darwin", drivers: []string{"brew"}, realizer: "nix", supported: []string{"nix", "brew"}},
 		{goos: "plan9", drivers: []string{}, supported: []string{}},
 	}

@@ -1,7 +1,7 @@
 {
   // Config Module: Listary
   // Provides verify/restore/capture configuration for Listary (instant file search / app launcher)
-  // Curated module - captures user preferences (JSON), excludes search index databases, logs and caches
+  // Curated module - captures the preferences file (JSON) of each version, and no other file
   // Listary stores all settings in files under %APPDATA%\Listary - no registry storage
 
   "id": "apps.listary",
@@ -18,30 +18,18 @@
   },
 
   "verify": [
-    // Listary 6 preferences (primary); falls back gracefully if user is on legacy v5
-    { "type": "file-exists", "path": "%APPDATA%\\Listary\\UserProfile\\Settings\\Preferences.json" }
+    // A save of Listary 5 holds only the older file, so the check is on the folder of both
+    { "type": "file-exists", "path": "%APPDATA%\\Listary" }
   ],
 
   "restore": [
-    // Listary 6 settings folder (Preferences.json + any keyword/command/profile config)
+    // Listary 6
     {
       "type": "copy",
       "source": "./payload/apps/listary/Settings",
       "target": "%APPDATA%\\Listary\\UserProfile\\Settings",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.db",
-        "**\\*.db-*",
-        "**\\*.sqlite",
-        "**\\*.sqlite-*",
-        "**\\Index\\**",
-        "**\\Cache\\**",
-        "**\\Logs\\**",
-        "**\\*.log",
-        "**\\Temp\\**",
-        "**\\*.lock"
-      ]
+      "optional": true
     },
     // Legacy Listary 5 preferences (importable from v6 via Options > General)
     {
@@ -55,25 +43,12 @@
 
   "capture": {
     "files": [
-      // Listary 6 settings folder - contains Preferences.json (tuned keyword commands, hotkeys, index scopes)
-      { "source": "%APPDATA%\\Listary\\UserProfile\\Settings", "dest": "apps/listary/Settings", "optional": true },
+      // Listary 6: the options with the keyword commands, the shortcuts and the indexed folders
+      { "source": "%APPDATA%\\Listary\\UserProfile\\Settings", "dest": "apps/listary/Settings", "optional": true, "includeGlobs": ["Preferences.json"] },
       // Legacy Listary 5 preferences (single JSON file)
       { "source": "%APPDATA%\\Listary\\UserData\\Preferences.json", "dest": "apps/listary/UserData_Preferences.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Search index databases and cache - machine-specific, large, regenerated on launch
-      "**\\*.db",
-      "**\\*.db-*",
-      "**\\*.sqlite",
-      "**\\*.sqlite-*",
-      "**\\Index\\**",
-      "**\\Cache\\**",
-      "**\\Logs\\**",
-      "**\\*.log",
-      "**\\Temp\\**",
-      "**\\*.lock"
     ]
   },
 
-  "notes": "Captures Listary user preferences from %APPDATA%\\Listary\\UserProfile\\Settings\\Preferences.json (keyword commands, hotkeys, indexed folder scopes) plus the legacy v5 %APPDATA%\\Listary\\UserData\\Preferences.json. The machine-specific search index databases, caches and logs are excluded - the index rebuilds automatically after restore. Listary stores everything in files (no registry). Confidence: high - settings path confirmed by official Listary docs (help.listary.com) and multiple community sources; index/cache exclusions are conservative."
+  "notes": "Captures the options of Listary: the keyword commands, the shortcuts and the indexed folders. Listary 6 keeps them in %APPDATA%\\Listary\\UserProfile\\Settings\\Preferences.json, and Listary 5 in %APPDATA%\\Listary\\UserData\\Preferences.json. No other file of these folders is captured, because no public source lists them. A key that you type into a keyword command, for example in a web address, is saved as it is. The search index comes back by itself. Confidence: high - the documentation of Listary and public scripts for the two files."
 }

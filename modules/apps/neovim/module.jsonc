@@ -18,9 +18,123 @@
 
   "restore": [
     {
+      // The start files
       "type": "copy",
-      "source": "./payload/apps/neovim/nvim",
-      "target": "%LOCALAPPDATA%\\nvim",
+      "source": "./payload/apps/neovim/init.lua",
+      "target": "%LOCALAPPDATA%\\nvim\\init.lua",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/init.vim",
+      "target": "%LOCALAPPDATA%\\nvim\\init.vim",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/ginit.vim",
+      "target": "%LOCALAPPDATA%\\nvim\\ginit.vim",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/filetype.lua",
+      "target": "%LOCALAPPDATA%\\nvim\\filetype.lua",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // The folders that Neovim itself reads (runtimepath)
+      "type": "copy",
+      "source": "./payload/apps/neovim/lua",
+      "target": "%LOCALAPPDATA%\\nvim\\lua",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/after",
+      "target": "%LOCALAPPDATA%\\nvim\\after",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/autoload",
+      "target": "%LOCALAPPDATA%\\nvim\\autoload",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/colors",
+      "target": "%LOCALAPPDATA%\\nvim\\colors",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/compiler",
+      "target": "%LOCALAPPDATA%\\nvim\\compiler",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/ftdetect",
+      "target": "%LOCALAPPDATA%\\nvim\\ftdetect",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/ftplugin",
+      "target": "%LOCALAPPDATA%\\nvim\\ftplugin",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/indent",
+      "target": "%LOCALAPPDATA%\\nvim\\indent",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/lsp",
+      "target": "%LOCALAPPDATA%\\nvim\\lsp",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/queries",
+      "target": "%LOCALAPPDATA%\\nvim\\queries",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/snippets",
+      "target": "%LOCALAPPDATA%\\nvim\\snippets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/spell",
+      "target": "%LOCALAPPDATA%\\nvim\\spell",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/neovim/syntax",
+      "target": "%LOCALAPPDATA%\\nvim\\syntax",
       "backup": true,
       "optional": true
     }
@@ -28,10 +142,27 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\nvim", "dest": "apps/neovim/nvim", "optional": true }
+      // The start files
+      { "source": "%LOCALAPPDATA%\\nvim\\init.lua", "dest": "apps/neovim/init.lua", "optional": true },
+      { "source": "%LOCALAPPDATA%\\nvim\\init.vim", "dest": "apps/neovim/init.vim", "optional": true },
+      { "source": "%LOCALAPPDATA%\\nvim\\ginit.vim", "dest": "apps/neovim/ginit.vim", "optional": true },
+      { "source": "%LOCALAPPDATA%\\nvim\\filetype.lua", "dest": "apps/neovim/filetype.lua", "optional": true },
+      // The folders that Neovim itself reads (runtimepath)
+      { "source": "%LOCALAPPDATA%\\nvim\\lua", "dest": "apps/neovim/lua", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\after", "dest": "apps/neovim/after", "optional": true, "includeGlobs": ["*.lua", "*.vim", "*.scm"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\autoload", "dest": "apps/neovim/autoload", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\colors", "dest": "apps/neovim/colors", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\compiler", "dest": "apps/neovim/compiler", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\ftdetect", "dest": "apps/neovim/ftdetect", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\ftplugin", "dest": "apps/neovim/ftplugin", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\indent", "dest": "apps/neovim/indent", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\lsp", "dest": "apps/neovim/lsp", "optional": true, "includeGlobs": ["*.lua"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\queries", "dest": "apps/neovim/queries", "optional": true, "includeGlobs": ["*.scm"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\snippets", "dest": "apps/neovim/snippets", "optional": true },
+      { "source": "%LOCALAPPDATA%\\nvim\\spell", "dest": "apps/neovim/spell", "optional": true },
+      { "source": "%LOCALAPPDATA%\\nvim\\syntax", "dest": "apps/neovim/syntax", "optional": true, "includeGlobs": ["*.lua", "*.vim"] }
     ],
     "excludeGlobs": [
-      "**\\plugin\\**",
       "**\\swap\\**",
       "**\\undo\\**",
       "**\\shada\\**",
@@ -40,5 +171,14 @@
     ]
   },
 
-  "notes": "Captures Neovim configuration (init.lua/init.vim, lua/, after/, ftplugin/). Plugin manager lockfiles and runtime caches excluded - plugins reinstall on first launch. Config at %LOCALAPPDATA%\\nvim\\."
+  "secrets": {
+    "files": [
+      // The options of the language servers, typed or written by plug-ins, also keys
+      "%LOCALAPPDATA%\\nvim\\coc-settings.json"
+    ],
+    "warning": "coc-settings.json holds the options of the language servers, and a server can need a key. It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the start files (init.lua, init.vim, ginit.vim, filetype.lua) and the folders that Neovim itself reads (lua, after, autoload, colors, compiler, ftdetect, ftplugin, indent, lsp, queries, snippets, spell, syntax) from %LOCALAPPDATA%\\nvim. Other files of this folder do not travel, because plug-ins write there freely: coc-settings.json, the lock files and plugin. The plug-ins come back at the first start. A login that you type into a start file or a script is saved as it is. From these folders only .lua, .vim and .scm files travel, apart from snippets and spell, which travel as they are. Confidence: high - Neovim manual (runtimepath)."
 }

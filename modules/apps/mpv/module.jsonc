@@ -1,7 +1,7 @@
 {
   // Config Module: mpv
   // Provides verify/restore/capture configuration for mpv (media player)
-  // Curated module - captures mpv.conf, input.conf, script-opts, and shaders
+  // Curated module - captures input.conf, scripts, script-opts, and shaders
 
   "id": "apps.mpv",
   "displayName": "mpv",
@@ -17,17 +17,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\mpv\\mpv.conf" }
+    { "type": "file-exists", "path": "%APPDATA%\\mpv" }
   ],
 
   "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/mpv/mpv.conf",
-      "target": "%APPDATA%\\mpv\\mpv.conf",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/mpv/input.conf",
@@ -36,6 +29,7 @@
       "optional": true
     },
     {
+      // The options of mpv's own scripts and of two known ones, by name
       "type": "copy",
       "source": "./payload/apps/mpv/script-opts",
       "target": "%APPDATA%\\mpv\\script-opts",
@@ -43,6 +37,7 @@
       "optional": true
     },
     {
+      // The program files of the scripts, without their data files
       "type": "copy",
       "source": "./payload/apps/mpv/scripts",
       "target": "%APPDATA%\\mpv\\scripts",
@@ -60,21 +55,37 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\mpv\\mpv.conf", "dest": "apps/mpv/mpv.conf", "optional": true },
       { "source": "%APPDATA%\\mpv\\input.conf", "dest": "apps/mpv/input.conf", "optional": true },
-      { "source": "%APPDATA%\\mpv\\script-opts", "dest": "apps/mpv/script-opts", "optional": true },
-      { "source": "%APPDATA%\\mpv\\scripts", "dest": "apps/mpv/scripts", "optional": true },
+      // The options of mpv's own scripts and of two known ones, by name
+      { "source": "%APPDATA%\\mpv\\script-opts", "dest": "apps/mpv/script-opts", "optional": true, "includeGlobs": ["osc.conf", "stats.conf", "console.conf", "commands.conf", "select.conf", "positioning.conf", "context_menu.conf", "ytdl_hook.conf", "autoload.conf", "uosc.conf", "thumbfast.conf"] },
+      // The program files of the scripts, without their data files
+      { "source": "%APPDATA%\\mpv\\scripts", "dest": "apps/mpv/scripts", "optional": true, "includeGlobs": ["*.lua", "*.js", "*.dll"] },
       { "source": "%APPDATA%\\mpv\\shaders", "dest": "apps/mpv/shaders", "optional": true }
     ],
     "excludeGlobs": [
       "**\\*.log",
       "**\\*.tmp",
       "**\\watch_later\\**",
-      "**\\cache\\**"
+      "**\\cache\\**",
+      // The private user ID of the SponsorBlock script
+      "**\\sponsorblock_shared\\**"
     ]
   },
 
-  "notes": "Captures mpv player configuration (mpv.conf), input bindings (input.conf), per-script options (script-opts/), user Lua scripts (scripts/), and custom video shaders (shaders/). Watch-later resume data and cache excluded. On this machine only mpv.conf and input.conf exist — script-opts/, scripts/, and shaders/ are all optional and will be skipped if absent. Config at %APPDATA%\\mpv\\.",
+  "secrets": {
+    "files": [
+      // ytdl-raw-options, http-proxy and http-header-fields: the logins of a video site or a proxy
+      "%APPDATA%\\mpv\\mpv.conf",
+      // The private user ID of the SponsorBlock script
+      "%APPDATA%\\mpv\\scripts\\sponsorblock_shared",
+      // The login of the trakt-scrobble script
+      "%APPDATA%\\mpv\\trakt_config.json"
+    ],
+    "warning": "mpv.conf can hold the login of a video site or a proxy server (ytdl-raw-options, http-proxy, http-header-fields). Scripts keep logins in files of their own, for example config.json, anilistToken.txt, lastfm_session.json or the folder sponsorblock_shared. None of them is captured or restored. Set the options and sign in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the key bindings (input.conf), the scripts (scripts), the options of some scripts (script-opts) and the shaders (shaders) of mpv from %APPDATA%\\mpv. The options file mpv.conf is not captured, because it can hold the login of a video site or a proxy server (ytdl-raw-options, http-proxy, http-header-fields). Write the options and sign in again on a new PC. A login that you type into a script is saved as it is. The resume positions and the caches are excluded. From the folder scripts only .lua, .js and .dll files travel. From script-opts only the options of the scripts that come with mpv, and of autoload, uosc and thumbfast, travel. Any other file there can hold a login and stays behind. Copy it yourself. Confidence: high - mpv manual and the source of the scripts.",
 
   "curation": {
     "seed": {

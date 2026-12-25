@@ -1,8 +1,8 @@
 {
   // Config Module: DBeaver Community Edition
   // Provides verify/restore/capture configuration for DBeaver database tool
-  // Captures connection profiles (data-sources.json) and global settings
-  // SENSITIVE: credentials-config.json is encrypted but contains password data — blocked
+  // Captures the global settings and the SQL scripts
+  // SENSITIVE: data-sources.json and credentials-config.json can hold passwords - both blocked
 
   "id": "apps.dbeaver",
   "displayName": "DBeaver Community",
@@ -27,14 +27,6 @@
       "backup": true,
       "optional": true
     },
-    // Connection profiles (host, port, database, driver — no passwords)
-    {
-      "type": "copy",
-      "source": "./payload/apps/dbeaver/data-sources.json",
-      "target": "%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\data-sources.json",
-      "backup": true,
-      "optional": true
-    },
     // Saved SQL scripts
     {
       "type": "copy",
@@ -49,10 +41,8 @@
     "files": [
       // Global settings
       { "source": "%APPDATA%\\DBeaverData\\settings\\global-settings.ini", "dest": "apps/dbeaver/global-settings.ini", "optional": true },
-      // Connection profiles
-      { "source": "%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\data-sources.json", "dest": "apps/dbeaver/data-sources.json", "optional": true },
       // Saved SQL scripts
-      { "source": "%APPDATA%\\DBeaverData\\workspace6\\General\\Scripts", "dest": "apps/dbeaver/Scripts", "optional": true }
+      { "source": "%APPDATA%\\DBeaverData\\workspace6\\General\\Scripts", "dest": "apps/dbeaver/Scripts", "optional": true, "includeGlobs": ["*.sql"] }
     ],
     "excludeGlobs": [
       // Never capture credentials (encrypted password store)
@@ -72,13 +62,23 @@
   "secrets": {
     "files": [
       "%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\credentials-config.json",
-      "%APPDATA%\\DBeaverData\\secure"
+      "%APPDATA%\\DBeaverData\\secure",
+      // properties, url and lock-password: a driver option or an address can hold a password
+      "%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\data-sources.json",
+      "%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\.data-sources.json.bak"
     ],
-    "warning": "credentials-config.json contains encrypted database passwords (AES encryption with a master password or OS keychain). Even encrypted, this file MUST NOT be auto-restored as the encryption keys are machine-specific. Users must re-enter database passwords after restore.",
+    "warning": "data-sources.json can hold passwords in the driver options, in the address and as the lock password of a connection. credentials-config.json holds the saved database passwords, encrypted with a known key. None of them is captured or restored. Create the connections again after a rebuild.",
     "restorer": "block"
   },
 
-  "notes": "Captures DBeaver connection profiles (data-sources.json — host, port, database name, driver, connection type; no passwords), global settings (global-settings.ini), and saved SQL scripts. The credentials-config.json file is machine-encrypted and blocked from capture. After restore, users must re-enter database passwords in DBeaver's connection manager. DBeaver config lives at %APPDATA%\\DBeaverData\\. The install directory is at %LOCALAPPDATA%\\DBeaver\\ and contains the application binary, not user data.",
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "io.dbeaver.DBeaverCommunity", "driver": "flatpak" }
+    }
+  },
+
+  "notes": "Captures the global options (global-settings.ini) and the SQL scripts of the project General of DBeaver from %APPDATA%\\DBeaverData. The connections (data-sources.json) are not captured, because a driver option, an address or the lock of a connection can hold a password there. The saved passwords (credentials-config.json, secure) are never captured. Create the connections again on a new PC, or move an export from DBeaver yourself. A login that you type into a script is saved as it is. From the folder Scripts only .sql files travel, without the .dbeaver settings beside them. Confidence: high - DBeaver source (DataSourceSerializerModern).",
 
   "curation": {
     "snapshotRoots": [

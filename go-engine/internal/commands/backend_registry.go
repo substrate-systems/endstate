@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -30,6 +31,7 @@ type backendFactories struct {
 	winget     driverFactory
 	chocolatey driverFactory
 	brew       driverFactory
+	flatpak    driverFactory
 	nix        realizerFactory
 }
 
@@ -51,18 +53,27 @@ func newPlatformBackendRegistry(goos string, factories backendFactories) platfor
 		r.drivers[name] = factory
 	}
 
+	// The list fixes the public capability order; manifest.AppDriverOS decides
+	// which OS registers each driver.
+	for _, named := range []struct {
+		name    string
+		factory driverFactory
+	}{
+		{"winget", factories.winget},
+		{"chocolatey", factories.chocolatey},
+		{"flatpak", factories.flatpak},
+		{"brew", factories.brew},
+	} {
+		if manifest.AppDriverOS(named.name) == goos {
+			register(named.name, named.factory)
+		}
+	}
 	switch goos {
 	case "windows":
-		register("winget", factories.winget)
-		register("chocolatey", factories.chocolatey)
 		r.defaultDriverName = "winget"
-	case "linux":
+	case "linux", "darwin":
 		r.realizerName = "nix"
 		r.realizer = factories.nix
-	case "darwin":
-		r.realizerName = "nix"
-		r.realizer = factories.nix
-		register("brew", factories.brew)
 	}
 	return r
 }
@@ -75,8 +86,8 @@ func (r platformBackendRegistry) DefaultDriverName() string { return r.defaultDr
 func (r platformBackendRegistry) RealizerName() string      { return r.realizerName }
 
 // SupportedNames returns the public capability order. The whole-set realizer
-// precedes additive per-package drivers on Unix, preserving [nix] and
-// [nix, brew], while Windows returns [winget, chocolatey].
+// precedes additive per-package drivers on Unix ([nix, flatpak] on Linux,
+// [nix, brew] on macOS), while Windows returns [winget, chocolatey].
 func (r platformBackendRegistry) SupportedNames() []string {
 	names := make([]string, 0, len(r.driverOrder)+1)
 	if r.realizerName != "" {

@@ -1,0 +1,23 @@
+{
+  "id": "apps.devin-desktop",
+  "displayName": "Devin Desktop",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["CognitionAI.DevinDesktop"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Programs\\Devin\\Devin.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Not installed. Cognition ships its Linux desktop app as a vendor download that Endstate does not install from. Download it from Cognition's website if you want it."
+    }
+  }
+}

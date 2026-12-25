@@ -18,18 +18,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Ryujinx\\Config.json" }
+    { "type": "file-exists", "path": "%APPDATA%\\Ryujinx" }
   ],
 
   "restore": [
-    {
-      // Main settings: graphics, audio, system, UI, and input config
-      "type": "copy",
-      "source": "./payload/apps/ryujinx/Config.json",
-      "target": "%APPDATA%\\Ryujinx\\Config.json",
-      "backup": true,
-      "optional": true
-    },
     {
       // Saved controller/keyboard input profiles (e.g. profiles\controller\*.json)
       "type": "copy",
@@ -42,7 +34,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Ryujinx\\Config.json", "dest": "apps/ryujinx/Config.json", "optional": true },
       { "source": "%APPDATA%\\Ryujinx\\profiles", "dest": "apps/ryujinx/profiles", "optional": true }
     ],
     "excludeGlobs": [
@@ -71,11 +62,14 @@
     "files": [
       "%APPDATA%\\Ryujinx\\system\\prod.keys",
       "%APPDATA%\\Ryujinx\\system\\title.keys",
-      "%APPDATA%\\Ryujinx\\system\\Profiles.json"
+      "%APPDATA%\\Ryujinx\\system\\Profiles.json",
+      // MultiplayerLdnPassphrase: the passphrase of a multiplayer network
+      "%APPDATA%\\Ryujinx\\Config.json",
+      "%APPDATA%\\Ryujinx\\Config.json.bak"
     ],
-    "warning": "The Ryujinx system folder holds Nintendo console encryption keys (prod.keys/title.keys) which are copyrighted and machine/console-specific, plus per-account profile data. These MUST NOT be captured or restored - re-supply your own keys after restore.",
+    "warning": "Config.json can hold the passphrase of a multiplayer network (MultiplayerLdnPassphrase). The system folder holds the console keys (prod.keys, title.keys) and the profiles of the accounts. None of them is captured or restored. Set the options again and supply your own keys after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Ryujinx emulator preferences (Config.json: graphics, audio, system, UI, input bindings) and saved controller input profiles. Explicitly excludes encryption keys (system\\), save data (bis\\), game ROMs (games\\), mods, the simulated SD card, and all shader/PPTC caches and logs. No reliable official winget package; installs direct. Confidence: high - %APPDATA%\\Ryujinx\\Config.json and profiles\\ confirmed by the official Ryujinx setup/configuration guide and multiple independent community guides."
+  "notes": "Captures the saved controller profiles (profiles) of Ryujinx from %APPDATA%\\Ryujinx. The options file Config.json is not captured, because it can hold the passphrase of a multiplayer network (MultiplayerLdnPassphrase). Set the options again on a new PC. The console keys (system), the save data (bis), games, mods, the simulated SD card, caches and logs are excluded. Confidence: high - Ryujinx source for the options, and the guide of the project for the folders."
 }

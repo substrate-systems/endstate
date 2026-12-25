@@ -1,6 +1,6 @@
 # Endstate Go Engine
 
-Go rewrite of the Endstate engine — a declarative system provisioning and recovery tool for Windows.
+Go rewrite of the Endstate engine — a declarative system provisioning and recovery tool for Windows, Linux and macOS.
 
 ## Module
 
@@ -8,7 +8,9 @@ Go rewrite of the Endstate engine — a declarative system provisioning and reco
 github.com/Artexis10/endstate/go-engine
 ```
 
-Requires Go 1.22 or later.
+The module path keeps the old owner after the repository moved to `substrate-systems/endstate`. Rename it only together with every import and `-ldflags -X` string.
+
+Requires Go 1.26 or later.
 
 ## Structure
 

@@ -10,21 +10,25 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 // partitionRealizerLanes preserves Nix as the default whole-set realizer while
 // keeping explicit package-driver ownership authoritative. Known drivers that
 // cannot run on a realizer host are returned separately so callers can surface
-// visible skips; they are never handed to Nix as fallback refs.
-func partitionRealizerLanes(apps []manifest.App) (brewApps, unsupportedApps, realizerApps []manifest.App) {
+// visible skips; they are never handed to Nix as fallback refs. An app that the
+// person installs on goos needs no driver and rides with Nix.
+func partitionRealizerLanes(apps []manifest.App, goos string) (brewApps, unsupportedApps, realizerApps []manifest.App) {
 	for _, app := range apps {
 		requested := strings.ToLower(strings.TrimSpace(app.Driver))
 		switch {
+		case installedByHand(app, goos): // the realizer runners check these
+			realizerApps = append(realizerApps, app)
 		case requested == "brew":
 			brewApps = append(brewApps, app)
 		case requested != "":
 			unsupportedApps = append(unsupportedApps, app)
-		case isCaskRef(app.Refs["darwin"]):
+		case goos == "darwin" && isCaskRef(app.Refs["darwin"]):
 			brewApps = append(brewApps, app)
 		default:
 			realizerApps = append(realizerApps, app)
@@ -40,93 +44,173 @@ func isCaskRef(darwinRef string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(darwinRef)), "cask:")
 }
 
-// brewLane is the interleaved, best-effort brew install lane that runs ALONGSIDE
-// the realizer's atomic generation in a single apply. It interleaves per-item
-// events into the realizer's already-open plan/apply/verify phases (the realizer
-// emits the single phase + summary events; the brew counts merge into those
-// summaries — the brew lane never opens its own phase or summary). Each phase
-// method returns the (present, toInstall|installed|skipped, failed) counts to
-// fold into the matching realizer summary.
-//
-// Sequencing/isolation: planBrew runs in the plan phase; applyBrew runs in the
-// apply phase AFTER the realizer committed its generation, so a brew failure is
-// a per-item `failed` that never rolls back or aborts the nix generation;
-// verifyBrew runs in the verify phase. The recorded brewActions are appended to
-// the realizer actions and written to a SEPARATE Backend:"brew" provisioning
-// generation.
-//
-// A nil drv (non-darwin host: newBrewDriverFn → ErrNoBrewDriver) surfaces every
-// brew app as a visible `skipped`/`filtered` item rather than silently dropping
-// it (parity with the realizer's manual-app handling).
-type brewLane struct {
-	drv     driver.Driver
-	emitter *events.Emitter
-	apps    []manifest.App
+// packageLaneSpec describes one best-effort, per-package lane that runs beside
+// the realizer's atomic generation: Brew on macOS, Flatpak on Linux. Each lane
+// reads its app's ref under refKey and owns its own events, actions and
+// provisioning generation. A nil drv surfaces every app as a visible
+// `skipped`/`filtered` item with the unavailable message, never a silent drop.
+type packageLaneSpec struct {
+	driver      string
+	refKey      string
+	apps        []manifest.App
+	drv         driver.Driver
+	unavailable string
+}
 
-	// per-app planning state carried plan→apply→verify (index-aligned with apps).
+func brewLaneSpec(apps []manifest.App, drv driver.Driver) packageLaneSpec {
+	return packageLaneSpec{driver: "brew", refKey: "darwin", apps: apps, drv: drv, unavailable: "brew driver unavailable on this host"}
+}
+
+// sideLanes carries the Linux lanes that RunApply, RunVerify and RunPlan split
+// off before the realizer runners: the Flatpak lane and the apps the host
+// already provides. The runners take it through their flags so their existing
+// signatures stay unchanged.
+type sideLanes struct {
+	packages     []packageLaneSpec
+	hostProvided []hostProvidedApp
+	outside      []hostProvidedApp     // apps of filesOutsideRun, by module ID
+	flatpaks     map[string]flatpakApp // by app ID, or by module ID for outside
+	catalog      map[string]*modules.Module
+}
+
+func (s sideLanes) hasApps() bool { return len(s.packages)+len(s.hostProvided) > 0 }
+
+// laneRunner is one lane interleaved into the realizer's already-open
+// plan/apply/verify phases. The realizer emits the phase and summary events;
+// each lane returns its counts to fold into those summaries and never opens a
+// phase of its own.
+type laneRunner interface {
+	plan() (present, toInstall int)
+	apply() (installed, skipped, failed int)
+	verify() (pass, fail, skipped int)
+	laneActions() []ApplyAction
+	writeGeneration(runID string) error
+}
+
+// laneGroup runs its lanes in order and sums their counts. Lanes are
+// independent: one lane's failure never rolls back or aborts another, and
+// each records its own provisioning generation.
+type laneGroup []laneRunner
+
+// newBrewLane returns the lane group for a realizer run: the Brew lane first
+// (so a Brew-only run behaves exactly as before), then any side lanes.
+func newBrewLane(drv driver.Driver, emitter *events.Emitter, apps []manifest.App, extra ...sideLanes) laneGroup {
+	group := laneGroup{&packageLane{spec: brewLaneSpec(apps, drv), emitter: emitter}}
+	for _, side := range extra {
+		for _, spec := range side.packages {
+			group = append(group, &packageLane{spec: spec, emitter: emitter})
+		}
+		if len(side.hostProvided) > 0 {
+			group = append(group, &hostLane{apps: side.hostProvided, emitter: emitter})
+		}
+	}
+	return group
+}
+
+func (g laneGroup) plan() (present, toInstall int) {
+	for _, lane := range g {
+		p, i := lane.plan()
+		present, toInstall = present+p, toInstall+i
+	}
+	return present, toInstall
+}
+
+func (g laneGroup) apply() (installed, skipped, failed int) {
+	for _, lane := range g {
+		i, s, f := lane.apply()
+		installed, skipped, failed = installed+i, skipped+s, failed+f
+	}
+	return installed, skipped, failed
+}
+
+func (g laneGroup) verify() (pass, fail, skipped int) {
+	for _, lane := range g {
+		p, f, s := lane.verify()
+		pass, fail, skipped = pass+p, fail+f, skipped+s
+	}
+	return pass, fail, skipped
+}
+
+func (g laneGroup) laneActions() []ApplyAction {
+	var actions []ApplyAction
+	for _, lane := range g {
+		actions = append(actions, lane.laneActions()...)
+	}
+	return actions
+}
+
+func (g laneGroup) writeGeneration(runID string) error {
+	var result error
+	for _, lane := range g {
+		if err := lane.writeGeneration(runID); err != nil && result == nil {
+			result = err
+		}
+	}
+	return result
+}
+
+// packageLane runs one packageLaneSpec. planned state is carried
+// plan->apply->verify, index-aligned with spec.apps.
+type packageLane struct {
+	spec    packageLaneSpec
+	emitter *events.Emitter
+
 	refs      []string
 	names     []string
 	installed []bool
 	actions   []ApplyAction
+	failed    int
 }
 
-// newBrewLane prepares a brewLane over the partitioned brewApps. It does no I/O.
-func newBrewLane(drv driver.Driver, emitter *events.Emitter, apps []manifest.App) *brewLane {
-	return &brewLane{drv: drv, emitter: emitter, apps: apps}
-}
+func (l *packageLane) active() bool { return l != nil && len(l.spec.apps) > 0 }
 
-// active reports whether the lane has any work (apps present). Phase methods are
-// safe to call on an inactive lane (they no-op, returning zero counts).
-func (l *brewLane) active() bool { return l != nil && len(l.apps) > 0 }
-
-// planBrew emits the brew plan items (detect presence) and records the initial
-// actions. Returns (present, toInstall, 0). When drv is nil every app is a
-// visible skip (present=0, toInstall=0) and a skipped action is recorded.
-func (l *brewLane) planBrew() (present, toInstall int) {
+// plan emits the plan items (detect presence) and records the initial actions.
+func (l *packageLane) plan() (present, toInstall int) {
 	if !l.active() {
 		return 0, 0
 	}
-	l.names = make([]string, len(l.apps))
-	l.refs = make([]string, len(l.apps))
-	l.installed = make([]bool, len(l.apps))
-	l.actions = make([]ApplyAction, len(l.apps))
+	apps, name, key := l.spec.apps, l.spec.driver, l.spec.refKey
+	l.names = make([]string, len(apps))
+	l.refs = make([]string, len(apps))
+	l.installed = make([]bool, len(apps))
+	l.actions = make([]ApplyAction, len(apps))
 
-	if l.drv == nil {
-		for i, app := range l.apps {
-			ref := app.Refs["darwin"]
-			name := brewItemName(app, ref)
-			l.refs[i], l.names[i] = ref, name
-			l.actions[i] = ApplyAction{ID: app.ID, Ref: refPtrOrNil(ref), Driver: "brew", Name: name,
-				Status: "skipped", Reason: "filtered", Message: "brew driver unavailable on this host"}
-			l.emitter.EmitItem(brewEventID(app.ID, ref), "brew", "skipped", "filtered", l.actions[i].Message, name)
+	if l.spec.drv == nil {
+		for i, app := range apps {
+			ref := app.Refs[key]
+			itemName := brewItemName(app, ref)
+			l.refs[i], l.names[i] = ref, itemName
+			l.actions[i] = ApplyAction{ID: app.ID, Ref: refPtrOrNil(ref), Driver: name, Name: itemName,
+				Status: "skipped", Reason: "filtered", Message: l.spec.unavailable}
+			l.emitter.EmitPackage(brewEventID(app.ID, ref), name, "skipped", "filtered", l.actions[i].Message, itemName)
 		}
 		return 0, 0
 	}
 
-	refs := make([]string, 0, len(l.apps))
-	for _, app := range l.apps {
-		if ref := app.Refs["darwin"]; ref != "" {
+	refs := make([]string, 0, len(apps))
+	for _, app := range apps {
+		if ref := app.Refs[key]; ref != "" {
 			refs = append(refs, ref)
 		}
 	}
-	batch := brewDetectBatch(l.drv, refs)
+	batch := brewDetectBatch(l.spec.drv, refs)
 
-	for i, app := range l.apps {
-		ref := app.Refs["darwin"]
+	for i, app := range apps {
+		ref := app.Refs[key]
 		res := batch[ref]
-		name := brewItemName(app, ref)
+		itemName := brewItemName(app, ref)
 		if res.DisplayName != "" {
-			name = res.DisplayName
+			itemName = res.DisplayName
 		}
-		l.refs[i], l.names[i], l.installed[i] = ref, name, res.Installed
-		a := ApplyAction{ID: app.ID, Ref: refPtrOrNil(ref), Driver: "brew", Name: name, Version: res.Version}
+		l.refs[i], l.names[i], l.installed[i] = ref, itemName, res.Installed
+		a := ApplyAction{ID: app.ID, Ref: refPtrOrNil(ref), Driver: name, Name: itemName, Version: res.Version}
 		if res.Installed {
 			a.Status, a.Reason = "present", driver.ReasonAlreadyInstalled
-			l.emitter.EmitItem(ref, "brew", "present", driver.ReasonAlreadyInstalled, "Already installed", name)
+			l.emitter.EmitPackage(ref, name, "present", driver.ReasonAlreadyInstalled, "Already installed", itemName)
 			present++
 		} else {
 			a.Status, a.Reason = "to_install", driver.ReasonMissing
-			l.emitter.EmitItem(ref, "brew", "to_install", driver.ReasonMissing, "Will be installed", name)
+			l.emitter.EmitPackage(ref, name, "to_install", driver.ReasonMissing, "Will be installed", itemName)
 			toInstall++
 		}
 		l.actions[i] = a
@@ -134,113 +218,136 @@ func (l *brewLane) planBrew() (present, toInstall int) {
 	return present, toInstall
 }
 
-// applyBrew installs the to_install brew apps (best-effort, per-package) and
-// returns (installed, skipped, failed). A present app counts skipped; an install
-// failure is a per-item failed that never aborts the nix generation. Must be
-// called after planBrew. When drv is nil it folds the visible-skip count.
-func (l *brewLane) applyBrew() (installed, skipped, failed int) {
+// apply installs the to_install apps (best-effort, per-package) and returns
+// (installed, skipped, failed). A present app counts skipped; an install
+// failure is a per-item failed that never aborts the realizer generation.
+func (l *packageLane) apply() (installed, skipped, failed int) {
 	if !l.active() {
 		return 0, 0, 0
 	}
-	if l.drv == nil {
-		return 0, len(l.apps), 0 // each unavailable-host app counts as skipped
+	if l.spec.drv == nil {
+		return 0, len(l.spec.apps), 0
 	}
-	for i := range l.apps {
+	name := l.spec.driver
+	for i := range l.spec.apps {
 		ref := l.refs[i]
-		name := l.names[i]
+		itemName := l.names[i]
 		if l.installed[i] {
 			skipped++
 			continue
 		}
-		l.emitter.EmitItem(ref, "brew", "installing", "", fmt.Sprintf("Installing %s", ref), name)
-		result, installErr := l.drv.Install(ref)
+		l.emitter.EmitPackage(ref, name, "installing", "", fmt.Sprintf("Installing %s", ref), itemName)
+		result, installErr := l.spec.drv.Install(ref)
 		if installErr != nil {
 			l.actions[i].Status = driver.StatusFailed
 			l.actions[i].Reason = driver.ReasonInstallFailed
 			l.actions[i].Message = installErr.Error()
-			l.emitter.EmitItem(ref, "brew", "failed", driver.ReasonInstallFailed, installErr.Error(), name)
+			l.emitter.EmitPackage(ref, name, "failed", driver.ReasonInstallFailed, installErr.Error(), itemName)
 			failed++
 			continue
 		}
+		l.actions[i].AddedOnFailure = result.AddedOnFailure
 		l.actions[i].Status = result.Status
 		l.actions[i].Reason = result.Reason
 		l.actions[i].Message = result.Message
 		switch result.Status {
 		case driver.StatusInstalled:
-			l.emitter.EmitItem(ref, "brew", "installed", "", result.Message, name)
+			l.emitter.EmitPackage(ref, name, "installed", "", result.Message, itemName)
 			installed++
 		case driver.StatusPresent:
-			l.emitter.EmitItem(ref, "brew", "present", result.Reason, result.Message, name)
+			l.emitter.EmitPackage(ref, name, "present", result.Reason, result.Message, itemName)
 			skipped++
 		default:
-			l.emitter.EmitItem(ref, "brew", result.Status, result.Reason, result.Message, name)
+			l.emitter.EmitPackage(ref, name, result.Status, result.Reason, result.Message, itemName)
 			failed++
 		}
 	}
+	l.failed = failed
 	return installed, skipped, failed
 }
 
-// verifyBrew re-detects presence and returns (pass, fail). Must be called after
-// planBrew. When drv is nil it folds the visible-skip count into skipped (no
-// pass/fail — those apps were never attempted).
-func (l *brewLane) verifyBrew() (pass, fail, skipped int) {
+// verify re-detects presence and returns (pass, fail, skipped). Apps the lane
+// could not attempt (nil drv) are skipped, not passed or failed.
+func (l *packageLane) verify() (pass, fail, skipped int) {
 	if !l.active() {
 		return 0, 0, 0
 	}
-	if l.drv == nil {
-		return 0, 0, len(l.apps)
+	if l.spec.drv == nil {
+		return 0, 0, len(l.spec.apps)
 	}
-	refs := make([]string, 0, len(l.apps))
+	name := l.spec.driver
+	refs := make([]string, 0, len(l.spec.apps))
 	for _, ref := range l.refs {
 		if ref != "" {
 			refs = append(refs, ref)
 		}
 	}
-	batch := brewDetectBatch(l.drv, refs)
-	for i := range l.apps {
+	batch := brewDetectBatch(l.spec.drv, refs)
+	for i := range l.spec.apps {
 		ref := l.refs[i]
-		name := l.names[i]
+		itemName := l.names[i]
 		if batch[ref].Installed {
-			l.emitter.EmitItem(ref, "brew", "present", "", "Verified installed", name)
+			l.emitter.EmitPackage(ref, name, "present", "", "Verified installed", itemName)
 			pass++
 		} else {
-			l.emitter.EmitItem(ref, "brew", "failed", driver.ReasonMissing, "Missing after apply", name)
+			l.emitter.EmitPackage(ref, name, "failed", driver.ReasonMissing, "Missing after apply", itemName)
 			fail++
 		}
 	}
 	return pass, fail, 0
 }
 
-// brewActions returns the recorded brew ApplyActions (empty before planBrew).
-func (l *brewLane) brewActions() []ApplyAction {
+func (l *packageLane) laneActions() []ApplyAction {
 	if l == nil {
 		return nil
 	}
 	return l.actions
 }
 
-// brewDetectBatch runs the driver's BatchDetector if available, else falls back
-// to per-ref Detect. An infrastructure error yields an empty map (every app
-// reads as absent), keeping the lane best-effort.
+// writeGeneration records the lane's own provisioning generation (Backend =
+// the lane's driver). writeProvisioningGeneration no-ops when nothing was
+// installed.
+func (l *packageLane) writeGeneration(runID string) error {
+	if !l.active() {
+		return nil
+	}
+	return writeProvisioningGeneration(runID, l.spec.driver, l.actions, nil, "", l.failed > 0, nil)
+}
+
+// brewDetectBatch is detectPackages for a caller that reads every app without an
+// answer as absent, which keeps the lane best-effort.
 func brewDetectBatch(d driver.Driver, refs []string) map[string]driver.DetectResult {
+	out, _ := detectPackages(d, refs)
+	return out
+}
+
+// detectPackages runs the driver's BatchDetector if available, else falls back
+// to per-ref Detect. The error says why the answer for a ref is missing: after a
+// failed batch, a ref that Detect does not find can be there all the same.
+func detectPackages(d driver.Driver, refs []string) (map[string]driver.DetectResult, error) {
 	out := make(map[string]driver.DetectResult, len(refs))
 	if len(refs) == 0 {
-		return out
+		return out, nil
 	}
+	var failed, unanswered error
 	if bd, ok := d.(driver.BatchDetector); ok {
-		if res, err := bd.DetectBatch(refs); err == nil {
-			return res
+		res, err := bd.DetectBatch(refs)
+		if err == nil {
+			return res, nil
 		}
+		failed = err
 	}
 	for _, ref := range refs {
-		installed, name, derr := d.Detect(ref)
-		if derr != nil {
-			out[ref] = driver.DetectResult{}
-			continue
+		installed, name, err := d.Detect(ref)
+		if failed != nil {
+			err = failed
+		}
+		if !installed && err != nil {
+			unanswered = err
 		}
 		out[ref] = driver.DetectResult{Installed: installed, DisplayName: name}
 	}
-	return out
+	return out, unanswered
 }
 
 // brewItemName resolves a stable display name for a brew app event/action.

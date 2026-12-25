@@ -1,0 +1,24 @@
+{
+  "id": "apps.nordvpn",
+  "displayName": "NordVPN",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["NordSecurity.NordVPN"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\NordVPN\\NordVPN.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "equivalents": { "apt": ["nordvpn"] },
+      "note": "Not installed. NordVPN ships its Linux app only from its own repository and as a Snap, and it runs a background service with full system access, so Endstate leaves it to you. Follow NordVPN's Linux install steps for your distribution, then run `nordvpn login`."
+    }
+  }
+}

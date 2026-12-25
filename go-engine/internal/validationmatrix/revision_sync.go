@@ -157,6 +157,19 @@ func preflightTierRevisionSync(repoRoot, tier string, seen map[string]string, no
 		}
 		mod.Revision = revision
 		mod.FilePath = modulePath
+		if mod.EffectiveSchemaVersion() == 3 {
+			projected := modules.FilterCatalogForPlatform(map[string]*modules.Module{mod.ID: mod}, "windows")[mod.ID]
+			if projected == nil {
+				// The matrix runs on Windows, so LoadCatalog has no record for this module
+				// either, and refuses a sidecar beside it.
+				stray := filepath.Join(moduleDir, "validation.jsonc")
+				if _, err := os.Lstat(stray); !errors.Is(err, os.ErrNotExist) {
+					return nil, validationErrorWithCause(CodeMismatchedSidecar, mod.ID, stray, "a module without a Windows variant has no validation sidecar", err)
+				}
+				continue
+			}
+			mod = projected
+		}
 
 		sidecarPath, err := safepath.Resolve(repoRoot, filepath.ToSlash(filepath.Join("modules", tier, entry.Name(), "validation.jsonc")))
 		if err != nil {

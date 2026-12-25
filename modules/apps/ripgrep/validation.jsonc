@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ripgrep",
-  "moduleRevision": "7c5a299a9cf07b77fc1e62aa121872a65466712c5085cd5f5c6b6c135ff18983",
+  "moduleRevision": "8aaa8d7a5a37f8edc7888f38a3d2312d1806496199966621d4559b4b397221a2",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "platform-settings-capture",
+        "mode": "capture-contract",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/ripgrep/validation-fixture-capture.jsonc",
+          "sha256": "64162912718d93a0c5d021f018b5e3115f80507988368ec34820f47fc649d4bd"
+        },
+        "review": {
+          "decision": "approved-one-way",
+          "reasonCode": "capture-provenance-only",
+          "reviewer": "endstate-maintainers",
+          "reviewedOn": "2026-11-05",
+          "evidence": "Windows flat settings retain default/g1 provenance without authored validators. This scenario covers Windows capture integrity and optional absence. Linux generation g2 requires separate semantic-policy lifecycle validation."
+        }
       }
     ]
   },

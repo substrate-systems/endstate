@@ -36,9 +36,23 @@
 
   "secrets": {
     "files": [],
-    "warning": "PuTTY saved sessions include hostnames, usernames, and private-key file paths (not passwords). PuTTY does NOT store SSH passwords or .ppk passphrases. The only credential risk: if you use an AUTHENTICATED PROXY, the proxy password is stored in plaintext in each session's ProxyPassword value — review the exported PuTTY.reg before sharing a bundle. SSH private keys (.ppk) live in files, not the registry, and are never captured here.",
+    // The servers and the certificate authorities that PuTTY trusts, and the sessions that
+    // a person opened last
+    "registryKeys": [
+      "HKCU\\Software\\SimonTatham\\PuTTY\\SshHostKeys",
+      "HKCU\\Software\\SimonTatham\\PuTTY\\SshHostCAs",
+      "HKCU\\Software\\SimonTatham\\PuTTY\\Jumplist"
+    ],
+    "registryValues": [
+      { "key": "HKCU\\Software\\SimonTatham\\PuTTY\\Sessions", "valueName": "ProxyPassword", "subkeys": true },
+      // Free command line of a proxy, which can name a password
+      { "key": "HKCU\\Software\\SimonTatham\\PuTTY\\Sessions", "valueName": "ProxyTelnetCommand", "subkeys": true },
+      // The host keys that a person entered for one session: trust in a server, as in SshHostKeys
+      { "key": "HKCU\\Software\\SimonTatham\\PuTTY\\Sessions", "valueName": "SSHManualHostKeys", "subkeys": true }
+    ],
+    "warning": "The stored host keys (SshHostKeys) name the servers that you connected to, and PuTTY trusts each of them. SshHostCAs holds the certificate authorities that you trust. Endstate leaves both out: PuTTY asks once for each server on a new PC, and you add the authorities again. The host keys that you entered in a session (SSHManualHostKeys) stay behind for the same reason. The list of the last sessions (Jumplist) stays behind too. A saved session can hold the password of an authenticated proxy in plain text (ProxyPassword), and its proxy command (ProxyTelnetCommand) can name a password. Endstate leaves both values out of the capture of every session. Enter them again after a rebuild: without its own proxy command, a session that runs a local proxy command does not connect. The remote command (RemoteCommand) and the environment variables (Environment) of a session are captured as they are, and a person can type a password into them.",
     "restorer": "warn-only"
   },
 
-  "notes": "PuTTY stores sessions and settings in the registry under HKCU\\Software\\SimonTatham\\PuTTY (Sessions, SshHostKeys, and default settings). Captured/restored via registry export/import (HKCU only). See the sensitive warning re: authenticated-proxy passwords. Confidence: high - registry root is standard and well-documented."
+  "notes": "Captures the saved sessions and settings of PuTTY from HKCU\\Software\\SimonTatham\\PuTTY. The host keys of the servers (SshHostKeys) and the certificate authorities (SshHostCAs) are left out, because a setup does not bring trust in a server to another PC: PuTTY asks once for each server there, and you add the authorities again. The host keys that you entered in a session (SSHManualHostKeys) are left out for the same reason. The list of the last sessions (Jumplist) stays behind too. The proxy password (ProxyPassword) and the proxy command (ProxyTelnetCommand) of a session are left out: enter them again on a new PC. Without the second value PuTTY uses its default, connect %host %port\\n, so a session that runs a local proxy command does not connect. The remote command (RemoteCommand) and the environment variables (Environment) of a session are text that a person types. They are captured as they are and can hold a password. PuTTY stores no SSH password and no key passphrase, and private key files (.ppk) are not captured. A session holds the host name, the user name and the path of the key file."
 }

@@ -17,12 +17,8 @@ import (
 // into every bundle.
 //
 // Restore input building routes an entry with an empty FromModule into
-// `ordinaryRestores`, which is converted with an empty filter and is never
-// touched by --only scoping. Provenance used to be attached only for mixed-v2
-// bundles, so a plain v1 bundle's restore entries were unfilterable: a recipient
-// running `apply --only <app> --enable-restore` against a shared bundle received
-// every module's config rather than the selection, and `--restore-filter` was a
-// silent no-op.
+// `ordinaryRestores`, which --only scoping never touches, so each entry of a
+// bundle names its module.
 //
 // This exercises CreateCaptureBundle — the function capture actually calls.
 // CreateBundle is legacy and has no production caller, so a test against it
@@ -101,7 +97,7 @@ func TestCreateCaptureBundle_LegacyRestoreCarriesFromModule(t *testing.T) {
 	}
 	for i, e := range m.Restore {
 		if e.FromModule != "apps.test-app" {
-			t.Errorf("restore[%d]: FromModule = %q, want %q (empty routes the entry to ordinaryRestores, where no filter or selection can reach it)",
+			t.Errorf("restore[%d]: FromModule = %q, want %q (empty routes the entry to ordinaryRestores, which --only does not limit)",
 				i, e.FromModule, "apps.test-app")
 		}
 		// v1 bundles must NOT carry v2 legacy identity — the v1 input validator

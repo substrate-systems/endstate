@@ -146,7 +146,7 @@ func validateV2DirectResolution(resolution planner.ConfigResolution, runtime *sc
 		resolution.SourceGeneration != plan.Compiled.Generation.ID || resolution.SourceGenerationFingerprint != plan.Compiled.Generation.Fingerprint ||
 		resolution.TargetGeneration != plan.Compiled.Generation.ID || resolution.Resolution != planner.ResolutionDirect ||
 		resolution.Status != wantStatus || !reflect.DeepEqual(resolution.Reason, wantReason) || len(resolution.MigrationPath) != 0 ||
-		resolution.CaptureModuleRevision != runtime.Module.Revision || resolution.RestoreModuleRevision != runtime.Module.Revision || len(resolution.TargetCandidates) != 1 {
+		resolution.CaptureModuleRevision != runtime.captureModule().Revision || resolution.RestoreModuleRevision != runtime.Module.Revision || len(resolution.TargetCandidates) != 1 {
 		return fail(CodeGenerationContract, "rebuild", "configResolutions[0]", "direct generation identity, status, or immutable provenance differs")
 	}
 	source := resolution.SourceInstance
@@ -157,7 +157,7 @@ func validateV2DirectResolution(resolution planner.ConfigResolution, runtime *sc
 	candidate := resolution.TargetCandidates[0]
 	if candidate.ID != instance.ID || candidate.ModuleID != runtime.Module.ID || candidate.DetectorID != instance.DetectorID ||
 		candidate.RawVersion != instance.Version.Raw || candidate.NormalizedVersion != instance.Version.Normalized ||
-		candidate.Generation != plan.Compiled.Generation.ID || candidate.GenerationFingerprint != plan.Compiled.Generation.Fingerprint ||
+		candidate.Generation != plan.Compiled.Generation.ID || candidate.GenerationFingerprint != plan.Compiled.TargetGeneration.Fingerprint ||
 		candidate.ModuleRevision != runtime.Module.Revision || !exactPlannerEvidence(candidate.Evidence, instance) {
 		return fail(CodeGenerationContract, "rebuild", "configResolutions[0].targetCandidates", "selected production target instance differs")
 	}
@@ -542,13 +542,21 @@ func validateV2VerifyEventSegments(events []map[string]any, runtime *scenarioRun
 			continue
 		}
 		segments++
-		wantSuccess := 1 + len(runtime.Module.Verify)
-		if embedded && segments == 1 {
-			wantSuccess = 1
+		wantSuccess, summary := 1, index+2
+		if !embedded || segments > 1 {
+			wantSuccess += len(runtime.Module.Verify)
 		}
-		if index+2 >= len(events) || events[index+1]["event"] != "item" || events[index+2]["event"] != "summary" ||
+		if runtime.V2Plan != nil && (!embedded || segments > 1) {
+			if summary >= len(events) || events[summary]["event"] != "item" || events[summary]["id"] != runtime.V2Plan.CaptureID ||
+				events[summary]["driver"] != "config" || events[summary]["status"] != "present" {
+				return fail(CodeEventContract, "verify", "verify.config", "missing or foreign captured settings event")
+			}
+			summary++
+			wantSuccess++
+		}
+		if summary >= len(events) || events[index+1]["event"] != "item" || events[summary]["event"] != "summary" ||
 			events[index+1]["id"] != runtime.Inventory.Ref || events[index+1]["driver"] != runtime.Inventory.Driver ||
-			!v2SummaryEventExact(events[index+2], "verify", wantSuccess, wantSuccess, 0, 0) {
+			!v2SummaryEventExact(events[summary], "verify", wantSuccess, wantSuccess, 0, 0) {
 			return fail(CodeEventContract, "verify", "verify.summary", "verifier event segment or summary differs from exact app/module result set")
 		}
 	}
@@ -572,8 +580,8 @@ func v2SummaryEventExact(event map[string]any, phase string, total, success, ski
 
 func validateV2RevertEvidence(raw []byte, events []map[string]any, runtime *scenarioRuntime) *Failure {
 	var data struct {
-		JournalUsed string                            `json:"journalUsed"`
-		Results     []struct{ Target, Action string } `json:"results"`
+		JournalUsed string                                `json:"journalUsed"`
+		Results     []struct{ TargetPath, Action string } `json:"results"`
 	}
 	if runtime == nil || runtime.V2Plan == nil || json.Unmarshal(raw, &data) != nil || data.JournalUsed != "" || len(data.Results) != len(runtime.V2Plan.Targets) {
 		return fail(CodeEnvelopeContract, "revert", "data", "generation-only revert result is malformed")
@@ -587,10 +595,10 @@ func validateV2RevertEvidence(raw []byte, events []map[string]any, runtime *scen
 		expected[strings.ToLower(display)] = struct{}{}
 	}
 	for _, result := range data.Results {
-		if _, ok := expected[strings.ToLower(result.Target)]; !ok || result.Action != "reverted" {
+		if _, ok := expected[strings.ToLower(result.TargetPath)]; !ok || result.Action != "reverted" {
 			return fail(CodeRevertFailure, "revert", "results", "revert action does not bind the generation target")
 		}
-		delete(expected, strings.ToLower(result.Target))
+		delete(expected, strings.ToLower(result.TargetPath))
 	}
 	if len(expected) != 0 {
 		return fail(CodeRevertFailure, "revert", "results", "revert omitted a generation target")
@@ -600,7 +608,7 @@ func validateV2RevertEvidence(raw []byte, events []map[string]any, runtime *scen
 	}
 	for index, result := range data.Results {
 		event := events[index+1]
-		if event["event"] != "item" || event["id"] != result.Target || event["driver"] != "restore" || event["status"] != "installed" || event["reason"] != "" {
+		if event["event"] != "item" || event["id"] != result.TargetPath || event["driver"] != "restore" || event["status"] != "installed" || event["reason"] != "" {
 			return fail(CodeEventContract, "revert", "events", "generation revert item event differs")
 		}
 	}

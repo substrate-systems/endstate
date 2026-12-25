@@ -1,6 +1,7 @@
 {
   // Config Module: Elgato Stream Deck
-  // Captures vendor-created profile backups, not installed plugin binaries.
+  // Install-only: a profile holds the settings of each plugin action as plain text, and a
+  // plugin can keep a password or a key there, so nothing is captured or restored.
 
   "id": "apps.stream-deck",
   "displayName": "Elgato Stream Deck",
@@ -19,87 +20,26 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Elgato\\StreamDeck" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\Elgato\\StreamDeck\\StreamDeck.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/stream-deck/ProfilesV3",
-      "target": "%APPDATA%\\Elgato\\StreamDeck\\ProfilesV3",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/stream-deck/BackupV3",
-      "target": "%APPDATA%\\Elgato\\StreamDeck\\BackupV3",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Legacy Stream Deck backup layout.
-      "type": "copy",
-      "source": "./payload/apps/stream-deck/Backup",
-      "target": "%APPDATA%\\Elgato\\StreamDeck\\Backup",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      {
-        "source": "%APPDATA%\\Elgato\\StreamDeck\\ProfilesV3",
-        "dest": "apps/stream-deck/ProfilesV3",
-        "optional": true
-      },
-      {
-        "source": "%APPDATA%\\Elgato\\StreamDeck\\BackupV3",
-        "dest": "apps/stream-deck/BackupV3",
-        "optional": true
-      },
-      {
-        // Legacy Stream Deck backup layout.
-        "source": "%APPDATA%\\Elgato\\StreamDeck\\Backup",
-        "dest": "apps/stream-deck/Backup",
-        "optional": true
-      }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\Logs\\**",
-      "**\\Temp\\**",
-      "**\\Crash*\\**",
-      "**\\*.log",
-      "**\\*.lock",
-      "**\\*.tmp",
-      "**\\*.vscdb"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      // Actions.*.Settings of a profile: the settings of a plugin action, in plain text
+      "%APPDATA%\\Elgato\\StreamDeck\\ProfilesV3",
+      "%APPDATA%\\Elgato\\StreamDeck\\BackupV3",
+      "%APPDATA%\\Elgato\\StreamDeck\\Backup",
       "%APPDATA%\\Elgato\\StreamDeck\\Plugins"
     ],
-    "warning": "Profiles and backups include plain-text action settings and may contain user-entered sensitive values; review bundles before sharing. Installed plugin data and binaries are excluded and must be reinstalled separately.",
+    "warning": "A profile holds the settings of each plugin action as plain text, and a plugin can keep a password or a key there. The profiles and their backups are not captured or restored. Export your profiles in Stream Deck and import them after a rebuild. An export can hold the same values.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the active Stream Deck profiles from %APPDATA%\\Elgato\\StreamDeck\\ProfilesV3 plus vendor-created profile backups from the current BackupV3 layout and optional legacy Backup layout. Live profiles are included because automatic backups can lag behind current edits. Profiles can contain plain-text action settings, local paths, account-linked actions, and user-entered sensitive values, so review bundles before sharing; sensitivity is medium because plugins should store credentials in global settings outside exported profiles. Installed plugins, NodeJS runtimes, logs, caches, Marketplace web state, and icon packs are deliberately excluded; plugins and icon packs must be reinstalled separately. Close Stream Deck before capture or restore so profile manifests are consistent. Direct restore replaces ProfilesV3 only after Endstate backs up its prior contents; the portable .streamDeckProfilesBackup files remain available as a fallback. These paths were confirmed against a Stream Deck installation in July 2026.",
-
-  "curation": {
-    "snapshotRoots": ["%APPDATA%\\Elgato\\StreamDeck"],
-    "excludePatterns": [
-      "**/Cache/**",
-      "**/Logs/**",
-      "**/Temp/**",
-      "**/Crash*/**",
-      "**/Plugins/**",
-      "**/*.log",
-      "**/*.lock",
-      "**/*.tmp",
-      "**/*.vscdb"
-    ]
-  }
+  "notes": "Install-only. Stream Deck keeps the profiles in %APPDATA%\\Elgato\\StreamDeck\\ProfilesV3 and its own backups in BackupV3 (Backup for older versions). Elgato documents that the settings of a plugin action are stored as plain text and are part of an exported profile. A plugin can ask for a password or a key and keep it there. No file of a profile is free of these settings, so the profiles and the backups are not captured. On the old PC, export your profiles in Stream Deck, and import them on the new PC. Install the plugins and the icon packs again. Confidence: medium - Stream Deck SDK documentation (settings); no plugin that keeps a password there was checked."
 }

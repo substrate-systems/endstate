@@ -21,6 +21,12 @@ On Windows, `endstate bootstrap` SHALL copy the running Go binary to
 - **AND** `%LOCALAPPDATA%\Endstate\bin\` is not already in the user PATH
 - **THEN** the directory SHALL be added to the user PATH via the registry (HKCU\Environment\Path)
 
+#### Scenario: The user PATH keeps what it has
+
+- **WHEN** `endstate bootstrap` adds the install directory to the user PATH
+- **THEN** each entry of the value SHALL stay, with its variables and the type of the value, whatever its length
+- **AND** when the value is not a plain text, or has no room, the user PATH SHALL stay unchanged and `addedToPath` SHALL be `false`
+
 ### Requirement: Bootstrap always force-overwrites the binary
 
 Bootstrap SHALL unconditionally overwrite the installed binary on every platform. It MUST NOT skip the

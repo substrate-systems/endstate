@@ -40,10 +40,15 @@ func rejectExistingTargetLinks(target string) error {
 			return err
 		}
 		if isLinkOrReparse(info) {
-			return fmt.Errorf("target path component %q is a link or reparse point", current)
+			if !safepath.IsHomeAncestorLink(current) {
+				return &safepath.UnsupportedPathError{Path: current, Info: info, Err: fmt.Errorf("target path component %q is a link or reparse point", current)}
+			}
+			if info, err = os.Stat(current); err != nil {
+				return err
+			}
 		}
 		if index > 0 && !info.IsDir() {
-			return fmt.Errorf("target parent %q is not a directory", current)
+			return &safepath.UnsupportedPathError{Path: current, Info: info, Err: fmt.Errorf("target parent %q is not a directory", current)}
 		}
 	}
 	return nil

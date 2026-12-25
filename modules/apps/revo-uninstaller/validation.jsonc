@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.revo-uninstaller",
-  "moduleRevision": "afa04d7c6156ea314189e9cc6d2d3f6e7340ab688af27e914a37ede89705b382",
+  "moduleRevision": "e6517ba5e108bb81ba1ea401a2ff4eb6554072aad729a5e9e54d7088bd15d5eb",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

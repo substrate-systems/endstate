@@ -92,6 +92,8 @@ var shareDenyModules = map[string]bool{
 	// alone. Denied whole for the same reason as the account-bound modules
 	// above.
 	"apps.ssh-config": true,
+	// Two of the three values that f.lux saves are the place where a person lives.
+	"apps.flux": true,
 }
 
 // ShareModuleDenied reports whether a module is excluded from share bundles.

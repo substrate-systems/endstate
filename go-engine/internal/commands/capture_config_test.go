@@ -20,6 +20,13 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 )
 
+func TestDefaultCommandCatalogProjectsInjectedPlatform(t *testing.T) {
+	assertCommandCatalogPlatformContracts(t, func(root string) (map[string]*modules.Module, error) {
+		catalog, err := loadModuleCatalogFn(root)
+		return catalog, err
+	})
+}
+
 // Capture writes .endstate by default, but an explicit --out that already names
 // a bundle is honoured exactly — a caller asking for .zip keeps getting .zip,
 // permanently.
@@ -852,6 +859,42 @@ func TestRunCaptureWingetReportsGenerationBundleFromActualArtifact(t *testing.T)
 	}
 }
 
+func TestPortableWindowsBundleCarriesOnlyDeclaredPreferences(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
+	dir := filepath.Join(os.Getenv("APPDATA"), "VSCodium", "User")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"editor.fontSize":17,"other":"local-only"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := resolveRepoRootFn
+	resolveRepoRootFn = func() string { return root }
+	t.Cleanup(func() { resolveRepoRootFn = old })
+	packages := []snapshot.SnapshotApp{{ID: "VSCodium.VSCodium", Name: "VSCodium", Source: "winget", Version: "1.0"}}
+	withMockInstalledApps(t, packages)
+	withMockSnapshot(packages, nil, func() {
+		result, failure := RunCapture(CaptureFlags{Out: filepath.Join(home, "transfer.endstate"), Portable: true})
+		if failure != nil {
+			t.Fatal(failure)
+		}
+		capture := result.(*CaptureResult)
+		m := loadManifestFromCaptureZip(t, capture.OutputPath)
+		if len(m.Settings) != 1 || m.Settings[0].ID != "editor.fontSize" || string(m.Settings[0].Value) != "17" ||
+			len(m.Restore)+len(m.ConfigCaptures)+len(m.ConfigModules) != 0 || len(capture.ConfigsIncluded) != 0 ||
+			len(capture.AppsIncluded) != 1 || len(capture.AppsIncluded[0].SettingIDs) != 1 {
+			t.Fatalf("unexpected transfer: settings %+v, captured %+v, configs %+v", m.Settings, capture.AppsIncluded, capture.ConfigsIncluded)
+		}
+	})
+}
+
 func TestRunCaptureInstallOnlyHonorsExplicitZipOutput(t *testing.T) {
 	dir := t.TempDir()
 	withCaptureCatalogLoader(t, map[string]*modules.Module{}, nil)
@@ -884,13 +927,30 @@ func TestRunCaptureRealizerSuppliesInstalledNixAndBrewPackageEvidence(t *testing
 		t.Fatal(err)
 	}
 	t.Setenv("ENDSTATE_CAPTURE_CONFIG", configRoot)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", configRoot)
+	} else {
+		t.Setenv("HOME", configRoot)
+	}
 	makeModule := func(id string) *modules.Module {
-		return testCaptureGenerationModule(t, captureGenerationModuleSpec{
+		base := testCaptureGenerationModule(t, captureGenerationModuleSpec{
 			ID: id, PathMatch: configRoot,
 			Detectors:     []modules.InstanceDetectorDef{{ID: "installed", Type: "package"}},
 			Sets:          []testCaptureSet{{ID: "preferences", Generations: []testCaptureGeneration{{ID: "g1", Capture: true}}}},
 			CaptureSource: captureTestEnvPath("ENDSTATE_CAPTURE_CONFIG", "prefs.json"),
 		})
+		variant := modules.PlatformVariant{Realization: "endstate-restore", Matches: base.Matches, Config: base.Config}
+		variant.Matches.PathExists = nil
+		variant.Config.Sets[0].Generations[0].Capture.Files[0].Source = "${home}/prefs.json"
+		authored, err := json.Marshal(&modules.Module{ModuleSchemaVersion: 3, ID: id, DisplayName: id, Sensitivity: "low", Platforms: map[string]modules.PlatformVariant{"darwin": variant}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := modules.ParseModuleJSON(authored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return modules.ProjectModuleForPlatform(parsed, "darwin")
 	}
 	nixModule := makeModule("apps.ripgrep")
 	brewModule := makeModule("apps.hello")

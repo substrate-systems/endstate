@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -336,6 +337,39 @@ func TestCollectConfigSetRejectsSourceAndStagingLinks(t *testing.T) {
 	})
 }
 
+// /home is a link to /var/home on image-based Linux desktops. A capture source
+// under such a home is collected, while a link below the home directory keeps
+// being refused.
+func TestCollectConfigSetAcceptsLinkInHomeAncestryButNotBelowIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows rule refuses every reparse point")
+	}
+	realParent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	requireCaptureSymlink(t, realParent, link)
+	home := filepath.Join(link, "home")
+	writeCaptureFile(t, filepath.Join(realParent, "home", "settings.json"), []byte("kept"))
+	t.Setenv("HOME", home)
+	capture := func(source string) error {
+		plan := testConfigSetCapturePlan(home, &modules.CaptureDef{Files: []modules.CaptureFile{{
+			Source: `${instance.root}/` + source, Dest: "settings.json",
+		}}})
+		_, err := CollectConfigSet(plan, t.TempDir())
+		return err
+	}
+
+	if err := capture("settings.json"); err != nil {
+		t.Fatalf("source under a linked home ancestor: %v", err)
+	}
+	requireCaptureSymlink(t, t.TempDir(), filepath.Join(realParent, "home", "linked"))
+	if err := capture("linked/settings.json"); err == nil || !strings.Contains(strings.ToLower(err.Error()), "link") {
+		t.Fatalf("source below a link in home: error = %v", err)
+	}
+}
+
 func TestCollectConfigSetRejectsSourceSwappedToLinkAfterPreflight(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "prefs.json")
@@ -505,5 +539,29 @@ func requireCaptureSymlink(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.Symlink(target, link); err != nil {
 		t.Skipf("symlinks unavailable on this host: %v", err)
+	}
+}
+
+// What the catalogue adds to a module when it loads it, such as its former targets, does
+// not make it another module than the one that a save pins.
+func TestEveryShippedModuleWithConfigSetsMatchesItsPinnedSnapshot(t *testing.T) {
+	catalog, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	former := 0
+	for _, goos := range modules.PlatformOSes() {
+		for id, module := range modules.FilterCatalogForPlatform(catalog, goos) {
+			if module.Config == nil {
+				continue // a save of it has restore entries and pins nothing
+			}
+			former += len(module.Former)
+			if !moduleMatchesPinnedSnapshot(module) {
+				t.Errorf("%s does not match its own snapshot on %s", id, goos)
+			}
+		}
+	}
+	if former == 0 {
+		t.Error("no module with config sets has a former target")
 	}
 }

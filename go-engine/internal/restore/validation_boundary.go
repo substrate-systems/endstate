@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -33,6 +34,23 @@ var (
 type legacyValidationBoundary struct {
 	context   *validationmode.Context
 	backupDir string
+	// owner is the ID in the name of a temporary file beside a target, or empty. Validation
+	// mode does without it, because its whole storage is disposable.
+	owner string
+	// replaced keeps a copy of each target that a revert replaces or deletes.
+	replaced *RevertBackup
+}
+
+// keepReplaced copies the target at identity into the revert backup.
+func (boundary legacyValidationBoundary) keepReplaced(identity string) error {
+	target, err := boundary.resolveHost(identity)
+	if err != nil {
+		return err
+	}
+	if err := boundary.validateConcrete(target); err != nil {
+		return err
+	}
+	return boundary.replaced.Save(target)
 }
 
 func (boundary legacyValidationBoundary) authorizeIO(operation, path string) error {
@@ -52,6 +70,15 @@ func (boundary legacyValidationBoundary) authorizeIO(operation, path string) err
 
 func (boundary legacyValidationBoundary) authorizeBackupDir(path string) error {
 	return boundary.authorizeIO("backup-directory", path)
+}
+
+// targetBoundary is the boundary for the writes of an entry.
+func targetBoundary(opts RestoreOptions) legacyValidationBoundary {
+	boundary := legacyValidationBoundary{context: opts.ValidationContext, backupDir: opts.BackupDir}
+	if opts.Recorder != nil {
+		boundary.owner = opts.Recorder.ID()
+	}
+	return boundary
 }
 
 func restoreBackupDirectory(opts RestoreOptions) string {
@@ -176,7 +203,7 @@ func (boundary legacyValidationBoundary) createTemp(operation, directory, patter
 
 func (boundary legacyValidationBoundary) atomicWrite(operation, target string, data []byte, mode os.FileMode) error {
 	if boundary.context == nil {
-		return atomicRestoreWrite(target, data, mode)
+		return atomicRestoreWrite(boundary.owner, target, data, mode)
 	}
 	if err := boundary.mkdirAll(operation+"-parent-mkdir", filepath.Dir(target), 0o755); err != nil {
 		return err
@@ -190,9 +217,24 @@ func (boundary legacyValidationBoundary) atomicWrite(operation, target string, d
 	return boundary.authorizeIO(operation+"-result", target)
 }
 
+// regularSource refuses a source that is no file of its own, such as a link to one.
+func (boundary legacyValidationBoundary) regularSource(source string) (os.FileInfo, error) {
+	info, err := boundary.lstat("source-atomic-copy", source)
+	if err != nil {
+		return nil, err
+	}
+	if isLinkOrReparse(info) || !info.Mode().IsRegular() {
+		if boundary.context != nil {
+			return nil, fmt.Errorf("validation restore source is not a safe regular file")
+		}
+		return nil, fmt.Errorf("restore source %q is not a safe regular file", source)
+	}
+	return info, nil
+}
+
 func (boundary legacyValidationBoundary) atomicCopy(operation, source, target string) error {
 	if boundary.context == nil {
-		return atomicRestoreCopy(source, target)
+		return atomicRestoreCopy(boundary.owner, source, target)
 	}
 	if err := boundary.mkdirAll(operation+"-parent-mkdir", filepath.Dir(target), 0o755); err != nil {
 		return err
@@ -200,12 +242,9 @@ func (boundary legacyValidationBoundary) atomicCopy(operation, source, target st
 	if err := boundary.authorizeIO(operation, target); err != nil {
 		return err
 	}
-	info, err := boundary.lstat("source-atomic-copy", source)
+	info, err := boundary.regularSource(source)
 	if err != nil {
 		return err
-	}
-	if isLinkOrReparse(info) || !info.Mode().IsRegular() {
-		return fmt.Errorf("validation restore source is not a safe regular file")
 	}
 	if err := legacyRestoreAtomicCopyNative(source, target, info.Mode()); err != nil {
 		return err
@@ -381,7 +420,7 @@ func projectValidationRestoreResult(result *RestoreResult, entry RestoreAction, 
 
 func isValidationDisplayPath(value string) bool {
 	return strings.HasPrefix(value, "$ENDSTATE_ROOT/") ||
-		(strings.HasPrefix(value, "%") && strings.Contains(value[1:], "%"))
+		(strings.HasPrefix(value, "%") && modules.HasWindowsVariable(value))
 }
 
 func semanticFilesystemScratch(target, suffix, kind string) string {

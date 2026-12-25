@@ -1,0 +1,803 @@
+[
+  {
+    "module": "apps.aria2",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "aria2c"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "command-exists", "command": "aria2c"}
+      ],
+      "darwin": [
+        {"type": "command-exists", "command": "aria2c"}
+      ]
+    }
+  },
+  {
+    "module": "apps.aria2",
+    "capturedOn": "linux",
+    "restore": [
+      {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "aria2c"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "command-exists", "command": "aria2c"}
+      ],
+      "darwin": [
+        {"type": "command-exists", "command": "aria2c"}
+      ]
+    }
+  },
+  {
+    "module": "apps.aria2",
+    "capturedOn": "darwin",
+    "restore": [
+      {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "aria2c"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/aria2/aria2.conf", "target": "~/.aria2/aria2.conf", "backup": true, "optional": true, "fromModule": "apps.aria2"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "command-exists", "command": "aria2c"}
+      ],
+      "darwin": [
+        {"type": "command-exists", "command": "aria2c"}
+      ]
+    }
+  },
+  {
+    "module": "apps.claude-desktop",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/claude-desktop/claude_desktop_config.json", "target": "%APPDATA%\\Claude\\claude_desktop_config.json", "backup": true, "optional": true, "fromModule": "apps.claude-desktop"},
+      {"type": "copy", "source": "./configs/claude-desktop/config.json", "target": "%APPDATA%\\Claude\\config.json", "backup": true, "optional": true, "fromModule": "apps.claude-desktop"}
+    ],
+    "verify": [
+      {"type": "file-exists", "path": "%APPDATA%\\Claude\\claude_desktop_config.json"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": []
+    }
+  },
+  {
+    "module": "apps.conda",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+      {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+      {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "conda"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "command-exists", "command": "conda"}
+      ],
+      "darwin": [
+        {"type": "command-exists", "command": "conda"}
+      ]
+    }
+  },
+  {
+    "module": "apps.conda",
+    "capturedOn": "linux",
+    "restore": [
+      {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+      {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+      {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "conda"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "command-exists", "command": "conda"}
+      ],
+      "darwin": [
+        {"type": "command-exists", "command": "conda"}
+      ]
+    }
+  },
+  {
+    "module": "apps.conda",
+    "capturedOn": "darwin",
+    "restore": [
+      {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+      {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+      {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "conda"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/conda/.condarc", "target": "~/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/conda-condarc", "target": "~/.conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"},
+        {"type": "copy", "source": "./configs/conda/config-condarc", "target": "~/.config/conda/.condarc", "backup": true, "optional": true, "fromModule": "apps.conda"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "command-exists", "command": "conda"}
+      ],
+      "darwin": [
+        {"type": "command-exists", "command": "conda"}
+      ]
+    }
+  },
+  {
+    "module": "apps.cursor",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/cursor/settings.json", "target": "%APPDATA%\\Cursor\\User\\settings.json", "backup": true, "optional": true, "fromModule": "apps.cursor"},
+      {"type": "copy", "source": "./configs/cursor/keybindings.json", "target": "%APPDATA%\\Cursor\\User\\keybindings.json", "backup": true, "optional": true, "fromModule": "apps.cursor"},
+      {"type": "copy", "source": "./configs/cursor/snippets", "target": "%APPDATA%\\Cursor\\User\\snippets", "backup": true, "optional": true, "fromModule": "apps.cursor"},
+      {"type": "copy", "source": "./configs/cursor/rules", "target": "%USERPROFILE%\\.cursor\\rules", "backup": true, "optional": true, "fromModule": "apps.cursor"},
+      {"type": "copy", "source": "./configs/cursor/mcp.json", "target": "%USERPROFILE%\\.cursor\\mcp.json", "backup": true, "optional": true, "fromModule": "apps.cursor"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "cursor"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "command-exists", "command": "cursor"}
+      ]
+    }
+  },
+  {
+    "module": "apps.darktable",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/darktable/darktablerc", "target": "%LOCALAPPDATA%\\darktable\\darktablerc", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/shortcutsrc", "target": "%LOCALAPPDATA%\\darktable\\shortcutsrc", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/user.css", "target": "%LOCALAPPDATA%\\darktable\\user.css", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/luarc", "target": "%LOCALAPPDATA%\\darktable\\luarc", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/data.db", "target": "%LOCALAPPDATA%\\darktable\\data.db", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/styles", "target": "%LOCALAPPDATA%\\darktable\\styles", "backup": true, "optional": true, "fromModule": "apps.darktable"},
+      {"type": "copy", "source": "./configs/darktable/lua", "target": "%LOCALAPPDATA%\\darktable\\lua", "backup": true, "optional": true, "fromModule": "apps.darktable"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "darktable"}
+    ],
+    "verifiedOn": {
+      "darwin": [
+        {"type": "command-exists", "command": "darktable"}
+      ]
+    }
+  },
+  {
+    "module": "apps.dbeaver",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/dbeaver/global-settings.ini", "target": "%APPDATA%\\DBeaverData\\settings\\global-settings.ini", "backup": true, "optional": true, "fromModule": "apps.dbeaver"},
+      {"type": "copy", "source": "./configs/dbeaver/data-sources.json", "target": "%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\data-sources.json", "backup": true, "optional": true, "fromModule": "apps.dbeaver"},
+      {"type": "copy", "source": "./configs/dbeaver/Scripts", "target": "%APPDATA%\\DBeaverData\\workspace6\\General\\Scripts", "backup": true, "optional": true, "fromModule": "apps.dbeaver"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "dbeaver"}
+    ],
+    "verifiedOn": {
+      "darwin": [
+        {"type": "command-exists", "command": "dbeaver"}
+      ]
+    }
+  },
+  {
+    "module": "apps.digikam",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/digikam/digikamrc", "target": "%LOCALAPPDATA%\\digikamrc", "backup": true, "optional": true, "fromModule": "apps.digikam"},
+      {"type": "copy", "source": "./configs/digikam/digikam_systemrc", "target": "%LOCALAPPDATA%\\digikam_systemrc", "backup": true, "optional": true, "fromModule": "apps.digikam"},
+      {"type": "copy", "source": "./configs/digikam/digikamstaterc", "target": "%APPDATA%\\digikam\\digikamstaterc", "backup": true, "optional": true, "fromModule": "apps.digikam"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "digikam"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "command-exists", "command": "digikam"}
+      ]
+    }
+  },
+  {
+    "module": "apps.obs-studio",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/obs-studio/global.ini", "target": "%APPDATA%\\obs-studio\\global.ini", "backup": true, "optional": true, "fromModule": "apps.obs-studio"},
+      {"type": "copy", "source": "./configs/obs-studio/profiles", "target": "%APPDATA%\\obs-studio\\basic\\profiles", "backup": true, "optional": true, "fromModule": "apps.obs-studio"},
+      {"type": "copy", "source": "./configs/obs-studio/scenes", "target": "%APPDATA%\\obs-studio\\basic\\scenes", "backup": true, "optional": true, "fromModule": "apps.obs-studio"}
+    ],
+    "verify": [
+      {"type": "file-exists", "path": "%APPDATA%\\obs-studio\\global.ini"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": []
+    }
+  },
+  {
+    "module": "apps.rustup-cargo",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/rustup-cargo/config.toml", "target": "~/.cargo/config.toml", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"},
+      {"type": "copy", "source": "./configs/rustup-cargo/config", "target": "~/.cargo/config", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"},
+      {"type": "copy", "source": "./configs/rustup-cargo/settings.toml", "target": "~/.rustup/settings.toml", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "rustup"},
+      {"type": "command-exists", "command": "cargo"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "copy", "source": "./configs/rustup-cargo/config.toml", "target": "~/.cargo/config.toml", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"},
+        {"type": "copy", "source": "./configs/rustup-cargo/config", "target": "~/.cargo/config", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"},
+        {"type": "copy", "source": "./configs/rustup-cargo/settings.toml", "target": "~/.rustup/settings.toml", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "command-exists", "command": "rustup"},
+        {"type": "command-exists", "command": "cargo"}
+      ]
+    }
+  },
+  {
+    "module": "apps.rustup-cargo",
+    "capturedOn": "darwin",
+    "restore": [
+      {"type": "copy", "source": "./configs/rustup-cargo/config.toml", "target": "~/.cargo/config.toml", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"},
+      {"type": "copy", "source": "./configs/rustup-cargo/config", "target": "~/.cargo/config", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"},
+      {"type": "copy", "source": "./configs/rustup-cargo/settings.toml", "target": "~/.rustup/settings.toml", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "rustup"},
+      {"type": "command-exists", "command": "cargo"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "copy", "source": "./configs/rustup-cargo/config.toml", "target": "~/.cargo/config.toml", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"},
+        {"type": "copy", "source": "./configs/rustup-cargo/config", "target": "~/.cargo/config", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"},
+        {"type": "copy", "source": "./configs/rustup-cargo/settings.toml", "target": "~/.rustup/settings.toml", "backup": true, "optional": true, "fromModule": "apps.rustup-cargo"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "command-exists", "command": "rustup"},
+        {"type": "command-exists", "command": "cargo"}
+      ]
+    }
+  },
+  {
+    "module": "apps.vlc",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/vlc/vlcrc", "target": "%APPDATA%\\vlc\\vlcrc", "backup": true, "optional": true, "fromModule": "apps.vlc"},
+      {"type": "copy", "source": "./configs/vlc/vlc-qt-interface.ini", "target": "%APPDATA%\\vlc\\vlc-qt-interface.ini", "backup": true, "optional": true, "fromModule": "apps.vlc"}
+    ],
+    "verify": [
+      {"type": "file-exists", "path": "%ProgramFiles%\\VideoLAN\\VLC\\vlc.exe"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": []
+    }
+  },
+  {
+    "module": "apps.vscode",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/vscode/settings.json", "target": "%APPDATA%\\Code\\User\\settings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+      {"type": "copy", "source": "./configs/vscode/keybindings.json", "target": "%APPDATA%\\Code\\User\\keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+      {"type": "copy", "source": "./configs/vscode/snippets", "target": "%APPDATA%\\Code\\User\\snippets", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+      {"type": "copy", "source": "./configs/vscode/tasks.json", "target": "%APPDATA%\\Code\\User\\tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscode"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "code"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/vscode/settings.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/settings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/keybindings.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/snippets", "target": "~/.var/app/com.visualstudio.code/config/Code/User/snippets", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/tasks.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscode"}
+      ],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "command-exists", "command": "code"}
+      ]
+    }
+  },
+  {
+    "module": "apps.vscode",
+    "capturedOn": "linux",
+    "restore": [
+      {"type": "copy", "source": "./configs/vscode/settings.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/settings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+      {"type": "copy", "source": "./configs/vscode/keybindings.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+      {"type": "copy", "source": "./configs/vscode/snippets", "target": "~/.var/app/com.visualstudio.code/config/Code/User/snippets", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+      {"type": "copy", "source": "./configs/vscode/tasks.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscode"}
+    ],
+    "verify": [],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/vscode/settings.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/settings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/keybindings.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/snippets", "target": "~/.var/app/com.visualstudio.code/config/Code/User/snippets", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/tasks.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscode"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/vscode/settings.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/settings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/keybindings.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/snippets", "target": "~/.var/app/com.visualstudio.code/config/Code/User/snippets", "backup": true, "optional": true, "fromModule": "apps.vscode"},
+        {"type": "copy", "source": "./configs/vscode/tasks.json", "target": "~/.var/app/com.visualstudio.code/config/Code/User/tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscode"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": []
+    }
+  },
+  {
+    "module": "apps.vscodium",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/vscodium/settings.json", "target": "%APPDATA%\\VSCodium\\User\\settings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+      {"type": "copy", "source": "./configs/vscodium/keybindings.json", "target": "%APPDATA%\\VSCodium\\User\\keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+      {"type": "copy", "source": "./configs/vscodium/snippets", "target": "%APPDATA%\\VSCodium\\User\\snippets", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+      {"type": "copy", "source": "./configs/vscodium/tasks.json", "target": "%APPDATA%\\VSCodium\\User\\tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "codium"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/vscodium/settings.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/keybindings.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/snippets", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/tasks.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"}
+      ],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "command-exists", "command": "codium"}
+      ]
+    }
+  },
+  {
+    "module": "apps.vscodium",
+    "capturedOn": "linux",
+    "restore": [
+      {"type": "copy", "source": "./configs/vscodium/settings.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+      {"type": "copy", "source": "./configs/vscodium/keybindings.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+      {"type": "copy", "source": "./configs/vscodium/snippets", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+      {"type": "copy", "source": "./configs/vscodium/tasks.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"}
+    ],
+    "verify": [],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/vscodium/settings.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/keybindings.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/snippets", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/tasks.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/vscodium/settings.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/keybindings.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/snippets", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets", "backup": true, "optional": true, "fromModule": "apps.vscodium"},
+        {"type": "copy", "source": "./configs/vscodium/tasks.json", "target": "~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json", "backup": true, "optional": true, "fromModule": "apps.vscodium"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": []
+    }
+  },
+  {
+    "module": "apps.weechat",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+    ],
+    "verify": [
+      {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+      ],
+      "darwin": [
+        {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+      ]
+    }
+  },
+  {
+    "module": "apps.weechat",
+    "capturedOn": "linux",
+    "restore": [
+      {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+    ],
+    "verify": [
+      {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+      ],
+      "darwin": [
+        {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+      ]
+    }
+  },
+  {
+    "module": "apps.weechat",
+    "capturedOn": "darwin",
+    "restore": [
+      {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+      {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+    ],
+    "verify": [
+      {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.config/weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.config/weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.config/weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/python", "target": "~/.local/share/weechat/python", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/perl", "target": "~/.local/share/weechat/perl", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/weechat.conf", "target": "~/.weechat/weechat.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/irc.conf", "target": "~/.weechat/irc.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"},
+        {"type": "copy", "source": "./configs/weechat/plugins.conf", "target": "~/.weechat/plugins.conf", "backup": true, "optional": true, "fromModule": "apps.weechat"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [
+        {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+      ],
+      "darwin": [
+        {"type": "file-exists", "path": "~/.config/weechat/weechat.conf"}
+      ]
+    }
+  },
+  {
+    "module": "apps.winrar",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "registry-import", "source": "./configs/winrar/WinRAR.reg", "target": "HKCU\\Software\\WinRAR", "backup": true, "optional": true, "fromModule": "apps.winrar"},
+      {"type": "copy", "source": "./configs/winrar/Themes", "target": "%APPDATA%\\WinRAR\\Themes", "backup": true, "optional": true, "fromModule": "apps.winrar"}
+    ],
+    "verify": [
+      {"type": "registry-key-exists", "path": "HKCU:\\Software\\WinRAR"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": []
+    }
+  },
+  {
+    "module": "apps.yt-dlp",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/yt-dlp/config", "target": "%APPDATA%\\yt-dlp\\config", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"},
+      {"type": "copy", "source": "./configs/yt-dlp/yt-dlp.conf", "target": "%APPDATA%\\yt-dlp.conf", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"},
+      {"type": "copy", "source": "./configs/yt-dlp/yt-dlp.conf.home", "target": "~/yt-dlp.conf", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"},
+      {"type": "copy", "source": "./configs/yt-dlp/.yt-dlp-config", "target": "~/.yt-dlp/config", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "yt-dlp"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "copy", "source": "./configs/yt-dlp/yt-dlp.conf.home", "target": "~/yt-dlp.conf", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"},
+        {"type": "copy", "source": "./configs/yt-dlp/.yt-dlp-config", "target": "~/.yt-dlp/config", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "command-exists", "command": "yt-dlp"}
+      ]
+    }
+  },
+  {
+    "module": "apps.yt-dlp",
+    "capturedOn": "darwin",
+    "restore": [
+      {"type": "copy", "source": "./configs/yt-dlp/yt-dlp.conf.home", "target": "~/yt-dlp.conf", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"},
+      {"type": "copy", "source": "./configs/yt-dlp/.yt-dlp-config", "target": "~/.yt-dlp/config", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"}
+    ],
+    "verify": [
+      {"type": "command-exists", "command": "yt-dlp"}
+    ],
+    "restoredOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "copy", "source": "./configs/yt-dlp/yt-dlp.conf.home", "target": "~/yt-dlp.conf", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"},
+        {"type": "copy", "source": "./configs/yt-dlp/.yt-dlp-config", "target": "~/.yt-dlp/config", "backup": true, "optional": true, "fromModule": "apps.yt-dlp"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": [
+        {"type": "command-exists", "command": "yt-dlp"}
+      ]
+    }
+  },
+  {
+    "module": "apps.zed",
+    "capturedOn": "windows",
+    "restore": [
+      {"type": "copy", "source": "./configs/zed/settings.json", "target": "%APPDATA%\\Zed\\settings.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+      {"type": "copy", "source": "./configs/zed/keymap.json", "target": "%APPDATA%\\Zed\\keymap.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+      {"type": "copy", "source": "./configs/zed/tasks.json", "target": "%APPDATA%\\Zed\\tasks.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+      {"type": "copy", "source": "./configs/zed/themes", "target": "%APPDATA%\\Zed\\themes", "backup": true, "optional": true, "fromModule": "apps.zed"},
+      {"type": "copy", "source": "./configs/zed/snippets", "target": "%APPDATA%\\Zed\\snippets", "backup": true, "optional": true, "fromModule": "apps.zed"}
+    ],
+    "verify": [
+      {"type": "file-exists", "path": "%APPDATA%\\Zed\\settings.json"}
+    ],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/zed/settings.json", "target": "~/.var/app/dev.zed.Zed/config/zed/settings.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/keymap.json", "target": "~/.var/app/dev.zed.Zed/config/zed/keymap.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/tasks.json", "target": "~/.var/app/dev.zed.Zed/config/zed/tasks.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/themes", "target": "~/.var/app/dev.zed.Zed/config/zed/themes", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/snippets", "target": "~/.var/app/dev.zed.Zed/config/zed/snippets", "backup": true, "optional": true, "fromModule": "apps.zed"}
+      ],
+      "darwin": []
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": []
+    }
+  },
+  {
+    "module": "apps.zed",
+    "capturedOn": "linux",
+    "restore": [
+      {"type": "copy", "source": "./configs/zed/settings.json", "target": "~/.var/app/dev.zed.Zed/config/zed/settings.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+      {"type": "copy", "source": "./configs/zed/keymap.json", "target": "~/.var/app/dev.zed.Zed/config/zed/keymap.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+      {"type": "copy", "source": "./configs/zed/tasks.json", "target": "~/.var/app/dev.zed.Zed/config/zed/tasks.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+      {"type": "copy", "source": "./configs/zed/themes", "target": "~/.var/app/dev.zed.Zed/config/zed/themes", "backup": true, "optional": true, "fromModule": "apps.zed"},
+      {"type": "copy", "source": "./configs/zed/snippets", "target": "~/.var/app/dev.zed.Zed/config/zed/snippets", "backup": true, "optional": true, "fromModule": "apps.zed"}
+    ],
+    "verify": [],
+    "restoredOn": {
+      "linux": [
+        {"type": "copy", "source": "./configs/zed/settings.json", "target": "~/.var/app/dev.zed.Zed/config/zed/settings.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/keymap.json", "target": "~/.var/app/dev.zed.Zed/config/zed/keymap.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/tasks.json", "target": "~/.var/app/dev.zed.Zed/config/zed/tasks.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/themes", "target": "~/.var/app/dev.zed.Zed/config/zed/themes", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/snippets", "target": "~/.var/app/dev.zed.Zed/config/zed/snippets", "backup": true, "optional": true, "fromModule": "apps.zed"}
+      ],
+      "darwin": [
+        {"type": "copy", "source": "./configs/zed/settings.json", "target": "~/.var/app/dev.zed.Zed/config/zed/settings.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/keymap.json", "target": "~/.var/app/dev.zed.Zed/config/zed/keymap.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/tasks.json", "target": "~/.var/app/dev.zed.Zed/config/zed/tasks.json", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/themes", "target": "~/.var/app/dev.zed.Zed/config/zed/themes", "backup": true, "optional": true, "fromModule": "apps.zed"},
+        {"type": "copy", "source": "./configs/zed/snippets", "target": "~/.var/app/dev.zed.Zed/config/zed/snippets", "backup": true, "optional": true, "fromModule": "apps.zed"}
+      ]
+    },
+    "verifiedOn": {
+      "linux": [],
+      "darwin": []
+    }
+  }
+]

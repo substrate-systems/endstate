@@ -221,8 +221,12 @@ func TestProductionScaleCompactShardEvidenceFitsLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Rows) != 370 {
-		t.Fatalf("production plan rows = %d, want 370", len(plan.Rows))
+	scenarios := 0
+	for _, record := range catalog.Records {
+		scenarios += len(record.Synthetic.Scenarios)
+	}
+	if scenarios == 0 || len(plan.Rows) != scenarios {
+		t.Fatalf("production plan rows = %d, want all %d catalog scenarios", len(plan.Rows), scenarios)
 	}
 	shards := make([][]ShardRow, ShardCount)
 	for _, row := range plan.Rows {

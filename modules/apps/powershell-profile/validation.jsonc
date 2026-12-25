@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.powershell-profile",
-  "moduleRevision": "ce65b1e3d050221e43e5c65a4f831fc6f4c600dd10015641b5c6c0b75f37ce0b",
+  "moduleRevision": "4d2d0a269fb0aa5763200efbd92c6d50610aef31e8c8deff0c33555ee38227b0",
   "synthetic": {
     "scenarios": [
       {
@@ -11,6 +11,6 @@
     ]
   },
   "live": {
-    "mode": "manual"
+    "mode": "candidate"
   }
 }

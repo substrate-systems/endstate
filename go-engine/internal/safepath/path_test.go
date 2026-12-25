@@ -148,3 +148,54 @@ func safePathTestRoot(t *testing.T) string {
 	}
 	return root
 }
+
+// linkedHome builds <link>/home where <link> is a symlink to a real parent, as
+// /home -> /var/home does on image-based Linux desktops, and points HOME at it.
+func linkedHome(t *testing.T) (home string) {
+	t.Helper()
+	realParent := safePathTestRoot(t)
+	if err := os.Mkdir(filepath.Join(realParent, "home"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(safePathTestRoot(t), "link")
+	if err := os.Symlink(realParent, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("creating Windows reparse-point symlink requires local privilege: %v", err)
+		}
+		t.Fatal(err)
+	}
+	home = filepath.Join(link, "home")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	return home
+}
+
+func TestResolveAcceptsLinkInHomeAncestry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows rule keeps refusing reparse points in a profile path")
+	}
+	home := linkedHome(t)
+	if err := os.MkdirAll(filepath.Join(home, ".local", "state"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range []string{home, filepath.Join(home, ".local", "state")} {
+		got, err := Resolve(root, "settings.json")
+		if err != nil || got != filepath.Join(root, "settings.json") {
+			t.Fatalf("Resolve(%q) = %q, %v", root, got, err)
+		}
+	}
+}
+
+func TestResolveStillRejectsLinkBelowHome(t *testing.T) {
+	home := linkedHome(t)
+	outside := safePathTestRoot(t)
+	if err := os.Symlink(outside, filepath.Join(home, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(home, "linked/settings.json"); !errors.Is(err, ErrLinkUnsupported) {
+		t.Fatalf("Resolve through a link below home error = %v, want ErrLinkUnsupported", err)
+	}
+	if _, err := Resolve(filepath.Join(home, "linked"), "settings.json"); !errors.Is(err, ErrLinkUnsupported) {
+		t.Fatalf("Resolve with a root that is a link below home error = %v, want ErrLinkUnsupported", err)
+	}
+}

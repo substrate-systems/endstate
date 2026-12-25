@@ -6,7 +6,6 @@ package commands
 import (
 	"context"
 	"errors"
-	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -43,8 +42,8 @@ func TestStandaloneConfigRestoreEvidencePrefersRealizerAndBrewBeforeDriver(t *te
 	}
 
 	apps := []manifest.App{
-		{ID: "nix-tool", Refs: map[string]string{runtime.GOOS: nixRef}},
-		{ID: "brew-tool", Driver: "brew", Refs: map[string]string{runtime.GOOS: brewRef}},
+		{ID: "nix-tool", Refs: map[string]string{hostOSFn(): nixRef}},
+		{ID: "brew-tool", Driver: "brew", Refs: map[string]string{hostOSFn(): brewRef}},
 	}
 	requestedModules := map[string]*modules.Module{
 		"apps.nix-tool":  {ID: "apps.nix-tool"},
@@ -80,8 +79,8 @@ func TestRealizerEvidenceCurrentFailureDoesNotPoisonBrewOrPathOnlyModules(t *tes
 		versions:  map[string]string{brewRef: "3.1"},
 	}
 	source := newRealizerConfigRestoreEvidenceSource(nixBackend, brewBackend, []manifest.App{
-		{ID: "nix-tool", Refs: map[string]string{runtime.GOOS: nixRef}},
-		{ID: "brew-tool", Driver: "brew", Refs: map[string]string{runtime.GOOS: brewRef}},
+		{ID: "nix-tool", Refs: map[string]string{hostOSFn(): nixRef}},
+		{ID: "brew-tool", Driver: "brew", Refs: map[string]string{hostOSFn(): brewRef}},
 	})
 
 	evidence, err := source.Snapshot(context.Background(), configRestoreDetectionRequest{Modules: map[string]*modules.Module{

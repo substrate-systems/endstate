@@ -64,7 +64,7 @@ func TestSchemaV2SingleFileExcludesMustBeProvablyInapplicable(t *testing.T) {
 		inventory        validationmode.Inventory
 	}{
 		{module: "apps.windows-terminal", scenario: "generation-preferences-g1-97631ba2d2e5", inventory: validationmode.Inventory{AppID: "windows-terminal", Driver: "winget", Ref: "Microsoft.WindowsTerminal", DisplayName: "Windows Terminal", Version: "1.20.11781.0", InitialState: "present"}},
-		{module: "apps.owncloud", scenario: "generation-preferences-g1-1c4479cb88b9", inventory: validationmode.Inventory{AppID: "owncloud", Driver: "winget", Ref: "ownCloud.ownCloudDesktop", DisplayName: "ownCloud", Version: "2.4", InitialState: "present"}},
+		{module: "apps.owncloud", scenario: "generation-ignored-files-g1-e28b80a07e06", inventory: validationmode.Inventory{AppID: "owncloud", Driver: "winget", Ref: "ownCloud.ownCloudDesktop", DisplayName: "ownCloud", Version: "2.4", InitialState: "present"}},
 	}
 	for _, test := range tests {
 		t.Run(test.module, func(t *testing.T) {
@@ -114,9 +114,9 @@ func TestSchemaV2TrackedDirectFixturesCompileFromProduction(t *testing.T) {
 		module, scenario, generation, format string
 	}{
 		{"apps.windows-terminal", "generation-preferences-g1-97631ba2d2e5", "g1", "json"},
-		{"apps.owncloud", "generation-preferences-g1-1c4479cb88b9", "g1", "ini"},
-		{"apps.owncloud", "generation-preferences-g2-899536c068d4", "g2", "ini"},
-		{"apps.studio-one", "generation-preferences-g1-61e9f6f3c254", "g1", "tree"},
+		{"apps.owncloud", "generation-ignored-files-g1-e28b80a07e06", "g1", "file"},
+		{"apps.owncloud", "generation-ignored-files-g2-28fb0dfc61a9", "g2", "file"},
+		{"apps.studio-one", "generation-preferences-g1-a272e7cb5957", "g1", "tree"},
 	}
 	for _, test := range tests {
 		t.Run(test.module+"/"+test.scenario, func(t *testing.T) {
@@ -140,7 +140,7 @@ func TestSchemaV2TrackedDirectFixturesCompileFromProduction(t *testing.T) {
 }
 
 func TestSchemaV2OwnCloudMigrationFixtureCompilesProductionEdge(t *testing.T) {
-	_, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-preferences-g1-to-g2")
+	_, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-ignored-files-g1-to-g2")
 	raw := []byte(`{
 	  "schemaVersion": 1,
 	  "sourceVersion": "2.4",
@@ -149,7 +149,7 @@ func TestSchemaV2OwnCloudMigrationFixtureCompilesProductionEdge(t *testing.T) {
 	    "captureCoordinate": "config.sets[0].generations[0].capture.files[0]",
 	    "restoreCoordinate": "config.sets[0].generations[1].restore[0]",
 	    "kind": "file",
-	    "format": "ini"
+	    "format": "file"
 	  }]
 	}`)
 	digest := sha256.Sum256(raw)
@@ -165,7 +165,7 @@ func TestSchemaV2OwnCloudMigrationFixtureCompilesProductionEdge(t *testing.T) {
 }
 
 func TestSchemaV2TrackedOwnCloudMigrationFixtureBindsSourceTargetAndEdge(t *testing.T) {
-	repo, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-preferences-g1-to-g2")
+	repo, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-ignored-files-g1-to-g2")
 	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
 	if failure != nil {
 		t.Fatalf("compile tracked ownCloud migration fixture: %+v", failure)
@@ -173,15 +173,15 @@ func TestSchemaV2TrackedOwnCloudMigrationFixtureBindsSourceTargetAndEdge(t *test
 	if compiled.Generation.ID != "g1" || compiled.TargetGeneration.ID != "g2" || compiled.Migration == nil ||
 		compiled.Migration.From != "g1" || compiled.Migration.To != "g2" || len(compiled.Migration.Operations) != 1 ||
 		compiled.Migration.Operations[0].Type != "file-move" || len(compiled.Entries) != 1 ||
-		compiled.Entries[0].Capture.Source != `%LOCALAPPDATA%\ownCloud\owncloud.cfg` ||
-		compiled.Entries[0].Restore.Target != `%APPDATA%\ownCloud\owncloud.cfg` ||
+		compiled.Entries[0].Capture.Source != `%LOCALAPPDATA%\ownCloud\sync-exclude.lst` ||
+		compiled.Entries[0].Restore.Target != `%APPDATA%\ownCloud\sync-exclude.lst` ||
 		len(compiled.Entries[0].MigrationValidations) != 1 || len(compiled.Entries[0].TargetValidations) != 1 {
 		t.Fatalf("tracked migration fixture did not bind exact production source/target/edge: %+v", compiled)
 	}
 }
 
 func TestSchemaV2OwnCloudMigrationPlanUsesDistinctProductionHostStates(t *testing.T) {
-	repo, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-preferences-g1-to-g2")
+	repo, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-ignored-files-g1-to-g2")
 	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
 	if failure != nil {
 		t.Fatal(failure)
@@ -195,8 +195,8 @@ func TestSchemaV2OwnCloudMigrationPlanUsesDistinctProductionHostStates(t *testin
 	}
 	local, _ := context.VirtualRoot("LOCALAPPDATA")
 	roaming, _ := context.VirtualRoot("APPDATA")
-	wantSource := filepath.Join(local, "ownCloud", "owncloud.cfg")
-	wantTarget := filepath.Join(roaming, "ownCloud", "owncloud.cfg")
+	wantSource := filepath.Join(local, "ownCloud", "sync-exclude.lst")
+	wantTarget := filepath.Join(roaming, "ownCloud", "sync-exclude.lst")
 	if len(plan.CaptureTargets) != 1 || len(plan.Targets) != 1 ||
 		!strings.EqualFold(plan.CaptureTargets[0].Resolved, wantSource) ||
 		!strings.EqualFold(plan.Targets[0].Resolved, wantTarget) ||
@@ -228,7 +228,7 @@ func TestV2FixtureContentFormatsAreSyntacticallyValid(t *testing.T) {
 }
 
 func TestSchemaV2FixtureCompilerRejectsStaleOrRefabricatedAuthority(t *testing.T) {
-	repo, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-61e9f6f3c254")
+	repo, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-a272e7cb5957")
 	tests := []struct {
 		name       string
 		mutate     func(*validationmatrix.Scenario)
@@ -264,8 +264,124 @@ func TestSchemaV2FixtureCompilerRejectsStaleOrRefabricatedAuthority(t *testing.T
 	}
 }
 
-func TestSchemaV2FixtureCompilerRejectsMissingExtraCoordinatesAndUnwitnessedDeclarations(t *testing.T) {
+// A save that was made with a released definition is captured with that definition and
+// restored with the current one, which has to accept its fingerprint.
+func TestSchemaV2AcceptedSourceCompilesTheReleasedCaptureAndTheCurrentRestore(t *testing.T) {
 	repo, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-61e9f6f3c254")
+	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
+	if failure != nil {
+		t.Fatalf("compile accepted source fixture: %+v", failure)
+	}
+	current := mod.Config.Sets[0].Generations[0]
+	if compiled.SourceModule == nil || compiled.SourceModule.Revision == mod.Revision ||
+		compiled.Generation.Fingerprint != scenario.Expected.Fingerprint || compiled.TargetGeneration.Fingerprint != current.Fingerprint {
+		t.Fatalf("accepted source binding = %+v", compiled)
+	}
+	entry := compiled.Entries[0]
+	if len(entry.Validations) != 1 || entry.Validations[0].Path != "settings/Studio One.settings" ||
+		len(entry.TargetValidations) != 1 || entry.TargetValidations[0].Path != "settings/MusicDevices.settings" {
+		t.Fatalf("source validations = %+v, target validations = %+v", entry.Validations, entry.TargetValidations)
+	}
+	context := fixtureValidationContext(t, mod.ID, scenario.ID)
+	plan, failure := compileV2FixturePlan(context, mod, scenario, compiled, validationmode.Inventory{
+		AppID: "studio-one", Driver: "validation", Ref: "studio-one", DisplayName: "PreSonus Studio One",
+		Version: compiled.Definition.SourceVersion, InitialState: "present",
+	})
+	if failure != nil || plan.CaptureValidations != 1 || plan.Validations != 1 {
+		t.Fatalf("accepted source plan = %+v, %+v", plan, failure)
+	}
+	// The save leaves the files behind that only the released definition excludes, so the
+	// restore does not change them on the target.
+	target := plan.Targets[0]
+	if len(target.Excluded) == 0 || len(target.Excluded[0].CapturePatterns) == 0 || len(target.Excluded[0].RestorePatterns) != 0 {
+		t.Fatalf("exclude witnesses = %+v", target.Excluded)
+	}
+	if failure := plan.Mutate(); failure != nil {
+		t.Fatal(failure)
+	}
+	for _, member := range target.Members {
+		if failure := plan.writeFile(member.Path, member.Captured, target.Coordinate); failure != nil {
+			t.Fatal(failure)
+		}
+	}
+	if failure := plan.CompareCaptured(); failure != nil {
+		t.Fatalf("restored tree: %+v", failure)
+	}
+	if err := os.Remove(target.Excluded[0].Path); err != nil {
+		t.Fatal(err)
+	}
+	if failure := plan.CompareCaptured(); failure == nil || failure.Code != CodeContentMismatch {
+		t.Fatalf("a restore that removes a file of the target was accepted: %+v", failure)
+	}
+
+	refuse := func(name, coordinate, code string, module *modules.Module, change func(map[string]any)) {
+		t.Run(name, func(t *testing.T) {
+			candidate := scenario
+			root := t.TempDir()
+			candidate.Fixture = writeV2SourceFixture(t, repo, root, scenario.Fixture.Path, change)
+			if _, failure := compileV2FixtureAt(root, module, candidate); failure == nil || failure.Coordinate != coordinate || failure.Code != code {
+				t.Fatalf("failure = %+v, want %s at coordinate %q", failure, code, coordinate)
+			}
+		})
+	}
+	unaccepting, err := modules.ParseModuleJSON(mod.CanonicalSnapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unaccepting.Config.Sets[0].Generations[0].AcceptsSourceFingerprints = nil
+	refuse("a source that the current definition does not accept", "sourceModule", CodeGenerationContract, unaccepting, nil)
+	refuse("a changed source", "expected.fingerprint", CodeGenerationContract, mod, func(source map[string]any) {
+		set := source["config"].(map[string]any)["sets"].([]any)[0].(map[string]any)
+		generation := set["generations"].([]any)[0].(map[string]any)
+		generation["capture"].(map[string]any)["excludeGlobs"] = []any{}
+	})
+	refuse("the source of another module", "sourceModule", CodeUnsupportedFixture, mod, func(source map[string]any) {
+		source["id"] = "apps.foreign"
+	})
+}
+
+// writeV2SourceFixture copies a fixture and its released definition into root and
+// lets the test change that definition.
+func writeV2SourceFixture(t *testing.T, repo, root, fixturePath string, change func(map[string]any)) validationmatrix.Fixture {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(fixturePath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition, err := decodeV2Fixture(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(definition.SourceModule)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var source map[string]any
+	if err := json.Unmarshal(manifest.StripJsoncComments(released), &source); err != nil {
+		t.Fatal(err)
+	}
+	if change != nil {
+		change(source)
+	}
+	changed, err := json.Marshal(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{fixturePath: raw, definition.SourceModule: changed} {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digest := sha256.Sum256(raw)
+	return validationmatrix.Fixture{Type: validationmatrix.FixtureDeclarative, Path: fixturePath, SHA256: hex.EncodeToString(digest[:])}
+}
+
+func TestSchemaV2FixtureCompilerRejectsMissingExtraCoordinatesAndUnwitnessedDeclarations(t *testing.T) {
+	repo, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-a272e7cb5957")
 	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
 	if failure != nil {
 		t.Fatal(failure)
@@ -301,7 +417,7 @@ func TestSchemaV2DirectoryExcludeWitnessCannotEscapeFixtureRoot(t *testing.T) {
 }
 
 func TestSchemaV2FixtureCompilerClassifiesBadShapeAndCoordinateAsUnsupported(t *testing.T) {
-	repository, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-61e9f6f3c254")
+	repository, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-a272e7cb5957")
 	compiled, failure := compileV2FixtureAt(repository, mod, scenario)
 	if failure != nil {
 		t.Fatal(failure)
@@ -337,7 +453,7 @@ func TestSchemaV2FixtureCompilerClassifiesBadShapeAndCoordinateAsUnsupported(t *
 }
 
 func TestStudioOneFixtureRequiresExactlyOneDetectorRootAndPortablePathEvidence(t *testing.T) {
-	repo, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-61e9f6f3c254")
+	repo, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-a272e7cb5957")
 	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
 	if failure != nil {
 		t.Fatal(failure)

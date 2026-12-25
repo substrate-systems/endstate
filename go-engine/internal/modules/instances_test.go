@@ -438,6 +438,24 @@ func TestExpandInstancePath_RejectsAbsoluteVolumeUNCAndTraversalCrossPlatform(t 
 	}
 }
 
+func TestFoundByPackageOnly(t *testing.T) {
+	for _, tt := range []struct {
+		detectors string
+		want      bool
+	}{{"package", true}, {"package package", true}, {"path", false}, {"package path", false}, {"desktop", false}, {"", false}} {
+		m := &Module{Config: &ConfigDef{}}
+		for _, kind := range strings.Fields(tt.detectors) {
+			m.Config.InstanceDetectors = append(m.Config.InstanceDetectors, InstanceDetectorDef{Type: kind})
+		}
+		if got := m.FoundByPackageOnly(); got != tt.want {
+			t.Errorf("FoundByPackageOnly with %q = %v", tt.detectors, got)
+		}
+	}
+	if none := (*Module)(nil); none.FoundByPackageOnly() || (&Module{}).FoundByPackageOnly() {
+		t.Error("a module without detectors is found by its package")
+	}
+}
+
 // osMkdir keeps the test setup terse while still exercising real filesystem
 // discovery rather than a mocked glob implementation.
 func osMkdir(path string) error {

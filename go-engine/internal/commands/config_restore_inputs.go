@@ -13,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
@@ -26,6 +27,10 @@ type configRestoreBuildRequest struct {
 	RepoRoot       string
 	RestoreFilter  string
 	RestoreTargets []string
+	// Export is the folder that a restore reads a source from first. It is "" without one.
+	Export string
+	// Catalog is the unfiltered catalogue when the command has it already.
+	Catalog map[string]*modules.Module
 }
 
 // configRestoreInputs is an immutable command-scoped view of all restore
@@ -38,6 +43,9 @@ type configRestoreInputs struct {
 	legacyLanes       []configRestoreLegacyLane
 	ordinaryRestores  []manifest.RestoreEntry
 	targetMappings    map[string]string
+	// selection holds the restore filter and what it needs to select an entry. It is nil
+	// without a filter, because only a filter asks which module owns an entry.
+	selection *restoreEntrySelection
 }
 
 type configRestoreSource struct {
@@ -54,6 +62,7 @@ type configRestoreLegacyLane struct {
 	payloadRoot    string
 	restoreEntries []manifest.RestoreEntry
 	selected       bool
+	reason         planner.ResolutionReason // for a lane that is not selected, instead of the filter
 }
 
 type configRestoreInputErrorDetail struct {
@@ -73,7 +82,8 @@ func emptyConfigRestoreInputs() configRestoreInputs {
 }
 
 // buildConfigRestoreInputs snapshots manifest-owned restore facts without
-// reading bundled module snapshots or current catalog files. Explicit target
+// reading bundled module snapshots. It reads the current catalog only to apply a
+// restore filter to the restore entries. Explicit target
 // mappings are validated against every generation-aware capture before module
 // filtering, then mappings for filtered captures are discarded.
 func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreInputs, *envelope.Error) {
@@ -101,14 +111,19 @@ func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreI
 		if len(request.Manifest.ConfigCaptures) != 0 || len(request.Manifest.LegacyConfigLanes) != 0 {
 			return inputs, invalidConfigRestoreInput("version", "1", "manifest v1 cannot contain v2 config lanes")
 		}
-		if envErr := buildV1ConfigRestoreInputs(&inputs, request.Manifest.Restore, filter); envErr != nil {
+		if envErr := buildV1ConfigRestoreInputs(&inputs, request.Manifest.Restore); envErr != nil {
 			return emptyConfigRestoreInputs(), envErr
 		}
-		return inputs, nil
-	}
-
-	if envErr := buildV2ConfigRestoreInputs(&inputs, request, mappings, filter); envErr != nil {
+	} else if envErr := buildV2ConfigRestoreInputs(&inputs, request, mappings, filter); envErr != nil {
 		return emptyConfigRestoreInputs(), envErr
+	}
+	if len(filter) > 0 && len(request.Manifest.Restore)+len(request.Manifest.ConfigCaptures) > 0 {
+		inputs.selection = &restoreEntrySelection{
+			filter: filter, owners: newRestoreEntryOwners(hostCatalog(request.Catalog, request.RepoRoot), request.ManifestPath, request.Export),
+		}
+		if len(request.Manifest.Restore) > 0 {
+			inputs.selection.apply(&inputs)
+		}
 	}
 	return inputs, nil
 }
@@ -116,7 +131,6 @@ func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreI
 func buildV1ConfigRestoreInputs(
 	inputs *configRestoreInputs,
 	restores []manifest.RestoreEntry,
-	filter map[string]struct{},
 ) *envelope.Error {
 	grouped := make(map[string][]manifest.RestoreEntry)
 	for index, entry := range restores {
@@ -145,7 +159,7 @@ func buildV1ConfigRestoreInputs(
 			moduleID:       moduleID,
 			configSetID:    "legacy",
 			restoreEntries: cloneConfigRestoreEntries(grouped[moduleID]),
-			selected:       configRestoreFilterIncludes(filter, moduleID),
+			selected:       true,
 		})
 	}
 	return nil
@@ -185,7 +199,7 @@ func buildV2ConfigRestoreInputs(
 						Platform: evidence.Platform, Ref: evidence.Ref, Driver: evidence.Driver,
 					},
 				},
-				Generation: capture.SourceGeneration, GenerationFingerprint: capture.SourceGenerationFingerprint,
+				SourcePlatform: capture.SourcePlatform, Generation: capture.SourceGeneration, GenerationFingerprint: capture.SourceGenerationFingerprint,
 				ModuleRevision: capture.CaptureModule.ContentHash, CaptureModuleSchemaVersion: capture.CaptureModule.SchemaVersion,
 			},
 			payloadRoot:     payloadRoot,
@@ -265,7 +279,7 @@ func buildV2ConfigRestoreInputs(
 		return allLanes[left].moduleID < allLanes[right].moduleID
 	})
 	for index := range allLanes {
-		allLanes[index].selected = configRestoreFilterIncludes(filter, allLanes[index].moduleID)
+		allLanes[index].selected = true
 		inputs.legacyLanes = append(inputs.legacyLanes, allLanes[index])
 	}
 	return nil
@@ -321,6 +335,39 @@ func parseConfigRestoreFilter(value string) map[string]struct{} {
 	return result
 }
 
+// CheckRestoreFilter refuses a restore filter that was given and names nothing. It would
+// otherwise run as a restore without a filter, which restores everything.
+func CheckRestoreFilter(value string) *envelope.Error {
+	if len(parseConfigRestoreFilter(value)) > 0 {
+		return nil
+	}
+	return envelope.NewError(envelope.ErrManifestValidationError, "--restore-filter names nothing to restore.").
+		WithRemediation("Name one or more modules, separated by commas, for example --restore-filter apps.git,apps.vscode. To restore everything, leave the flag out.")
+}
+
+// manifestEntriesWord selects, in a restore filter, what the manifest itself declares
+// and no module owns.
+const manifestEntriesWord = "_manifest"
+
+// leavesOutManifestEntries reports whether a restore filter was given without the word
+// that selects what belongs to no module.
+func leavesOutManifestEntries(restoreFilter string) bool {
+	filter := parseConfigRestoreFilter(restoreFilter)
+	_, named := filter[manifestEntriesWord]
+	return len(filter) > 0 && !named
+}
+
+// leaveOutHomeManager takes the homeManager configuration out of a manifest when a
+// restore filter does not select it, and reports whether it did. Nothing after this
+// step then prepares, evaluates, activates or verifies that configuration.
+func leaveOutHomeManager(mf *manifest.Manifest, restoreFilter string) bool {
+	if mf.HomeManager == nil || !leavesOutManifestEntries(restoreFilter) {
+		return false
+	}
+	mf.HomeManager = nil
+	return true
+}
+
 func configRestoreFilterIncludes(filter map[string]struct{}, moduleID string) bool {
 	if len(filter) == 0 {
 		return true
@@ -366,4 +413,46 @@ func invalidConfigRestoreInputWithCapture(captureID, field, value, reason string
 	return envelope.NewError(envelope.ErrManifestValidationError, "Invalid configuration restore input.").
 		WithDetail(configRestoreInputErrorDetail{CaptureID: captureID, Field: field, Value: value, Reason: reason}).
 		WithRemediation("Use a manifest loaded and validated by Endstate, and keep every payload root inside the manifest directory without links or traversal.")
+}
+
+// unknownRestoreFilterModules returns the filter entries that name no module of
+// the catalog, so a misspelt --restore-filter is reported instead of silently
+// scoping a check to nothing. An empty catalog returns none: it says nothing
+// about the entries.
+func unknownRestoreFilterModules(value string, catalog map[string]*modules.Module) []string {
+	if len(catalog) == 0 {
+		return nil
+	}
+	var unknown []string
+	for item := range parseConfigRestoreFilter(value) {
+		known := item == manifestEntriesWord
+		for id := range catalog {
+			if configRestoreFilterIncludes(map[string]struct{}{item: {}}, id) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			unknown = append(unknown, item)
+		}
+	}
+	sort.Strings(unknown)
+	return unknown
+}
+
+// restoreFilterWarnings warns for each --restore-filter entry that names no
+// module. The platform filter decides which modules run, not which names are
+// modules, so entries are checked against the unfiltered catalog. A run that
+// loaded none checks nothing: the filtered catalog drops modules whose names
+// are valid, such as the Linux settings of a schema-v1 module.
+func restoreFilterWarnings(filter string, unfiltered map[string]*modules.Module) []CommandWarning {
+	var warnings []CommandWarning
+	for _, id := range unknownRestoreFilterModules(filter, unfiltered) {
+		warnings = append(warnings, CommandWarning{
+			Code:     WarningRestoreFilterUnknownModule,
+			Message:  "--restore-filter names " + id + ", which is not a module in the catalog, so it scopes no check.",
+			ModuleID: id,
+		})
+	}
+	return warnings
 }

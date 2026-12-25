@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.yt-dlp",
-  "moduleRevision": "b3b2e5c68dc30eeaa688282aecf7016bd09adeb633b02f903e29c8745b64cbbd",
+  "moduleRevision": "d29dee3da1b3f6155c6560e908eb8fef37e4b4b5aa0aa47b3f925ccdf1ef9612",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

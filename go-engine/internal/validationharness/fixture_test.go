@@ -76,16 +76,17 @@ func TestFixturePlanDeterministicFilesDirectoriesOptionalAndExclusion(t *testing
 	}
 }
 
-func TestProductionDolphinAutoFixtureUsesDirectoriesAndBindsNestedVerifier(t *testing.T) {
+func productionFixturePlan(t *testing.T, moduleID string) (*modules.Module, *FixturePlan) {
+	t.Helper()
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := catalog.Modules["apps.dolphin-emulator"]
-	record := catalog.Records["apps.dolphin-emulator"]
+	mod := catalog.Modules[moduleID]
+	record := catalog.Records[moduleID]
 	if mod == nil || len(record.Synthetic.Scenarios) != 1 {
-		t.Fatalf("Dolphin catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
+		t.Fatalf("%s catalog authority = module=%+v scenarios=%+v", moduleID, mod, record.Synthetic.Scenarios)
 	}
 	scenario := record.Synthetic.Scenarios[0]
 	definitions, failure := compileFixtureDefinitionsAt(repo, mod, scenario)
@@ -96,52 +97,38 @@ func TestProductionDolphinAutoFixtureUsesDirectoriesAndBindsNestedVerifier(t *te
 	if failure != nil {
 		t.Fatal(failure)
 	}
-	if len(plan.Targets) != 8 {
-		t.Fatalf("Dolphin targets = %d, want 8", len(plan.Targets))
-	}
-	globalOnlyOwners := 0
-	for _, target := range plan.Targets {
-		if len(target.CaptureExcluded) != 0 {
-			globalOnlyOwners++
+	return mod, plan
+}
+
+// Dolphin names the files that it takes from Config, so its verifier checks the
+// folder itself. No target may cover that folder, or an unnamed file travels.
+func TestProductionDolphinAutoFixtureNamesTheFilesOfConfig(t *testing.T) {
+	_, plan := productionFixturePlan(t, "apps.dolphin-emulator")
+	files, directories := 0, 0
+	for index, target := range plan.Targets {
+		if target.Directory {
+			directories++
+		} else {
+			files++
 		}
-		if target.Authored != `%USERPROFILE%\Documents\Dolphin Emulator\Config` {
-			continue
+		if strings.HasSuffix(target.Authored, `\Config`) {
+			t.Fatalf("Dolphin takes the whole Config folder: %+v", target)
 		}
-		if len(target.RestoreExcluded) != 0 || len(target.OverlappingExcluded) != 2 {
-			t.Fatalf("Dolphin legacy Config exclusions = capture:%+v restore:%+v overlap:%+v", target.CaptureExcluded, target.RestoreExcluded, target.OverlappingExcluded)
-		}
-		for _, witness := range target.OverlappingExcluded {
-			if len(witness.CapturePatterns) == 0 || len(witness.RestorePatterns) == 0 {
-				t.Fatalf("Dolphin legacy Config witness lacks global capture and restore roles: %+v", witness)
+		for other := range plan.Targets[:index] {
+			if fixtureTargetRootsOverlap(target.Resolved, plan.Targets[other].Resolved) {
+				t.Fatalf("Dolphin fixture target roots overlap: %q and %q", target.Resolved, plan.Targets[other].Resolved)
 			}
 		}
 	}
-	if globalOnlyOwners != 1 {
-		t.Fatalf("Dolphin global-only capture witness owners = %d, want 1", globalOnlyOwners)
+	if files != 18 || directories != 8 {
+		t.Fatalf("Dolphin targets = %d files and %d directories, want 18 and 8", files, directories)
 	}
 	if failure := plan.MaterializeCaptured(); failure != nil {
 		t.Fatal(failure)
 	}
-	for _, target := range plan.Targets {
-		if !target.Directory {
-			t.Fatalf("Dolphin %s is not a deterministic directory fixture", target.Coordinate)
-		}
-		if target.Authored != `%APPDATA%\Dolphin Emulator\Config` {
-			continue
-		}
-		if !target.Directory || target.PayloadPath != filepath.Join(target.Resolved, "Dolphin.ini") {
-			t.Fatalf("Dolphin Config target = %+v, want nested verifier directory payload", target)
-		}
-		info, err := os.Stat(target.PayloadPath)
-		if err != nil || !info.Mode().IsRegular() {
-			t.Fatalf("Dolphin nested verifier payload = %v, %v; want regular file", info, err)
-		}
-		return
-	}
-	t.Fatal("Dolphin Config capture target is absent")
 }
 
-func TestProductionClinkAutoFixtureUsesOneDirectoryAndOverlappingExclusions(t *testing.T) {
+func TestProductionClinkAutoFixtureUsesOneDirectoryAndItsExclusions(t *testing.T) {
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
 	if err != nil {
@@ -171,96 +158,61 @@ func TestProductionClinkAutoFixtureUsesOneDirectoryAndOverlappingExclusions(t *t
 	if !target.Directory || target.Authored != `%LOCALAPPDATA%\clink` || target.PayloadPath != filepath.Join(target.Resolved, "clink_settings") {
 		t.Fatalf("Clink target = %+v", target)
 	}
-	if len(target.CaptureExcluded) != 0 || len(target.RestoreExcluded) != 0 || len(target.OverlappingExcluded) != 2 {
+	if len(target.CaptureExcluded) != len(mod.Capture.ExcludeGlobs) || len(target.RestoreExcluded)+len(target.OverlappingExcluded) != 0 {
 		t.Fatalf("Clink exclusions = capture:%+v restore:%+v overlap:%+v", target.CaptureExcluded, target.RestoreExcluded, target.OverlappingExcluded)
 	}
-	for _, witness := range target.OverlappingExcluded {
-		if len(witness.CapturePatterns) == 0 || len(witness.RestorePatterns) == 0 {
-			t.Fatalf("Clink overlapping witness = %+v", witness)
-		}
-	}
 }
 
-func TestProductionWinampAutoFixtureHasNoRedundantMilkdropTargetOrOverlap(t *testing.T) {
+func TestProductionRipgrepSchemaV3WindowsFixtureMapsEngineCoordinates(t *testing.T) {
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := catalog.Modules["apps.winamp"]
-	record := catalog.Records["apps.winamp"]
-	if mod == nil || len(record.Synthetic.Scenarios) != 1 {
-		t.Fatalf("Winamp catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
+	mod := catalog.Modules["apps.ripgrep"]
+	record := catalog.Records["apps.ripgrep"]
+	if mod == nil || mod.SourceSchemaVersion != 3 || mod.Platform != "windows" || len(record.Synthetic.Scenarios) != 1 {
+		t.Fatalf("ripgrep catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
 	}
 	scenario := record.Synthetic.Scenarios[0]
-	definitions, failure := compileFixtureDefinitionsAt(repo, mod, scenario)
+	plan, failure := compileCaptureContractAt(repo, mod, scenario)
 	if failure != nil {
 		t.Fatal(failure)
 	}
-	plan, failure := compileFixturePlan(fixtureValidationContext(t, mod.ID, scenario.ID), mod, scenario, definitions)
-	if failure != nil {
-		t.Fatal(failure)
-	}
-	if len(plan.Targets) != 8 {
-		t.Fatalf("Winamp targets = %d, want 8", len(plan.Targets))
-	}
-	for index, target := range plan.Targets {
-		if target.Authored == `%APPDATA%\Winamp\Plugins\milk2.ini` {
-			t.Fatalf("Winamp target retains redundant Milkdrop = %+v", target)
+	validationContext := fixtureValidationContext(t, mod.ID, scenario.ID)
+	for index := range plan.Targets {
+		resolved, err := validationContext.ResolveHostPath(plan.Targets[index].AuthoredSource, validationmode.HostPathPolicy{})
+		if err != nil {
+			t.Fatal(err)
 		}
-		for other := range plan.Targets[:index] {
-			if fixtureTargetRootsOverlap(target.Resolved, plan.Targets[other].Resolved) {
-				t.Fatalf("Winamp fixture target roots overlap: %q and %q", target.Resolved, plan.Targets[other].Resolved)
-			}
+		plan.Targets[index].Resolved = resolved
+	}
+	if len(plan.Targets) != 2 {
+		t.Fatalf("ripgrep fixture targets = %+v, want two", plan.Targets)
+	}
+	profile, _ := validationContext.VirtualRoot("USERPROFILE")
+	appData, _ := validationContext.VirtualRoot("APPDATA")
+	want := map[string]string{
+		"${home}/.ripgreprc":                filepath.Join(profile, ".ripgreprc"),
+		"${windows.appdata}/ripgrep/config": filepath.Join(appData, "ripgrep", "config"),
+	}
+	for _, target := range plan.Targets {
+		if target.Resolved != want[target.AuthoredSource] {
+			t.Fatalf("ripgrep fixture target %q resolved to %q, want %q", target.AuthoredSource, target.Resolved, want[target.AuthoredSource])
 		}
-	}
-
-	wantCachePatterns := []string{
-		`**\main.dat`, `**\main.idx`, `**\recent.dat`, `**\recent.idx`,
-		`**\met*.vmd`, `**\Cache\**`, `**\*.log`, `**\Temp\**`,
-	}
-	if !exactStrings(mod.Capture.ExcludeGlobs, wantCachePatterns) {
-		t.Fatalf("Winamp capture exclusions = %v, want precise cache patterns %v", mod.Capture.ExcludeGlobs, wantCachePatterns)
-	}
-	for _, relative := range []string{"ml/settings.ini", "ml/theme.xml"} {
-		for _, pattern := range mod.Capture.ExcludeGlobs {
-			matched, err := bundle.ConfigPathMatchesExcludeGlob(relative, pattern)
-			if err != nil {
-				t.Fatalf("Winamp capture pattern %q is invalid: %v", pattern, err)
-			}
-			if matched {
-				t.Fatalf("Winamp capture pattern %q suppresses non-cache path %q", pattern, relative)
-			}
-		}
-	}
-	for _, relative := range []string{"ml/main.dat", "ml/recent.idx", "ml/metadata.vmd"} {
-		matched := false
-		for _, pattern := range mod.Capture.ExcludeGlobs {
-			if ok, err := bundle.ConfigPathMatchesExcludeGlob(relative, pattern); err == nil && ok {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			t.Fatalf("Winamp capture keeps known cache path %q", relative)
-		}
-	}
-	pluginsRestore := mod.Restore[len(mod.Restore)-1]
-	if pluginsRestore.Target != `%APPDATA%\Winamp\Plugins` || !exactStrings(pluginsRestore.Exclude, wantCachePatterns) {
-		t.Fatalf("Winamp Plugins restore exclusions = target:%q patterns:%v, want %v", pluginsRestore.Target, pluginsRestore.Exclude, wantCachePatterns)
 	}
 }
 
-func TestProductionWaveLinkV1ArtifactFlattensNestedDestination(t *testing.T) {
+func TestProductionKodiV1ArtifactFlattensNestedDestination(t *testing.T) {
 	repo := productionLiveRepoRoot(t)
 	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := catalog.Modules["apps.wave-link"]
-	record := catalog.Records["apps.wave-link"]
+	mod := catalog.Modules["apps.kodi"]
+	record := catalog.Records["apps.kodi"]
 	if mod == nil || len(record.Synthetic.Scenarios) != 1 {
-		t.Fatalf("Wave Link catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
+		t.Fatalf("Kodi catalog authority = module=%+v scenarios=%+v", mod, record.Synthetic.Scenarios)
 	}
 	scenario := record.Synthetic.Scenarios[0]
 	definitions, failure := compileFixtureDefinitionsAt(repo, mod, scenario)
@@ -272,21 +224,21 @@ func TestProductionWaveLinkV1ArtifactFlattensNestedDestination(t *testing.T) {
 		t.Fatal(failure)
 	}
 	for _, target := range plan.Targets {
-		if target.Destination != "apps/wave-link/WaveLink3/Backup" {
+		if target.Destination != "apps/kodi/userdata/keymaps" {
 			continue
 		}
-		if got, want := v1ArtifactPayloadPath(mod.ID, target.Destination), "configs/wave-link/Backup"; got != want {
+		if got, want := v1ArtifactPayloadPath(mod.ID, target.Destination), "configs/kodi/keymaps"; got != want {
 			t.Fatalf("flattened v1 payload root = %q, want %q", got, want)
 		}
-		if got, want := v1RestoreSource(mod.ID, target.Destination), "./configs/wave-link/Backup"; got != want {
+		if got, want := v1RestoreSource(mod.ID, target.Destination), "./configs/kodi/keymaps"; got != want {
 			t.Fatalf("rewritten v1 restore source = %q, want %q", got, want)
 		}
-		if got, ok := targetArtifactPayloadName(mod.ID, target); !ok || got != "configs/wave-link/Backup/"+fixturePayloadName {
-			t.Fatalf("Wave Link artifact member = %q, %t", got, ok)
+		if got, ok := targetArtifactPayloadName(mod.ID, target); !ok || got != "configs/kodi/keymaps/"+fixturePayloadName {
+			t.Fatalf("Kodi artifact member = %q, %t", got, ok)
 		}
 		return
 	}
-	t.Fatal("Wave Link Backup capture target is absent")
+	t.Fatal("Kodi keymaps capture target is absent")
 }
 
 func TestFixtureComparisonDetectsContentMismatch(t *testing.T) {
@@ -588,15 +540,13 @@ func TestProductionCatalogCaptureExcludesRetainNonExcludedAncestors(t *testing.T
 	}
 	for _, test := range []struct {
 		moduleID, retained string
-		allowRegistry      bool
 	}{
-		{moduleID: "apps.acrobat-reader", retained: "Security", allowRegistry: true},
 		{moduleID: "apps.heidisql", retained: "HeidiSQL"},
 	} {
 		t.Run(test.moduleID, func(t *testing.T) {
 			mod := catalog.Modules[test.moduleID]
 			scenario := catalog.Records[test.moduleID].Synthetic.Scenarios[0]
-			definitions, failure := compileFilesystemFixtureDefinitions(mod, scenario, test.allowRegistry)
+			definitions, failure := compileFilesystemFixtureDefinitions(mod, scenario, false)
 			if failure != nil {
 				t.Fatal(failure)
 			}
@@ -790,30 +740,30 @@ func TestCompileFixtureDefinitionsRejectsWildcardAuthoredOperationsBeforePlannin
 	if err != nil {
 		t.Fatal(err)
 	}
-	betterbird := catalog["apps.betterbird"]
-	if betterbird == nil {
-		t.Fatal("apps.betterbird is absent from catalog")
+	photoLab, blender := catalog["apps.dxo-photolab"], catalog["apps.blender"]
+	if photoLab == nil || blender == nil {
+		t.Fatal("apps.dxo-photolab or apps.blender is absent from catalog")
 	}
-	betterbirdCaptureWildcard := *betterbird
-	betterbirdCaptureWildcard.Restore = append([]modules.RestoreDef(nil), betterbird.Restore...)
-	betterbirdCaptureWildcard.Restore[0].Target = strings.Replace(betterbirdCaptureWildcard.Restore[0].Target, "*.default-release", "default-release", 1)
-	betterbirdCapture := *betterbird.Capture
-	betterbirdCapture.Files = append([]modules.CaptureFile(nil), betterbird.Capture.Files...)
-	betterbirdCapture.Files[0].Source = strings.Replace(betterbirdCapture.Files[0].Source, "*.default-release", "?.default-release", 1)
-	betterbirdCaptureWildcard.Capture = &betterbirdCapture
-	blenderCharacterClass := *catalog["apps.blender"]
-	blenderCharacterClass.Verify = append([]modules.VerifyDef(nil), blenderCharacterClass.Verify...)
-	blenderCharacterClass.Verify[0].Path = strings.Replace(blenderCharacterClass.Verify[0].Path, "Blender*", "Blender[0-9]", 1)
+	photoLabCaptureWildcard := *photoLab
+	photoLabCaptureWildcard.Restore = append([]modules.RestoreDef(nil), photoLab.Restore...)
+	for index := range photoLabCaptureWildcard.Restore {
+		photoLabCaptureWildcard.Restore[index].Target = strings.Replace(photoLabCaptureWildcard.Restore[index].Target, "PhotoLab*", "PhotoLab", 1)
+	}
+	blenderVerifying := func(path string) *modules.Module {
+		module := *blender
+		module.Verify = []modules.VerifyDef{{Type: "file-exists", Path: path}}
+		return &module
+	}
 
 	for _, test := range []struct {
 		name       string
 		module     *modules.Module
 		coordinate string
 	}{
-		{name: "Betterbird restore target", module: betterbird, coordinate: "restore[0].target"},
-		{name: "Betterbird capture source", module: &betterbirdCaptureWildcard, coordinate: "capture.files[0].source"},
-		{name: "Blender file verifier", module: catalog["apps.blender"], coordinate: "verify[0].path"},
-		{name: "Blender file verifier character class", module: &blenderCharacterClass, coordinate: "verify[0].path"},
+		{name: "PhotoLab restore target", module: photoLab, coordinate: "restore[0].target"},
+		{name: "PhotoLab capture source", module: &photoLabCaptureWildcard, coordinate: "capture.files[0].source"},
+		{name: "Blender file verifier", module: blenderVerifying(`%ProgramFiles%\Blender Foundation\Blender*\blender.exe`), coordinate: "verify[0].path"},
+		{name: "Blender file verifier character class", module: blenderVerifying(`%ProgramFiles%\Blender Foundation\Blender[0-9]\blender.exe`), coordinate: "verify[0].path"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, failure := compileFixtureDefinitions(test.module, fixtureScenario())
@@ -1003,4 +953,26 @@ func fixtureTargetTopologyModuleJSON(first, second string) string {
     {"source":%q,"dest":"apps/fixture/second"}
   ]}
 }`, first, second, first, second)
+}
+
+// A folder with include globs takes only the files that they name, so the
+// fixture must have such a name.
+func TestIncludedFixtureNameTravelsFromItsFolder(t *testing.T) {
+	for _, c := range []struct {
+		globs []string
+		want  string
+	}{
+		{nil, "endstate-validation-fixture.txt"},
+		{[]string{"*.lua", "*.toml"}, "endstate-validation-fixture.lua"},
+		{[]string{"themes/**/*.xml"}, "themes/endstate-validation-fixture.xml"},
+		{[]string{"**/lib/*.py"}, "lib/endstate-validation-fixture.py"},
+		{[]string{"[", "init.lua"}, "init.lua"},
+	} {
+		if got, ok := includedFixtureName(c.globs); !ok || got != c.want {
+			t.Errorf("includedFixtureName(%q) = %q, %v, want %q", c.globs, got, ok, c.want)
+		}
+	}
+	if got, ok := includedFixtureName([]string{"["}); ok {
+		t.Errorf("a list that names nothing gave %q", got)
+	}
 }

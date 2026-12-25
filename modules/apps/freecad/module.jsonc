@@ -17,18 +17,10 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\FreeCAD\\user.cfg" }
+    { "type": "file-exists", "path": "%APPDATA%\\FreeCAD" }
   ],
 
   "restore": [
-    {
-      // User-related application data: all GUI/tool preferences
-      "type": "copy",
-      "source": "./payload/apps/freecad/user.cfg",
-      "target": "%APPDATA%\\FreeCAD\\user.cfg",
-      "backup": true,
-      "optional": true
-    },
     {
       // Application-related data (paths, plugin registry, last-run metadata)
       "type": "copy",
@@ -43,20 +35,14 @@
       "source": "./payload/apps/freecad/Macro",
       "target": "%APPDATA%\\FreeCAD\\Macro",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\*.log",
-        "**\\*.tmp",
-        "**\\Cache\\**"
-      ]
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\FreeCAD\\user.cfg", "dest": "apps/freecad/user.cfg", "optional": true },
       { "source": "%APPDATA%\\FreeCAD\\system.cfg", "dest": "apps/freecad/system.cfg", "optional": true },
-      { "source": "%APPDATA%\\FreeCAD\\Macro", "dest": "apps/freecad/Macro", "optional": true }
+      { "source": "%APPDATA%\\FreeCAD\\Macro", "dest": "apps/freecad/Macro", "optional": true, "includeGlobs": ["*.FCMacro", "*.FCScript", "*.py", "*.ui", "*.qss", "*.svg", "*.png", "*.xpm", "*.ico"] }
     ],
     "excludeGlobs": [
       // Installed workbenches/addons - large reinstallable package trees, not portable settings
@@ -67,11 +53,19 @@
       "**\\*.log",
       "**\\*.tmp",
       "**\\*.lock",
-      "**\\.git\\**",
       "**\\__pycache__\\**",
       "**\\*.pyc"
     ]
   },
 
-  "notes": "Captures FreeCAD file-based settings under %APPDATA%\\FreeCAD: user.cfg (preferences), system.cfg (application data), and the user Macro\\ directory. Excludes the Mod\\ addon/workbench tree (large reinstallable packages via the Addon Manager, not portable settings) plus caches, logs, thumbnails, and Python bytecode. No credentials or tokens are stored. Confidence: high - config paths confirmed by official FreeCAD documentation (Start_up_and_Configuration, FAQ wiki) and multiple independent sources."
+  "secrets": {
+    "files": [
+      // accessToken in the group of the Ondsel add-on; add-ons share this file
+      "%APPDATA%\\FreeCAD\\user.cfg"
+    ],
+    "warning": "user.cfg holds the options of FreeCAD and of every add-on, and an add-on can keep the token of an account there. It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the application data (system.cfg) and the macros (Macro) of FreeCAD from %APPDATA%\\FreeCAD. The options file user.cfg is not captured, because add-ons keep their options in it, also the token of an account (accessToken of the Ondsel add-on). Set the options again on a new PC. The add-ons in Mod come back through the Addon Manager. Caches, logs and thumbnails are excluded. From the folder Macro only macros (.FCMacro, .FCScript, .py), dialogs and icons travel. Every other file there stays behind, because a macro can keep a login beside itself. Confidence: high - FreeCAD documentation for the files, and the source of the add-on for the token."
 }

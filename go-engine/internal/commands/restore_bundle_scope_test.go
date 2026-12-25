@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
-	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 // bundleShapedManifest mimics what the bundle rewrite writes: restore entries
@@ -40,11 +39,8 @@ func bundleShapedManifest(withProvenance bool) *manifest.Manifest {
 // bundle-provenance fix.
 //
 // Restore input building sends an entry with an empty FromModule to
-// `ordinaryRestores`, which is converted with an empty filter and is never
-// touched by --only scoping. Entries carrying provenance instead group into
-// legacy lanes keyed by module, which both --restore-filter and --only can
-// scope. Without provenance a shared bundle restores every module's config
-// regardless of what the recipient selected.
+// `ordinaryRestores`, where only its source path says to --only whose it is.
+// Entries carrying provenance instead group into legacy lanes keyed by module.
 func TestBundleRestoreEntries_RouteToScopableLanes(t *testing.T) {
 	t.Run("with provenance: scopable lanes", func(t *testing.T) {
 		runtime, err := newConfigRestoreRuntime(configRestoreBuildRequest{
@@ -77,7 +73,7 @@ func TestBundleRestoreEntries_RouteToScopableLanes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("newConfigRestoreRuntime: %v", err)
 		}
-		// This is the defect: no lanes to scope, everything in the unfiltered bucket.
+		// This is the defect: no lanes, everything in the bucket without a module.
 		if len(runtime.inputs.legacyLanes) != 0 {
 			t.Errorf("expected no lanes without provenance, got %d", len(runtime.inputs.legacyLanes))
 		}
@@ -102,7 +98,7 @@ func TestScopeConfigRestoreRuntimeForOnly_DeselectsUnmatchedLanes(t *testing.T) 
 	}
 
 	// --only git-git resolves to just the git module.
-	scopeConfigRestoreRuntimeForOnly(runtime, []*modules.Module{{ID: "apps.git"}})
+	scopeConfigRestoreRuntimeForOnly(runtime, onlySettings{modules: map[string]bool{"apps.git": true}})
 
 	var gitSelected, vscodeSelected bool
 	for _, lane := range runtime.inputs.legacyLanes {

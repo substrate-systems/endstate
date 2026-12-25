@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.mediamonkey",
-  "moduleRevision": "d9cdfcdd78a51a2ee7994174ec3d1eff25eff6045c11949ddf3ed55372654904",
+  "moduleRevision": "3e3a4b94a48f44ea271480e61f92a3f5affa4e484a6c613c8f3d4057b4f27b15",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

@@ -1,0 +1,24 @@
+{
+  "id": "apps.bitwarden-cli",
+  "displayName": "Bitwarden CLI",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["Bitwarden.CLI"],
+    "exe": ["bw.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "bw" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "bitwarden-cli" }
+    }
+  }
+}

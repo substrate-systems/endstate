@@ -14,20 +14,10 @@
   },
 
   "verify": [
-    // Default memstick is Documents\PPSSPP because installed builds live in Program Files (non-writable),
-    // so PPSSPP falls back to the user's Documents folder for its memory stick.
-    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM\\ppsspp.ini" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM" }
   ],
 
   "restore": [
-    {
-      // Main config: graphics, sound, system params, control layout, CPU/JIT, speed hacks
-      "type": "copy",
-      "source": "./payload/apps/ppsspp/ppsspp.ini",
-      "target": "%USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM\\ppsspp.ini",
-      "backup": true,
-      "optional": true
-    },
     {
       // Controller / input button mappings
       "type": "copy",
@@ -40,7 +30,6 @@
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM\\ppsspp.ini", "dest": "apps/ppsspp/ppsspp.ini", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM\\controls.ini", "dest": "apps/ppsspp/controls.ini", "optional": true }
     ],
     "excludeGlobs": [
@@ -59,5 +48,14 @@
     ]
   },
 
-  "notes": "Captures PPSSPP settings (ppsspp.ini = graphics/sound/system/CPU; controls.ini = controller mappings) from the default Windows memstick at %USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM\\. Game ROMs, save data, save states, shader cache, replacement textures, cheats, and screenshots are excluded. PPSSPP is INI-file based with no HKCU registry settings; no credentials are stored. If the user runs a portable build, the memstick lives next to the executable instead and is not captured. Confidence: high - PSP/SYSTEM/{ppsspp.ini,controls.ini} confirmed by official PPSSPP forum directories guide and FAQ plus independent community sources."
+  "secrets": {
+    "files": [
+      // XmbLockPassword and the other secret options
+      "%USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM\\ppsspp.ini"
+    ],
+    "warning": "ppsspp.ini can hold a password in plain text (XmbLockPassword). It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the controller mappings (controls.ini) of PPSSPP from %USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM. The options file ppsspp.ini is not captured, because it can hold a password (XmbLockPassword). Set the options again on a new PC. Games, save data, save states, caches, textures, cheats and screenshots are excluded. A portable build keeps its files beside the program and is not captured. Confidence: high - PPSSPP source (Core/Config.cpp) and the directory guide of the project."
 }

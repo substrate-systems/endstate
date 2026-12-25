@@ -4,8 +4,11 @@
 package commands
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -109,7 +112,7 @@ func TestFilterAppsByOnly_AllUnknown(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// validateOnly unit tests
+// limitToOnly unit tests
 // ---------------------------------------------------------------------------
 
 func makeManifestWith(ids ...string) *manifest.Manifest {
@@ -120,33 +123,22 @@ func makeManifestWith(ids ...string) *manifest.Manifest {
 	return &manifest.Manifest{Apps: apps}
 }
 
-func TestValidateOnly_Disabled_ReturnsNil(t *testing.T) {
-	mf := makeManifestWith("git", "vscode")
-	ids, err := validateOnly(ApplyFlags{Only: ""}, mf)
-	if err != nil {
-		t.Fatalf("validateOnly disabled: got error %v, want nil", err)
-	}
-	if ids != nil {
-		t.Errorf("validateOnly disabled: got ids %v, want nil", ids)
-	}
-}
-
-func TestValidateOnly_BlankValue_Rejected(t *testing.T) {
+func TestLimitToOnly_BlankValue_Rejected(t *testing.T) {
 	mf := makeManifestWith("git")
-	_, err := validateOnly(ApplyFlags{Only: "  ,  , "}, mf)
+	_, _, err := limitToOnly(mf, onlyRequest{ids: "  ,  , "})
 	if err == nil {
-		t.Fatal("validateOnly blank value: want error, got nil")
+		t.Fatal("limitToOnly blank value: want error, got nil")
 	}
 	if err.Code != envelope.ErrManifestValidationError {
 		t.Errorf("error code = %q, want MANIFEST_VALIDATION_ERROR", err.Code)
 	}
 }
 
-func TestValidateOnly_UnknownID_NamesIt(t *testing.T) {
+func TestLimitToOnly_UnknownID_NamesIt(t *testing.T) {
 	mf := makeManifestWith("git", "vscode")
-	_, err := validateOnly(ApplyFlags{Only: "git,not-a-real-id"}, mf)
+	_, _, err := limitToOnly(mf, onlyRequest{ids: "git,not-a-real-id"})
 	if err == nil {
-		t.Fatal("validateOnly unknown id: want error, got nil")
+		t.Fatal("limitToOnly unknown id: want error, got nil")
 	}
 	if err.Code != envelope.ErrManifestValidationError {
 		t.Errorf("error code = %q, want MANIFEST_VALIDATION_ERROR", err.Code)
@@ -167,25 +159,25 @@ func TestValidateOnly_UnknownID_NamesIt(t *testing.T) {
 	}
 }
 
-func TestValidateOnly_OnlyPrune_Rejected(t *testing.T) {
+func TestLimitToOnly_OnlyPrune_Rejected(t *testing.T) {
 	mf := makeManifestWith("git", "vscode")
-	_, err := validateOnly(ApplyFlags{Only: "git", Prune: true}, mf)
+	_, _, err := limitToOnly(mf, onlyRequest{ids: "git", prune: true})
 	if err == nil {
-		t.Fatal("validateOnly only+prune: want error, got nil")
+		t.Fatal("limitToOnly only+prune: want error, got nil")
 	}
 	if err.Code != envelope.ErrManifestValidationError {
 		t.Errorf("error code = %q, want MANIFEST_VALIDATION_ERROR", err.Code)
 	}
 }
 
-func TestValidateOnly_ValidSubset_ReturnsIDs(t *testing.T) {
+func TestLimitToOnly_ValidSubset_KeepsTheManifest(t *testing.T) {
 	mf := makeManifestWith("git", "vscode", "7zip")
-	ids, err := validateOnly(ApplyFlags{Only: "git,vscode"}, mf)
+	limited, _, err := limitToOnly(mf, onlyRequest{ids: "git,vscode"})
 	if err != nil {
-		t.Fatalf("validateOnly valid: got error %v", err)
+		t.Fatalf("limitToOnly valid: got error %v", err)
 	}
-	if len(ids) != 2 {
-		t.Errorf("ids = %v, want [git vscode]", ids)
+	if len(limited.Apps) != 2 || len(mf.Apps) != 3 {
+		t.Errorf("apps = %v of %v, want git and vscode of three", limited.Apps, mf.Apps)
 	}
 }
 
@@ -489,6 +481,55 @@ func TestRunApply_Only_RestoreScopeFollowsSubset(t *testing.T) {
 	}
 	if result.RestoreModulesAvailable[0].ID != "apps.git" {
 		t.Errorf("restoreModulesAvailable[0].ID = %q, want apps.git", result.RestoreModulesAvailable[0].ID)
+	}
+}
+
+// An id selects every row with exactly that id and no other row. An id that --only
+// cannot name stops a run with --only, and only such a run.
+func TestOnly_AnIDSelectsExactlyItsRows(t *testing.T) {
+	for name, tc := range map[string]struct{ id, only string }{
+		"outer space":    {"git ", "git"},
+		"no-break space": {"\u00a0git", "git"},
+		"comma":          {"a,b", "a"},
+		"empty":          {"", "a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeTempManifest(t, `{"version": 1, "name": "demo", "apps": [
+  {"id": "git", "refs": {"windows": "Example.Git"}},
+  {"id": "a", "refs": {"windows": "Example.A"}},
+  {"id": "b", "refs": {"windows": "Example.B"}},
+  {"id": `+strconv.Quote(tc.id)+`, "refs": {"windows": "Example.Other"}}
+]}`)
+			withMockDriver(&mockDriver{}, func() {
+				for command, run := range map[string]func(only string) *envelope.Error{
+					"apply": func(only string) *envelope.Error {
+						_, err := RunApply(ApplyFlags{Manifest: path, DryRun: true, Only: only})
+						return err
+					},
+					"verify": func(only string) *envelope.Error {
+						_, err := RunVerify(VerifyFlags{Manifest: path, Only: only})
+						return err
+					},
+				} {
+					err := run(tc.only)
+					if err == nil || err.Code != envelope.ErrManifestValidationError || !strings.Contains(err.Message, fmt.Sprintf("entry 4 of the manifest, whose id is %q", tc.id)) {
+						t.Errorf("%s --only %s: error = %+v, want one that names the entry", command, tc.only, err)
+					}
+					if err := run(""); err != nil {
+						t.Errorf("%s without --only: %+v", command, err)
+					}
+				}
+			})
+		})
+	}
+
+	mf := &manifest.Manifest{Apps: []manifest.App{{ID: "git", Version: "1"}, {ID: "git-lfs"}, {ID: "git", Version: "2"}}}
+	limited, _, err := limitToOnly(mf, onlyRequest{ids: "git"})
+	if err != nil {
+		t.Fatalf("--only git: %+v", err)
+	}
+	if got := limited.Apps; len(got) != 2 || got[0].Version != "1" || got[1].Version != "2" {
+		t.Errorf("--only git selects %+v, want both entries with that id", got)
 	}
 }
 

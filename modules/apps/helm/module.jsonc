@@ -1,7 +1,7 @@
 {
   // Config Module: Helm
-  // Provides verify/restore/capture configuration for the Helm CLI (Kubernetes package manager)
-  // Curated module - captures the chart repository list, excludes registry credentials and caches
+  // Install-only: the chart repository list of the Helm CLI (Kubernetes package manager) can
+  // hold passwords, so nothing is captured or restored.
 
   "id": "apps.helm",
   "displayName": "Helm",
@@ -19,41 +19,20 @@
     // Verify only checks Helm is installed, not that config exists.
   ],
 
-  "restore": [
-    {
-      // Chart repository list (names + URLs). On Windows, Helm's config home
-      // defaults to %APPDATA%\helm (no HELM_CONFIG_HOME / XDG override).
-      "type": "copy",
-      "source": "./payload/apps/helm/repositories.yaml",
-      "target": "%APPDATA%\\helm\\repositories.yaml",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\helm\\repositories.yaml", "dest": "apps/helm/repositories.yaml", "optional": true }
-    ],
-    "excludeGlobs": [
-      // OCI registry credentials (helm registry login) - auth tokens, never capture
-      "**\\registry\\config.json",
-      "**\\registry\\**",
-      // Repository index cache lives under %TEMP%\helm on Windows; data dir holds plugins/starters
-      "**\\repository\\**",
-      "**\\cache\\**",
-      "**\\plugins\\**",
-      "**\\starters\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      "%APPDATA%\\helm\\repositories.yaml",
       "%APPDATA%\\helm\\registry\\config.json"
     ],
-    "warning": "Helm's registry/config.json stores OCI registry authentication tokens (helm registry login) and MUST NOT be auto-restored. repositories.yaml may also contain plaintext basic-auth credentials for private chart repos - re-add such repos with credentials after restore.",
+    "warning": "repositories.yaml can hold the user name and password of a private chart repository in plain text, and registry\\config.json holds the login tokens of OCI registries. Neither is captured or restored. Add the repositories and sign in to the registries again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Helm's chart repository list (repositories.yaml) from %APPDATA%\\helm, which holds repo names and URLs. Excludes the OCI registry credential store (registry\\config.json), repository index caches, and installed plugins/starters. Note repositories.yaml can contain plaintext basic-auth credentials for private repos. Confidence: high - Windows config path %APPDATA%\\helm and repositories.yaml location confirmed by official Helm docs (helm.sh/docs/helm/helm) and the helmpath package."
+  "notes": "Install-only. The chart repository list %APPDATA%\\helm\\repositories.yaml can hold the user name and password of a private repository in plain text, so the module neither captures nor restores it. Add the repositories again with helm repo add, and sign in to OCI registries again with helm registry login. Confidence: high - the configuration path on Windows and the credential fields are confirmed by the official Helm documentation and source."
 }

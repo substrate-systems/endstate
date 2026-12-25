@@ -101,6 +101,12 @@ func capableRealizer(cur realizer.Set) *fakeRealizer {
 	}
 }
 
+// goesTo makes a rollback of the profile lead to another set, as the real one does.
+func (f *fakeRealizer) goesTo(after realizer.Set) *fakeRealizer {
+	f.onRollback = func() { f.currentSet = after }
+	return f
+}
+
 func setOf(gen int, names ...string) realizer.Set {
 	els := map[string]realizer.Element{}
 	for _, n := range names {

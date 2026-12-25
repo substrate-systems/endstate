@@ -15,6 +15,7 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		projected.CaptureID = set.Source.CaptureID
 		projected.ModuleID = set.Source.ModuleID
 		projected.ConfigSetID = set.Source.ConfigSetID
+		projected.SourcePlatform = sourceCapturePlatform(set.Source)
 		projected.SourceGeneration = set.Source.Generation
 		projected.SourceGenerationFingerprint = set.Source.GenerationFingerprint
 		projected.CaptureModuleRevision = set.Source.ModuleRevision
@@ -39,6 +40,8 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		projected.SourceInstanceID = ""
 		projected.TargetInstanceID = ""
 		projected.TargetCandidates = []TargetInstance{}
+		projected.SourcePlatform = ""
+		projected.TargetPlatform = ""
 		projected.SourceGeneration = ""
 		projected.SourceGenerationFingerprint = ""
 		projected.TargetGeneration = ""
@@ -53,6 +56,20 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 
 	projected.Label = resolutionLabel(projected.Resolution)
 	projected.Message, projected.Remediation = resolutionPresentation(projected)
+	if set.CauseDetail != "" && projected.Reason != nil {
+		switch *projected.Reason {
+		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused, ReasonStagingValidationFailed:
+			projected.Message += " Cause: " + set.CauseDetail
+		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict, ReasonHomeFilesWouldBeRemoved, ReasonConfigSetMissing:
+			projected.Message = set.CauseDetail
+		}
+	}
+	if set.ExecutionDetail != "" && projected.Reason != nil && *projected.Reason == ReasonSettingsStrategyUnavailable {
+		projected.Message += " " + set.ExecutionDetail
+	}
+	if set.ExecutionRemediation != "" {
+		projected.Remediation = presentationRemediation(set.ExecutionRemediation)
+	}
 	return projected
 }
 
@@ -121,6 +138,9 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonDowngradeUnsupported:
 		message = "Settings cannot be restored to an older configuration generation."
 		remediation = "Choose a target with the same or a newer supported configuration generation."
+	case ReasonPlatformMappingMissing:
+		message = "No supported mapping exists between the source and target platforms."
+		remediation = "Restore on the source platform or add a reviewed cross-platform mapping."
 	case ReasonMigrationPathMissing:
 		message = "No supported migration path exists between the source and target generations."
 		remediation = "Choose a compatible target version or add a reviewed forward migration to the module catalog."
@@ -149,8 +169,8 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 		message = "The current module catalog does not contain this application module."
 		remediation = "Install or update the module catalog, then retry."
 	case ReasonConfigSetMissing:
-		message = "The current module no longer defines this config set."
-		remediation = "Update the module catalog or restore without this config set."
+		message = "This version of Endstate does not know these settings, so it does not restore them."
+		remediation = "Update Endstate. If it still does not know them, set them in the app itself. The saved files stay in the setup."
 	case ReasonSourceGenerationUnknown:
 		message = "The current module does not recognize the captured configuration generation."
 		remediation = "Update the module catalog with the captured generation history."
@@ -172,6 +192,15 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonTargetDetectionFailed:
 		message = "Target detection failed, so compatibility could not be determined."
 		remediation = "Review the detection failure, resolve its cause, and retry."
+	case ReasonHomeFilesWouldBeRemoved:
+		message = "Activating only the selected settings would remove files of the active Home Manager configuration."
+		remediation = "Name in the filter every module that placed these files. If they come from your own Home Manager configuration, leave the selected settings out of the filter."
+	case ReasonDesktopChangeRefused:
+		message = "Endstate did not change this desktop setting, because it cannot make or undo the change safely, or the desktop would ignore it."
+		remediation = "Follow the remedy in the cause, or leave this setting out of the restore, then retry."
+	case ReasonSettingConflict:
+		message = "A desktop setting of this config set changed after an interrupted restore, so this command leaves it as it is."
+		remediation = "To write over the setting, run the command again after this one."
 	case ReasonStagingValidationFailed:
 		message = "The staged settings failed validation before target changes began."
 		remediation = "Review the staging validation failure, resolve its cause, and retry."
@@ -190,6 +219,15 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonJournalCompletionFailed:
 		message = "The restore journal could not record transaction completion."
 		remediation = "Review the journal storage failure before retrying."
+	case ReasonSettingsStrategyUnavailable:
+		message = "The declared settings writer is unavailable for this config set."
+		remediation = "Use apply or rebuild with a supported Home Manager backend and file placement."
+	case ReasonHomeManagerImportRequired:
+		message = "These captured settings require an import into the declared Home Manager configuration."
+		remediation = "Import the generated module into that configuration, then activate it."
+	case ReasonNotChecked:
+		message = "Endstate did not check these settings, because they are not chosen and the answer is not on this computer."
+		remediation = "Choose these settings to check them."
 	case ReasonAlreadyUpToDate:
 		return "The target already has the desired settings.", nil, true
 	default:

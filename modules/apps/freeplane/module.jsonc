@@ -20,32 +20,279 @@
 
   "restore": [
     {
-      // Entire versioned user directory (auto.properties, user.properties,
-      // accelerators.properties, scripts, templates, addons, lib). Logs and
-      // caches are excluded below for idempotent, lean restoration.
+      // ---- Freeplane 1.13.x ----
       "type": "copy",
-      "source": "./payload/apps/freeplane/Freeplane",
-      "target": "%APPDATA%\\Freeplane",
+      "source": "./payload/apps/freeplane/1.13.x-user.properties",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\user.properties",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\logs\\**",
-        "**\\log.*",
-        "**\\*.log",
-        "**\\Cache\\**",
-        "**\\cache\\**",
-        "**\\.lock",
-        "**\\*.lock"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-accelerator.properties",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\accelerator.properties",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-accelerators",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\accelerators",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-scanner.xml",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\scanner.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-formats.xml",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\formats.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-templates",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-icons",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-xslt",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\xslt",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-scripts",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-addons",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\addons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.13.x-lib",
+      "target": "%APPDATA%\\Freeplane\\1.13.x\\lib",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Freeplane 1.12.x ----
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-user.properties",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\user.properties",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-accelerator.properties",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\accelerator.properties",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-accelerators",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\accelerators",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-scanner.xml",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\scanner.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-formats.xml",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\formats.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-templates",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-icons",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-xslt",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\xslt",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-scripts",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-addons",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\addons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.12.x-lib",
+      "target": "%APPDATA%\\Freeplane\\1.12.x\\lib",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Freeplane 1.11.x ----
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-user.properties",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\user.properties",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-accelerator.properties",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\accelerator.properties",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-accelerators",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\accelerators",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-scanner.xml",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\scanner.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-formats.xml",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\formats.xml",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-templates",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-icons",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\icons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-xslt",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\xslt",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-scripts",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-addons",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\addons",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/freeplane/1.11.x-lib",
+      "target": "%APPDATA%\\Freeplane\\1.11.x\\lib",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Capture the whole Freeplane user tree; the version subfolder (e.g.
-      // 1.12.x) and its contents are preserved verbatim. excludeGlobs strip
-      // logs/caches/lock files so only portable settings are staged.
-      { "source": "%APPDATA%\\Freeplane", "dest": "apps/freeplane/Freeplane", "optional": true }
+      // ---- Freeplane 1.13.x ----
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\user.properties", "dest": "apps/freeplane/1.13.x-user.properties", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\accelerator.properties", "dest": "apps/freeplane/1.13.x-accelerator.properties", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\accelerators", "dest": "apps/freeplane/1.13.x-accelerators", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\scanner.xml", "dest": "apps/freeplane/1.13.x-scanner.xml", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\formats.xml", "dest": "apps/freeplane/1.13.x-formats.xml", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\templates", "dest": "apps/freeplane/1.13.x-templates", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\icons", "dest": "apps/freeplane/1.13.x-icons", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\xslt", "dest": "apps/freeplane/1.13.x-xslt", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\scripts", "dest": "apps/freeplane/1.13.x-scripts", "optional": true, "includeGlobs": ["*.groovy", "*.js", "*.py", "*.jar"] },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\addons", "dest": "apps/freeplane/1.13.x-addons", "optional": true, "includeGlobs": ["*.script.xml", "*.plugin.xml", "*.groovy", "*.js", "*.py", "*.jar", "*.mm", "*.png", "*.svg", "*.gif", "*.jpg"] },
+      { "source": "%APPDATA%\\Freeplane\\1.13.x\\lib", "dest": "apps/freeplane/1.13.x-lib", "optional": true, "includeGlobs": ["*.jar", "*.class", "*.groovy"] },
+      // ---- Freeplane 1.12.x ----
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\user.properties", "dest": "apps/freeplane/1.12.x-user.properties", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\accelerator.properties", "dest": "apps/freeplane/1.12.x-accelerator.properties", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\accelerators", "dest": "apps/freeplane/1.12.x-accelerators", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\scanner.xml", "dest": "apps/freeplane/1.12.x-scanner.xml", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\formats.xml", "dest": "apps/freeplane/1.12.x-formats.xml", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\templates", "dest": "apps/freeplane/1.12.x-templates", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\icons", "dest": "apps/freeplane/1.12.x-icons", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\xslt", "dest": "apps/freeplane/1.12.x-xslt", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\scripts", "dest": "apps/freeplane/1.12.x-scripts", "optional": true, "includeGlobs": ["*.groovy", "*.js", "*.py", "*.jar"] },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\addons", "dest": "apps/freeplane/1.12.x-addons", "optional": true, "includeGlobs": ["*.script.xml", "*.plugin.xml", "*.groovy", "*.js", "*.py", "*.jar", "*.mm", "*.png", "*.svg", "*.gif", "*.jpg"] },
+      { "source": "%APPDATA%\\Freeplane\\1.12.x\\lib", "dest": "apps/freeplane/1.12.x-lib", "optional": true, "includeGlobs": ["*.jar", "*.class", "*.groovy"] },
+      // ---- Freeplane 1.11.x ----
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\user.properties", "dest": "apps/freeplane/1.11.x-user.properties", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\accelerator.properties", "dest": "apps/freeplane/1.11.x-accelerator.properties", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\accelerators", "dest": "apps/freeplane/1.11.x-accelerators", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\scanner.xml", "dest": "apps/freeplane/1.11.x-scanner.xml", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\formats.xml", "dest": "apps/freeplane/1.11.x-formats.xml", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\templates", "dest": "apps/freeplane/1.11.x-templates", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\icons", "dest": "apps/freeplane/1.11.x-icons", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\xslt", "dest": "apps/freeplane/1.11.x-xslt", "optional": true },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\scripts", "dest": "apps/freeplane/1.11.x-scripts", "optional": true, "includeGlobs": ["*.groovy", "*.js", "*.py", "*.jar"] },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\addons", "dest": "apps/freeplane/1.11.x-addons", "optional": true, "includeGlobs": ["*.script.xml", "*.plugin.xml", "*.groovy", "*.js", "*.py", "*.jar", "*.mm", "*.png", "*.svg", "*.gif", "*.jpg"] },
+      { "source": "%APPDATA%\\Freeplane\\1.11.x\\lib", "dest": "apps/freeplane/1.11.x-lib", "optional": true, "includeGlobs": ["*.jar", "*.class", "*.groovy"] }
     ],
     "excludeGlobs": [
       "**\\logs\\**",
@@ -54,9 +301,24 @@
       "**\\Cache\\**",
       "**\\cache\\**",
       "**\\.lock",
-      "**\\*.lock"
+      "**\\*.lock",
+      // The keys of the AI services
+      "**\\secrets.properties",
+      // The options, up to version 1.13.1 with the keys of the AI services
+      "**\\auto.properties"
     ]
   },
 
-  "notes": "Captures the Freeplane user directory under %APPDATA%\\Freeplane (versioned subfolder, e.g. 1.12.x): auto.properties (preferences + keyboard bindings), user.properties, accelerators.properties, custom scripts, templates, add-ons, and lib. Excludes the logs subfolder (log.0 etc.), caches, and lock files. Freeplane stores no credentials by default. Confidence: high - user directory location (%APPDATA%\\Freeplane\\<version>) and its contents confirmed by official Freeplane docs (FAQ, customizing-freeplane) and the project's own backup discussion (GitHub #2728)."
+  "secrets": {
+    "files": [
+      // The keys of the AI services and ai_mcp_token, since version 1.13.2
+      "%APPDATA%\\Freeplane\\**\\secrets.properties",
+      // The options with the same keys, up to version 1.13.1, and the options of the add-ons
+      "%APPDATA%\\Freeplane\\**\\auto.properties"
+    ],
+    "warning": "secrets.properties holds the keys of the AI services and the token of the local AI interface. Up to version 1.13.1, auto.properties holds them together with the options, and add-ons keep their options there too. Neither file is captured or restored. Set the options and enter the keys again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures named files and folders of Freeplane from the folder of each version, %APPDATA%\\Freeplane\\<version>, for the versions 1.13.x, 1.12.x and 1.11.x: the options that a person wrote by hand (user.properties), the shortcuts (accelerator.properties, accelerators), the formats, the templates, the icons, the exports (xslt), the scripts, the add-ons and lib. The options that the program writes (auto.properties) are not captured, because the file can hold the keys of the AI services, and add-ons keep their options there. The file secrets.properties is never captured, because it holds these keys since version 1.13.2. Set the options and enter the keys again on a new PC. Logs, caches and lock files are excluded. A login that you type into a script is saved as it is. From the scripts, the add-ons and lib only scripts (.groovy, .js, .py), libraries (.jar, .class), the descriptions of the add-ons (.script.xml, .plugin.xml), maps and pictures travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - Freeplane source."
 }

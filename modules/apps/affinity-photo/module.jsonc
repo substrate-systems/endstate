@@ -29,19 +29,12 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Affinity\\Photo 2\\user", "dest": "apps/affinity-photo/user", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\CrashReports\\**",
-      "**\\Logs\\**",
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\recovery\\**"
+      // Only the files that a public source names: the assets, the brushes and the like
+      { "source": "%APPDATA%\\Affinity\\Photo 2\\user", "dest": "apps/affinity-photo/user", "optional": true, "includeGlobs": ["*.propcol"] }
     ]
   },
 
-  "notes": "Captures Affinity Photo 2 user directory which contains keyboard shortcuts, palettes (.afpalette), macros, and workspace layouts. Recovery files and crash reports excluded. Config at %APPDATA%\\Affinity\\Photo 2\\user\\.",
+  "notes": "Captures the libraries that Affinity Photo 2 keeps as .propcol files in %APPDATA%\\Affinity\\Photo 2\\user, such as the assets and the brushes. No other file is captured, because no public source says what the other files hold. Export the shortcuts, the workspaces and the palettes in Affinity Photo, and import them on a new PC. Affinity Photo from the Microsoft Store and some newer versions use another folder, which is not captured. Confidence: low - public reports name the .propcol files, but not every one names this folder.",
 
   "curation": {
     "seed": {

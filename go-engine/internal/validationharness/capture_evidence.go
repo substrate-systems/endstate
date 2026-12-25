@@ -6,8 +6,11 @@ package validationharness
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 )
 
 const (
@@ -20,10 +23,12 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 		return fail(CodeEnvelopeContract, "capture", "data", "capture contract runtime authority is absent")
 	}
 	var data map[string]json.RawMessage
-	if rejectDuplicateJSONFields(raw) != nil || json.Unmarshal(raw, &data) != nil || !exactRawFields(data,
-		"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
-		"configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts",
-		"captureWarnings", "warnings", "configCapture", "manifest") {
+	fields := []string{"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
+		"configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "warnings", "configCapture", "manifest"}
+	if runtime.CapturePlan.generationPlan != nil {
+		fields = append(fields, "bundleSchemaVersion", "manifestVersion")
+	}
+	if rejectDuplicateJSONFields(raw) != nil || json.Unmarshal(raw, &data) != nil || !exactRawFields(data, fields...) {
 		return fail(CodeEnvelopeContract, "capture", "data", "capture result has a malformed, duplicate, or foreign field shape")
 	}
 	if failure := validateCaptureContractWarnings(data["warnings"]); failure != nil {
@@ -36,14 +41,8 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 	if failure := validateCaptureContractModule(data["configModules"], runtime); failure != nil {
 		return failure
 	}
-	var moduleMap map[string]string
-	if json.Unmarshal(data["configModuleMap"], &moduleMap) != nil || len(moduleMap) != 1 || moduleMap[runtime.Inventory.Ref] != runtime.Module.ID {
-		return fail(CodeEnvelopeContract, "capture", "configModuleMap", "capture module ownership is not exact")
-	}
-	var packageMap map[string][]string
-	packageKey := runtime.Inventory.Driver + ":" + runtime.Inventory.Ref
-	if json.Unmarshal(data["packageModuleMap"], &packageMap) != nil || len(packageMap) != 1 || !exactStrings(packageMap[packageKey], []string{runtime.Module.ID}) {
-		return fail(CodeEnvelopeContract, "capture", "packageModuleMap", "capture package ownership is not exact")
+	if failure := validateCaptureOwnership(data, runtime); failure != nil {
+		return failure
 	}
 	var outputPath, outputFormat string
 	if json.Unmarshal(data["outputPath"], &outputPath) != nil || portableCapturePath(outputPath) != wantArtifact ||
@@ -74,7 +73,38 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 		manifestValue.Name != "captured" || portableCapturePath(manifestValue.Path) != wantArtifact {
 		return fail(CodeEnvelopeContract, "capture", "manifest", "capture manifest reference is not exact")
 	}
+	if runtime.CapturePlan.generationPlan != nil {
+		adapter, failure := captureContractGenerationRuntime(runtime)
+		if failure != nil {
+			return failure
+		}
+		expected, failure := expectedCaptureContractGeneration(runtime)
+		if failure != nil {
+			return failure
+		}
+		if failure := validateV2CaptureEnvelope(raw, adapter, expected); failure != nil {
+			return failure
+		}
+	}
 	return validateCaptureContractEvents(events, runtime, wantArtifact)
+}
+
+func validateCaptureOwnership(data map[string]json.RawMessage, runtime *scenarioRuntime) *Failure {
+	owner := runtime.Inventory.Ref
+	wantPackages := 1
+	if runtime.Inventory.Driver == "validation" {
+		owner, wantPackages = runtime.Module.ID, 0
+	}
+	var moduleMap map[string]string
+	if json.Unmarshal(data["configModuleMap"], &moduleMap) != nil || len(moduleMap) != 1 || moduleMap[owner] != runtime.Module.ID {
+		return fail(CodeEnvelopeContract, "capture", "configModuleMap", "capture module ownership is not exact")
+	}
+	var packageMap map[string][]string
+	packageKey := runtime.Inventory.Driver + ":" + runtime.Inventory.Ref
+	if json.Unmarshal(data["packageModuleMap"], &packageMap) != nil || packageMap == nil || len(packageMap) != wantPackages || wantPackages != 0 && !exactStrings(packageMap[packageKey], []string{runtime.Module.ID}) {
+		return fail(CodeEnvelopeContract, "capture", "packageModuleMap", "capture package ownership is not exact")
+	}
+	return nil
 }
 
 func validateCaptureContractWarnings(raw json.RawMessage) *Failure {
@@ -97,33 +127,53 @@ func validateCaptureContractApp(raw json.RawMessage, runtime *scenarioRuntime) *
 	}
 	var app struct{ Source, Name, ID, ManifestID string }
 	value, _ := json.Marshal(values[0])
-	if json.Unmarshal(value, &app) != nil || app.Source != runtime.Inventory.Source || app.Name != runtime.Inventory.DisplayName ||
+	source := runtime.Inventory.Source
+	if source == "" {
+		source = runtime.Inventory.Driver
+	}
+	if json.Unmarshal(value, &app) != nil || app.Source != source || app.Name != runtime.Inventory.DisplayName ||
 		app.ID != runtime.Inventory.Ref || app.ManifestID != runtime.Inventory.AppID {
 		return fail(CodeEnvelopeContract, "capture", "appsIncluded", "captured app identity differs from validation inventory")
 	}
 	return nil
 }
 
+// captureContractModuleFields are the fields that every entry of configModules has.
+var captureContractModuleFields = []string{"displayName", "wingetRefs", "chocolateyRefs", "appId", "id", "paths", "filesCaptured", "status", "neverShared"}
+
 func validateCaptureContractModule(raw json.RawMessage, runtime *scenarioRuntime) *Failure {
 	var values []map[string]json.RawMessage
-	if json.Unmarshal(raw, &values) != nil || len(values) != 1 || !exactRawFields(values[0], "displayName", "wingetRefs", "chocolateyRefs", "appId", "id", "paths", "filesCaptured", "status") {
+	if json.Unmarshal(raw, &values) != nil || len(values) != 1 {
+		return fail(CodeEnvelopeContract, "capture", "configModules", "capture module result is not an exact singleton")
+	}
+	fields := captureContractModuleFields
+	if _, oneWay := values[0]["byHand"]; oneWay {
+		fields = append(slices.Clone(fields), "byHand")
+	}
+	if !exactRawFields(values[0], fields...) {
 		return fail(CodeEnvelopeContract, "capture", "configModules", "capture module result is not an exact singleton")
 	}
 	var value struct {
 		DisplayName, AppID, ID, Status    string
 		WingetRefs, ChocolateyRefs, Paths []string
+		ByHand                            []string
 		FilesCaptured                     int
+		NeverShared                       bool
 	}
 	rawValue, _ := json.Marshal(values[0])
 	wantPaths := captureContractPayloadPaths(runtime)
 	if json.Unmarshal(rawValue, &value) != nil || value.DisplayName != runtime.Module.DisplayName || value.AppID != captureContractModuleName(runtime) || value.ID != runtime.Module.ID ||
-		value.Status != "captured" || value.FilesCaptured != len(wantPaths) || !captureContractReferencesExact(value.WingetRefs, value.ChocolateyRefs, runtime) || !exactStrings(value.Paths, wantPaths) {
+		value.Status != "captured" || value.FilesCaptured != len(wantPaths) || !captureContractReferencesExact(value.WingetRefs, value.ChocolateyRefs, runtime) || !exactStrings(value.Paths, wantPaths) ||
+		value.NeverShared != bundle.ShareModuleDenied(value.ID) || slices.ContainsFunc(value.ByHand, func(path string) bool { return !slices.Contains(wantPaths, path) }) {
 		return fail(CodeEnvelopeContract, "capture", "configModules", "capture module result is vacuous, foreign, or inexact")
 	}
 	return nil
 }
 
 func captureContractReferencesExact(winget, chocolatey []string, runtime *scenarioRuntime) bool {
+	if runtime.Inventory.Driver == "validation" {
+		return len(winget) == 0 && len(chocolatey) == 0
+	}
 	return runtime.Inventory.Driver == "winget" && exactStrings(winget, []string{runtime.Inventory.Ref}) && len(chocolatey) == 0
 }
 
@@ -133,7 +183,11 @@ func captureContractPayloadPaths(runtime *scenarioRuntime) []string {
 	}
 	paths := make([]string, 0, len(runtime.CapturePlan.Targets))
 	for _, target := range runtime.CapturePlan.Targets {
-		paths = append(paths, v1ArtifactPayloadPath(runtime.Module.ID, target.Destination))
+		payload := v1ArtifactPayloadPath(runtime.Module.ID, target.Destination)
+		if pinned := runtime.CapturePlan.generationPlan; pinned != nil {
+			payload = bundle.ConfigPayloadRoot(runtime.Module.ID, bundle.CaptureID(runtime.Module.ID, pinned.Set.ID, pinned.Instance.ID)) + "/" + target.Destination
+		}
+		paths = append(paths, payload)
 	}
 	sort.Strings(paths)
 	return paths
@@ -153,7 +207,11 @@ func captureContractDestinations(runtime *scenarioRuntime) []string {
 
 func validateCaptureContractDeclaration(raw json.RawMessage, runtime *scenarioRuntime) *Failure {
 	var summary map[string]json.RawMessage
-	if json.Unmarshal(raw, &summary) != nil || !exactRawFields(summary, "modules") {
+	fields := []string{"modules"}
+	if runtime.CapturePlan.generationPlan != nil {
+		fields = append(fields, "configSets", "counts", "diagnostics")
+	}
+	if json.Unmarshal(raw, &summary) != nil || !exactRawFields(summary, fields...) {
 		return fail(CodeEnvelopeContract, "capture", "configCapture", "capture declaration summary has a foreign field")
 	}
 	var modules []map[string]json.RawMessage

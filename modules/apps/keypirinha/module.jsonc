@@ -18,38 +18,190 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Keypirinha\\User\\Keypirinha.ini" }
+    { "type": "file-exists", "path": "%APPDATA%\\Keypirinha" }
   ],
 
   "restore": [
     {
-      // User config directory: Keypirinha.ini + variants + per-package .ini overrides
+      // The options of the program
       "type": "copy",
-      "source": "./payload/apps/keypirinha/User",
-      "target": "%APPDATA%\\Keypirinha\\User",
+      "source": "./payload/apps/keypirinha/Keypirinha.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\Keypirinha.ini",
       "backup": true,
       "optional": true
     },
     {
-      // Live packages: user-authored / modified custom packages (loose files)
+      // The options of the packages that come with Keypirinha. Other packages take the key of an online
+      // service from an .ini file of their own, so those files are not named here.
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/Apps.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\Apps.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/Bookmarks.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\Bookmarks.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/Calc.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\Calc.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/ControlPanel.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\ControlPanel.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/Env.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\Env.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/Everything.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\Everything.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/FileBrowser.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\FileBrowser.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/FileZilla.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\FileZilla.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/FilesCatalog.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\FilesCatalog.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/GoogleTranslate.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\GoogleTranslate.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/PuTTY.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\PuTTY.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/RegBrowser.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\RegBrowser.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/String.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\String.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/TaskSwitcher.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\TaskSwitcher.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/URL.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\URL.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/WebSearch.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\WebSearch.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/WebSuggest.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\WebSuggest.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/WinSCP.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\WinSCP.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/keypirinha/Winamp.ini",
+      "target": "%APPDATA%\\Keypirinha\\User\\Winamp.ini",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Packages of the person
       "type": "copy",
       "source": "./payload/apps/keypirinha/Packages",
       "target": "%APPDATA%\\Keypirinha\\Packages",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\Cache\\**",
-        "**\\*.log"
-      ]
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Hand-edited application + package configuration (the primary settings)
-      { "source": "%APPDATA%\\Keypirinha\\User", "dest": "apps/keypirinha/User", "optional": true },
-      // User-authored / modified live packages
-      { "source": "%APPDATA%\\Keypirinha\\Packages", "dest": "apps/keypirinha/Packages", "optional": true }
+      // The options of the program
+      { "source": "%APPDATA%\\Keypirinha\\User\\Keypirinha.ini", "dest": "apps/keypirinha/Keypirinha.ini", "optional": true },
+      // The options of the packages that come with Keypirinha. Other packages take the key of an online
+      // service from an .ini file of their own, so those files are not named here.
+      { "source": "%APPDATA%\\Keypirinha\\User\\Apps.ini", "dest": "apps/keypirinha/Apps.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\Bookmarks.ini", "dest": "apps/keypirinha/Bookmarks.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\Calc.ini", "dest": "apps/keypirinha/Calc.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\ControlPanel.ini", "dest": "apps/keypirinha/ControlPanel.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\Env.ini", "dest": "apps/keypirinha/Env.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\Everything.ini", "dest": "apps/keypirinha/Everything.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\FileBrowser.ini", "dest": "apps/keypirinha/FileBrowser.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\FileZilla.ini", "dest": "apps/keypirinha/FileZilla.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\FilesCatalog.ini", "dest": "apps/keypirinha/FilesCatalog.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\GoogleTranslate.ini", "dest": "apps/keypirinha/GoogleTranslate.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\PuTTY.ini", "dest": "apps/keypirinha/PuTTY.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\RegBrowser.ini", "dest": "apps/keypirinha/RegBrowser.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\String.ini", "dest": "apps/keypirinha/String.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\TaskSwitcher.ini", "dest": "apps/keypirinha/TaskSwitcher.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\URL.ini", "dest": "apps/keypirinha/URL.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\WebSearch.ini", "dest": "apps/keypirinha/WebSearch.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\WebSuggest.ini", "dest": "apps/keypirinha/WebSuggest.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\WinSCP.ini", "dest": "apps/keypirinha/WinSCP.ini", "optional": true },
+      { "source": "%APPDATA%\\Keypirinha\\User\\Winamp.ini", "dest": "apps/keypirinha/Winamp.ini", "optional": true },
+      // Packages of the person
+      { "source": "%APPDATA%\\Keypirinha\\Packages", "dest": "apps/keypirinha/Packages", "optional": true, "includeGlobs": ["*.py", "*.ico", "*.png"] }
     ],
     "excludeGlobs": [
       // Downloaded extra packages (re-fetchable .keypirinha-package archives)
@@ -63,5 +215,5 @@
     ]
   },
 
-  "notes": "Captures Keypirinha's hand-edited INI configuration (%APPDATA%\\Keypirinha\\User\\Keypirinha.ini plus USER/MACHINE variants and per-package .ini overrides) and user-authored live packages (%APPDATA%\\Keypirinha\\Packages). Excludes downloaded package archives in InstalledPackages (re-fetchable) and all runtime cache/temp files under %LOCALAPPDATA%\\Keypirinha. No credentials or registry settings are involved. Confidence: high - directory layout confirmed by official Keypirinha install/configuration/packages documentation."
+  "notes": "Captures the options of Keypirinha (Keypirinha.ini) and of the packages that come with it from %APPDATA%\\Keypirinha\\User, and the packages of the person from %APPDATA%\\Keypirinha\\Packages. The .ini file of any other package is not captured, because such a package can take the key of an online service from it. Copy these files yourself. The downloaded packages (InstalledPackages) and the caches are excluded; download the packages again on a new PC. Keypirinha keeps nothing in the registry. A login that you type into one of the captured files is saved as it is. From the folder Packages only .py files and icons travel. The .ini file with the default values of a package stays behind too. Copy it yourself. Confidence: high - Keypirinha documentation and the repository of the official packages."
 }

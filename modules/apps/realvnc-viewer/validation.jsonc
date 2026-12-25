@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.realvnc-viewer",
-  "moduleRevision": "5bb1809b6b7a037fe136c7d0bad8f8f7fc01cb76ad2e67f61decc6b832e5d105",
+  "moduleRevision": "179abbdb385cdff010247e3decb258c7a003fbf3f08d53cbc08e54ab386c8f74",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures RealVNC Viewer preferences from HKCU\\Software\\RealVNC\\vncviewer (connection book entries, UI/display options, protocol tweaks). Saved per-connection passwords are documented in secrets and excluded from restore. HKCU-only capture; sensitivity medium because the connection book may reference internal hostnames. Confidence: medium — registry path confirmed from public RealVNC documentation and community reports. Authored secret warning: RealVNC Viewer stores per-connection saved passwords as encrypted registry values (Password / EncryptedPassword). The encryption is machine-bound; restoring these values on a different machine renders them unusable or, in some VNC implementations, silently insecure. Do not auto-restore saved credentials — reconnect and re-save passwords after a rebuild. Authored excluded secret or machine-bound paths: HKCU\\Software\\RealVNC\\vncviewer\\*\\Password, HKCU\\Software\\RealVNC\\vncviewer\\*\\EncryptedPassword"
+          "evidence": "Authored module notes: Captures the options of RealVNC Viewer by name from HKCU\\Software\\RealVNC\\vncviewer: encryption, quality, scaling, the clipboard, the keyboard, the mouse and the monitor. Other values of this key do not travel, because the key can hold the saved password of a connection and of a proxy. The list of the connections is in another place and is not captured. Set the connections up again on a new PC and enter the passwords there. Nothing is restored: RealVNC does not publish which of these values belong to one PC or to a signed-in account. Confidence: medium - a public script of the vendor for the names of the options, public documentation for the key. Authored secret warning: RealVNC Viewer stores the saved password of a connection (Password, EncryptedPassword) and the password of a proxy (ProxyPassword) as registry values. Endstate leaves these values out of the capture at every connection key. Enter them again after a rebuild. Authored excluded secret or machine-bound paths: HKCU\\Software\\RealVNC\\vncviewer\\Password, HKCU\\Software\\RealVNC\\vncviewer\\EncryptedPassword, HKCU\\Software\\RealVNC\\vncviewer\\Password, HKCU\\Software\\RealVNC\\vncviewer\\EncryptedPassword, HKCU\\Software\\RealVNC\\vncviewer\\ProxyPassword"
         }
       }
     ]

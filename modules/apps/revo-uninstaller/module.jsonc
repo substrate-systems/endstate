@@ -1,8 +1,7 @@
 {
   // Config Module: Revo Uninstaller
-  // Provides verify/capture/restore configuration for Revo Uninstaller (free / Pro)
-  // Options and settings live under HKCU\Software\VS Revo Group
-  // Excludes license key and the large registry/file backup stores under %LOCALAPPDATA%
+  // Install-only: the Pro edition has a licence, and no public source says what the registry key
+  // holds, so nothing is captured or restored.
 
   "id": "apps.revo-uninstaller",
   "displayName": "Revo Uninstaller",
@@ -18,38 +17,19 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\VS Revo Group" }
   ],
 
-  "restore": [
-    {
-      // Program options, view settings, and the user exclude list
-      "type": "registry-import",
-      "source": "./payload/apps/revo-uninstaller/VSRevoGroup.reg",
-      "target": "HKCU\\Software\\VS Revo Group",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [],
-    "registryKeys": [
-      { "key": "HKCU\\Software\\VS Revo Group", "dest": "apps/revo-uninstaller/VSRevoGroup.reg", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Registry/file backup stores are large machine-local data, not portable config
-      "**\\VS Revo Group\\**\\RegBackup\\**",
-      "**\\VS Revo Group\\**\\BackUpsData\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
-    "files": [
-      // Excludes both a License key and a License value under Revo Uninstaller Pro,
-      // because the license layout is not documented.
-      "HKCU\\Software\\VS Revo Group\\Revo Uninstaller Pro\\License"
+    "registryKeys": [
+      "HKCU\\Software\\VS Revo Group"
     ],
-    "warning": "Revo Uninstaller Pro may keep license data under HKCU\\Software\\VS Revo Group\\Revo Uninstaller Pro\\License, as a key or as a value. Endstate leaves both out of the capture, so re-enter your license after a restore.",
+    "warning": "Revo Uninstaller keeps its options in HKCU\\Software\\VS Revo Group. The Pro edition has a licence, and no public source says where it is. The key is not captured or restored. Set the options again and activate your licence after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Revo Uninstaller settings from HKCU\\Software\\VS Revo Group (program options, view preferences, user exclude list). The Pro license is flagged sensitive and should be re-entered manually. The registry/file backup stores under %LOCALAPPDATA%\\VS Revo Group (RegBackup, BackUpsData) are machine-local recovery data and are excluded. Confidence: medium - HKCU\\Software\\VS Revo Group settings root confirmed by community/encyclopedia sources; %LOCALAPPDATA% backup paths confirmed by the official guide."
+  "notes": "Install-only. Revo Uninstaller keeps its options and the list of exclusions in the registry key HKCU\\Software\\VS Revo Group. The Pro edition has a licence, and no public source says where it is or what the values hold. So nothing is captured. Set the options again on a new PC. The backups below %LOCALAPPDATA%\\VS Revo Group belong to the old PC. Confidence: medium - the key is known, its values are not."
 }

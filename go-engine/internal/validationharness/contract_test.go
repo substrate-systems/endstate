@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/commands"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -151,8 +152,8 @@ func TestTrackedSchemaV1NonCopyFixturePartition(t *testing.T) {
 	}
 	mergeIDs := map[string]struct{}{
 		"apps.beekeeper-studio": {}, "apps.copyq": {}, "apps.core-temp": {}, "apps.crystaldiskinfo": {}, "apps.drawio-desktop": {},
-		"apps.duckstation": {}, "apps.files": {}, "apps.flameshot": {}, "apps.mkvtoolnix": {}, "apps.nomacs": {}, "apps.pip": {},
-		"apps.smplayer": {}, "apps.wiztree": {},
+		"apps.flameshot": {}, "apps.mkvtoolnix": {}, "apps.pip": {},
+		"apps.smplayer": {},
 	}
 	mergeTargets, copyTargets := 0, 0
 	for id := range mergeIDs {
@@ -212,8 +213,8 @@ func TestTrackedSchemaV1NonCopyFixturePartition(t *testing.T) {
 			registryFailures++
 		}
 	}
-	if len(mergeIDs) != 13 || mergeTargets != 17 || copyTargets != 15 || registryFailures != 37 {
-		t.Fatalf("non-copy partition = %d modules, %d merge + %d copy targets, %d registry; want 13, 17, 15, 37", len(mergeIDs), mergeTargets, copyTargets, registryFailures)
+	if len(mergeIDs) != 9 || mergeTargets != 10 || copyTargets != 6 || registryFailures != 28 {
+		t.Fatalf("non-copy partition = %d modules, %d merge + %d copy targets, %d registry; want 9, 10, 6, 28", len(mergeIDs), mergeTargets, copyTargets, registryFailures)
 	}
 }
 
@@ -1196,23 +1197,23 @@ func TestRevertEvidenceRequiresJournalAndExactActions(t *testing.T) {
 	runtime := fixtureScenarioRuntime(t)
 	journal := "$ENDSTATE_ROOT/logs/restore-journal-apply-test.json"
 	backups := map[string]string{}
-	results := make([]any, 0, len(runtime.Plan.Targets))
+	results := make([]commands.RevertItem, 0, len(runtime.Plan.Targets))
 	for index, target := range runtime.Plan.Targets {
 		backup := fmt.Sprintf("$ENDSTATE_ROOT/state/backups/apply-test/item-%d", index)
 		backups[strings.ToLower(target.Authored)] = backup
-		results = append(results, map[string]any{"target": target.Authored, "action": "reverted", "backupUsed": backup})
+		results = append(results, revertWireItem(target.Authored, "reverted", backup))
 	}
 	binding := rebuildEvidenceBinding{Journal: journal, BackupsByTarget: backups}
-	raw, _ := json.Marshal(map[string]any{"journalUsed": journal, "results": results})
+	raw := revertWireData(journal, results...)
 	if failure := validateRevertEvidence(raw, runtime, binding); failure != nil {
 		t.Fatalf("valid revert evidence rejected: %+v", failure)
 	}
-	raw, _ = json.Marshal(map[string]any{"journalUsed": "", "results": results})
+	raw = revertWireData("", results...)
 	if failure := validateRevertEvidence(raw, runtime, binding); failure == nil {
 		t.Fatal("empty revert journal was accepted")
 	}
-	results[0].(map[string]any)["backupUsed"] = "$ENDSTATE_ROOT/state/backups/foreign"
-	raw, _ = json.Marshal(map[string]any{"journalUsed": journal, "results": results})
+	results[0].BackupUsed = "$ENDSTATE_ROOT/state/backups/foreign"
+	raw = revertWireData(journal, results...)
 	if failure := validateRevertEvidence(raw, runtime, binding); failure == nil {
 		t.Fatal("foreign revert backup was accepted")
 	}

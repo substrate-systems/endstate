@@ -4,16 +4,19 @@
 package modules
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 )
 
 // PackageEvidence is runtime evidence supplied by an engine package backend.
@@ -55,7 +58,9 @@ type ConfigInstance struct {
 // DiscoveryOptions contains replaceable operating-system boundaries. A zero
 // value uses filepath.Glob.
 type DiscoveryOptions struct {
-	Glob func(pattern string) ([]string, error)
+	Desktop         desktopsettings.Reader
+	Glob            func(pattern string) ([]string, error)
+	ResolveHostPath func(authored string) (string, error)
 }
 
 // InstancePathRole distinguishes host paths from portable bundle-relative
@@ -103,6 +108,25 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 	accumulators := make(map[string]*instanceAccumulator)
 	for _, detector := range mod.Config.InstanceDetectors {
 		switch detector.Type {
+		case "desktop":
+			if detector.Desktop == nil {
+				return nil, fmt.Errorf("desktop detector requires target")
+			}
+			// The range decides on the release first. A desktop outside it is not served,
+			// whatever else it lacks, so nothing more is asked of it.
+			version, err := desktopsettings.Release(context.Background(), options.Desktop, *detector.Desktop)
+			if err != nil {
+				return nil, err
+			}
+			if version == "" || mod.servesVersion(NewVersionEvidence(version)) {
+				observed, err := desktopsettings.Read(context.Background(), options.Desktop, *detector.Desktop)
+				if err != nil {
+					return nil, err
+				}
+				version = observed.Version
+			}
+			locator := detector.Desktop.Identity()
+			accumulateInstance(accumulators, ConfigInstance{ID: StableInstanceID(mod.ID, detector.ID, locator), ModuleID: mod.ID, DetectorID: detector.ID, CanonicalLocator: locator, Evidence: InstanceEvidence{Type: "desktop", Backend: detector.Desktop.Backend(), Platform: mod.Platform}, Version: NewVersionEvidence(version)})
 		case "package":
 			for _, evidence := range packages {
 				instance, err := packageInstance(mod.ID, detector.ID, evidence)
@@ -112,11 +136,38 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 				accumulateInstance(accumulators, instance)
 			}
 		case "path":
+			if mod.SourceSchemaVersion == 3 {
+				if err := config.ValidateEnginePath(detector.Glob, mod.Platform); err != nil {
+					return nil, err
+				}
+				coordinate, suffix, _ := config.SplitEnginePath(detector.Glob)
+				suffix = filepath.FromSlash(strings.ReplaceAll(suffix, `\`, "/"))
+				if err := validateDiscoveryGlob("." + suffix); err != nil {
+					return nil, fmt.Errorf("module %q detector %q: %w", mod.ID, detector.ID, err)
+				}
+				resolve := options.ResolveHostPath
+				if resolve == nil {
+					resolve = config.ResolveHostEnginePath
+				}
+				root, err := resolve(coordinate)
+				if err != nil {
+					return nil, err
+				}
+				detector.Glob = filepath.Join(config.QuoteGlobLiteral(filepath.Clean(root)), strings.TrimLeft(suffix, `/\`))
+			} else {
+				detector.Glob = config.ExpandEnvVars(detector.Glob)
+				if err := validateDiscoveryGlob(detector.Glob); err != nil {
+					return nil, fmt.Errorf("module %q detector %q: %w", mod.ID, detector.ID, err)
+				}
+			}
 			instances, err := discoverPathInstances(mod.ID, detector, glob)
 			if err != nil {
 				return nil, err
 			}
 			for _, instance := range instances {
+				if mod.SourceSchemaVersion == 3 {
+					instance.Evidence.Platform = mod.Platform
+				}
 				accumulateInstance(accumulators, instance)
 			}
 		default:
@@ -147,6 +198,18 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 		return instances[left].CanonicalLocator < instances[right].CanonicalLocator
 	})
 	return instances, nil
+}
+
+// servesVersion reports whether a config set of the module has a generation for the
+// version. A module without sets, or a selector that cannot be evaluated, decides
+// nothing here, so the caller goes on and reports what it finds.
+func (mod *Module) servesVersion(version VersionEvidence) bool {
+	for index := range mod.Config.Sets {
+		if _, err := SelectGeneration(&mod.Config.Sets[index], version); GenerationMatchCode(err) != GenerationUnknown {
+			return true
+		}
+	}
+	return len(mod.Config.Sets) == 0
 }
 
 func packageInstance(moduleID, detectorID string, evidence PackageEvidence) (ConfigInstance, error) {
@@ -185,10 +248,7 @@ func canonicalPackageRef(backend, ref string) string {
 }
 
 func discoverPathInstances(moduleID string, detector InstanceDetectorDef, glob func(string) ([]string, error)) ([]ConfigInstance, error) {
-	expandedGlob := config.ExpandEnvVars(detector.Glob)
-	if err := validateDiscoveryGlob(expandedGlob); err != nil {
-		return nil, fmt.Errorf("module %q detector %q: %w", moduleID, detector.ID, err)
-	}
+	expandedGlob := detector.Glob
 
 	var versionPattern *regexp.Regexp
 	if detector.VersionPattern != "" {
@@ -310,6 +370,19 @@ func IsGenerationCaptureEligible(mod *Module) bool {
 	return false
 }
 
+// ReadsDesktop reports whether the module takes its instances from the running
+// desktop session, so no application or file on the machine reveals it.
+func (m *Module) ReadsDesktop() bool {
+	return m.Config != nil && slices.ContainsFunc(m.Config.InstanceDetectors, func(detector InstanceDetectorDef) bool { return detector.Type == "desktop" })
+}
+
+// FoundByPackageOnly reports whether nothing but its installed package shows that the app
+// of the module is there.
+func (m *Module) FoundByPackageOnly() bool {
+	return m != nil && m.Config != nil && len(m.Config.InstanceDetectors) > 0 &&
+		!slices.ContainsFunc(m.Config.InstanceDetectors, func(detector InstanceDetectorDef) bool { return detector.Type != "package" })
+}
+
 // ExpandInstancePath expands the allowlisted instance placeholders and
 // enforces the containment contract for the requested path role.
 func ExpandInstancePath(template string, instance ConfigInstance, role InstancePathRole) (string, error) {
@@ -334,6 +407,9 @@ func ExpandInstancePath(template string, instance ConfigInstance, role InstanceP
 		}
 		return filepath.Clean(expanded), nil
 	case HostPath:
+		if config.IsEngineCoordinatePath(template) {
+			return config.ResolveHostEnginePath(template)
+		}
 		expanded, err := expandHostInstancePathTemplate(template, instance)
 		if err != nil {
 			return "", err

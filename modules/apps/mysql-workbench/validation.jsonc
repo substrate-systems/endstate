@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.mysql-workbench",
-  "moduleRevision": "2ee02969b096b7636b830bc3264b4ee6c85c9ccae0c8d4583767607023aae787",
+  "moduleRevision": "c7bd7e47972f76f11eb1d310e861236529f02ed07e900151e6fa73cf2dcf53e0",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "reviewed-capture-v1",
+        "mode": "capture-contract",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/mysql-workbench/validation-fixtures/capture-contract-v1.jsonc",
+          "sha256": "3c6f4fcde4819ea57498b0e4ec3aa9143922e1b0a3945c29d059b8d93a97e39e"
+        },
+        "review": {
+          "decision": "approved-one-way",
+          "reasonCode": "restore-would-replace-accounts",
+          "reviewer": "endstate-maintainers",
+          "reviewedOn": "2026-12-22",
+          "evidence": "Authored module notes: the connections (connections.xml) and the server instances (server_instances.xml) are captured without their passwords. Their restore would replace the connections of the target computer, through which Workbench finds its saved passwords, so both files stay in the save. The preferences are restored."
+        }
       }
     ]
   },

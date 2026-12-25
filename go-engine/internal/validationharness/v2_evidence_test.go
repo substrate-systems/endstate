@@ -59,6 +59,23 @@ func TestV2DirectResolutionRejectsWrongFingerprintTargetAndDetectorEvidence(t *t
 	}
 }
 
+func TestV2DirectResolutionOfAnAcceptedSourceBindsBothDefinitions(t *testing.T) {
+	runtime, resolution, _ := v2EvidenceFixture(t)
+	runtime.V2Plan.Compiled.SourceModule = &modules.Module{ID: runtime.Module.ID, Revision: strings.Repeat("e", 64)}
+	runtime.V2Plan.Compiled.TargetGeneration.Fingerprint = strings.Repeat("f", 64)
+	if failure := validateV2DirectResolution(resolution, runtime, false); failure == nil || failure.Coordinate != "configResolutions[0]" {
+		t.Fatalf("a save of the current definition was accepted: %+v", failure)
+	}
+	resolution.CaptureModuleRevision = strings.Repeat("e", 64)
+	if failure := validateV2DirectResolution(resolution, runtime, false); failure == nil || failure.Coordinate != "configResolutions[0].targetCandidates" {
+		t.Fatalf("a restore with the released definition was accepted: %+v", failure)
+	}
+	resolution.TargetCandidates[0].GenerationFingerprint = strings.Repeat("f", 64)
+	if failure := validateV2DirectResolution(resolution, runtime, false); failure != nil {
+		t.Fatalf("valid accepted source resolution: %+v", failure)
+	}
+}
+
 func TestV2MigrationResolutionBindsDistinctGenerationsPathAndTarget(t *testing.T) {
 	runtime, resolution, _ := v2MigrationEvidenceFixture(t)
 	if failure := validateV2MigrationResolution(resolution, runtime, false); failure != nil {
@@ -133,7 +150,7 @@ func TestV2RestoreAndRevertEvidenceRejectsWrongBindingFailureAndRepeatDrift(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	validRaw := []byte(`{"journalUsed":"","results":[{"target":` + mustV2JSONString(t, display) + `,"action":"reverted"}]}`)
+	validRaw := revertWireData("", revertWireItem(display, "reverted", ""))
 	validEvents := []map[string]any{
 		{"event": "phase", "phase": "restore"},
 		{"event": "item", "id": display, "driver": "restore", "status": "installed", "reason": ""},
@@ -142,11 +159,11 @@ func TestV2RestoreAndRevertEvidenceRejectsWrongBindingFailureAndRepeatDrift(t *t
 	if failure := validateV2RevertEvidence(validRaw, validEvents, runtime); failure != nil {
 		t.Fatalf("valid revert evidence: %+v", failure)
 	}
-	failedRaw := []byte(`{"journalUsed":"","results":[{"target":` + mustV2JSONString(t, display) + `,"action":"failed"}]}`)
+	failedRaw := revertWireData("", revertWireItem(display, "failed", ""))
 	if failure := validateV2RevertEvidence(failedRaw, validEvents, runtime); failure == nil || failure.Code != CodeRevertFailure {
 		t.Fatalf("failed revert was accepted: %+v", failure)
 	}
-	foreignRaw := []byte(`{"journalUsed":"","results":[{"target":"%APPDATA%\\Foreign\\settings.ini","action":"reverted"}]}`)
+	foreignRaw := revertWireData("", revertWireItem(`%APPDATA%\Foreign\settings.ini`, "reverted", ""))
 	if failure := validateV2RevertEvidence(foreignRaw, validEvents, runtime); failure == nil || failure.Code != CodeRevertFailure {
 		t.Fatalf("foreign revert target was accepted: %+v", failure)
 	}
@@ -251,7 +268,7 @@ func TestV2DirectRestoreAndEmbeddedVerifySummariesAreExact(t *testing.T) {
 		{name: "restore failed", index: 15, field: "failed", value: "1", coordinate: "restore.summary"},
 		{name: "pre-restore verify total", index: 2, field: "total", value: "2", coordinate: "verify.summary"},
 		{name: "pre-restore verify skipped", index: 2, field: "skipped", value: "1", coordinate: "verify.summary"},
-		{name: "post-restore verify failed", index: 18, field: "failed", value: "1", coordinate: "verify.summary"},
+		{name: "post-restore verify failed", index: 19, field: "failed", value: "1", coordinate: "verify.summary"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			candidate := make([]map[string]any, len(events))
@@ -275,7 +292,7 @@ func TestV2StandaloneVerifySummaryIsExact(t *testing.T) {
 			for index := range standalone {
 				candidate[index] = cloneV2EventMap(t, standalone[index])
 			}
-			candidate[2][field] = json.Number("9")
+			candidate[len(candidate)-1][field] = json.Number("9")
 			if failure := validateV2VerifyEventSegments(candidate, runtime, false); failure == nil || failure.Coordinate != "verify.summary" {
 				t.Fatalf("mutated standalone verify %s was accepted: %+v", field, failure)
 			}
@@ -410,7 +427,7 @@ func v2EvidenceFixture(t *testing.T) (*scenarioRuntime, planner.ConfigResolution
 	}
 	plan := &V2FixturePlan{
 		context: context, CaptureID: "capture-fixture", Instance: instance,
-		Compiled:       v2CompiledFixture{Set: modules.ConfigSetDef{ID: "preferences"}, Generation: modules.GenerationDef{ID: "g1", Fingerprint: strings.Repeat("b", 64)}},
+		Compiled:       v2CompiledFixture{Set: modules.ConfigSetDef{ID: "preferences"}, Generation: modules.GenerationDef{ID: "g1", Fingerprint: strings.Repeat("b", 64)}, TargetGeneration: modules.GenerationDef{ID: "g1", Fingerprint: strings.Repeat("b", 64)}},
 		CaptureTargets: []V2FixtureTarget{{Coordinate: "capture.files[0]", Authored: `%APPDATA%\Vendor\settings.ini`, Destination: "settings.ini", Resolved: resolved}},
 		Targets:        []V2FixtureTarget{{Coordinate: "capture.files[0]", Authored: `%APPDATA%\Vendor\settings.ini`, Destination: "settings.ini", Resolved: resolved}},
 	}
@@ -613,7 +630,10 @@ func v2DirectEventsFixture(t *testing.T, runtime *scenarioRuntime, resolution pl
 		completed,
 		map[string]any{"event": "summary", "phase": "restore", "total": json.Number("1"), "success": json.Number("1"), "skipped": json.Number("0"), "failed": json.Number("0")},
 	)
-	return append(events, verify()...)
+	final := verify()
+	final[2]["total"], final[2]["success"] = json.Number("2"), json.Number("2")
+	return append(events, final[0], final[1],
+		map[string]any{"event": "item", "driver": "config", "id": runtime.V2Plan.CaptureID, "status": "present"}, final[2])
 }
 
 func v2MigrationEventsFixture(t *testing.T, runtime *scenarioRuntime, resolution planner.ConfigResolution, item restore.RestoreResult) []map[string]any {

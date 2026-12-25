@@ -41,5 +41,13 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.bunkus.mkvtoolnix-gui", "driver": "flatpak" },
+      "equivalents": { "dnf": ["mkvtoolnix-gui"] }
+    }
+  },
+
   "notes": "Captures MKVToolNix GUI preferences from %LOCALAPPDATA%\\bunkus.org\\mkvtoolnix-gui\\mkvtoolnix-gui.ini (the single settings file used by v8.3.0+; pre-8.3.0 registry settings are auto-migrated to this file on first launch). The jobQueue and cache subfolders are excluded as transient, machine-specific state that regenerates automatically. Confidence: high - location confirmed by the official MKVToolNix project wiki."
 }

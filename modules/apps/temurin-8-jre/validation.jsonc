@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.temurin-8-jre",
+  "moduleRevision": "c5d9a0fe9a26d27613572de62113e1918b01bbd8d572411bc5eb9682fdaf3521",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

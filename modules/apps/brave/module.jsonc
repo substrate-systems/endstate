@@ -28,5 +28,46 @@
     "restorer": "block"
   },
 
-  "notes": "Install-only. Browser profile data intentionally excluded per security guardrails. No config capture or restore. Brave installs to %ProgramFiles%\\BraveSoftware\\Brave-Browser\\Application\\ (not %LOCALAPPDATA%) when installed system-wide via winget."
+  "portableSettings": {
+    "default.http": {
+      "type": "default-handler",
+      "targets": {
+        "linux": {
+          "format": "xdg-default",
+          "key": "x-scheme-handler/http",
+          "handler": "com.brave.Browser.desktop"
+        },
+        "windows": {
+          "format": "url-choice",
+          "key": "http",
+          "handler": "BraveHTML"
+        }
+      }
+    },
+    "default.https": {
+      "type": "default-handler",
+      "targets": {
+        "linux": {
+          "format": "xdg-default",
+          "key": "x-scheme-handler/https",
+          "handler": "com.brave.Browser.desktop"
+        },
+        "windows": {
+          "format": "url-choice",
+          "key": "https",
+          "handler": "BraveHTML"
+        }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.brave.Browser", "driver": "flatpak" },
+      "equivalents": { "apt": ["brave-browser"], "dnf": ["brave-browser"] }
+    }
+  },
+
+  "notes": "Endstate transfers only explicit web associations. The browser profile stays local. Brave installs to %ProgramFiles%\\BraveSoftware\\Brave-Browser\\Application\\ (not %LOCALAPPDATA%) when installed system-wide via winget."
 }

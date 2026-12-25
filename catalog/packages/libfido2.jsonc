@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "libfido2",
+  "displayName": "libfido2",
+  "nix": { "attribute": "libfido2" },
+  "aliases": {
+    "executable": ["fido2-token"]
+  }
+}

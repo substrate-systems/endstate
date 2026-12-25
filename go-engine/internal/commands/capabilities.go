@@ -7,10 +7,15 @@
 package commands
 
 import (
+	"context"
+	"github.com/Artexis10/endstate/go-engine/internal/schedule"
 	"runtime"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/backup"
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
 // CapabilitiesData is the data payload returned by the capabilities command.
@@ -41,20 +46,55 @@ type CommandInfo struct {
 
 // FeaturesInfo is the features capability map returned in the capabilities response.
 type FeaturesInfo struct {
-	Streaming         bool                `json:"streaming"`
-	ParallelInstall   bool                `json:"parallelInstall"`
-	ConfigModules     bool                `json:"configModules"`
-	JSONOutput        bool                `json:"jsonOutput"`
-	ManualApps        bool                `json:"manualApps"`
-	ProfileInspection bool                `json:"profileInspection"`
-	HostedBackup      HostedBackupFeature `json:"hostedBackup"`
-	Schedule          ScheduleFeature     `json:"schedule"`
+	Streaming         bool                  `json:"streaming"`
+	ParallelInstall   bool                  `json:"parallelInstall"`
+	ConfigModules     bool                  `json:"configModules"`
+	JSONOutput        bool                  `json:"jsonOutput"`
+	ManualApps        bool                  `json:"manualApps"`
+	ProfileInspection bool                  `json:"profileInspection"`
+	HostedBackup      HostedBackupFeature   `json:"hostedBackup"`
+	Schedule          ScheduleFeature       `json:"schedule"`
+	LinuxDiscovery    LinuxDiscoveryFeature `json:"linuxDiscovery"`
+	// DesktopSettings says whether this engine captures and restores GNOME and
+	// KDE Plasma settings.
+	DesktopSettings DesktopSettingsFeature `json:"desktopSettings"`
+	RestoreFilter   RestoreFilterFeature   `json:"restoreFilter"`
+}
+
+// RestoreFilterFeature says that --restore-filter limits everything that a restore
+// writes. ManifestEntries is the word that selects what belongs to no module.
+type RestoreFilterFeature struct {
+	ManifestEntries string `json:"manifestEntries"`
+}
+
+// LinuxDiscoveryFeature is the complete engine-owned handshake used by a thin
+// GUI. Adapters report per-host availability in capture results; this block
+// advertises the discovery vocabulary compiled into the engine without probing
+// or mutating the machine during the capabilities command.
+type LinuxDiscoveryFeature struct {
+	Supported                   bool     `json:"supported"`
+	SchemaVersion               string   `json:"schemaVersion,omitempty"`
+	Adapters                    []string `json:"adapters"`
+	PlatformModuleSchemaVersion int      `json:"platformModuleSchemaVersion,omitempty"`
+	SettingsCaptureWithoutNix   bool     `json:"settingsCaptureWithoutNix"`
+	ImmutableInputs             bool     `json:"immutableInputs"`
+	NixpkgsRevision             string   `json:"nixpkgsRevision,omitempty"`
+	HomeManagerRevision         string   `json:"homeManagerRevision,omitempty"`
+}
+
+// DesktopSettingsFeature describes the desktop-value support of this build and
+// platform. It does not look at the session: a missing session or an unproved
+// desktop release is a result of the command that needs it.
+type DesktopSettingsFeature struct {
+	Supported bool     `json:"supported"`
+	Backends  []string `json:"backends"`
 }
 
 // ScheduleFeature advertises the scheduled drift-check capability. The GUI gates
 // its "Scheduled setup checks" card on this block. Additive in schema 1.x.
 type ScheduleFeature struct {
-	// Supported is true only on Windows where schtasks.exe is available.
+	Registration schedule.Availability `json:"registration"`
+	// Supported describes shared manual operations, independently of registration.
 	Supported bool `json:"supported"`
 	// AutoPush indicates that schedule run supports --auto-push via the
 	// persisted keychain session.
@@ -111,19 +151,23 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"apply": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--dry-run", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
 			},
 			"verify": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--only", "--no-restore", "--restore-filter", "--json", "--events"},
 			},
 			"capture": {
 				Supported: true,
-				Flags:     []string{"--profile", "--out", "--name", "--sanitize", "--discover", "--update", "--include-runtimes", "--include-store-apps", "--exclude-store-apps", "--minimize", "--manifest", "--json", "--events", "--pin", "--driver", "--only", "--share"},
+				Flags:     []string{"--profile", "--out", "--name", "--sanitize", "--portable", "--update", "--include-runtimes", "--include-store-apps", "--exclude-store-apps", "--minimize", "--manifest", "--json", "--events", "--pin", "--driver", "--only", "--exclude", "--share"},
 			},
 			"plan": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--only", "--restore-filter", "--show-left-out", "--target", "--json", "--events"},
+			},
+			"native": {
+				Supported: runtime.GOOS == "linux",
+				Flags:     []string{"--ref", "--run-id", "--dry-run", "--approve", "--json"},
 			},
 			"catalog-plan": {
 				Supported: true,
@@ -159,7 +203,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"revert": {
 				Supported: true,
-				Flags:     []string{"--json", "--events"},
+				Flags:     []string{"--dry-run", "--skip-pending", "--json", "--events"},
 			},
 			"backup": {
 				Supported: true,
@@ -171,11 +215,12 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"schedule": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--json"},
+				Flags:     []string{"--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--state-root", "--json"},
 			},
+			"rollback": {Supported: true, Flags: []string{"--to", "--run-id", "--enable-restore", "--dry-run", "--confirm", "--events", "--json"}},
 			"rebuild": {
 				Supported: true,
-				Flags:     []string{"--from", "--dry-run", "--confirm", "--no-restore", "--restore-filter", "--restore-target", "--bootstrap-backends", "--no-bootstrap", "--json", "--events", "--only"},
+				Flags:     []string{"--from", "--choices", "--dry-run", "--confirm", "--no-restore", "--restore-filter", "--restore-target", "--bootstrap-backends", "--no-bootstrap", "--json", "--events", "--only"},
 			},
 			"import": {
 				Supported: true,
@@ -199,10 +244,14 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				IfChanged:        true,
 			},
 			Schedule: ScheduleFeature{
-				Supported:               runtime.GOOS == "windows",
+				Supported:               schedule.ManualSupported(),
+				Registration:            scheduleRegistrationAvailability(),
 				AutoPush:                true,
 				BundleManifestSupported: true,
 			},
+			LinuxDiscovery:  linuxDiscoveryFeatureFor(runtime.GOOS),
+			DesktopSettings: desktopSettingsFeatureFor(runtime.GOOS),
+			RestoreFilter:   RestoreFilterFeature{ManifestEntries: manifestEntriesWord},
 		},
 		Platform:           platformInfoFor(runtime.GOOS),
 		GitCommit:          nil,
@@ -211,6 +260,43 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 	}
 
 	return data, nil
+}
+
+func desktopSettingsFeatureFor(goos string) DesktopSettingsFeature {
+	if goos != "linux" {
+		return DesktopSettingsFeature{Backends: []string{}}
+	}
+	return DesktopSettingsFeature{Supported: true, Backends: []string{"gsettings", "kconfig"}}
+}
+
+func linuxDiscoveryFeatureFor(goos string) LinuxDiscoveryFeature {
+	feature := LinuxDiscoveryFeature{Adapters: []string{}}
+	if goos != "linux" {
+		return feature
+	}
+	feature.Supported = true
+	feature.SchemaVersion = discovery.SchemaVersion
+	feature.PlatformModuleSchemaVersion = 3
+	feature.SettingsCaptureWithoutNix = true
+	feature.Adapters = []string{
+		(discovery.RealizerInventoryAdapter{}).ID(),
+		(discovery.NixUserProfileAdapter{}).ID(),
+		(discovery.DebianAdapter{}).ID(),
+		(discovery.RPMAdapter{}).ID(),
+		(discovery.ZypperAdapter{}).ID(),
+		(discovery.ArchAdapter{}).ID(),
+		(discovery.FlatpakAdapter{}).ID(),
+		(discovery.DesktopAdapter{}).ID(),
+		(discovery.HomeManagerAdapter{}).ID(),
+		(discovery.CatalogConfigAdapter{}).ID(),
+		(discovery.CatalogExecutableAdapter{}).ID(),
+	}
+	if inputs, err := releaseinputs.Load(); err == nil {
+		feature.ImmutableInputs = true
+		feature.NixpkgsRevision = inputs.Nixpkgs.Revision
+		feature.HomeManagerRevision = inputs.HomeManager.Revision
+	}
+	return feature
 }
 
 // platformInfoFor builds the capabilities PlatformInfo for the given OS. The OS
@@ -225,4 +311,21 @@ func platformInfoFor(goos string) PlatformInfo {
 // executables: capabilities advertises engine support, not current machine state.
 func driversFor(goos string) []string {
 	return platformBackendsFor(goos).SupportedNames()
+}
+
+func scheduleRegistrationAvailability() schedule.Availability {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	availability := scheduleRegistrarFn().Availability(ctx, nil)
+	// Enable refuses an executable that runs from an AppImage mount before it
+	// touches the scheduler, so the handshake reports that refusal up front.
+	if exePath, err := scheduleExecutableFn(); err == nil {
+		if refusal := scheduleEphemeralExecutableError(exePath); refusal != nil {
+			availability.Supported = false
+			availability.Reason = scheduleEphemeralExecutableReason
+			availability.Detail = refusal.Message
+			availability.Remedy = refusal.Remediation
+		}
+	}
+	return availability
 }

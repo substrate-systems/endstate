@@ -7,9 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configvalidate"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
@@ -23,6 +25,7 @@ func (e *TransactionExecutor) Execute(ctx context.Context, request TransactionRe
 	if err != nil {
 		return failedTransactionResult(ReasonCommitFailed, err, true), transactionError(ReasonCommitFailed, err, nil)
 	}
+	ctx = withTransactionID(ctx, filepath.Base(verifiedIntent.transactionRoot))
 	actions, err := resolveJournalActionsForHostIO(verifiedIntent.Actions(), request.Boundary)
 	if err != nil {
 		return failedTransactionResult(ReasonCommitFailed, err, true), transactionError(ReasonCommitFailed, err, nil)
@@ -131,6 +134,7 @@ func (e *TransactionExecutor) Execute(ctx context.Context, request TransactionRe
 			Definition: modules.ValidationDef{
 				Type: validation.Type, Path: validation.Path, JSONPath: validation.JSONPath,
 				Section: validation.Section, Key: validation.Key,
+				Codec: validation.Codec,
 			},
 			HostPath: hostPath,
 		}
@@ -298,6 +302,7 @@ func (e *TransactionExecutor) rollback(
 	touched []bool,
 	validation ValidationStatus,
 ) error {
+	ctx = desktopsettings.WithBackend(ctx, desktopsettings.Undo(desktopsettings.Backend(ctx)))
 	var rollbackErrors []error
 	for index := len(actions) - 1; index >= 0; index-- {
 		if !touched[index] {
@@ -313,12 +318,12 @@ func (e *TransactionExecutor) rollback(
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue
 		}
-		if err := rollbackTransactionAction(ctx, action, request.Registry); err != nil {
+		if _, err := rollbackTransactionAction(ctx, action, request.Registry, false); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf("rollback action[%d]: %w", index, err))
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue
 		}
-		if err := verifyTransactionActionState(ctx, action, request.Registry, false); err != nil {
+		if err := verifyRolledBackActionState(ctx, action, request.Registry); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf("verify rollback action[%d]: %w", index, err))
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue
@@ -328,7 +333,7 @@ func (e *TransactionExecutor) rollback(
 			ActionIndex: index, ValidationIndex: -1, Target: action.Target,
 		})
 	}
-	if err := verifyAllTransactionStates(ctx, actions, request.Registry, false); err != nil {
+	if err := verifyAllRolledBackStates(ctx, actions, request.Registry); err != nil {
 		rollbackErrors = append(rollbackErrors, fmt.Errorf("verify complete rollback: %w", err))
 	}
 	return errors.Join(rollbackErrors...)

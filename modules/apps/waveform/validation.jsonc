@@ -1,23 +1,16 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.waveform",
-  "moduleRevision": "cb3fcd893d885084675b046dce2cc8470b8e6297c5d8902da44bea37655e7acb",
+  "moduleRevision": "88267a015e9600e57ab910c6c702c5b28480860134f6629f27129407ce8664a4",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "documented-sensitive-one-way",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures Waveform DAW preferences and project templates from %APPDATA%\\Tracktion\\Waveform. License files excluded from auto-restore. Confidence: medium (path inferred from vendor convention; no first-party confirmation). Authored excluded secret or machine-bound paths: %APPDATA%\\Tracktion\\Waveform\\licence.dat, %APPDATA%\\Tracktion\\Waveform\\*.lic"
-        }
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },
   "live": {
-    "mode": "candidate"
+    "mode": "manual"
   }
 }

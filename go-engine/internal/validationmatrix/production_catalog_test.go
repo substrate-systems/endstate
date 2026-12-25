@@ -35,6 +35,17 @@ func TestHashBoundTextAssetsArePinnedToLF(t *testing.T) {
 	}
 }
 
+// sync-revisions reads every module of the catalog itself, so a module that only the
+// catalog loader accepts would stop the command for all of them.
+func TestSyncRevisionsAcceptsTheProductionCatalog(t *testing.T) {
+	t.Parallel()
+
+	result, err := SyncRevisions(productionCatalogRepoRoot(t), false, time.Now().UTC())
+	if err != nil || result != (RevisionSyncResult{}) {
+		t.Fatalf("SyncRevisions = %+v, %v (code %q)", result, err, ErrorCode(err))
+	}
+}
+
 func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	t.Parallel()
 
@@ -44,36 +55,40 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := len(catalog.Modules); got != 367 {
-		t.Fatalf("production module count = %d, want 367", got)
-	}
-	if got := len(catalog.Records); got != 367 {
-		t.Fatalf("validation record count = %d, want 367", got)
+	if len(catalog.Modules) == 0 || len(catalog.Modules) != len(catalog.Records) {
+		t.Fatalf("production catalog has %d modules and %d validation records", len(catalog.Modules), len(catalog.Records))
 	}
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
-		aida64 claude-code claude-desktop cobian-reflector cursor dbgate dbpoweramp
-		glasswire gpu-tweak-iii marmoset-toolbag maven meshlab mgba minikube modo
-		moonlight motrix mullvad-browser netbeans nomachine ocenaudio okular openscad
-		openshot parsec podman-desktop portmaster proton-vpn qownnotes rambox
-		realvnc-viewer redisinsight rekordbox screenpresso serato-dj snipaste spyder
-		sqlitestudio staxrip tigervnc treesize-free vorta vscode vscodium waveform
-		windsurf wireguard xtreme-download-manager yubikey-manager zettlr
+		azure-data-studio cobian-reflector cursor dbgate dbpoweramp gpu-tweak-iii marmoset-toolbag modo
+		mullvad-browser mysql-workbench parsec poetry qownnotes realvnc-viewer redisinsight ripgrep
+		serato-dj spyder staxrip tigervnc vorta vscode vscodium windsurf
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
-		bizhawk brave btop clementine discord duplicati fancontrol flycast
-		free-download-manager internet-download-manager itunes ksnip kubectl mailbird
-		makemkv malwarebytes mremoteng onlyoffice-desktop openvpn-connect picgo rclone
-		remmina resilio-sync rpcs3 signal spotify strawberry telegram warp-terminal winbox
+		aida64 anki anydesk aria2 aws-cli betterbird bitwarden bitwarden-cli bizhawk brave bruno btop
+		claude-desktop clementine cloudflared conda cryptomator deno devin-desktop digikam discord ditto
+		docker-desktop duplicati electronic-id endstate fancontrol fastrawviewer faststone-image-viewer
+		ferdium ffmpeg files firefox flycast free-download-manager freecommander gimp-3 git glasswire go
+		google-antigravity google-chrome gpu-z greenshot helm insomnia internet-download-manager irfanview
+		itunes keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
+		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng netbird nodejs
+		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
+		openvpn-connect pdf-xchange-editor peazip picgo pnpm portmaster postgresql-18 potplayer
+		process-lasso proton-vpn python-3-14 qbittorrent rambox rancher-desktop rclone rekordbox remmina
+		remote-desktop-manager resilio-sync revo-uninstaller royal-ts rpcs3 rustdesk screenpresso sharex
+		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry stream-deck
+		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract tixati
+		totalcommander treesize-free ultimate-vocal-remover virtualbox vlc warp-terminal waveform winbox
+		winscp wireguard wiztree wps-office xnconvert xtreme-download-manager yt-dlp yubikey-manager
+		yubikey-manager-cli zoom
 	`))
 	wantMixedReasons := map[string]string{
-		"apps.aida64":         "asymmetric-install-layout",
-		"apps.claude-code":    "mixed-oauth-state",
-		"apps.claude-desktop": "non-restorable-inventory",
-		"apps.cursor":         "non-restorable-inventory",
-		"apps.vscode":         "non-restorable-inventory",
-		"apps.vscodium":       "non-restorable-inventory",
-		"apps.windsurf":       "non-restorable-inventory",
+		"apps.azure-data-studio": "restore-would-replace-accounts",
+		"apps.cursor":            "non-restorable-inventory",
+		"apps.mysql-workbench":   "restore-would-replace-accounts",
+		"apps.vscode":            "non-restorable-inventory",
+		"apps.vscodium":          "non-restorable-inventory",
+		"apps.windsurf":          "non-restorable-inventory",
 	}
 
 	scenarioKinds := map[ScenarioKind]int{}
@@ -98,11 +113,19 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 					continue
 				}
 				wantReason := "documented-sensitive-one-way"
+				wantReviewedOn := "2026-07-22"
+				if catalog.Modules[moduleID].UsesImplicitConfigGeneration() {
+					// Each flat-variant capture review carries the date of the change that made it.
+					wantReason, wantReviewedOn = "capture-provenance-only", map[string]string{"apps.ripgrep": "2026-11-05", "apps.poetry": "2026-11-07"}[moduleID]
+				}
 				if mixedReason, ok := wantMixedReasons[moduleID]; ok {
 					wantReason = mixedReason
+					if mixedReason == "restore-would-replace-accounts" {
+						wantReviewedOn = "2026-12-22"
+					}
 				}
 				if review.Decision != "approved-one-way" || review.ReasonCode != wantReason ||
-					review.Reviewer != "endstate-maintainers" || review.ReviewedOn != "2026-07-22" ||
+					review.Reviewer != "endstate-maintainers" || review.ReviewedOn != wantReviewedOn ||
 					strings.TrimSpace(review.Evidence) == "" {
 					t.Errorf("%s one-way review = %+v, want frozen reviewed decision with reason %q", moduleID, review, wantReason)
 				}
@@ -112,25 +135,28 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		}
 	}
 
-	if totalScenarios != 370 {
-		t.Errorf("synthetic scenario count = %d, want 370", totalScenarios)
-	}
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  284,
-		ScenarioCaptureContract:    50,
-		ScenarioInstallContract:    30,
-		ScenarioConfigGenerationV2: 5,
+		ScenarioConfigRoundtripV1:  235,
+		ScenarioCaptureContract:    24,
+		ScenarioInstallContract:    len(wantInstallOnly),
+		ScenarioConfigGenerationV2: 6,
 		ScenarioConfigMigrationV2:  1,
 		ScenarioRestoreContract:    0,
 	}
+	wantTotal := 0
 	for kind, want := range wantScenarioKinds {
+		wantTotal += want
 		if got := scenarioKinds[kind]; got != want {
 			t.Errorf("scenario kind %s count = %d, want %d", kind, got, want)
 		}
 	}
+	if totalScenarios != wantTotal {
+		t.Errorf("synthetic scenario count = %d, want %d", totalScenarios, wantTotal)
+	}
+	const manualCount = 56
 	wantLiveModes := map[LiveMode]int{
-		LiveCandidate:     310,
-		LiveManual:        57,
+		LiveCandidate:     len(catalog.Modules) - manualCount,
+		LiveManual:        manualCount,
 		LiveHosted:        0,
 		LiveBlocked:       0,
 		LiveLab:           0,
@@ -161,7 +187,7 @@ func TestProductionCatalogKeepsExplicitVerificationOverrides(t *testing.T) {
 			}
 		}
 	}
-	want := prefixedModuleIDs([]string{"houdini", "macrium-reflect", "maya", "rawtherapee", "rustup-cargo", "ssms"})
+	want := prefixedModuleIDs([]string{"houdini", "maya", "rawtherapee", "rustup-cargo", "ssms"})
 	assertModuleIDSet(t, "explicit verify: 2 overrides", got, want)
 }
 

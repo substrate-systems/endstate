@@ -14,15 +14,134 @@ type INI struct {
 	sections map[string]map[string]string
 }
 
-func ParseINI(data []byte) (*INI, error) {
+func ParseINI(data []byte) (*INI, error) { return parseINI(data, nil) }
+
+// INIEntry describes one named setting in an otherwise opaque document.
+// Line positions let a preference change preserve unrelated bytes and comments.
+type INIEntry struct {
+	Value        string
+	Found        bool
+	Marked       bool // see ReadKConfigEntry
+	section, key string
+	header, line int
+	raw          []byte
+}
+
+// ReadINIEntry finds one key. An empty section names the keys before the first
+// header.
+func ReadINIEntry(data []byte, section, key string) (INIEntry, error) {
+	entry := INIEntry{section: section, key: key, header: -1, line: -1, raw: data}
+	if err := ValidateINISettingAddress(section, key); err != nil {
+		return entry, err
+	}
+	_, err := parseINI(data, &entry)
+	return entry, err
+}
+
+// SectionAbsent reports that the document has no header for the entry's section,
+// so that setting the key adds one.
+func (e INIEntry) SectionAbsent() bool { return e.section != "" && e.header < 0 }
+
+// Replace sets the key, or removes it when value is nil. A caller that added the
+// section's header sets dropSection: a removal then takes the header too once the
+// section holds only blank lines. openEnd says that the document had no final
+// line break before the header was added.
+func (e INIEntry) Replace(value *string, dropSection, openEnd bool) ([]byte, error) {
+	if value != nil {
+		if err := ValidateINIValue(*value); err != nil {
+			return nil, err
+		}
+	}
+	lines := strings.Split(string(e.raw), "\n")
+	end := ""
+	if strings.Contains(string(e.raw), "\r\n") {
+		end = "\r"
+	}
+	switch {
+	case value == nil:
+		if e.Found {
+			lines = cutLines(lines, e.line, e.line+1)
+		}
+		if dropSection && e.header >= 0 {
+			lines = dropEmptySection(lines, e.header, openEnd)
+		}
+	case e.Found:
+		suffix := ""
+		if strings.HasSuffix(lines[e.line], "\r") {
+			suffix = "\r"
+		}
+		lines[e.line] = e.key + "=" + *value + suffix
+	case !e.SectionAbsent():
+		// Without a section this is the first line, which is before every header.
+		idx := e.header + 1
+		line := e.key + "=" + *value
+		if idx == len(lines) {
+			// The header is the last line and has no line break yet.
+			lines[e.header] += end
+		} else {
+			line += end
+		}
+		lines = append(lines, "")
+		copy(lines[idx+1:], lines[idx:])
+		lines[idx] = line
+	default:
+		prefix := string(e.raw)
+		if prefix != "" && !strings.HasSuffix(prefix, "\n") {
+			prefix += end + "\n"
+		}
+		return []byte(prefix + "[" + e.section + "]" + end + "\n" + e.key + "=" + *value + end + "\n"), nil
+	}
+	return []byte(strings.Join(lines, "\n")), nil
+}
+
+// cutLines removes lines[from:to]. When that reaches the end of a document with
+// no final line break, the line before it keeps no carriage return.
+func cutLines(lines []string, from, to int) []string {
+	last := to == len(lines)
+	lines = append(lines[:from], lines[to:]...)
+	if last && len(lines) > 0 {
+		lines[len(lines)-1] = strings.TrimSuffix(lines[len(lines)-1], "\r")
+	}
+	return lines
+}
+
+// dropEmptySection removes the header at lines[header] and the blank lines below
+// it, unless the section still holds something.
+func dropEmptySection(lines []string, header int, openEnd bool) []string {
+	to := header + 1
+	for ; to < len(lines); to++ {
+		line := strings.TrimSpace(lines[to])
+		if strings.HasPrefix(line, "[") {
+			return cutLines(lines, header, to)
+		}
+		if line != "" {
+			return lines
+		}
+	}
+	// The section ends the document. An empty last element is its final line
+	// break, which stays unless the document had none before.
+	if to > header+1 && lines[to-1] == "" {
+		to--
+	}
+	lines = cutLines(lines, header, to)
+	if openEnd && len(lines) > 1 && lines[len(lines)-1] == "" {
+		lines = cutLines(lines, len(lines)-1, len(lines))
+	}
+	return lines
+}
+
+func parseINI(data []byte, interest *INIEntry) (*INI, error) {
 	if !utf8.Valid(data) || strings.ContainsRune(string(data), '\x00') {
 		return nil, documentError(CodeMalformedINI, "", fmt.Errorf("document is not valid UTF-8 text"))
 	}
 	document := &INI{sections: map[string]map[string]string{"": {}}}
 	seenSections := map[string]bool{"": true}
 	currentSection := ""
-	for lineNumber, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSuffix(line, "\r")
+	lines := strings.Split(string(data), "\n")
+	for lineNumber, line := range lines {
+		if lineNumber < len(lines)-1 {
+			line = strings.TrimSuffix(line, "\r")
+		}
 		if strings.ContainsRune(line, '\r') {
 			return nil, malformedINILine(lineNumber, "bare carriage return")
 		}
@@ -44,6 +163,9 @@ func ParseINI(data []byte) (*INI, error) {
 			seenSections[section] = true
 			document.sections[section] = make(map[string]string)
 			currentSection = section
+			if interest != nil && interest.section == section {
+				interest.header = lineNumber
+			}
 			continue
 		}
 		equals := strings.Index(line, "=")
@@ -57,7 +179,17 @@ func ParseINI(data []byte) (*INI, error) {
 		if _, exists := document.sections[currentSection][key]; exists {
 			return nil, malformedINILine(lineNumber, "duplicate key")
 		}
-		document.sections[currentSection][key] = line[equals+1:]
+		// Single-value capture never retains other settings in the parsed map.
+		if interest != nil {
+			if interest.section == currentSection && interest.key == key {
+				interest.Value = line[equals+1:]
+				interest.Found = true
+				interest.line = lineNumber
+			}
+			document.sections[currentSection][key] = ""
+		} else {
+			document.sections[currentSection][key] = line[equals+1:]
+		}
 	}
 	return document, nil
 }
@@ -116,6 +248,15 @@ func ValidateINIValue(value string) error {
 // ValidateINIAddress accepts only exact, non-empty section and key names that
 // can be addressed without normalization.
 func ValidateINIAddress(section, key string) error {
+	return validateINIAddress(section, key)
+}
+
+// ValidateINISettingAddress accepts what ValidateINIAddress does and also an
+// empty section, for a key before the first header.
+func ValidateINISettingAddress(section, key string) error {
+	if section == "" {
+		section = "-"
+	}
 	return validateINIAddress(section, key)
 }
 

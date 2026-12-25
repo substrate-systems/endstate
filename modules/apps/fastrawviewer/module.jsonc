@@ -1,7 +1,7 @@
 {
   // Config Module: FastRawViewer
-  // Provides verify/restore/capture configuration for FastRawViewer (RAW photo viewer)
-  // Settings stored in Windows Registry, not files
+  // Install-only: FastRawViewer has a licence, and no public source says what its registry key
+  // holds, so nothing is captured or restored.
 
   "id": "apps.fastrawviewer",
   "displayName": "FastRawViewer",
@@ -21,37 +21,18 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\LibRaw\\FastRawViewer\\FastRawViewer.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "registry-import",
-      "source": "./payload/apps/fastrawviewer/Prefs.reg",
-      "target": "HKCU\\Software\\LibRaw LLC\\FastRawViewer\\Prefs",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "registry-import",
-      "source": "./payload/apps/fastrawviewer/Shortcuts.reg",
-      "target": "HKCU\\Software\\LibRaw LLC\\FastRawViewer\\Shortcuts",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "registry-import",
-      "source": "./payload/apps/fastrawviewer/LastUsed.reg",
-      "target": "HKCU\\Software\\LibRaw LLC\\FastRawViewer\\LastUsed",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [],
+    "files": []
+  },
+
+  "secrets": {
     "registryKeys": [
-      { "key": "HKCU\\Software\\LibRaw LLC\\FastRawViewer\\Prefs", "dest": "apps/fastrawviewer/Prefs.reg", "optional": true },
-      { "key": "HKCU\\Software\\LibRaw LLC\\FastRawViewer\\Shortcuts", "dest": "apps/fastrawviewer/Shortcuts.reg", "optional": true },
-      { "key": "HKCU\\Software\\LibRaw LLC\\FastRawViewer\\LastUsed", "dest": "apps/fastrawviewer/LastUsed.reg", "optional": true }
-    ]
+      "HKCU\\Software\\LibRaw LLC\\FastRawViewer"
+    ],
+    "warning": "FastRawViewer keeps its preferences in HKCU\\Software\\LibRaw LLC\\FastRawViewer, and no public source says what the values hold. The key is not captured or restored. Set the options again and activate your licence after a rebuild.",
+    "restorer": "warn-only"
   },
 
   "curation": {
@@ -61,5 +42,5 @@
     }
   },
 
-  "notes": "FastRawViewer stores all settings in the Windows Registry under HKCU\\Software\\LibRaw LLC\\FastRawViewer\\. Prefs contains preferences, Shortcuts contains keyboard shortcuts, LastUsed contains window geometry. Not available via winget; installs to C:\\Program Files\\LibRaw\\FastRawViewer\\."
+  "notes": "Install-only. FastRawViewer keeps its preferences, the shortcuts and the last session in the registry key HKCU\\Software\\LibRaw LLC\\FastRawViewer. It needs a licence, and no public source says where the licence is or what the values hold. So nothing is captured. Set the options again on a new PC. Not available via winget; installs to C:\\Program Files\\LibRaw\\FastRawViewer\\. Confidence: medium - the key is known, its values are not."
 }

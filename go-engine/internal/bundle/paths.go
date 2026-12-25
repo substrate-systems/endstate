@@ -96,7 +96,7 @@ func ensureNoLinksInExistingPath(candidate string) error {
 		if err != nil {
 			return err
 		}
-		if isLinkOrReparse(info) {
+		if isLinkOrReparse(info) && !safepath.IsHomeAncestorLink(current) {
 			return fmt.Errorf("%w: %q", errBundleLink, current)
 		}
 	}

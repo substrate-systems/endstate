@@ -2,6 +2,7 @@ package commands
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -42,10 +43,21 @@ func resolveRestoreEntryModule(entry manifest.RestoreEntry, catalog map[string]*
 		return ""
 	}
 	candidate := "apps." + matches[1]
-	if _, ok := catalog[candidate]; !ok {
-		return ""
+	if _, ok := catalog[candidate]; ok || formerModule(catalog, candidate) {
+		return candidate
 	}
-	return candidate
+	return ""
+}
+
+// formerModule reports a module of an earlier release that the catalogue has no more, but
+// whose targets another module has.
+func formerModule(catalog map[string]*modules.Module, id string) bool {
+	for _, module := range catalog {
+		if module != nil && slices.ContainsFunc(module.Former, func(former modules.FormerTarget) bool { return former.Module == id }) {
+			return true
+		}
+	}
+	return false
 }
 
 // normalizeRestoreSource makes a restore source comparable to the path pattern:
@@ -87,19 +99,32 @@ func (s *restoreModuleScope) warnings() []CommandWarning {
 	return s.Warnings
 }
 
+// restoreEntryCounts counts the entries of each module that they resolve to.
+func restoreEntryCounts(entries []manifest.RestoreEntry, catalog map[string]*modules.Module) map[string]int {
+	counts := make(map[string]int)
+	for _, entry := range entries {
+		if moduleID := resolveRestoreEntryModule(entry, catalog); moduleID != "" {
+			counts[moduleID]++
+		}
+	}
+	return counts
+}
+
 // scopeRestoreModules builds restoreModulesAvailable from what the manifest
 // actually carries rather than from every catalog module matching the app list.
 //
-// A module appears only when at least one restore entry resolves to it, and its
-// EntryCount is the number of entries that did — derived from the same pass, so
-// membership and count cannot disagree. When no entry resolves by either tier,
-// the manifest's declared ConfigModules is used as a last resort (tier 3), which
-// keeps profiles whose restore entries use an unrecognized layout from silently
-// offering nothing.
+// mf holds only the restore entries that can act on this system
+// (projectHostConfig). A module appears only when at least one of them resolves
+// to it, and its EntryCount is the number that did. An entry resolves to its
+// owner, or without one to the module that it names. owners has the whole
+// catalogue: a file in the home folder comes back on every system, also when
+// its module has nothing of its own for this one.
 //
-// When the manifest has restore entries but none could be attributed to a
-// catalog module, the returned scope carries a warning rather than presenting an
-// empty picker as if the profile simply carried no settings.
+// When there are entries and none resolves by either tier, the declared
+// ConfigModules are the last resort (tier 3), without those of which every
+// entry was dropped. That keeps profiles with an unrecognized layout from
+// silently offering nothing. Without a declaration the scope carries a warning
+// rather than an empty picker, as if the profile simply carried no settings.
 //
 // allowedModules, when non-nil, restricts the result to those module IDs. It
 // carries the --only selection: mf.Restore is not filtered by --only (only
@@ -107,41 +132,35 @@ func (s *restoreModuleScope) warnings() []CommandWarning {
 // user actually selected. Attribution is decided before the restriction is
 // applied, so a subset that excludes every module is not mistaken for a profile
 // whose entries could not be attributed.
-func scopeRestoreModules(mf *manifest.Manifest, catalog map[string]*modules.Module, allowedModules map[string]bool) *restoreModuleScope {
-	if mf == nil || catalog == nil {
+func scopeRestoreModules(mf *manifest.Manifest, owners *restoreEntryOwners, allowedModules map[string]bool) *restoreModuleScope {
+	if mf == nil || owners.catalog == nil || len(mf.Restore) == 0 {
 		return nil
 	}
 
-	counts := make(map[string]int)
+	catalog := owners.catalog
+	counts, allowed := map[string]int{}, map[string]bool{}
 	for _, entry := range mf.Restore {
-		moduleID := resolveRestoreEntryModule(entry, catalog)
-		if moduleID == "" {
+		names := owners.names(entry)
+		if len(names) == 0 {
+			names = []string{resolveRestoreEntryModule(entry, catalog)}
+		}
+		if names[0] == "" {
 			continue
 		}
-		if _, known := catalog[moduleID]; !known {
-			continue
+		counts[names[0]]++
+		if slices.ContainsFunc(names, func(id string) bool { return allowedModules[id] }) {
+			allowed[names[0]] = true
 		}
-		counts[moduleID]++
 	}
-
-	unattributed := len(counts) == 0 && len(mf.Restore) > 0
-
-	// Tier 3: fall back to the declared configModules when no restore entry
-	// resolved. Each declared module counts the entries it would contribute, but
-	// with nothing attributable the only honest count is the declaration itself.
 	if len(counts) == 0 {
 		for _, moduleID := range mf.ConfigModules {
-			if _, known := catalog[moduleID]; !known {
-				continue
+			if _, known := catalog[moduleID]; known && !slices.Contains(mf.DroppedModules, moduleID) {
+				counts[moduleID]++
+				allowed[moduleID] = allowedModules[moduleID]
 			}
-			counts[moduleID]++
-		}
-		if len(counts) > 0 {
-			unattributed = false
 		}
 	}
-
-	if unattributed {
+	if len(counts) == 0 {
 		return &restoreModuleScope{Warnings: []CommandWarning{{
 			Code: "restore_entries_unattributed",
 			Message: "This profile's saved settings could not be matched to any known app, " +
@@ -149,18 +168,14 @@ func scopeRestoreModules(mf *manifest.Manifest, catalog map[string]*modules.Modu
 		}}}
 	}
 
-	if len(counts) == 0 {
-		return nil
-	}
-
 	refs := make([]RestoreModuleRef, 0, len(counts))
 	for moduleID, count := range counts {
-		if allowedModules != nil && !allowedModules[moduleID] {
+		if allowedModules != nil && !allowed[moduleID] {
 			continue
 		}
-		mod, ok := catalog[moduleID]
-		if !ok {
-			continue
+		mod := catalog[moduleID]
+		if mod == nil { // no longer in the catalogue; its files come back all the same
+			mod = &modules.Module{ID: moduleID}
 		}
 		refs = append(refs, RestoreModuleRef{
 			ID:          moduleID,

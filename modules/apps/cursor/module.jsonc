@@ -1,14 +1,15 @@
 {
   // Config Module: Cursor
   // Provides verify/restore/capture configuration for Cursor (AI-powered VS Code fork)
-  // Curated module - captures user configuration, excludes extension state databases
+  // Curated module - captures user configuration, excludes extension state databases and
+  // the MCP server file
 
   "id": "apps.cursor",
   "displayName": "Cursor",
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["Cursor.Cursor"],
+    "winget": ["Anysphere.Cursor"],
     "exe": ["cursor.exe"],
     "uninstallDisplayName": ["^Cursor"]
   },
@@ -46,13 +47,6 @@
       "target": "%USERPROFILE%\\.cursor\\rules",
       "backup": true,
       "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/cursor/mcp.json",
-      "target": "%USERPROFILE%\\.cursor\\mcp.json",
-      "backup": true,
-      "optional": true
     }
   ],
 
@@ -62,8 +56,7 @@
       { "source": "%APPDATA%\\Cursor\\User\\keybindings.json", "dest": "apps/cursor/keybindings.json", "optional": true },
       { "source": "%APPDATA%\\Cursor\\User\\snippets", "dest": "apps/cursor/snippets", "optional": true },
       // Cursor AI configuration
-      { "source": "%USERPROFILE%\\.cursor\\rules", "dest": "apps/cursor/rules", "optional": true },
-      { "source": "%USERPROFILE%\\.cursor\\mcp.json", "dest": "apps/cursor/mcp.json", "optional": true },
+      { "source": "%USERPROFILE%\\.cursor\\rules", "dest": "apps/cursor/rules", "optional": true, "includeGlobs": ["*.mdc", "*.md"] },
       // Extension manifest
       { "source": "%USERPROFILE%\\.cursor\\extensions\\extensions.json", "dest": "apps/cursor/extensions.json", "optional": true }
     ],
@@ -81,13 +74,107 @@
   "secrets": {
     "files": [
       "%APPDATA%\\Cursor\\User\\globalStorage\\state.vscdb",
-      "%APPDATA%\\Cursor\\User\\globalStorage\\state.vscdb.backup"
+      "%APPDATA%\\Cursor\\User\\globalStorage\\state.vscdb.backup",
+      "%USERPROFILE%\\.cursor\\mcp.json"
     ],
-    "warning": "Cursor state databases may contain extension tokens, AI session data, and API keys. These MUST NOT be auto-restored.",
+    "warning": "The MCP server file (mcp.json) can hold API keys and tokens in plain text. Cursor state databases may hold extension tokens, AI session data and API keys. None of them is captured or restored. Add the MCP servers and sign in again after a rebuild. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus AI-specific config: global rules (%USERPROFILE%\\.cursor\\rules\\) and MCP server config (mcp.json). Cursor stores AI conversation history in databases (not portable). Extension list is captured via extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\.",
+  "portableSettings": {
+    "editor.tabSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "editor.tabSize" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "editor.tabSize" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "editor.tabSize" }
+      }
+    },
+    "editor.insertSpaces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "editor.insertSpaces" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "editor.insertSpaces" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "editor.insertSpaces" }
+      }
+    },
+    "editor.wordWrap": {
+      "type": "choice",
+      "values": ["off", "on", "wordWrapColumn", "bounded"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "editor.wordWrap" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "editor.wordWrap" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "editor.wordWrap" }
+      }
+    },
+    "editor.minimap.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "editor.minimap.enabled" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "editor.minimap.enabled" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "editor.minimap.enabled" }
+      }
+    },
+    "editor.formatOnSave": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "editor.formatOnSave" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "editor.formatOnSave" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "editor.formatOnSave" }
+      }
+    },
+    "editor.lineNumbers": {
+      "type": "choice",
+      "values": ["off", "on", "relative", "interval"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "editor.lineNumbers" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "editor.lineNumbers" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "editor.lineNumbers" }
+      }
+    },
+    "editor.fontSize": {
+      "type": "integer",
+      "minimum": 6,
+      "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "editor.fontSize" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "editor.fontSize" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "editor.fontSize" }
+      }
+    },
+    "editor.renderWhitespace": {
+      "type": "choice",
+      "values": ["none", "boundary", "selection", "trailing", "all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "editor.renderWhitespace" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "editor.renderWhitespace" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "editor.renderWhitespace" }
+      }
+    },
+    "files.autoSave": {
+      "type": "choice",
+      "values": ["off", "afterDelay", "onFocusChange", "onWindowChange"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Cursor/User/settings.json", "key": "files.autoSave" },
+        "linux": { "format": "jsonc", "file": ".config/Cursor/User/settings.json", "key": "files.autoSave" },
+        "darwin": { "format": "jsonc", "file": "Library/Application Support/Cursor/User/settings.json", "key": "files.autoSave" }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "code-cursor", "requiresUnfree": true },
+      // The vendor's Debian package, Terra and the AUR.
+      "equivalents": { "apt": ["cursor"], "dnf": ["cursor"], "pacman": ["cursor-bin"] },
+      "note": "The Linux package requires approval for nonfree software."
+    }
+  },
+
+  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus global AI rules (%USERPROFILE%\\.cursor\\rules\\). The MCP server file (%USERPROFILE%\\.cursor\\mcp.json) can hold API keys and is not captured: add the MCP servers again on a new PC. Cursor stores AI conversation history in databases (not portable). The extension list is captured via the extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\. On Linux, editor preferences use ~/.config/Cursor. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along. From the folder rules only .mdc and .md files travel.",
 
   "curation": {
     "seed": {

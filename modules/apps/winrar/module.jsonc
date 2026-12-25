@@ -1,8 +1,9 @@
 {
   // Config Module: WinRAR
   // Provides verify/capture/restore configuration for WinRAR archive manager
-  // Settings live primarily in HKCU\Software\WinRAR; custom themes under %APPDATA%\WinRAR\Themes
-  // Excludes rarreg.key (paid license key)
+  // Settings live in named subkeys of HKCU\Software\WinRAR; custom themes under %APPDATA%\WinRAR\Themes
+  // Compression profiles travel without their archive password
+  // Excludes saved passwords, histories and rarreg.key (paid license key)
 
   "id": "apps.winrar",
   "displayName": "WinRAR",
@@ -17,16 +18,80 @@
     ]
   },
 
-  "verify": [
-    { "type": "registry-key-exists", "path": "HKCU:\\Software\\WinRAR" }
-  ],
+  // No check: the 32-bit WinRAR has another install folder, and a capture can hold only the
+  // registry settings or only the themes.
+  "verify": [],
 
   "restore": [
     {
-      // Main settings: compression profiles, options, toolbar, file associations
+      // Default compression settings
       "type": "registry-import",
-      "source": "./payload/apps/winrar/WinRAR.reg",
-      "target": "HKCU\\Software\\WinRAR",
+      "source": "./payload/apps/winrar/Compression.reg",
+      "target": "HKCU\\Software\\WinRAR\\Compression",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Extraction settings
+      "type": "registry-import",
+      "source": "./payload/apps/winrar/Extraction.reg",
+      "target": "HKCU\\Software\\WinRAR\\Extraction",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // File list view
+      "type": "registry-import",
+      "source": "./payload/apps/winrar/FileList.reg",
+      "target": "HKCU\\Software\\WinRAR\\FileList",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // General options, including the toolbar
+      "type": "registry-import",
+      "source": "./payload/apps/winrar/General.reg",
+      "target": "HKCU\\Software\\WinRAR\\General",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Window layout and selected theme
+      "type": "registry-import",
+      "source": "./payload/apps/winrar/Interface.reg",
+      "target": "HKCU\\Software\\WinRAR\\Interface",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Default folders
+      "type": "registry-import",
+      "source": "./payload/apps/winrar/Paths.reg",
+      "target": "HKCU\\Software\\WinRAR\\Paths",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Compression profiles, without a saved archive password
+      "type": "registry-import",
+      "source": "./payload/apps/winrar/Profiles.reg",
+      "target": "HKCU\\Software\\WinRAR\\Profiles",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // File associations and shell integration
+      "type": "registry-import",
+      "source": "./payload/apps/winrar/Setup.reg",
+      "target": "HKCU\\Software\\WinRAR\\Setup",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Viewer settings
+      "type": "registry-import",
+      "source": "./payload/apps/winrar/Viewer.reg",
+      "target": "HKCU\\Software\\WinRAR\\Viewer",
       "backup": true,
       "optional": true
     },
@@ -45,8 +110,16 @@
       { "source": "%APPDATA%\\WinRAR\\Themes", "dest": "apps/winrar/Themes", "optional": true }
     ],
     "registryKeys": [
-      // Compression profiles, general options, toolbar layout, association choices
-      { "key": "HKCU\\Software\\WinRAR", "dest": "apps/winrar/WinRAR.reg", "optional": true }
+      // Named subkeys only: the parent key also holds saved passwords
+      { "key": "HKCU\\Software\\WinRAR\\Compression", "dest": "apps/winrar/Compression.reg", "optional": true },
+      { "key": "HKCU\\Software\\WinRAR\\Extraction", "dest": "apps/winrar/Extraction.reg", "optional": true },
+      { "key": "HKCU\\Software\\WinRAR\\FileList", "dest": "apps/winrar/FileList.reg", "optional": true },
+      { "key": "HKCU\\Software\\WinRAR\\General", "dest": "apps/winrar/General.reg", "optional": true },
+      { "key": "HKCU\\Software\\WinRAR\\Interface", "dest": "apps/winrar/Interface.reg", "optional": true },
+      { "key": "HKCU\\Software\\WinRAR\\Paths", "dest": "apps/winrar/Paths.reg", "optional": true },
+      { "key": "HKCU\\Software\\WinRAR\\Profiles", "dest": "apps/winrar/Profiles.reg", "optional": true },
+      { "key": "HKCU\\Software\\WinRAR\\Setup", "dest": "apps/winrar/Setup.reg", "optional": true },
+      { "key": "HKCU\\Software\\WinRAR\\Viewer", "dest": "apps/winrar/Viewer.reg", "optional": true }
     ],
     "excludeGlobs": [
       "**\\rarreg.key",
@@ -59,9 +132,27 @@
       "%APPDATA%\\WinRAR\\rarreg.key",
       "%ProgramFiles%\\WinRAR\\rarreg.key"
     ],
-    "warning": "rarreg.key is the paid WinRAR license key and MUST NOT be captured or auto-restored. Re-apply your purchased license after restore.",
+    "registryKeys": [
+      "HKCU\\Software\\WinRAR\\Passwords"
+    ],
+    "registryValues": [
+      { "key": "HKCU\\Software\\WinRAR\\Profiles", "valueName": "PasswordData", "subkeys": true },
+      // The name of the same value in older versions
+      { "key": "HKCU\\Software\\WinRAR\\Profiles", "valueName": "PasswordWide", "subkeys": true },
+      // The folder that a person opened last
+      { "key": "HKCU\\Software\\WinRAR\\General", "valueName": "LastFolder" }
+    ],
+    "warning": "The Passwords key holds the saved archive passwords of WinRAR, and a compression profile can hold an archive password (PasswordData, or PasswordWide in older versions), which Endstate leaves out of the capture. rarreg.key is the paid license. General names the last folder (LastFolder). None of this is captured or restored. Enter the passwords and apply your license again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures WinRAR settings from HKCU\\Software\\WinRAR (compression profiles, options, toolbar, file associations) plus custom interface themes under %APPDATA%\\WinRAR\\Themes. The rarreg.key license file is explicitly excluded. Confidence: high - registry location and themes folder confirmed by official WinRAR documentation."
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "The nonfree command-line archiver omits the Windows interface and does not transfer a licence.",
+      "install": { "ref": "rar", "requiresUnfree": true }
+    }
+  },
+
+  "notes": "Captures these subkeys of HKCU\\Software\\WinRAR: Compression, Extraction, FileList, General, Interface, Paths, Profiles (compression profiles), Setup (file associations) and Viewer, plus custom interface themes under %APPDATA%\\WinRAR\\Themes. The saved passwords (Passwords) and the archive password of a profile (PasswordData, or PasswordWide in older versions) are left out: enter them again on a new PC. The last folder (LastFolder), the archive and dialog histories, the favorites and the license file are not captured. Confidence: high - registry location and themes folder confirmed by official WinRAR documentation."
 }

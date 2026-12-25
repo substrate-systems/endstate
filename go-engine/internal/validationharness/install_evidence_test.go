@@ -190,6 +190,49 @@ func installEventWire(runID, phase string, total, success, failed int) string {
 		fmt.Sprintf("{\"version\":1,\"runId\":%q,\"timestamp\":\"2026-07-26T12:00:02Z\",\"event\":\"summary\",\"phase\":%q,\"total\":%d,\"success\":%d,\"skipped\":0,\"failed\":%d}\n", runID, phase, total, success, failed)
 }
 
+// The engine names every package ID of the module as its own, and gives a Chocolatey
+// package no source.
+func TestInstallApplyEvidenceFollowsTheProductionPackages(t *testing.T) {
+	for _, moduleID := range []string{"apps.syncthing", "apps.macrium-reflect"} {
+		t.Run(moduleID, func(t *testing.T) {
+			_, mod, scenario := productionInstallAuthority(t, moduleID)
+			plan, failure := compileInstallContract(mod, scenario)
+			if failure != nil {
+				t.Fatalf("compile install contract: %+v", failure)
+			}
+			runtime := &scenarioRuntime{InstallPlan: plan, Inventory: plan.Inventory}
+			payload := validInstallApplyPayload(runtime)
+			payload["manifest"].(map[string]any)["name"] = "Endstate validation " + moduleID
+			owners := map[string]any{}
+			for _, ref := range mod.Matches.Winget {
+				owners["winget:"+ref] = []any{moduleID}
+			}
+			for _, ref := range mod.Matches.Chocolatey {
+				owners["chocolatey:"+ref] = []any{moduleID}
+			}
+			payload["packageModuleMap"] = owners
+			if plan.Inventory.Source == "" {
+				delete(payload["actions"].([]any)[0].(map[string]any), "source")
+			}
+			events := validInstallEvents(runtime, true)
+			if failure := validateInstallApplyEvidence(mustInstallJSON(t, payload), events, runtime); failure != nil {
+				t.Fatalf("valid apply evidence: %+v", failure)
+			}
+			for key := range owners {
+				foreign := cloneInstallMap(t, payload)
+				foreign["packageModuleMap"].(map[string]any)[key] = []any{"apps.foreign"}
+				if validateInstallApplyEvidence(mustInstallJSON(t, foreign), events, runtime) == nil {
+					t.Errorf("a foreign owner of %s was accepted", key)
+				}
+			}
+			owners["winget:Foreign.Ref"] = []any{moduleID}
+			if validateInstallApplyEvidence(mustInstallJSON(t, payload), events, runtime) == nil {
+				t.Error("a package that the module does not name was accepted")
+			}
+		})
+	}
+}
+
 func installEvidenceRuntime(t *testing.T) *scenarioRuntime {
 	t.Helper()
 	plan := productionKubectlInstallPlan(t)
@@ -199,7 +242,8 @@ func installEvidenceRuntime(t *testing.T) *scenarioRuntime {
 func validInstallApplyPayload(runtime *scenarioRuntime) map[string]any {
 	return map[string]any{
 		"dryRun":   true,
-		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl", "hash": ""},
+		"outcome":  "preview",
+		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl", "hash": "0123456789abcdef"},
 		"summary":  map[string]any{"total": 1, "success": 0, "skipped": 1, "failed": 0},
 		"actions": []any{map[string]any{
 			"id": runtime.Inventory.AppID, "ref": runtime.Inventory.Ref, "driver": runtime.Inventory.Driver,
@@ -219,7 +263,7 @@ func validInstallVerifyPayload(runtime *scenarioRuntime, passing bool) map[strin
 		pass, fail = 2, 0
 	}
 	return map[string]any{
-		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl"},
+		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl", "hash": "0123456789abcdef"},
 		"summary":  map[string]any{"total": 2, "pass": pass, "fail": fail},
 		"results": []any{
 			map[string]any{"type": "app", "id": runtime.Inventory.AppID, "ref": runtime.Inventory.Ref, "driver": runtime.Inventory.Driver, "name": runtime.Inventory.DisplayName, "status": "pass"},
@@ -243,7 +287,7 @@ func typedInstallVerifyPayload(t *testing.T, runtime *scenarioRuntime, passing b
 		pass, fail = 2, 0
 	}
 	return mustInstallJSON(t, map[string]any{
-		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation " + runtime.InstallPlan.ModuleID},
+		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation " + runtime.InstallPlan.ModuleID, "hash": "0123456789abcdef"},
 		"summary":  map[string]any{"total": 2, "pass": pass, "fail": fail},
 		"results": []any{
 			map[string]any{"type": "app", "id": runtime.Inventory.AppID, "ref": runtime.Inventory.Ref, "driver": runtime.Inventory.Driver, "name": runtime.Inventory.DisplayName, "status": "pass"},

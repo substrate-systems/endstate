@@ -337,10 +337,7 @@ func TestValidateRestoreContractRevertEvidenceBindsJournalBackupAndEvents(t *tes
 	binding := rebuildEvidenceBinding{
 		Journal: journal, BackupsByTarget: map[string]string{strings.ToLower(target): backup},
 	}
-	raw, _ := json.Marshal(map[string]any{
-		"journalUsed": journal,
-		"results":     []any{map[string]any{"target": target, "action": "reverted", "backupUsed": backup}},
-	})
+	raw := revertWireData(journal, revertWireItem(target, "reverted", backup))
 	events := []map[string]any{
 		{"event": "phase", "phase": "restore"},
 		{"event": "item", "id": target, "driver": "restore", "status": "installed", "reason": ""},
@@ -354,8 +351,8 @@ func TestValidateRestoreContractRevertEvidenceBindsJournalBackupAndEvents(t *tes
 		raw    []byte
 		events []map[string]any
 	}{
-		{name: "missing journal", raw: []byte(`{"journalUsed":"","results":[]}`), events: events},
-		{name: "mismatched backup", raw: []byte(`{"journalUsed":"$ENDSTATE_ROOT/logs/restore-journal-rebuild.json","results":[{"target":"%APPDATA%\\EndstateValidationRestore\\settings.ini","action":"reverted","backupUsed":"$ENDSTATE_ROOT/state/backups/foreign"}]}`), events: events},
+		{name: "missing journal", raw: revertWireData(""), events: events},
+		{name: "mismatched backup", raw: revertWireData(journal, revertWireItem(target, "reverted", "$ENDSTATE_ROOT/state/backups/foreign")), events: events},
 		{name: "failed event", raw: raw, events: []map[string]any{events[0], events[1], {"event": "summary", "phase": "restore", "total": json.Number("1"), "success": json.Number("0"), "skipped": json.Number("0"), "failed": json.Number("1")}}},
 	}
 	for _, test := range tests {

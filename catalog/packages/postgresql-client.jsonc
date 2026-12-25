@@ -1,0 +1,13 @@
+{
+  // Nix "postgresql" carries the server too, but the psql client is the same program; nothing here starts a database.
+  "schemaVersion": 1,
+  "id": "postgresql-client",
+  "displayName": "PostgreSQL client",
+  "nix": { "attribute": "postgresql" },
+  "aliases": {
+    "debian": ["postgresql-client"],
+    "rpm": ["postgresql"],
+    "arch": ["postgresql"],
+    "executable": ["psql"]
+  }
+}

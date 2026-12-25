@@ -17,11 +17,38 @@ A restore entry maps a **portable source path** to a **system target path**.
 
 Manifest-v2 bundles add generation-aware `configCaptures[]`. Each record represents one independently evolving config set captured from one detected application/config instance. The engine resolves that record to trusted current-catalog restore actions before mutation. A generation-aware payload never receives a flat restore entry or legacy fallback path.
 
-Both lanes ultimately use engine-owned restore primitives, backup, journaling, and revert. Compatibility decisions belong to the engine, not the GUI or bundle.
+Flat entries and declared `endstate-restore` sets use restore primitives, backup, journaling, and revert. Declared `home-manager` sets use frozen activation, content verification, and configuration rollback. Compatibility and writer selection belong to the engine.
 
 The bundle's source instance/version, generation ID, generation fingerprint, capture module revision, and payload bytes are immutable source facts. The current trusted catalog owns target discovery and migration knowledge. A module-revision difference alone is not incompatibility; if the same released generation ID now has a different fingerprint, the current generation must explicitly accept that historical fingerprint or resolution is `unknown` with `source_generation_definition_changed`.
 
 Modules without `moduleSchemaVersion` remain schema v1 and unversioned. Schema-v2 modules declare independently evolving config sets and stable generations identified by `<moduleId>/<configSetId>/<generationId>`. App/version evidence selects exactly one generation for each set; zero or multiple matches remain unknown. A generation's positive `order` establishes forward direction only and never creates compatibility or a migration edge.
+
+### Declared Linux settings writer
+
+Both writers retain one `configCaptures[]` record, its selected observed files,
+payload manifest, and immutable module snapshot. Capture does not duplicate
+these files into `homeManager.settings.files`.
+
+The selected current trusted module declares the writer. Compatibility values
+`direct` and `migrate` describe generation compatibility; neither selects direct
+file mutation. Both writers share integrity checks, migration staging, target
+resolution, and optional-source handling. Staged input remains available until
+its selected writer finishes.
+
+The Home Manager bridge accepts regular-file `copy` declarations. Other
+operations report local `settings_strategy_unavailable`; they never select
+another writer. An absent optional source adds no placement or content check.
+
+Apply composes captured placements with explicit settings or a configuration
+wrapper. It preserves the original declaration. An explicit flake remains
+independent: captured sets require a generated import module and remain skipped
+with `home_manager_import_required` until the live files hold the captured
+content, which reports `already_up_to_date`. Remediation carries its stable module
+reference; `resolvedTargets` contains only actual target paths.
+
+Standalone restore cannot activate Home Manager. It skips those sets with
+remediation to use apply or rebuild, while independent direct sets continue.
+Missing activation support never authorizes direct copying.
 
 ---
 
@@ -39,10 +66,9 @@ A restore entry represents the following logical mapping:
 
 * `source` is always a portable, relative path
 * `target` is always a system path
-* `backup: true` means:
-
-  * If the target exists before restore, a backup **must** be created
-  * If the target does not exist, no backup is created
+* If the target exists before restore, a backup is always created, also without `backup: true`. When that fails, the entry is `failed` and its target is unchanged
+* If the target does not exist, no backup is created
+* The backup and a record of the change are on the disk before the target is written, so `revert` can undo a restore that stopped early
 
 ### Exclude patterns (directory copy only)
 
@@ -113,12 +139,12 @@ For schema-v2 config captures, the captured payload is immutable input. Direct r
 
 When resolving a flat schema-v1 restore entry source, the engine applies the following rule.
 
-### When `-Export <ExportRoot>` is provided
+### When `--export <ExportRoot>` is provided
 
 1. Resolve source from `<ExportRoot>/<sourceRelative>`
 2. If not found, fallback to `<ManifestDir>/<sourceRelative>`
 
-### When `-Export` is NOT provided
+### When `--export` is NOT provided
 
 Resolve source from `<ManifestDir>/<sourceRelative>`
 
@@ -168,7 +194,7 @@ Each entry records:
 * backupRequested
 * backupCreated
 * backupPath (nullable)
-* action (restored / skipped_up_to_date / skipped_missing_source / failed)
+* action (restored / untouched / skipped_up_to_date / skipped_missing_source / failed); `untouched` is an entry that failed or skipped a locked file and left its target as it was
 * error (nullable)
 
 ### Generation-aware journal intents
@@ -182,7 +208,7 @@ Each selected schema-v2 config set is a separate transaction. After staging and 
 
 A journal-intent failure occurs before target mutation. A commit, validation, or completion-record failure after mutation triggers immediate rollback from the same intent. Successful rollback marks the intent `rolled_back`; incomplete rollback blocks all later config-set mutation in that run.
 
-Before any later restore-capable mutation, the engine scans for `pending` intents and attempts idempotent rollback. If recovery cannot prove complete restoration, the new run fails with `recovery_required` before new config mutation.
+Before any later restore-capable mutation, the engine scans for `pending` intents and attempts idempotent rollback. A file, folder or registry value that somebody edited, or that became a link, stays as it is and gets a journal of its own under the interrupted run, so `revert` can undo it. If recovery cannot prove complete restoration otherwise, the new run fails with `recovery_required` before new config mutation. A transaction that holds a desktop value and cannot be undone now is the exception: only a config set or an app preference that shares a target with it is skipped with `recovery_required`. A desktop value that changed after the interrupted restore stays as it is, and a config set of the same command that would write it is skipped with `setting_conflict`. App preferences, and a command whose only configuration is a Home Manager generation, wait for any other transaction, and for a record that cannot be used, only where it holds one of their targets too; see "Interrupted restore" in `cli-json-contract.md`.
 
 ---
 
@@ -194,11 +220,14 @@ Revert processes journal entries in reverse order:
 
 1. If a backup exists → restore backup to target
 2. Else if the target did not exist before restore and was restored → delete the created target
-3. Else → no operation
+3. Else, when the restore changed the target → skip this entry, and report it as `kept`, because the content before it cannot be brought back
+4. Else → no operation
+
+A backup that the journal names but that is missing leads to step 3, never to step 2 or 4, and so does a backup of a registry value or key that cannot be parsed. An older entry of the same target is still undone, so it can replace the target. A backup that cannot be read now fails the revert, and the message names the target, the backup and the way to go on. The next revert reads every backup of an unfinished entry again, so it goes on with what the backup holds then. A target that became a link, or a folder that holds something that cannot be copied, such as a socket or, on Windows, a link, stays as it is and is reported as `kept` too. The other entries are undone and the journal is closed.
 
 **Explicit non-goals**
 
-* Do not revert skipped_up_to_date entries
+* Do not revert skipped_up_to_date entries, or file and folder entries that failed or skipped a locked file and left their target as it was
 * Do not invent backups
 * Do not guess prior state
 
@@ -213,20 +242,22 @@ For generation-aware entries, revert uses the recorded concrete actions and back
 The GUI and automation may rely on the following behaviors.
 
 **Export**
-`export-config -Manifest <path> [-Export <snapshotRoot>] [-DryRun]`
+`export-config --manifest <path> [--export <snapshotRoot>] [--dry-run]`
 
 **Validate**
-`validate-export -Manifest <path> [-Export <snapshotRoot>]`
+`validate-export --manifest <path> [--export <snapshotRoot>]`
+
+Every source of an export is a file or folder of the export folder. `validate-export` reads a source as a restore reads it. A source that is somewhere else is an error, also for an `optional` entry and also when the file exists: an absolute path, a path with `..`, or a link that leads out of the export folder. Its item event has the status `fail` and the reason `outside_export`, or `network_path_not_checked` when it leads to a network share. A missing source of an `optional` entry stays a warning.
 
 **Restore**
-`restore -Manifest <path> [-Export <snapshotRoot>] -EnableRestore [-DryRun] [--restore-target <captureId>=<targetInstanceId>]`
+`restore --manifest <path> [--export <snapshotRoot>] --enable-restore [--dry-run] [--restore-target <captureId>=<targetInstanceId>]`
 
 **Revert**
 `revert [...]`
 
 Behavior must conform to this contract regardless of CLI help formatting.
 
-`--restore-target` is repeatable on apply, standalone restore, and rebuild. Module-level `--restore-filter` runs first. Malformed mappings, duplicate mappings for one capture ID, and unknown capture IDs are input errors before installation or configuration mutation. A well-formed mapped target that is absent or incompatible after final post-install detection skips only that config set; successful installation remains intact.
+`--restore-target` is repeatable on apply, standalone restore, and rebuild. Module-level `--restore-filter` runs first; it selects the manifest's `homeManager` configuration, and restore entries that belong to no module of the catalogue, only by the word `_manifest`. Malformed mappings, duplicate mappings for one capture ID, and unknown capture IDs are input errors before installation or configuration mutation. A well-formed mapped target that is absent or incompatible after final post-install detection skips only that config set; successful installation remains intact.
 
 ---
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -119,7 +120,7 @@ func (w *JournalWriter) persistMarker(
 	if _, err := temporary.Write(encoded); err != nil {
 		return nil, journalCompletionError(temporaryPath, err)
 	}
-	if err := temporary.Sync(); err != nil {
+	if err := checkpoint.Flush(temporary.Sync); err != nil {
 		return nil, journalCompletionError(temporaryPath, err)
 	}
 	if err := temporary.Close(); err != nil {

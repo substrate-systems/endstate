@@ -1,7 +1,8 @@
 {
   // Config Module: Moonlight
-  // Provides verify/capture configuration for Moonlight Game Streaming client
+  // Provides verify/restore/capture configuration for Moonlight Game Streaming client
   // All settings stored in the Windows Registry under HKCU\Software\Moonlight Game Streaming Project\Moonlight
+  // The client key, the certificate and the paired hosts in the same key are not captured
 
   "id": "apps.moonlight",
   "displayName": "Moonlight",
@@ -17,12 +18,20 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Moonlight Game Streaming Project\\Moonlight" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "registry-import",
+      "source": "./payload/apps/moonlight/Moonlight.reg",
+      "target": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [],
     "registryKeys": [
-      // All user preferences: resolution, frame rate, bitrate, codec, host list, input config
+      // All user preferences: resolution, frame rate, bitrate, codec, input config
       {
         "key": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight",
         "dest": "apps/moonlight/Moonlight.reg",
@@ -40,13 +49,26 @@
 
   "secrets": {
     "files": [
-      // Paired-host certificates and keys are machine-bound and must not be auto-restored
       "%LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.p12",
       "%LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.pem",
       "%LOCALAPPDATA%\\Moonlight Game Streaming Project\\Moonlight\\*.key"
     ],
+    "registryKeys": [
+      // The hosts that this computer has paired with. The entries have numbers for names, so a
+      // restore would replace the pairings that the new computer has. Moonlight reads
+      // hostsbackup first
+      "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight\\hosts",
+      "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight\\hostsbackup"
+    ],
+    "registryValues": [
+      // The client identity: a paired host accepts whoever holds this key
+      { "key": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "valueName": "key" },
+      { "key": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "valueName": "certificate" },
+      { "key": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "valueName": "uniqueid" }
+    ],
+    "warning": "Moonlight keeps its private client key and certificate in the registry key of its settings. A paired host accepts whoever holds them. They are not captured. The list of the paired hosts is not captured either, because it belongs to this key and would replace the pairings of the new computer. Pair with the hosts again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Capture-only. Captures Moonlight streaming preferences (resolution, bitrate, codec, frame rate, host list, input settings) from HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight. Paired-host certificate/key material is blocked from auto-restore as it is machine-bound. Confidence: medium — registry path confirmed via community sources; exact value layout not individually verified."
+  "notes": "Captures Moonlight streaming preferences (resolution, bitrate, codec, frame rate, input settings) from HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight. Two things in the same key are not captured. The client identity (values key, certificate and uniqueid) opens every paired host. The list of the paired hosts (subkeys hosts and hostsbackup) would replace the pairings that the new PC already has. Add the hosts and pair with them again on a new PC. Confidence: high - moonlight-qt source for the key, the identity and the hosts."
 }

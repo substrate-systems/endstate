@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.modo",
-  "moduleRevision": "7b78038c8bb4e135578159f3157c4bd413bc3e1bae20faf22f644bab625559ef",
+  "moduleRevision": "9c23f841220e474a423b91840a91495711fd5ec80fd54b9684bcedcef6923f6a",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "documented-sensitive-one-way",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "Authored module notes: Captures Modo per-version preference files (modoNN.CFG), kit installations, and saved UI layouts from %LOCALAPPDATA%\\Luxology. No winget ID — Modo installs via the Foundry Hub or direct installer. Disk/GL caches, crash dumps, temp files, undo history, autosaves, and thumbnail caches excluded. License blobs marked warn-only in secrets. Confidence: medium — folder confirmed by community sources and Foundry documentation; exact sub-paths vary by Modo version. Authored secret warning: Modo license binding is handled by the Foundry Licensing Service (FLS), not files under %LOCALAPPDATA%\\Luxology. Any local .lic or license blob is machine-/account-specific and must NOT be auto-restored. Authored excluded secret or machine-bound paths: %LOCALAPPDATA%\\Luxology\\*.lic, %LOCALAPPDATA%\\Luxology\\license\\**, %LOCALAPPDATA%\\Luxology\\**\\*.lic"
+          "evidence": "Authored module notes: Nothing is captured. Modo reads the config files that a person or a kit adds in %APPDATA%\\Luxology\\Configs, but no public source lists what a kit writes there, and Foundry does not publish what the main config file of each version holds. So the secrets list withholds the whole folder. Copy your own config files yourself, and install the kits again. Licences are not captured. Confidence: medium - the Foundry documentation for the Modo SDK names the folder. Authored secret warning: A Modo licence belongs to one PC or one account, and a kit can put any settings in the folder. Nothing is captured. Activate Modo and install the kits again after a rebuild. Authored excluded secret or machine-bound paths: %APPDATA%\\Luxology, %LOCALAPPDATA%\\Luxology"
         }
       }
     ]

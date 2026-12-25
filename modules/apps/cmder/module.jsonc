@@ -26,7 +26,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%USERPROFILE%\\cmder_config\\config\\user-ConEmu.xml" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\cmder_config\\config" }
   ],
 
   "restore": [
@@ -67,13 +67,6 @@
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cmder/user-ConEmu.xml",
-      "target": "%USERPROFILE%\\cmder_config\\config\\user-ConEmu.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/cmder/profile.d",
       "target": "%USERPROFILE%\\cmder_config\\config\\profile.d",
       "backup": true,
@@ -90,10 +83,8 @@
       { "source": "%USERPROFILE%\\cmder_config\\config\\user_profile.sh", "dest": "apps/cmder/user_profile.sh", "optional": true },
       { "source": "%USERPROFILE%\\cmder_config\\config\\user_aliases.cmd", "dest": "apps/cmder/user_aliases.cmd", "optional": true },
       { "source": "%USERPROFILE%\\cmder_config\\config\\cmder_prompt_config.lua", "dest": "apps/cmder/cmder_prompt_config.lua", "optional": true },
-      // ConEmu UI settings (tasks, colors, fonts). Filename is hyphenated per upstream.
-      { "source": "%USERPROFILE%\\cmder_config\\config\\user-ConEmu.xml", "dest": "apps/cmder/user-ConEmu.xml", "optional": true },
       // Drop-in startup scripts (*.cmd, *.bat, *.ps1, *.sh)
-      { "source": "%USERPROFILE%\\cmder_config\\config\\profile.d", "dest": "apps/cmder/profile.d", "optional": true }
+      { "source": "%USERPROFILE%\\cmder_config\\config\\profile.d", "dest": "apps/cmder/profile.d", "optional": true, "includeGlobs": ["*.cmd", "*.bat", "*.ps1", "*.sh"] }
     ],
     "excludeGlobs": [
       // Auto-maintained command history (volatile, may contain sensitive command text)
@@ -108,5 +99,14 @@
     ]
   },
 
-  "notes": "Captures the per-user Cmder config folder (%USERPROFILE%\\cmder_config\\config\\): cmd/ps1/sh profiles, user_aliases.cmd, cmder_prompt_config.lua, the user-ConEmu.xml UI settings, and the profile.d startup-script folder. Cmder is portable and not on winget; its DEFAULT config lives in the install-relative %CMDER_ROOT%\\config\\ which cannot be referenced without a hardcoded drive path, so this module targets the documented user-rooted config location. Command history (.history/clink_history), the vendor-overwritten readline 'settings' file, and *.default templates are excluded. No credentials are stored by default. Confidence: medium - config file names and the user-config convention are confirmed by the upstream README, wiki, and config tree, but the default install-rooted location (%CMDER_ROOT%) is non-portable, so capture only succeeds when the user adopts the %USERPROFILE%\\cmder_config convention."
+  "secrets": {
+    "files": [
+      // Update.ProxyPassword: the password of a proxy server
+      "%USERPROFILE%\\cmder_config\\config\\user-ConEmu.xml"
+    ],
+    "warning": "user-ConEmu.xml can hold the user name and the password of a proxy server (Update.ProxyUser, Update.ProxyPassword). It is not captured or restored. Set the window options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the shell profiles of Cmder from %USERPROFILE%\\cmder_config\\config: the cmd, PowerShell and sh profiles, user_aliases.cmd, cmder_prompt_config.lua and the profile.d folder. A login that you type into one of these scripts is saved as it is. The window options of ConEmu (user-ConEmu.xml) are not captured, because the file can hold the password of a proxy server. The history, the readline settings and the .default templates are excluded. Cmder is portable, and its default configuration lies beside the program in %CMDER_ROOT%\\config. This module cannot name that folder, so it captures only the user folder that the Cmder documentation describes. From the folder profile.d only scripts (.cmd, .bat, .ps1, .sh) travel. Confidence: medium - the file names come from the Cmder documentation, and the password from the ConEmu source."
 }

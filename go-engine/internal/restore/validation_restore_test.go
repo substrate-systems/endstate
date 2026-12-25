@@ -87,7 +87,7 @@ func TestValidationRestoreCopyJournalAndDurableRevertStaySemantic(t *testing.T) 
 	if err := os.MkdirAll(workRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	reverted, err := RunRevertDurableWithValidation(journal, backupDir, workRoot, context)
+	reverted, err := RunRevertDurableWithValidation(journal, backupDir, workRoot, context, testRevertBackup(t, context))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestValidationDurableRevertRejectsOutsideJournalTargetBeforeMutation(t *tes
 	if err := os.MkdirAll(workRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RunRevertDurableWithValidation(journal, "", workRoot, context); err == nil {
+	if _, err := RunRevertDurableWithValidation(journal, "", workRoot, context, testRevertBackup(t, context)); err == nil {
 		t.Fatal("tampered outside target unexpectedly reached durable revert")
 	}
 	assertFileBytes(t, originalTarget, []byte("protected\n"))

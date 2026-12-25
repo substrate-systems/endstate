@@ -11,8 +11,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,10 +28,45 @@ import (
 // proven restored. Callers must not begin new config mutation after this error.
 var ErrRecoveryRequired = errors.New("config restore recovery required")
 
+// ErrTargetChangedSinceRestore marks a rollback that refuses a target whose
+// current state is neither the recorded prior nor the recorded desired state:
+// something edited it after the restore. The rollback leaves it as it is.
+var ErrTargetChangedSinceRestore = errors.New("target changed since the restore")
+
+// ChangedTargetError names the target that ErrTargetChangedSinceRestore is about, and the copy of
+// its earlier state, which is empty when the restore created the target.
+type ChangedTargetError struct {
+	Target string
+	Copy   string
+	Err    error
+}
+
+func (e *ChangedTargetError) Error() string { return e.Target + ": " + e.Err.Error() }
+func (e *ChangedTargetError) Unwrap() error { return e.Err }
+
+// UndoError is why one change cannot be undone now, though nothing edited its target.
+type UndoError struct {
+	Target string
+	// Desktop is the name of the desktop that owns the target, or "" for a target that is
+	// no desktop setting.
+	Desktop string
+	Err     error
+}
+
+func (e *UndoError) Error() string { return e.Err.Error() }
+func (e *UndoError) Unwrap() error { return e.Err }
+
 // RecoveryError identifies the transaction that remains pending.
 type RecoveryError struct {
 	TransactionID string
-	Err           error
+	// Record is the entry of the restore history that cannot be used, or "" when the
+	// entry is fine and its undo failed.
+	Record string
+	// Foreign says that Record is no restore record, but something else in the folder.
+	Foreign bool
+	// Recovered is what the recovery had changed back, or kept, before it stopped.
+	Recovered []GenerationRevertAction
+	Err       error
 }
 
 func (e *RecoveryError) Error() string {
@@ -52,9 +89,13 @@ type storedPendingTransaction struct {
 	intent     *JournalIntent
 }
 
+// recoverPending undoes every interrupted transaction, the newest first. One that
+// holds a desktop value and cannot be undone now is set aside, so an unreadable desktop
+// does not stop the others. Two of them never share a target, because a restore refuses
+// a target of a transaction that is set aside.
 func (g *Guard) recoverPending(ctx context.Context) error {
-	ctx = withHostBoundary(ctx, g.boundary)
-	if err := g.reconcileLegacyRevertWork(ctx); err != nil {
+	ctx = g.undoContext(ctx)
+	if err := g.reconcileLegacyRevertWork(ctx); err != nil && !g.holdsRecords {
 		return err
 	}
 	pending, err := g.scanPending(ctx)
@@ -62,8 +103,16 @@ func (g *Guard) recoverPending(ctx context.Context) error {
 		return err
 	}
 	for _, transaction := range pending {
-		if err := g.recoverOne(context.WithoutCancel(ctx), transaction); err != nil {
-			return &RecoveryError{TransactionID: transaction.descriptor.TransactionID, Err: err}
+		aside, err := g.recoverOne(context.WithoutCancel(ctx), transaction)
+		if err != nil {
+			id := transaction.descriptor.TransactionID
+			if err = (&RecoveryError{TransactionID: id, Err: err}); !g.holdsRecords {
+				return err
+			}
+			g.setUnusableAside(ctx, id, err)
+		}
+		if aside != nil {
+			g.aside = append(g.aside, aside)
 		}
 	}
 	return nil
@@ -192,7 +241,7 @@ func validateLegacyRevertWorkTree(ctx context.Context, root string, journal *res
 			// residue before it writes the next durable record.
 			continue
 		}
-		if isLegacyRegistryStateTemp(entry.Name()) {
+		if isLegacyRegistryStateTemp(entry.Name()) || isUnfinishedAtomicWrite(entry.Name()) {
 			if err := os.Remove(path); err != nil {
 				return err
 			}
@@ -221,6 +270,11 @@ func isLegacyRevertRecordTemp(name string) bool {
 
 func isLegacyRegistryStateTemp(name string) bool {
 	return isLegacyRevertWorkScratch(name, ".registry-state-", ".reg")
+}
+
+// isUnfinishedAtomicWrite knows what a stop leaves of the file from which a registry key is imported.
+func isUnfinishedAtomicWrite(name string) bool {
+	return isLegacyRevertWorkScratch(name, safepath.TemporaryPrefix, "")
 }
 
 func isLegacyRevertWorkScratch(name, prefix, suffix string) bool {
@@ -252,11 +306,14 @@ type legacyRevertWorkPrepared struct {
 	HeldPath      string                `json:"heldPath,omitempty"`
 }
 
+// legacyRevertWorkCompleted has each field of the record that the restore package writes, in its order. A
+// record with another field stops every later restore and revert.
 type legacyRevertWorkCompleted struct {
-	Version     int    `json:"version"`
-	EntryIndex  int    `json:"entryIndex"`
-	EntryDigest string `json:"entryDigest"`
-	Action      string `json:"action"`
+	Version     int      `json:"version"`
+	EntryIndex  int      `json:"entryIndex"`
+	EntryDigest string   `json:"entryDigest"`
+	Action      string   `json:"action"`
+	MovedAside  []string `json:"movedAside,omitempty"`
 }
 
 func validateLegacyRevertWorkRecord(path, name string, journal *restore.Journal) error {
@@ -334,13 +391,18 @@ func readLegacyRevertWorkPrepared(path string, index int, entry restore.JournalE
 	if record.DesiredSource != expectedSource {
 		return record, fmt.Errorf("legacy revert prepared record %q desired source differs from its journal entry", path)
 	}
+	suffixes := restore.RevertScratchSuffixes(filepath.Dir(path), index, digest)
 	if entry.RestoreType == "registry-import" {
-		stage, held, err := legacyRevertRegistryImportScratch(entry.TargetPath, digest)
-		if err != nil {
-			return record, err
-		}
 		if entry.BackupCreated && entry.BackupPath != "" {
-			if record.StagePath != stage || record.HeldPath != held {
+			known := false
+			for _, suffix := range suffixes {
+				stage, held, err := legacyRevertRegistryImportScratch(entry.TargetPath, suffix)
+				if err != nil {
+					return record, err
+				}
+				known = known || record.StagePath == stage && record.HeldPath == held
+			}
+			if !known {
 				return record, fmt.Errorf("legacy revert prepared record %q scratch paths differ from its journal entry", path)
 			}
 		} else if record.StagePath != "" || record.HeldPath != "" {
@@ -351,9 +413,10 @@ func readLegacyRevertWorkPrepared(path string, index int, entry restore.JournalE
 			return record, fmt.Errorf("legacy revert prepared record %q has unexpected registry scratch paths", path)
 		}
 	} else {
-		suffix := digest[:16]
-		if record.StagePath != legacyRevertFilesystemScratch(entry.TargetPath, suffix, "stage") ||
-			record.HeldPath != legacyRevertFilesystemScratch(entry.TargetPath, suffix, "held") {
+		if !slices.ContainsFunc(suffixes[:], func(suffix string) bool {
+			return record.StagePath == legacyRevertFilesystemScratch(entry.TargetPath, suffix, "stage") &&
+				record.HeldPath == legacyRevertFilesystemScratch(entry.TargetPath, suffix, "held")
+		}) {
 			return record, fmt.Errorf("legacy revert prepared record %q scratch paths differ from its journal entry", path)
 		}
 	}
@@ -445,11 +508,11 @@ func parseLegacyRegistryImportStageName(name string) (int, bool) {
 	return index, err == nil
 }
 
-func legacyRevertRegistryImportScratch(target, digest string) (string, string, error) {
-	if len(digest) < 16 {
-		return "", "", fmt.Errorf("legacy registry-import entry digest is invalid")
-	}
-	normalized := strings.ReplaceAll(target, "/", "\\")
+// legacyRevertRegistryImportScratch gives the names that a record can have for the keys beside target.
+// It takes each target that an engine up to 2.37.0 took, also one that a restore refuses now, so that
+// its record does not stop every later command.
+func legacyRevertRegistryImportScratch(target, suffix string) (string, string, error) {
+	normalized := strings.TrimRight(strings.ReplaceAll(target, "/", "\\"), "\\")
 	firstSeparator := strings.Index(normalized, "\\")
 	if firstSeparator < 0 {
 		return "", "", fmt.Errorf("legacy registry-import target has no subkey")
@@ -467,7 +530,6 @@ func legacyRevertRegistryImportScratch(target, digest string) (string, string, e
 	if parent != "" {
 		prefix += parent + `\`
 	}
-	suffix := digest[:16]
 	return prefix + "." + name + ".endstate-revert-" + suffix + "-stage",
 		prefix + "." + name + ".endstate-revert-" + suffix + "-held", nil
 }
@@ -550,7 +612,13 @@ func legacyRevertJournalEntryDigest(entry restore.JournalEntry) (string, error) 
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, error) {
+func (g *Guard) scanPending(ctx context.Context) (_ []storedPendingTransaction, err error) {
+	defer func() {
+		var unusable *RecoveryError
+		if errors.As(err, &unusable) {
+			unusable.Record = filepath.Join(g.transactions, unusable.TransactionID)
+		}
+	}()
 	if err := checkSnapshotContext(ctx); err != nil {
 		return nil, err
 	}
@@ -567,65 +635,17 @@ func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, er
 		if err := checkSnapshotContext(ctx); err != nil {
 			return nil, err
 		}
-		root := filepath.Join(g.transactions, entry.Name())
-		if err := validateHostIO(ctx, root); err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		if !entry.IsDir() || !isOpaqueStoreID(entry.Name()) {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("unexpected transaction-store entry")}
-		}
-		if err := rejectExistingTargetLinks(root); err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		intentPath := filepath.Join(root, "journal", "intent.json")
-		if err := validateHostIO(ctx, intentPath); err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		if _, err := os.Lstat(intentPath); os.IsNotExist(err) {
-			// No durable intent means no mutation was authorized. The root may be
-			// a normal unused preallocation or a crash residue from descriptor/
-			// snapshot preparation; under the global lease it is safe to reap.
-			if err := removeSafeTransactionPath(context.WithoutCancel(ctx), root); err != nil {
-				return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("remove no-intent transaction: %w", err)}
-			}
-			continue
-		} else if err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		descriptor, started, err := readStoredTransactionDescriptorWithBoundary(root, g.boundary)
-		if err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		intent, err := readJournalIntentMetadataFileWithBoundary(ctx, root, intentPath, g.boundary)
-		if err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
-		}
-		lineage := intent.Lineage()
-		if descriptor.TransactionID != entry.Name() || descriptor.RunID != lineage.RunID ||
-			descriptor.CaptureID != lineage.CaptureID {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("descriptor differs from journal lineage")}
-		}
-		ordinalKey := fmt.Sprintf("%s/%020d", descriptor.RestoreRunID, descriptor.MutationOrdinal)
-		if owner, exists := ordinals[ordinalKey]; exists {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("mutation ordinal duplicates transaction %q", owner)}
-		}
-		ordinals[ordinalKey] = entry.Name()
-		terminalPath := journalMarkerPath(filepath.Join(root, "journal"), JournalCommitted, intent.Digest())
-		marker, markerErr := readJournalMarkerFile(root, terminalPath, intent)
-		if markerErr == nil {
-			if marker.State() != JournalCommitted && marker.State() != JournalRolledBack {
-				return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("unsupported terminal state %q", marker.State())}
-			}
+		transaction, err := g.readPending(ctx, entry, ordinals)
+		if err != nil && g.holdsRecords {
+			g.setUnusableAside(ctx, entry.Name(), err)
 			continue
 		}
-		if !os.IsNotExist(markerErr) {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("invalid terminal record: %w", markerErr)}
-		}
-		intent, err = ReadJournalIntentWithBoundary(ctx, root, g.boundary)
 		if err != nil {
-			return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+			return nil, err
 		}
-		pending = append(pending, storedPendingTransaction{descriptor: descriptor, started: started, intent: intent})
+		if transaction != nil {
+			pending = append(pending, *transaction)
+		}
 	}
 	sort.Slice(pending, func(left, right int) bool {
 		if !pending[left].started.Equal(pending[right].started) {
@@ -637,6 +657,74 @@ func (g *Guard) scanPending(ctx context.Context) ([]storedPendingTransaction, er
 		return pending[left].descriptor.MutationOrdinal > pending[right].descriptor.MutationOrdinal
 	})
 	return pending, nil
+}
+
+// readPending reads one entry of the transaction store. It gives nil for a transaction
+// that finished or that never began to write.
+func (g *Guard) readPending(ctx context.Context, entry os.DirEntry, ordinals map[string]string) (*storedPendingTransaction, error) {
+	root := filepath.Join(g.transactions, entry.Name())
+	if err := validateHostIO(ctx, root); err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	if !entry.IsDir() || !isOpaqueStoreID(entry.Name()) {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Foreign: true, Err: fmt.Errorf("unexpected transaction-store entry")}
+	}
+	if err := rejectExistingTargetLinks(root); err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	intentPath := filepath.Join(root, "journal", "intent.json")
+	if err := validateHostIO(ctx, intentPath); err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	if _, err := os.Lstat(intentPath); os.IsNotExist(err) {
+		// No durable intent means no mutation was authorized. The root may be
+		// a normal unused preallocation or a crash residue from descriptor/
+		// snapshot preparation; under the global lease it is safe to reap. A
+		// preview holds a shared lease and removes nothing.
+		if g.preview {
+			return nil, nil
+		}
+		if err := removeSafeTransactionPath(context.WithoutCancel(ctx), root); err != nil {
+			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("remove no-intent transaction: %w", err)}
+		}
+		return nil, nil
+	} else if err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	descriptor, started, err := readStoredTransactionDescriptorWithBoundary(root, g.boundary)
+	if err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	intent, err := readJournalIntentMetadataFileWithBoundary(ctx, root, intentPath, g.boundary)
+	if err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	lineage := intent.Lineage()
+	if descriptor.TransactionID != entry.Name() || descriptor.RunID != lineage.RunID ||
+		descriptor.CaptureID != lineage.CaptureID {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("descriptor differs from journal lineage")}
+	}
+	ordinalKey := fmt.Sprintf("%s/%020d", descriptor.RestoreRunID, descriptor.MutationOrdinal)
+	if owner, exists := ordinals[ordinalKey]; exists {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("mutation ordinal duplicates transaction %q", owner)}
+	}
+	ordinals[ordinalKey] = entry.Name()
+	terminalPath := journalMarkerPath(filepath.Join(root, "journal"), JournalCommitted, intent.Digest())
+	marker, markerErr := readJournalMarkerFile(root, terminalPath, intent)
+	if markerErr == nil {
+		if marker.State() != JournalCommitted && marker.State() != JournalRolledBack {
+			return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("unsupported terminal state %q", marker.State())}
+		}
+		return nil, nil
+	}
+	if !os.IsNotExist(markerErr) {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: fmt.Errorf("invalid terminal record: %w", markerErr)}
+	}
+	intent, err = ReadJournalIntentWithBoundary(ctx, root, g.boundary)
+	if err != nil {
+		return nil, &RecoveryError{TransactionID: entry.Name(), Err: err}
+	}
+	return &storedPendingTransaction{descriptor: descriptor, started: started, intent: intent}, nil
 }
 
 func readStoredTransactionDescriptor(root string) (transactionDescriptorDisk, time.Time, error) {
@@ -666,27 +754,55 @@ func readStoredTransactionDescriptorWithBoundary(root string, boundary HostBound
 	return descriptor, started, nil
 }
 
-func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransaction) error {
-	ctx = withHostBoundary(ctx, g.boundary)
-	actions, err := resolveJournalActionsForHostIO(transaction.intent.Actions(), g.boundary)
+func (g *Guard) recoverOne(ctx context.Context, transaction storedPendingTransaction) (*PendingRevert, error) {
+	plan, err := g.newRecoveryPlan(transaction.intent)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var rollbackErrors []error
-	for index := len(actions) - 1; index >= 0; index-- {
-		if err := rollbackTransactionAction(ctx, actions[index], g.registry); err != nil {
-			rollbackErrors = append(rollbackErrors, fmt.Errorf("rollback action[%d]: %w", index, err))
+	transactionID := transaction.descriptor.TransactionID
+	ctx = withTransactionID(ctx, transactionID)
+	g.removeTransactionTemporaries(ctx, plan)
+	if aside := g.interruptedAside(ctx, transactionID, plan); aside != nil {
+		return aside, nil
+	}
+	// An interrupted restore may have stopped before it reached every target.
+	untouched := plan.targetsAtPrior(ctx, g.registry)
+	undone := g.undoActions(ctx, plan, nil)
+	for _, action := range undone.actions {
+		if !untouched[action.Target] {
+			g.recovered = append(g.recovered, action)
 		}
 	}
-	if err := verifyAllTransactionStates(ctx, actions, g.registry, false); err != nil {
-		rollbackErrors = append(rollbackErrors, fmt.Errorf("verify complete recovery: %w", err))
+	if err := errors.Join(append(undone.failures, undone.refusals...)...); err != nil {
+		if plan.holdsDesktopValue() || g.holdsRecords {
+			maps.Copy(undone.refused, plan.left)
+			return g.newInterruptedRevert(transactionID, plan, undone.refused, err), nil
+		}
+		return nil, err
 	}
-	if err := errors.Join(rollbackErrors...); err != nil {
-		return err
+	left, values := g.leftTargets(transaction, plan)
+	if err := g.recordLeftTargets(left); err != nil {
+		return nil, fmt.Errorf("record the targets that the recovery left: %w", err)
 	}
-	_, err = PersistRolledBackMarker(ctx, transaction.intent, ValidationNotRun)
-	if err != nil {
-		return fmt.Errorf("persist recovered terminal record: %w", err)
+	if len(values) > 0 {
+		g.reportStopped(StoppedRestore{RestoreRunID: left.restoreRunID, RunID: left.runID, StartedAt: left.started, LeftValues: values, Undone: true})
+	}
+	if _, err := PersistRolledBackMarker(ctx, transaction.intent, ValidationNotRun); err != nil {
+		return nil, fmt.Errorf("persist recovered terminal record: %w", err)
+	}
+	return nil, nil
+}
+
+// interruptedAside checks, without writing, whether an interrupted transaction can be
+// undone now, and describes it when it cannot. A transaction of files alone gives nil unless the
+// guard holds those as well.
+func (g *Guard) interruptedAside(ctx context.Context, transactionID string, plan *generationRevertPlan) *PendingRevert {
+	if !plan.holdsDesktopValue() && !g.holdsRecords {
+		return nil
+	}
+	refusal, err := plan.preflight(ctx, g.registry, make(map[string]struct{}))
+	if err = errors.Join(err, refusal); err != nil {
+		return g.newInterruptedRevert(transactionID, plan, nil, err)
 	}
 	return nil
 }

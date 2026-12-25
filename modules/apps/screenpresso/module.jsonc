@@ -1,6 +1,7 @@
 {
   // Config Module: Screenpresso
-  // Screenshot and screen recording tool - captures XML-based preferences
+  // Install-only: Screenpresso (screenshot and screen recording tool) keeps its licence key and
+  // its sharing accounts in the settings file, so nothing is captured or restored.
 
   "id": "apps.screenpresso",
   "displayName": "Screenpresso",
@@ -19,29 +20,17 @@
   "restore": [],
 
   "capture": {
-    "files": [
-      {
-        "source": "%APPDATA%\\Learnpulse\\Screenpresso",
-        "dest": "apps/screenpresso/Screenpresso",
-        "optional": true
-      }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\Logs\\**",
-      "**\\Temp\\**",
-      "**\\*.log",
-      "**\\*.lock",
-      "**\\CrashReports\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      "%APPDATA%\\Learnpulse\\Screenpresso\\settings.xml",
       "%APPDATA%\\Learnpulse\\Screenpresso\\license.xml"
     ],
+    "warning": "settings.xml holds the licence key, the activation key and the sharing accounts of Screenpresso. It is not captured or restored. Activate the licence and add the sharing accounts again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Screenpresso XML preferences from %APPDATA%\\Learnpulse\\Screenpresso. License file excluded from auto-restore. Capture-only; no shipped payload."
+  "notes": "Install-only. Screenpresso keeps its options in %APPDATA%\\Learnpulse\\Screenpresso\\settings.xml, together with the licence key, the activation key and the sharing accounts, so the module neither captures nor restores the folder. Set the options, activate the licence and add the sharing accounts again on a new PC."
 }

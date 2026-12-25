@@ -7,11 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 	"time"
 
-	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -22,24 +20,24 @@ import (
 )
 
 // newDriverFn is the factory used to create the package-manager backend for the
-// host platform. It defaults to selectBackend(runtime.GOOS) and can be replaced
+// host platform. It defaults to selectBackend(hostOSFn()) and can be replaced
 // in tests to inject a mock. It returns an error when no backend exists for the
 // host OS (non-Windows, until a platform backend is added).
 var newDriverFn func() (driver.Driver, error) = func() (driver.Driver, error) {
-	return selectBackend(runtime.GOOS)
+	return selectBackend(hostOSFn())
 }
 
 // newRealizerFn is the factory for the host's whole-set package realizer (Nix on
-// linux/darwin). It defaults to selectRealizer(runtime.GOOS) and can be replaced
+// linux/darwin). It defaults to selectRealizer(hostOSFn()) and can be replaced
 // in tests to inject a fake. It returns ErrNoRealizer when the host has no
 // realizer (e.g. Windows, which uses newDriverFn instead). Shared by apply/
 // verify/plan so exactly one of newDriverFn/newRealizerFn drives a given host.
 var newRealizerFn func() (realizer.Realizer, error) = func() (realizer.Realizer, error) {
-	return selectRealizer(runtime.GOOS)
+	return selectRealizer(hostOSFn())
 }
 
 // newBrewDriverFn is the factory for the host's Homebrew driver (darwin only).
-// It defaults to selectBrewDriver(runtime.GOOS) and can be replaced in tests. It
+// It defaults to selectBrewDriver(hostOSFn()) and can be replaced in tests. It
 // is ADDITIVE to newRealizerFn (the realizer remains the darwin default; the
 // brew driver runs the explicit driver:"brew" lane alongside it in the same
 // apply/capture/verify/plan run). It returns ErrNoBrewDriver on every non-darwin
@@ -47,7 +45,7 @@ var newRealizerFn func() (realizer.Realizer, error) = func() (realizer.Realizer,
 // path tests default this to a fail-if-called fake (see commands_test.go) so an
 // unrelated realizer test never spawns a real brew process.
 var newBrewDriverFn func() (driver.Driver, error) = func() (driver.Driver, error) {
-	return selectBrewDriver(runtime.GOOS)
+	return selectBrewDriver(hostOSFn())
 }
 
 // newApplyEmitterFn is the factory RunApply uses to construct its event emitter.
@@ -60,6 +58,9 @@ var newApplyEmitterFn func(runID string, jsonl bool) *events.Emitter = events.Ne
 
 // VerifyFlags holds the parsed CLI flags for the verify command.
 type VerifyFlags struct {
+	Only     string
+	bundleOS *string
+	Choices  string
 	// Manifest is the path to the .jsonc manifest file.
 	Manifest string
 	// Events controls streaming event output. "jsonl" enables it; "" disables.
@@ -67,6 +68,22 @@ type VerifyFlags struct {
 	// restoredRegistryValues holds the registry-set values that the same run
 	// restored. Only rebuild sets it; a standalone verify restored nothing.
 	restoredRegistryValues []registryValueIdentity
+	// sideLanes carries the Linux Flatpak lane and host-provided apps.
+	sideLanes sideLanes
+	// nixUnavailable is set when the pre-step found no working Nix.
+	nixUnavailable bool
+	// Rebuild retains its selected configuration scope for the fresh comparison.
+	chosen onlySettings
+	// RestoreFilter limits the settings, the captured configuration and the entries of
+	// verify that are checked to the modules a run restored. Without the reserved word it
+	// also leaves out the setup's own entries.
+	RestoreFilter  string
+	restoreTargets []string
+	// NoRestore reports portable settings and paths on a network share as not
+	// checked, for a setup that left restore off.
+	NoRestore bool
+	// includesNamed is set when the same run named the files from outside the setup.
+	includesNamed bool
 }
 
 // VerifyResult is the data payload for the verify command JSON envelope.
@@ -82,6 +99,7 @@ type VerifyResult struct {
 type VerifyManifestRef struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
+	Hash string `json:"hash"`
 }
 
 // VerifySummary aggregates pass/fail counts across all checked items.
@@ -108,6 +126,10 @@ type VerifyItem struct {
 	// so a consumer can render a version_drift mismatch.
 	Version  string `json:"version,omitempty"`
 	Expected string `json:"expected,omitempty"`
+	// Mapping is set when the catalogue gave the app its install on this OS.
+	Mapping *PlatformMapping `json:"mapping,omitempty"`
+	// Copy is manifest.App.Copy of the app that this item checked.
+	Copy manifest.InstalledCopy `json:"-"`
 }
 
 var runVerifierFn = verifier.RunVerifyWithValidation
@@ -129,7 +151,7 @@ var runVerifierFn = verifier.RunVerifyWithValidation
 // reflects whether the command ran and produced a valid result (it is false only
 // for a non-nil *envelope.Error, e.g. infrastructure/command errors); per-item
 // outcomes live in summary.fail and each result's status/reason.
-func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
+func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	// Build a run-scoped emitter. Streaming is enabled only when --events jsonl
 	// was passed. The emitter is a no-op when disabled, so no guard is needed.
 	runID := buildRunID("verify")
@@ -139,23 +161,68 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 	}
 
 	// --- 1. Load manifest ---
-	mf, envelopeErr := loadValidationCommandManifest(flags.Manifest)
+	mf, envelopeErr := loadCommandInput(flags.Manifest, flags.bundleOS)
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	if !flags.includesNamed {
+		outside := outsideIncludes(mf)
+		defer func() { appendCommandWarnings(result, outside) }()
+	}
+	leaveOutHomeManager(mf, flags.RestoreFilter)
 
-	// --- 1b. Synthesize manual apps from configModules (non-fatal) ---
-	repoRoot := config.ResolveRepoRoot()
-	var catalog map[string]*modules.Module
-	if repoRoot != "" {
-		loadedCatalog, catalogErr := loadModuleCatalogFn(repoRoot)
-		if catalogErr == nil && len(loadedCatalog) > 0 {
-			catalog = loadedCatalog
-			modules.SynthesizeAppsFromModules(mf, catalog)
+	// --- 1b. The module catalog and the rows of modules without a package (non-fatal) ---
+	repoRoot := resolveRepoRootFn()
+	placementCatalog := placementCatalogOf(mf, flags.Choices, repoRoot, placementGOOS())
+	wholeCatalog := placementCatalog
+	if wholeCatalog == nil && (flags.Only != "" || flags.RestoreFilter != "") {
+		wholeCatalog = hostCatalog(nil, repoRoot) // the lists name modules, also those of another system
+	}
+	catalog := addModuleRows(mf, wholeCatalog, nil, repoRoot, captureGOOSFn())
+
+	selection := &restoreSelection{filter: parseConfigRestoreFilter(flags.RestoreFilter)}
+	if flags.Only != "" {
+		limited, settings, e := limitToOnly(mf, onlyRequest{ids: flags.Only, filter: flags.RestoreFilter, goos: placementGOOS(), ask: true,
+			catalog: placementCatalog, whole: wholeCatalog, choices: flags.Choices, saved: modulesWithFiles(mf),
+			owners: func(catalog map[string]*modules.Module) *restoreEntryOwners {
+				return newRestoreEntryOwners(catalog, flags.Manifest, "")
+			}})
+		if e != nil {
+			return nil, e
 		}
+		mf, flags.chosen = limited, settings
+		selection.only = &flags.chosen
+	}
+	// --- 1c. Place apps and config entries on this OS ---
+	var placementWarnings []CommandWarning
+	if needsHostConfigProjection(mf) {
+		placementWarnings = projectHostConfig(mf, placementCatalog)
+	}
+	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Choices, false)
+	if choiceErr != nil {
+		return nil, choiceErr
+	}
+	if selection.only != nil || len(selection.filter) > 0 {
+		mf.Verify = selection.checks(mf.Verify, wholeCatalog)
+	}
+	defer func() {
+		if v, ok := result.(*VerifyResult); ok && v != nil {
+			verifyPortable(v, mf, placementCatalog, flags.RestoreFilter, flags.NoRestore, emitter)
+			v.Warnings = append(v.Warnings, restoreFilterWarnings(flags.RestoreFilter, wholeCatalog)...)
+			v.Summary = summarizeVerifyItems(v.Results)
+			emitter.EmitSummary("verify", v.Summary.Total, v.Summary.Pass, v.Summary.Skipped, v.Summary.Fail)
+		}
+	}()
+	if placement != nil || len(placementWarnings) > 0 {
+		if placement == nil {
+			placement = &hostPlacement{goos: placementGOOS()}
+		}
+		placement.warnings = append(placement.warnings, placementWarnings...)
+		placement.emit(emitter, "verify")
+		defer func() { placement.decorate(result) }()
 	}
 	if currentValidationMode != nil {
 		matchedModules, _, _, validationDriver := validationDriverModuleOwnership(catalog, mf)
@@ -180,12 +247,18 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget driver detect loop below, byte-identical to prior behavior.
 	if rz, rerr := newRealizerFn(); rerr == nil {
-		brewApps, unsupportedApps, restApps := partitionRealizerLanes(mf.Apps)
+		side, laneApps, warnings := resolveLinuxSideLanes(mf.Apps, nil, placementCatalog)
+		flags.sideLanes = side
+		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps, hostOSFn())
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)
+		unavailable, setupWarnings := readOnlyNixUnavailable(restApps, emitter)
+		flags.nixUnavailable = unavailable
+		warnings = append(warnings, setupWarnings...)
 		rzMf := *mf
 		rzMf.Apps = restApps
 		result, runErr := runVerifyRealizer(flags, &rzMf, rz, emitter, brewApps, brewDrv, unsupportedApps)
 		annotateVerifyPackageDrivers(result, restApps, brewApps, rz.Name())
+		appendCommandWarnings(result, warnings)
 		return result, runErr
 	}
 
@@ -205,9 +278,6 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 	}
 
 	var results []VerifyItem
-	passCount := 0
-	failCount := 0
-	skipCount := 0
 
 	for appIndex, app := range mf.Apps {
 		route, ok := routedByIndex[appIndex]
@@ -231,13 +301,11 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 				item.Status = "pass"
 				item.Message = fmt.Sprintf("Verified at %s", expanded)
 				emitter.EmitItem(app.ID, "manual", "present", "", item.Message, app.DisplayName)
-				passCount++
 			} else {
 				item.Status = "fail"
 				item.Reason = driver.ReasonMissing
 				item.Message = fmt.Sprintf("Missing at %s", expanded)
 				emitter.EmitItem(app.ID, "manual", "failed", driver.ReasonMissing, item.Message, app.DisplayName)
-				failCount++
 			}
 			results = append(results, item)
 			continue
@@ -256,8 +324,7 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 			item.Status = driver.StatusSkipped
 			item.Reason = driver.ReasonFiltered
 			item.Message = route.err.Error()
-			emitter.EmitItem(ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, item.Message, itemName)
-			skipCount++
+			emitter.EmitPackage(ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, item.Message, itemName)
 			results = append(results, item)
 			continue
 		}
@@ -293,8 +360,7 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 			item.Status = "fail"
 			item.Reason = driver.ReasonInstallFailed
 			item.Message = detectErr.Error()
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonInstallFailed, item.Message, itemName)
-			failCount++
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonInstallFailed, item.Message, itemName)
 		} else if got, want := presence.Version, strings.TrimSpace(app.Version); presence.Present && want != "" && got != "" && got != want {
 			// Installed, but at a version different from the one the manifest
 			// declares: version drift (a failure distinct from "missing"). Only
@@ -304,26 +370,23 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 			item.Version = got
 			item.Expected = want
 			item.Message = fmt.Sprintf("installed %s, want %s", got, want)
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonVersionDrift, item.Message, itemName)
-			failCount++
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonVersionDrift, item.Message, itemName)
 		} else if presence.Present {
 			item.Status = "pass"
 			item.Version = presence.Version
-			emitter.EmitItem(ref, route.driverName, "present", "", "Verified installed", itemName)
-			passCount++
+			emitter.EmitPackage(ref, route.driverName, "present", "", "Verified installed", itemName)
 		} else {
 			item.Status = "fail"
 			item.Reason = driver.ReasonMissing
 			item.Message = "Missing - not installed"
-			emitter.EmitItem(ref, route.driverName, "failed", driver.ReasonMissing, item.Message, itemName)
-			failCount++
+			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonMissing, item.Message, itemName)
 		}
 
 		results = append(results, item)
 	}
 
 	// --- 4. Run manifest verify entries through verifier dispatcher ---
-	verifyEntries, notRestored := scopeRestoredVerifies(mf.Verify, flags.restoredRegistryValues)
+	verifyEntries, notChecked := scopeVerifies(mf.Verify, flags)
 	if len(verifyEntries) > 0 {
 		verifyResults, verifyErr := runVerifierFn(verifyEntries, currentValidationMode)
 		if verifyErr != nil {
@@ -337,32 +400,26 @@ func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
 			}
 			if vr.Pass {
 				item.Status = "pass"
-				passCount++
-			} else {
-				failCount++
 			}
 			results = append(results, item)
 		}
 	}
-	skipCount += len(notRestored)
-	results = append(results, notRestored...)
+	results = append(results, notChecked...)
 
-	total := passCount + failCount + skipCount
-
-	// --- 5. Summary event (last event in stream per event-contract.md) ---
-	emitter.EmitSummary("verify", total, passCount, skipCount, failCount)
+	configResults, configErr := verifyCapturedConfigurations(flags, mf, emitter)
+	if configErr != nil {
+		return nil, configErr
+	}
+	results = append(results, configResults...)
+	summary := summarizeVerifyItems(results)
 
 	return &VerifyResult{
 		Manifest: VerifyManifestRef{
 			Path: flags.Manifest,
 			Name: mf.Name,
+			Hash: mf.Hash,
 		},
-		Summary: VerifySummary{
-			Total:   total,
-			Pass:    passCount,
-			Fail:    failCount,
-			Skipped: skipCount,
-		},
+		Summary:  summary,
 		Results:  results,
 		Warnings: warnings,
 	}, nil
@@ -380,10 +437,10 @@ func annotateVerifyPackageDrivers(raw interface{}, realizerApps, brewApps []mani
 	driverByID := make(map[string]string, len(realizerApps)+len(brewApps))
 	for _, app := range realizerApps {
 		switch {
-		case app.Refs[runtime.GOOS] != "":
-			driverByID[app.ID] = realizerDriver
-		case app.Manual != nil && app.Manual.VerifyPath != "":
+		case installedByHand(app, hostOSFn()):
 			driverByID[app.ID] = "manual"
+		case app.Refs[hostOSFn()] != "":
+			driverByID[app.ID] = realizerDriver
 		}
 	}
 	for _, app := range brewApps {
@@ -406,6 +463,12 @@ func annotateVerifyPackageDrivers(raw interface{}, realizerApps, brewApps []mani
 // returns a structured *envelope.Error when the file is missing or malformed
 // so the caller can surface a stable error code in the JSON envelope.
 func loadManifest(path string) (*manifest.Manifest, *envelope.Error) {
+	return loadManifestFor(path, placementGOOS())
+}
+
+// loadManifestFor is loadManifest for the system host. An empty host keeps what a
+// file from another system can use only on its own.
+func loadManifestFor(path, host string) (*manifest.Manifest, *envelope.Error) {
 	if _, statErr := os.Stat(path); errors.Is(statErr, os.ErrNotExist) {
 		return nil, envelope.NewError(
 			envelope.ErrManifestNotFound,
@@ -417,13 +480,16 @@ func loadManifest(path string) (*manifest.Manifest, *envelope.Error) {
 	// Capture bundles are valid baselines anywhere the shared command loader is
 	// used, while authored manifest files retain their ordinary validation.
 	mf, err := manifest.LoadManifestOrBundle(path)
-	return finishManifestLoad(path, mf, err)
+	return finishManifestLoad(path, host, mf, err)
 }
 
 // loadValidationCommandManifest is reserved for the rebuild/verify validation
 // entrypoints. Shared commands such as export-config must always retain normal
 // authored-manifest validation, even while validation mode is active.
 func loadValidationCommandManifest(path string) (*manifest.Manifest, *envelope.Error) {
+	return loadCommandInput(path, nil)
+}
+func loadCommandInput(path string, bundleOS *string) (*manifest.Manifest, *envelope.Error) {
 	if _, statErr := os.Stat(path); errors.Is(statErr, os.ErrNotExist) {
 		return nil, envelope.NewError(
 			envelope.ErrManifestNotFound,
@@ -439,14 +505,23 @@ func loadValidationCommandManifest(path string) (*manifest.Manifest, *envelope.E
 			ID: inventory.AppID, Refs: map[string]string{"windows": inventory.Ref},
 			Driver: inventory.Driver, Source: inventory.Source, DisplayName: inventory.DisplayName,
 		})
+	} else if bundleOS != nil {
+		mf, err = manifest.LoadExtractedCapture(path, *bundleOS)
 	} else {
 		mf, err = manifest.LoadManifestOrBundle(path)
 	}
-	return finishManifestLoad(path, mf, err)
+	return finishManifestLoad(path, placementGOOS(), mf, err)
 }
 
-func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifest.Manifest, *envelope.Error) {
+func finishManifestLoad(path, host string, mf *manifest.Manifest, err error) (*manifest.Manifest, *envelope.Error) {
 	if err != nil {
+		if errors.Is(err, manifest.ErrBundleEntries) {
+			return nil, envelope.NewError(
+				envelope.ErrManifestValidationError,
+				"The setup file holds two entries for its manifest or for its metadata, or a name of only dots and spaces.",
+			).WithDetail(map[string]string{"path": path, "error": err.Error()}).
+				WithRemediation("Create the setup file again, so that it holds one of each and no such name.")
+		}
 		if errors.Is(err, manifest.ErrValidation) {
 			return nil, envelope.NewError(
 				envelope.ErrManifestValidationError,
@@ -461,13 +536,14 @@ func finishManifestLoad(path string, mf *manifest.Manifest, err error) (*manifes
 			WithRemediation("Ensure the manifest is valid JSONC.")
 	}
 
+	projectTransfer(mf, host)
 	return mf, nil
 }
 
 // resolveAppRef returns the package ref for an app on the host platform via the
-// shared manifest.ResolveRef resolver (prefers refs[GOOS], else first non-empty).
+// shared manifest.ResolveRef resolver.
 func resolveAppRef(app manifest.App) string {
-	return manifest.ResolveRef(app, runtime.GOOS)
+	return manifest.ResolveRef(app, hostOSFn())
 }
 
 // buildRunID constructs the run identifier that a command uses for its

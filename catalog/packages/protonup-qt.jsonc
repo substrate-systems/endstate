@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "protonup-qt",
+  "displayName": "ProtonUp-Qt",
+  "nix": { "attribute": "protonup-qt" },
+  "aliases": {
+    "executable": ["pupgui2"]
+  }
+}

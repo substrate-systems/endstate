@@ -16,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 func TestBuildConfigRestoreInputsCopiesPortableSourceFacts(t *testing.T) {
@@ -169,12 +170,16 @@ func TestBuildConfigRestoreInputsGroupsV1ModulesAndLeavesAnonymousActionsOrdinar
 
 func TestBuildConfigRestoreInputsRetainsFilteredV1LaneForSkippedProjection(t *testing.T) {
 	mf := &manifest.Manifest{Version: 1, Restore: []manifest.RestoreEntry{
-		{Type: "copy", Source: "beta", Target: "beta-target", FromModule: "apps.beta"},
-		{Type: "copy", Source: "alpha", Target: "alpha-target", FromModule: "apps.alpha"},
+		{Type: "copy", Source: "beta", Target: "~/beta-target", FromModule: "apps.beta"},
+		{Type: "copy", Source: "alpha", Target: "~/alpha-target", FromModule: "apps.alpha"},
 	}}
+	module := func(id string) *modules.Module {
+		return &modules.Module{ID: "apps." + id, Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/" + id + "/" + id, Target: "~/" + id + "-target"}}}
+	}
 
 	inputs, envErr := buildConfigRestoreInputs(configRestoreBuildRequest{
 		Manifest: mf, ManifestPath: filepath.Join(t.TempDir(), "manifest.jsonc"), RestoreFilter: "alpha",
+		Catalog: map[string]*modules.Module{"apps.alpha": module("alpha"), "apps.beta": module("beta")},
 	})
 	if envErr != nil {
 		t.Fatalf("buildConfigRestoreInputs: %+v", envErr)
@@ -315,7 +320,7 @@ func commandTestConfigCapture(t *testing.T, manifestDir, captureID, moduleID, co
 
 func writeCommandTestModuleSnapshot(t *testing.T, manifestDir, moduleID string) (string, string) {
 	t.Helper()
-	snapshot := []byte(fmt.Sprintf("{\"id\":%q}\n", moduleID))
+	snapshot := []byte(fmt.Sprintf("{\"moduleSchemaVersion\":2,\"id\":%q,\"displayName\":\"Fixture\",\"sensitivity\":\"low\",\"matches\":{}}\n", moduleID))
 	recordedPath := path.Join("provenance/modules", moduleID+".json")
 	snapshotPath := filepath.Join(manifestDir, filepath.FromSlash(recordedPath))
 	if err := os.MkdirAll(filepath.Dir(snapshotPath), 0o755); err != nil {
@@ -339,5 +344,32 @@ func commandConfigCapture(captureID, moduleID, configSetID string) manifest.Conf
 			SchemaVersion: 2, ContentHash: strings.Repeat("c", 64), SnapshotPath: path.Join("provenance/modules", moduleID+".json"),
 		},
 		PayloadRoot: path.Join("configs", captureID), PayloadManifest: []manifest.PayloadManifestEntry{},
+	}
+}
+
+func TestUnknownRestoreFilterModules(t *testing.T) {
+	catalog := map[string]*modules.Module{"apps.vscode": {ID: "apps.vscode"}, "windows-settings.explorer": {ID: "windows-settings.explorer"}}
+	got := unknownRestoreFilterModules("vscode, apps.vscode, windows-settings.explorer, vscod", catalog)
+	if len(got) != 1 || got[0] != "vscod" {
+		t.Fatalf("unknown = %v, want only the misspelt vscod", got)
+	}
+	if none := unknownRestoreFilterModules("vscod", nil); none != nil {
+		t.Fatalf("an unavailable catalog says nothing about the entries, got %v", none)
+	}
+}
+
+// A Linux run drops schema-v1 modules from its platform-filtered catalog but
+// still verifies their portable settings, so their names must not be reported.
+// The warning therefore reads only the unfiltered catalog.
+func TestRestoreFilterWarningsReadTheUnfilteredCatalogOnly(t *testing.T) {
+	unfiltered := map[string]*modules.Module{"apps.firefox": {ID: "apps.firefox"}}
+	if got := restoreFilterWarnings("firefox", unfiltered); len(got) != 0 {
+		t.Fatalf("a known module was reported: %+v", got)
+	}
+	if got := restoreFilterWarnings("firefx", unfiltered); len(got) != 1 || got[0].Code != WarningRestoreFilterUnknownModule || got[0].ModuleID != "firefx" {
+		t.Fatalf("a misspelt entry was not reported: %+v", got)
+	}
+	if got := restoreFilterWarnings("firefx", nil); len(got) != 0 {
+		t.Fatalf("a run with no unfiltered catalog checks nothing: %+v", got)
 	}
 }

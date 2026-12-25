@@ -4,6 +4,8 @@
 package planner
 
 import (
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -17,11 +19,17 @@ type CompatibilityResolver struct {
 }
 
 type pinnedCompatibilityModule struct {
-	schemaVersion     int
-	revision          string
-	sets              map[string]modules.ConfigSetDef
-	instanceDetectors []modules.InstanceDetectorDef
-	processPatterns   []string
+	schemaVersion       int
+	sourceSchemaVersion int
+	platform            string
+	settingsStrategy    string
+	revision            string
+	sets                map[string]modules.ConfigSetDef
+	instanceDetectors   []modules.InstanceDetectorDef
+	mappings            []modules.PlatformMappingDef
+	secrets             *modules.SecretsDef
+	processPatterns     []string
+	retired             map[string]string
 }
 
 // NewCompatibilityResolver copies and indexes the supplied catalog snapshot
@@ -36,13 +44,39 @@ func NewCompatibilityResolver(catalog map[string]*modules.Module, diagnostics []
 			continue
 		}
 		pinned := pinnedCompatibilityModule{
-			schemaVersion:   current.EffectiveSchemaVersion(),
-			revision:        current.Revision,
-			sets:            make(map[string]modules.ConfigSetDef),
-			processPatterns: sortedUniqueStrings(current.Matches.Exe),
+			schemaVersion:       current.EffectiveSchemaVersion(),
+			sourceSchemaVersion: current.SourceSchemaVersion,
+			platform:            current.Platform,
+			settingsStrategy:    current.Realization,
+			revision:            current.Revision,
+			sets:                make(map[string]modules.ConfigSetDef),
+			mappings:            modules.ClonePlatformMappings(current.Mappings),
+			secrets:             cloneSecretsDef(current.Secrets),
+			processPatterns:     sortedUniqueStrings(current.Matches.Exe),
+			retired:             make(map[string]string),
+		}
+		for _, former := range current.Former {
+			if former.ConfigSet != "" {
+				pinned.retired[former.ConfigSet] = former.Reason
+			}
+		}
+		if current.SourceSchemaVersion == 3 && pinned.settingsStrategy == "" {
+			// A missing schema-v3 strategy cannot inherit the legacy writer.
+			pinned.settingsStrategy = "unavailable"
+		}
+		if current.SourceSchemaVersion != 3 {
+			pinned.platform = "windows"
+			// Schema-v1/v2 fixes the legacy Windows writer to direct restore.
+			pinned.settingsStrategy = modules.RealizationEndstateRestore
 		}
 		if current.Config != nil {
 			pinned.instanceDetectors = append([]modules.InstanceDetectorDef(nil), current.Config.InstanceDetectors...)
+			for index := range pinned.instanceDetectors {
+				if target := current.Config.InstanceDetectors[index].Desktop; target != nil {
+					copy := target.Clone()
+					pinned.instanceDetectors[index].Desktop = &copy
+				}
+			}
 			for _, set := range current.Config.Sets {
 				pinned.sets[set.ID] = cloneCompatibilitySet(set)
 			}
@@ -76,9 +110,11 @@ func (r *CompatibilityResolver) DiscoverTargets(
 	declarations := append([]modules.InstanceDetectorDef(nil), pinned.instanceDetectors...)
 	module := &modules.Module{
 		ModuleSchemaVersion: pinned.schemaVersion,
+		SourceSchemaVersion: pinned.sourceSchemaVersion,
+		Platform:            pinned.platform,
 		ID:                  moduleID,
 		Revision:            pinned.revision,
-		Config:              &modules.ConfigDef{InstanceDetectors: declarations},
+		Config:              &modules.ConfigDef{InstanceDetectors: declarations, Sets: slices.Collect(maps.Values(pinned.sets))},
 	}
 	instances, err := modules.DiscoverInstances(
 		module,
@@ -151,6 +187,7 @@ func (r *CompatibilityResolver) ResolveCandidate(source SourceCapture, target Ta
 		ConfigSetID:                 source.ConfigSetID,
 		SourceInstanceID:            source.Instance.ID,
 		TargetInstanceID:            target.ID,
+		SourcePlatform:              sourceCapturePlatform(source),
 		SourceGeneration:            source.Generation,
 		SourceGenerationFingerprint: source.GenerationFingerprint,
 		MigrationPath:               []string{},
@@ -163,7 +200,7 @@ func (r *CompatibilityResolver) ResolveCandidate(source SourceCapture, target Ta
 		Resolution:      result,
 	}
 
-	if source.CaptureModuleSchemaVersion != 2 {
+	if source.CaptureModuleSchemaVersion != 2 && source.CaptureModuleSchemaVersion != 3 {
 		return finishCompatibility(plan, ResolutionUnknown, ReasonUnsupportedModuleSchema, StatusSkipped)
 	}
 	if source.PayloadIntegrityFailed {
@@ -176,12 +213,22 @@ func (r *CompatibilityResolver) ResolveCandidate(source SourceCapture, target Ta
 		}
 		return finishCompatibility(plan, ResolutionUnknown, ReasonCatalogModuleMissing, StatusSkipped)
 	}
+	plan.SettingsStrategy = current.settingsStrategy
+	plan.Resolution.TargetPlatform = current.platform
+	// Matching local generations never authorize writes across host platforms.
+	if r.platformMismatch(source) {
+		return resolvePlatformMapping(plan, current, target)
+	}
 	plan.Resolution.RestoreModuleRevision = current.revision
 	if current.schemaVersion != 2 {
 		return finishCompatibility(plan, ResolutionUnknown, ReasonUnsupportedModuleSchema, StatusSkipped)
 	}
 	set, ok := current.sets[source.ConfigSetID]
 	if !ok {
+		if reason := current.retired[source.ConfigSetID]; reason != "" {
+			plan.CauseDetail = "Endstate does not restore these settings any more, and this computer keeps its own. " + reason
+			plan.ExecutionRemediation = "The saved file stays in the setup. The rest of the setup is not affected."
+		}
 		return finishCompatibility(plan, ResolutionUnknown, ReasonConfigSetMissing, StatusSkipped)
 	}
 	sourceGeneration := findGeneration(&set, source.Generation)
@@ -199,6 +246,8 @@ func (r *CompatibilityResolver) ResolveCandidate(source SourceCapture, target Ta
 		reason := ReasonUnknownGeneration
 		if modules.GenerationMatchCode(err) == modules.GenerationAmbiguous {
 			reason = ReasonAmbiguousGeneration
+		} else {
+			explainUnservedDesktop(&plan, &set, target)
 		}
 		return finishCompatibility(plan, ResolutionUnknown, reason, StatusSkipped)
 	}
@@ -224,6 +273,14 @@ func (r *CompatibilityResolver) ResolveCandidate(source SourceCapture, target Ta
 	plan.Resolution.MigrationPath = path
 	plan.MigrationEdges = edges
 	return plan
+}
+
+// explainUnservedDesktop gives a set whose desktop has another release the desktop's
+// own cause and remedy: the general words name an application and its version.
+func explainUnservedDesktop(plan *PlanSet, set *modules.ConfigSetDef, target TargetInstance) {
+	if target.Evidence.Type == "desktop" {
+		plan.CauseDetail, plan.ExecutionRemediation = modules.UnservedDesktop(set, target.Evidence.Backend, target.RawVersion)
+	}
 }
 
 func targetVersionEvidence(target TargetInstance) modules.VersionEvidence {
@@ -363,6 +420,10 @@ func cloneCaptureDef(capture *modules.CaptureDef) *modules.CaptureDef {
 	cloned.Files = append([]modules.CaptureFile(nil), capture.Files...)
 	cloned.RegistryKeys = append([]modules.CaptureRegistryKey(nil), capture.RegistryKeys...)
 	cloned.RegistryValues = append([]modules.CaptureRegistryValue(nil), capture.RegistryValues...)
+	cloned.DesktopValues = append([]modules.CaptureDesktopValue(nil), capture.DesktopValues...)
+	for index := range cloned.DesktopValues {
+		cloned.DesktopValues[index].Target = capture.DesktopValues[index].Target.Clone()
+	}
 	cloned.ExcludeGlobs = append([]string(nil), capture.ExcludeGlobs...)
 	return &cloned
 }
@@ -374,6 +435,10 @@ func cloneRestoreDefs(restores []modules.RestoreDef) []modules.RestoreDef {
 	cloned := append([]modules.RestoreDef(nil), restores...)
 	for index := range cloned {
 		cloned[index].Exclude = append([]string(nil), restores[index].Exclude...)
+		if restores[index].Desktop != nil {
+			target := restores[index].Desktop.Clone()
+			cloned[index].Desktop = &target
+		}
 	}
 	return cloned
 }
@@ -395,4 +460,18 @@ func cloneJSONValue(value any) any {
 	default:
 		return value
 	}
+}
+
+func sourceCapturePlatform(source SourceCapture) string {
+	if source.CaptureModuleSchemaVersion == 3 {
+		return source.SourcePlatform
+	}
+	return "windows"
+}
+
+func (r *CompatibilityResolver) platformMismatch(source SourceCapture) bool {
+	current, exists := r.modules[source.ModuleID]
+	return exists && !source.PayloadIntegrityFailed &&
+		(source.CaptureModuleSchemaVersion == 2 || source.CaptureModuleSchemaVersion == 3) &&
+		sourceCapturePlatform(source) != current.platform
 }

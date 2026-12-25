@@ -5,7 +5,7 @@ tools: Read, Write, Edit, Glob, Grep, Bash
 model: sonnet
 ---
 
-You are a core engine developer for Endstate, a declarative system provisioning tool for Windows.
+You are a core engine developer for Endstate. Follow `CLAUDE.md` for the product scope.
 
 ## Governance
 
@@ -28,7 +28,8 @@ Manifest -> Planner -> Drivers -> Restorers -> Verifiers -> Reports/State
 | `go-engine/internal/manifest/` | Manifest loading, include resolution, JSONC stripping |
 | `go-engine/internal/modules/` | Module catalog loading, validation, manifest expansion |
 | `go-engine/internal/planner/` | Execution plan generation and diff computation |
-| `go-engine/internal/driver/` | Package manager adapters (winget is primary) |
+| `go-engine/internal/driver/` | Package manager drivers: winget and Chocolatey on Windows, an opt-in Homebrew lane on macOS |
+| `go-engine/internal/realizer/nix/` | Nix realizer for Linux and macOS |
 | `go-engine/internal/restore/` | Config restoration strategies (copy, merge-json, merge-ini, append) |
 | `go-engine/internal/verifier/` | State assertions (file-exists, command-exists, registry-key-exists) |
 | `go-engine/internal/events/` | Streaming event emission (JSONL to stderr) |
@@ -45,7 +46,6 @@ Manifest -> Planner -> Drivers -> Restorers -> Verifiers -> Reports/State
 4. **State atomicity:** State writes use temp file + rename for atomic updates. Never write directly to `state.json`
 5. **Line ending normalization:** Hash computation normalizes CRLF to LF. If you compute hashes, use the same normalization
 6. **Events to stderr:** Streaming events are written to stderr, not stdout. Events are informational, not error streams
-7. **PATH bootstrap:** Bootstrap installs to `%LOCALAPPDATA%\Endstatein\`. Re-bootstrap after engine changes
 
 ## Development Workflow
 

@@ -5,13 +5,17 @@ package modules
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
+	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 )
 
 // CatalogDiagnostic is a structured explanation for a module that the catalog
@@ -39,7 +43,7 @@ type CatalogDiagnostic struct {
 func LoadCatalog(modulesRoot string) (map[string]*Module, error) {
 	catalog, diagnostics, err := LoadCatalogWithDiagnostics(modulesRoot)
 	for _, diagnostic := range diagnostics {
-		fmt.Fprintf(os.Stderr, "Warning: %s\n", diagnostic.Message)
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", terminal.Clean(diagnostic.Message))
 	}
 	return catalog, err
 }
@@ -58,8 +62,12 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 	catalog := make(map[string]*Module)
 	var diagnostics []CatalogDiagnostic
 
-	// If modules directory doesn't exist, return empty catalog.
+	// A modules directory that does not exist is an empty catalog. One that
+	// exists but cannot be read is a catalog the engine would lose silently.
 	info, err := os.Stat(modulesRoot)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return catalog, append(diagnostics, unreadableTierDiagnostic(modulesRoot, tier, err)), nil
+	}
 	if err != nil || !info.IsDir() {
 		return catalog, diagnostics, nil
 	}
@@ -67,7 +75,7 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 	// Scan for subdirectories containing module.jsonc.
 	entries, err := os.ReadDir(modulesRoot)
 	if err != nil {
-		return catalog, diagnostics, nil
+		return catalog, append(diagnostics, unreadableTierDiagnostic(modulesRoot, tier, err)), nil
 	}
 
 	for _, entry := range entries {
@@ -78,7 +86,21 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 		moduleFile := filepath.Join(modulesRoot, entry.Name(), "module.jsonc")
 		data, err := os.ReadFile(moduleFile)
 		if err != nil {
-			// No module.jsonc in this directory — skip silently.
+			// A directory without a module.jsonc is not a module. A file that is
+			// there but unreadable is a module the catalog would lose silently.
+			if !errors.Is(err, fs.ErrNotExist) {
+				// With no bytes to read, the identity falls back to <tier>.<directory>
+				// and the association is unknown, as for any module file that cannot be decoded.
+				moduleID, _, _, _, associationUnknown := catalogDiagnosticIdentity(nil, tier, entry.Name())
+				diagnostics = append(diagnostics, CatalogDiagnostic{
+					Code:               DiagnosticUnreadableModule,
+					Severity:           "error",
+					ModuleID:           moduleID,
+					FilePath:           moduleFile,
+					Message:            fmt.Sprintf("cannot read %s: %v", moduleFile, err),
+					AssociationUnknown: associationUnknown,
+				})
+			}
 			continue
 		}
 
@@ -138,6 +160,19 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 	}
 
 	return catalog, diagnostics, nil
+}
+
+// unreadableTierDiagnostic reports a tier directory that exists but cannot be
+// listed. The tier name stands in for the module identity: no module is known.
+func unreadableTierDiagnostic(modulesRoot, tier string, err error) CatalogDiagnostic {
+	return CatalogDiagnostic{
+		Code:               DiagnosticUnreadableModule,
+		Severity:           "error",
+		ModuleID:           tier,
+		FilePath:           modulesRoot,
+		Message:            fmt.Sprintf("cannot read the %s module directory %s: %v", tier, modulesRoot, err),
+		AssociationUnknown: true,
+	}
 }
 
 func catalogDiagnosticIdentity(data []byte, tier, directoryName string) (string, []string, []string, []InstanceDetectorDef, bool) {
@@ -228,7 +263,7 @@ func CatalogTierDirs(repoRoot string) ([]CatalogTier, error) {
 func GetCatalog(repoRoot string) (map[string]*Module, error) {
 	catalog, diagnostics, err := GetCatalogWithDiagnostics(repoRoot)
 	for _, diagnostic := range diagnostics {
-		fmt.Fprintf(os.Stderr, "Warning: %s\n", diagnostic.Message)
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", terminal.Clean(diagnostic.Message))
 	}
 	return catalog, err
 }
@@ -241,7 +276,8 @@ func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDi
 	var diagnostics []CatalogDiagnostic
 	tiers, err := CatalogTierDirs(repoRoot)
 	if err != nil {
-		return catalog, diagnostics, nil
+		// A missing modules directory returned no error above; this one exists and cannot be listed.
+		return catalog, append(diagnostics, unreadableTierDiagnostic(filepath.Join(repoRoot, "modules"), "modules", err)), nil
 	}
 	for _, tier := range tiers {
 		tierCatalog, tierDiagnostics, err := LoadTierCatalogWithDiagnostics(tier.Dir, tier.Name)
@@ -269,6 +305,24 @@ func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDi
 			catalog[moduleID] = mod
 		}
 	}
+	// Ordinary discovery emits pinned Nix identities even for native packages.
+	// Only the installed catalogue may join those identities to a Flatpak.
+	packages, err := packagecatalog.Load(filepath.Join(repoRoot, "catalog", "packages"))
+	if err == nil {
+		for _, m := range catalog {
+			p := m.PlatformFor(PlatformLinux)
+			if p == nil || p.Install == nil || p.Install.Driver != "flatpak" {
+				continue
+			}
+			if entry, ok := packages.Resolve("flatpak", p.Install.Ref); ok && (entry.ConfigModule == "" || entry.ConfigModule == m.ID) {
+				m.linuxPackageIdentity = PackageIdentity(PlatformLinux, "nix", entry.Nix.Attribute)
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		diagnostics = append(diagnostics, CatalogDiagnostic{Code: DiagnosticInvalidPlatform, Severity: "error", Message: "Package catalogue unavailable for Linux identity resolution."})
+	}
+	diagnostics = append(diagnostics, attachFormerTargets(catalog, repoRoot)...)
+	diagnostics = append(diagnostics, PlatformClaimConflicts(catalog)...)
 	return catalog, diagnostics, nil
 }
 
@@ -277,8 +331,17 @@ func validateModule(mod *Module, filePath string) error {
 	if mod.ID == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'id' field")
 	}
+	if strings.HasPrefix(strings.TrimPrefix(mod.ID, "apps."), "_") {
+		return validationError(mod, filePath, DiagnosticInvalidID, "a module name cannot start with '_': a restore filter reserves such words")
+	}
 	if mod.DisplayName == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'displayName' field")
+	}
+	if err := mod.validatePortableSettings(); err != nil {
+		return validationError(mod, filePath, DiagnosticInvalidPlatform, "portableSettings: %s", err)
+	}
+	if mod.EffectiveSchemaVersion() == 3 {
+		return validateModuleV3(mod, filePath)
 	}
 
 	// matches must declare at least one matcher, and a module that actually does
@@ -315,5 +378,8 @@ func validateModule(mod *Module, filePath string) error {
 		return validationError(mod, filePath, DiagnosticInvalidID, "a module with capture or restore work must match on winget, chocolatey or pathExists; exe and uninstallDisplayName do not participate in matching, so the module could never attach")
 	}
 
+	if err := validatePlatforms(mod, filePath); err != nil {
+		return err
+	}
 	return validateModuleV2(mod, filePath)
 }

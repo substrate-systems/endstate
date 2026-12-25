@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ProfileInspectResult is the read-only profile inventory returned by the
@@ -56,6 +58,7 @@ type ProfileInspectSettingsApp struct {
 	ModuleIDs          []string `json:"moduleIds"`
 	CandidateAppIDs    []string `json:"candidateAppIds"`
 	CapturedEntryCount int      `json:"capturedEntryCount"`
+	SettingIDs         []string `json:"settingIds"`
 }
 
 type ProfileInspectWarning struct {
@@ -131,6 +134,11 @@ type inspectedModule struct {
 	count         int
 	captureIDs    map[string]struct{}
 	snapshotLabel string
+	settingIDs    []string
+	// settingAppIDs are the manifest app IDs that portable settings name for
+	// this module. A setting that names its app is owned by that app, whatever
+	// refs other apps share with it.
+	settingAppIDs []string
 }
 
 func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult, error) {
@@ -179,8 +187,15 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 	metadata, warnings := readProfileInspectMetadata(filepath.Dir(path), deps.readFile)
 	owned := collectProfileInspectOwnership(mf, metadata)
 	applyProfileInspectExclusions(owned, mf.ExcludeConfigs)
+	// The loader has already moved an excluded app to ExcludedApps; a manifest
+	// that arrives unloaded still carries it in Apps. Either way the exclusion
+	// splits one complete list, and a setting for an excluded app keeps its refs.
+	allApps := append(append([]manifest.App{}, mf.Apps...), mf.ExcludedApps...)
+	// excludeConfigs removes config modules; apply never filters portable settings by it.
+	addProfileInspectPortableSettings(owned, mf.Settings, allApps)
 
-	apps := profileInspectApps(profileInspectExcludedApps(mf.Apps, mf.Exclude))
+	keptApps, _ := manifest.PartitionApps(allApps, mf.Exclude)
+	apps := profileInspectApps(keptApps)
 	if len(owned) > 0 && deps.loadCatalog != nil {
 		catalog, diagnostics, catalogErr := deps.loadCatalog(config.ResolveRepoRoot())
 		if catalogErr != nil {
@@ -288,20 +303,7 @@ func profileInspectRootIsLink(path string) bool {
 
 func collectProfileInspectOwnership(mf *manifest.Manifest, metadata bundle.BundleMetadata) map[string]*inspectedModule {
 	owned := map[string]*inspectedModule{}
-	add := func(raw string, count int) *inspectedModule {
-		key := canonicalProfileInspectModule(raw)
-		if key == "" {
-			return nil
-		}
-		item := owned[key]
-		if item == nil {
-			item = &inspectedModule{key: key, captureIDs: map[string]struct{}{}}
-			owned[key] = item
-		}
-		item.rawIDs = sortedProfileInspectStrings(append(item.rawIDs, raw))
-		item.count += count
-		return item
-	}
+	add := func(raw string, count int) *inspectedModule { return addProfileInspectOwner(owned, raw, count) }
 	version := profileInspectManifestVersion(mf)
 	if version == 2 {
 		for _, capture := range mf.ConfigCaptures {
@@ -351,6 +353,52 @@ func collectProfileInspectOwnership(mf *manifest.Manifest, metadata bundle.Bundl
 	return owned
 }
 
+func addProfileInspectOwner(owned map[string]*inspectedModule, raw string, count int) *inspectedModule {
+	key := canonicalProfileInspectModule(raw)
+	if key == "" {
+		return nil
+	}
+	item := owned[key]
+	if item == nil {
+		item = &inspectedModule{key: key, captureIDs: map[string]struct{}{}}
+		owned[key] = item
+	}
+	item.rawIDs = sortedProfileInspectStrings(append(item.rawIDs, raw))
+	item.count += count
+	return item
+}
+
+// addProfileInspectPortableSettings counts each portable setting once under the
+// module it names. A portable bundle carries no config capture to prove who owns
+// the module, so the owner refs come from the app the setting names, taken from
+// every manifest app so that a setting for an excluded app reads as not in the
+// profile rather than as unidentified.
+func addProfileInspectPortableSettings(owned map[string]*inspectedModule, settings []manifest.PortableSetting, apps []manifest.App) {
+	counted := map[[3]string]struct{}{}
+	for _, setting := range settings {
+		identity := [3]string{setting.AppID, canonicalProfileInspectModule(setting.ModuleID), setting.ID}
+		if _, duplicate := counted[identity]; duplicate {
+			continue
+		}
+		counted[identity] = struct{}{}
+		item := addProfileInspectOwner(owned, setting.ModuleID, 1)
+		if item == nil {
+			continue
+		}
+		item.settingIDs = append(item.settingIDs, setting.ID)
+		item.settingAppIDs = append(item.settingAppIDs, setting.AppID)
+		for _, app := range apps {
+			if app.ID != setting.AppID {
+				continue
+			}
+			for _, ref := range app.Refs {
+				item.refs = append(item.refs, ref)
+			}
+		}
+		item.refs = sortedProfileInspectStrings(item.refs)
+	}
+}
+
 func applyProfileInspectExclusions(owned map[string]*inspectedModule, excluded []string) {
 	for _, raw := range excluded {
 		delete(owned, canonicalProfileInspectModule(raw))
@@ -394,20 +442,6 @@ func profileInspectApps(entries []manifest.App) []ProfileInspectApp {
 	return apps
 }
 
-func profileInspectExcludedApps(entries []manifest.App, exclusions []string) []manifest.App {
-	excluded := make(map[string]struct{}, len(exclusions))
-	for _, ref := range exclusions {
-		excluded[ref] = struct{}{}
-	}
-	filtered := make([]manifest.App, 0, len(entries))
-	for _, entry := range entries {
-		if _, found := excluded[entry.Refs["windows"]]; !found {
-			filtered = append(filtered, entry)
-		}
-	}
-	return filtered
-}
-
 func profileInspectSettings(owned map[string]*inspectedModule, apps []ProfileInspectApp) []ProfileInspectSettingsApp {
 	keys := make([]string, 0, len(owned))
 	for key := range owned {
@@ -419,6 +453,9 @@ func profileInspectSettings(owned map[string]*inspectedModule, apps []ProfileIns
 		item := owned[key]
 		refs := selectedProfileInspectRefs(item)
 		candidates := profileInspectCandidates(refs, apps)
+		if len(item.settingAppIDs) > 0 {
+			candidates = profileInspectNamedApps(item.settingAppIDs, apps)
+		}
 		status := "unresolved"
 		var owner, appID *string
 		rowID := "settings:module:" + key
@@ -453,7 +490,7 @@ func profileInspectSettings(owned map[string]*inspectedModule, apps []ProfileIns
 		if label == "" {
 			label = humanizeProfileInspect(key)
 		}
-		rows = append(rows, ProfileInspectSettingsApp{ID: rowID, DisplayName: label, AssociationStatus: status, OwnerID: owner, AppID: appID, AppIncluded: status == "included", PackageRefs: refs, ModuleIDs: item.rawIDs, CandidateAppIDs: candidates, CapturedEntryCount: item.count})
+		rows = append(rows, ProfileInspectSettingsApp{ID: rowID, DisplayName: label, AssociationStatus: status, OwnerID: owner, AppID: appID, AppIncluded: status == "included", PackageRefs: refs, ModuleIDs: item.rawIDs, CandidateAppIDs: candidates, CapturedEntryCount: item.count, SettingIDs: append([]string{}, item.settingIDs...)})
 	}
 	return groupProfileInspectSettings(rows)
 }
@@ -479,12 +516,32 @@ func groupProfileInspectSettings(rows []ProfileInspectSettingsApp) []ProfileInsp
 			row.ModuleIDs = append(row.ModuleIDs, item.ModuleIDs...)
 			row.PackageRefs = append(row.PackageRefs, item.PackageRefs...)
 			row.CapturedEntryCount += item.CapturedEntryCount
+			row.SettingIDs = append(row.SettingIDs, item.SettingIDs...)
 		}
+		slices.Sort(row.SettingIDs)
+		row.SettingIDs = slices.Compact(row.SettingIDs)
 		row.ModuleIDs = sortedProfileInspectStrings(row.ModuleIDs)
 		row.PackageRefs = sortedProfileInspectStrings(row.PackageRefs)
 		grouped = append(grouped, row)
 	}
 	return grouped
+}
+
+// profileInspectNamedApps returns the included apps that portable settings name
+// by manifest app ID. An app a setting names but the profile excludes is absent,
+// so the setting reads as not in the profile rather than as another app's.
+func profileInspectNamedApps(named []string, apps []ProfileInspectApp) []string {
+	wanted := map[string]struct{}{}
+	for _, id := range named {
+		wanted[id] = struct{}{}
+	}
+	found := []string{}
+	for _, app := range apps {
+		if _, ok := wanted[app.ManifestAppID]; ok {
+			found = append(found, app.ID)
+		}
+	}
+	return sortedProfileInspectStrings(found)
 }
 
 func profileInspectCandidates(refs []string, apps []ProfileInspectApp) []string {
@@ -559,6 +616,11 @@ func preflightProfileInspectIncludes(rootPath string) error {
 			if err != nil || lexicalRelative == ".." || strings.HasPrefix(lexicalRelative, ".."+string(filepath.Separator)) {
 				return profileInspectIncludeError{fmt.Errorf("include escapes root: %q", include)}
 			}
+			if share, err := safepath.LeadsToShare(rootDir, lexicalRelative); err != nil {
+				return profileInspectIncludeError{err}
+			} else if share != "" {
+				return profileInspectIncludeError{fmt.Errorf("include is on a network share: %q", include)}
+			}
 			resolved, err := filepath.EvalSymlinks(candidate)
 			if err != nil {
 				return profileInspectIncludeError{err}
@@ -594,8 +656,12 @@ func isAbsoluteProfileInspectInclude(value string) bool {
 }
 
 func readProfileInspectMetadata(root string, readFile func(string) ([]byte, error)) (bundle.BundleMetadata, []ProfileInspectWarning) {
-	data, err := readFile(filepath.Join(root, "metadata.json"))
-	if err != nil {
+	share, err := safepath.LeadsToShare(root, "metadata.json")
+	var data []byte
+	if err == nil && share == "" {
+		data, err = readFile(filepath.Join(root, "metadata.json"))
+	}
+	if err != nil || share != "" {
 		if os.IsNotExist(err) {
 			return bundle.BundleMetadata{}, []ProfileInspectWarning{profileInspectWarning("PROFILE_INSPECT_METADATA", "Profile metadata is missing.", "inventory_incomplete")}
 		}

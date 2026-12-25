@@ -33,3 +33,23 @@ func TestResolveRef_EmptyReturnsEmpty(t *testing.T) {
 		t.Errorf("ResolveRef(blank ref) = %q, want empty", got)
 	}
 }
+
+// Every command has to read the same reference, so the fallback has one fixed order.
+func TestResolveRef_FallbackHasOneOrder(t *testing.T) {
+	app := App{Refs: map[string]string{"windows": "Example.Demo", "linux": "demo", "darwin": "", "freebsd": "other"}}
+	for range 100 {
+		if got := ResolveRef(app, "darwin"); got != "other" {
+			t.Fatalf("ResolveRef = %q, want the first system by name that has one", got)
+		}
+	}
+}
+
+func TestResolveRef_ManualAppHasNoFallback(t *testing.T) {
+	app := App{Refs: map[string]string{"windows": "Example.Demo"}, Manual: &ManualApp{VerifyPath: "/opt/demo"}}
+	if got := ResolveRef(app, "linux"); got != "" {
+		t.Errorf("ResolveRef = %q, want none: the app is manual on this system", got)
+	}
+	if got := ResolveRef(app, "windows"); got != "Example.Demo" {
+		t.Errorf("ResolveRef = %q, want the package for this system", got)
+	}
+}

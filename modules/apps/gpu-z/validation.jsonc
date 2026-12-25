@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.gpu-z",
-  "moduleRevision": "6d6afb5c95d7ab6d720e1ecc401e694447271c13ed36eaaa20d2d41675ffdb13",
+  "moduleRevision": "6400f9441049ab7de74718bf79713c27390e7fce1d0dbc4a7d48a5820f2dc485",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

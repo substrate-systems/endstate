@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -25,6 +26,7 @@ type InstallContractPlan struct {
 	ModuleRevision    string
 	ScenarioID        string
 	Inventory         validationmode.Inventory
+	PackageKeys       []string // every package that the module owns, as the engine names it; empty when no package manager has the app
 	Verifiers         []modules.VerifyDef
 	CommandExecutable string
 	ManifestPath      string
@@ -52,20 +54,41 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 		return reject("operations", "install contract cannot claim configuration operations")
 	}
 
-	packageReferences := len(mod.Matches.Winget) + len(mod.Matches.Chocolatey)
-	if packageReferences != 1 {
-		return reject("matches", "install contract requires exactly one Winget or Chocolatey package reference")
+	// Several IDs of one package manager are alternatives for the same app, and
+	// validationInventory installs the first. IDs of two managers are ambiguous.
+	packageReferences := append(append([]string(nil), mod.Matches.Winget...), mod.Matches.Chocolatey...)
+	if len(mod.Matches.Winget) != 0 && len(mod.Matches.Chocolatey) != 0 {
+		return reject("matches", "install contract requires package references of exactly one package manager")
 	}
-	if len(mod.Matches.Winget) == 1 && strings.TrimSpace(mod.Matches.Winget[0]) != mod.Matches.Winget[0] || len(mod.Matches.Chocolatey) == 1 && strings.TrimSpace(mod.Matches.Chocolatey[0]) != mod.Matches.Chocolatey[0] {
-		return reject("matches", "install package reference must be non-empty and canonical")
+	references := packageReferences
+	if len(packageReferences) == 0 {
+		// No package manager has the app. The contract then rests on what names
+		// the installed program, and it plans no package.
+		references = slices.Concat(mod.Matches.Exe, mod.Matches.UninstallDisplayName, mod.Matches.PathExists)
+	}
+	if len(references) == 0 {
+		return reject("matches", "install contract requires an app reference")
+	}
+	for _, reference := range references {
+		if reference == "" || strings.TrimSpace(reference) != reference {
+			return reject("matches", "install app reference must be non-empty and canonical")
+		}
 	}
 	inventory := validationInventory(mod)
-	if inventory.Driver != "winget" && inventory.Driver != "chocolatey" || inventory.Ref == "" || inventory.AppID == "" || inventory.InitialState != "present" {
+	packaged := inventory.Driver == "winget" || inventory.Driver == "chocolatey"
+	if packaged != (len(packageReferences) != 0) || inventory.Ref == "" || inventory.AppID == "" || inventory.InitialState != "present" {
 		return reject("inventory", "install inventory is not an exact present package authority")
 	}
 
 	if len(mod.Verify) != 1 {
 		return reject("verify", "install contract requires exactly one production verifier")
+	}
+	packageKeys := make([]string, len(packageReferences))
+	for index, reference := range packageReferences {
+		if inventory.Driver == "chocolatey" {
+			reference = strings.ToLower(reference)
+		}
+		packageKeys[index] = inventory.Driver + ":" + reference
 	}
 	command, failure := compileInstallVerifier(mod.Verify[0])
 	if failure != nil {
@@ -74,7 +97,7 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 
 	return &InstallContractPlan{
 		ModuleID: mod.ID, ModuleRevision: mod.Revision, ScenarioID: scenario.ID,
-		Inventory: inventory, Verifiers: append([]modules.VerifyDef(nil), mod.Verify...), CommandExecutable: command,
+		Inventory: inventory, PackageKeys: packageKeys, Verifiers: append([]modules.VerifyDef(nil), mod.Verify...), CommandExecutable: command,
 	}, nil
 }
 
@@ -202,6 +225,9 @@ func installManifestProjection(plan *InstallContractPlan) manifest.Manifest {
 			ID: plan.Inventory.AppID, DisplayName: plan.Inventory.DisplayName, Driver: plan.Inventory.Driver,
 			Source: plan.Inventory.Source, Refs: map[string]string{"windows": plan.Inventory.Ref},
 		}},
+	}
+	if len(plan.PackageKeys) == 0 {
+		value.ConfigModules = []string{plan.ModuleID} // no package leads to the module
 	}
 	for _, verifier := range plan.Verifiers {
 		value.Verify = append(value.Verify, manifest.VerifyEntry{

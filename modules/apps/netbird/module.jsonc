@@ -1,0 +1,34 @@
+{
+  "id": "apps.netbird",
+  "displayName": "NetBird",
+  "sensitivity": "none",
+  "matches": {
+    "winget": [
+      "Netbird.Netbird"
+    ],
+    "exe": [
+      "netbird.exe"
+    ]
+  },
+  "verify": [
+    {
+      "type": "command-exists",
+      "command": "netbird"
+    }
+  ],
+  "restore": [],
+  "capture": {
+    "files": []
+  },
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": {
+        "ref": "netbird",
+        "driver": "packagekit"
+      },
+      "equivalents": { "apt": ["netbird"], "dnf": ["netbird"] },
+      "note": "NetBird publishes this package in its own repository, which Endstate does not add, so add that repository first. The package starts its background service. Then run `netbird up` yourself."
+    }
+  }
+}

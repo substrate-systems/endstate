@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/commands"
 )
 
-func TestCaptureContractEnvelopeAndEventsBindExactMGBAOutcome(t *testing.T) {
+func TestCaptureContractEnvelopeAndEventsBindExactParsecOutcome(t *testing.T) {
 	runtime, _ := captureContractArtifactFixture(t)
 	raw, events := captureContractEvidenceFixture(t, runtime)
 	if failure := validateCaptureContractCommandEvidence(raw, events, runtime, "captured.zip"); failure != nil {
@@ -29,14 +31,20 @@ func TestCaptureContractEnvelopeAndEventsRejectVacuityForeignOwnershipAndInflati
 		{"zero captured files", func(value map[string]any, _ []map[string]any) {
 			value["configModules"].([]any)[0].(map[string]any)["filesCaptured"] = float64(0)
 		}, "configModules"},
+		{"wrong share answer", func(value map[string]any, _ []map[string]any) {
+			value["configModules"].([]any)[0].(map[string]any)["neverShared"] = true
+		}, "configModules"},
+		{"foreign manual path", func(value map[string]any, _ []map[string]any) {
+			value["configModules"].([]any)[0].(map[string]any)["byHand"] = []any{"apps/parsec/foreign.txt"}
+		}, "configModules"},
 		{"foreign package owner", func(value map[string]any, _ []map[string]any) {
-			value["packageModuleMap"] = map[string]any{"winget:mgba-emu.mgba": []any{"apps.foreign"}}
+			value["packageModuleMap"] = map[string]any{"winget:Parsec.Parsec": []any{"apps.foreign"}}
 		}, "packageModuleMap"},
 		{"wrong declared payload", func(value map[string]any, _ []map[string]any) {
-			value["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)["files"] = []any{"apps/mgba/foreign.ini"}
+			value["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)["files"] = []any{"apps/parsec/foreign.txt"}
 		}, "configCapture"},
 		{"missing settings stage", func(_ map[string]any, events []map[string]any) { events[3]["stage"] = "foreign" }, "events"},
-		{"foreign item identity", func(_ map[string]any, events []map[string]any) { events[2]["id"] = "Foreign.mGBA" }, "item"},
+		{"foreign item identity", func(_ map[string]any, events []map[string]any) { events[2]["id"] = "Foreign.Parsec" }, "item"},
 		{"inflated summary", func(_ map[string]any, events []map[string]any) { events[6]["success"] = json.Number("2") }, "summary"},
 		{"foreign artifact", func(_ map[string]any, events []map[string]any) {
 			events[5]["path"] = "$ENDSTATE_ROOT/manifests/foreign.zip"
@@ -116,18 +124,31 @@ func TestCaptureContractWarningsAreExact(t *testing.T) {
 	}
 }
 
+// captureContractModuleRow is the entry as the engine writes it.
+func captureContractModuleRow(t *testing.T, result commands.CaptureModuleResult) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row map[string]any
+	if err := json.Unmarshal(raw, &row); err != nil {
+		t.Fatal(err)
+	}
+	return row
+}
+
 func captureContractEvidenceFixture(t *testing.T, runtime *scenarioRuntime) ([]byte, []map[string]any) {
 	t.Helper()
 	moduleName := strings.TrimPrefix(runtime.Module.ID, "apps.")
 	target := runtime.CapturePlan.Targets[0]
 	payloadPath := v1ArtifactPayloadPath(runtime.Module.ID, target.Destination)
-	wingetRefs, chocolateyRefs := []any{runtime.Inventory.Ref}, []any{}
 	data := map[string]any{
 		"appsIncluded": []any{map[string]any{"source": runtime.Inventory.Source, "name": runtime.Inventory.DisplayName, "id": runtime.Inventory.Ref, "manifestId": runtime.Inventory.AppID}},
-		"configModules": []any{map[string]any{
-			"displayName": runtime.Module.DisplayName, "wingetRefs": wingetRefs, "chocolateyRefs": chocolateyRefs, "appId": captureContractModuleName(runtime), "id": runtime.Module.ID,
-			"paths": []any{payloadPath}, "filesCaptured": float64(1), "status": "captured",
-		}},
+		"configModules": []any{captureContractModuleRow(t, commands.CaptureModuleResult{
+			DisplayName: runtime.Module.DisplayName, WingetRefs: []string{runtime.Inventory.Ref}, ChocolateyRefs: []string{}, AppID: captureContractModuleName(runtime), ID: runtime.Module.ID,
+			Paths: []string{payloadPath}, FilesCaptured: 1, Status: "captured", ByHand: []string{payloadPath},
+		})},
 		"configModuleMap":      map[string]any{runtime.Inventory.Ref: runtime.Module.ID},
 		"packageModuleMap":     map[string]any{runtime.Inventory.Driver + ":" + runtime.Inventory.Ref: []any{runtime.Module.ID}},
 		"outputPath":           "$ENDSTATE_ROOT/manifests/captured.zip",

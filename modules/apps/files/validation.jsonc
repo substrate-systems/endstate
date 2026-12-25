@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.files",
-  "moduleRevision": "2c477672f4d8a746d2d1ad2906e4c2fa34b92c2facc349d0455ea683d775ab04",
+  "moduleRevision": "50b806e1f41b6a10f06a90c2d7e13ed8bdb6d6f7439d0dd1a2f2b6a5098cf43f",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

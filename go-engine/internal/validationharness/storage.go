@@ -205,6 +205,14 @@ func validateLegacyStoreBinding(before, after rebuildStorageSnapshot, binding re
 			allowed[path] = struct{}{}
 		}
 	}
+	// The engine keeps this folder for the records of a restore that runs. After a finished restore it
+	// is empty: a record in it is an uncited member.
+	if entry, exists := after.store["open"]; exists {
+		if entry.Kind != "directory" {
+			return "", fail(CodeEnvelopeContract, "rebuild", "storage", "config-restore store scaffolding is malformed")
+		}
+		allowed["open"] = struct{}{}
+	}
 	if difference := boundaryAdditionsDifference(before.store, before.storeExisted, after.store, after.storeExisted, allowed); difference != "" {
 		return "", fail(CodeEnvelopeContract, "rebuild", "storage", "config-restore store delta differs from one bound legacy member: "+difference)
 	}

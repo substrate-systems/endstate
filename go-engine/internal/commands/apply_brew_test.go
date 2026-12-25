@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -134,7 +133,7 @@ func TestPartitionRealizerLanes_SplitsAndPreservesOrder(t *testing.T) {
 		{ID: "windows-only", Driver: "chocolatey", Refs: map[string]string{"darwin": "windows-only"}},
 		{ID: "hello", Driver: "BREW", Refs: map[string]string{"darwin": "hello"}},
 	}
-	brewApps, unsupportedApps, restApps := partitionRealizerLanes(apps)
+	brewApps, unsupportedApps, restApps := partitionRealizerLanes(apps, hostOSFn())
 	if len(brewApps) != 2 || brewApps[0].ID != "chrome" || brewApps[1].ID != "hello" {
 		t.Fatalf("brew lane = %+v, want [chrome hello] (case-insensitive)", brewApps)
 	}
@@ -155,7 +154,7 @@ func TestPartitionRealizerLanes_CaskRefAutoRoutesToBrew(t *testing.T) {
 		{ID: "slack", Refs: map[string]string{"darwin": "Cask:slack"}},
 		{ID: "jq", Refs: map[string]string{"darwin": "jq"}},
 	}
-	brewApps, unsupportedApps, restApps := partitionRealizerLanes(apps)
+	brewApps, unsupportedApps, restApps := partitionRealizerLanes(apps, "darwin")
 	if len(unsupportedApps) != 0 {
 		t.Fatalf("unsupported lane = %+v, want empty", unsupportedApps)
 	}
@@ -169,7 +168,7 @@ func TestPartitionRealizerLanes_CaskRefAutoRoutesToBrew(t *testing.T) {
 
 func TestPartitionRealizerLanes_NoBrew(t *testing.T) {
 	apps := []manifest.App{{ID: "ripgrep", Refs: map[string]string{"darwin": "ripgrep"}}}
-	brewApps, unsupportedApps, restApps := partitionRealizerLanes(apps)
+	brewApps, unsupportedApps, restApps := partitionRealizerLanes(apps, hostOSFn())
 	if len(brewApps) != 0 {
 		t.Fatalf("brew lane = %+v, want empty", brewApps)
 	}
@@ -272,7 +271,14 @@ func TestRunApply_NoBrewLane_ByteIdenticalToRealizerOnly(t *testing.T) {
 	})
 
 	// --- Assert ApplyResult equality (unmarshaled JSON, OS-robust) ---
-	if !jsonEqual(t, baseResult, laneResult) {
+	// Run identity, the aggregate outcome and the hash of the file belong to the
+	// outer command.
+	gate := *laneResult.(*ApplyResult)
+	if gate.StateRunID == "" || gate.Outcome != "partial" {
+		t.Fatalf("missing manual item outcome: %+v", gate)
+	}
+	gate.StateRunID, gate.Outcome, gate.Manifest.Hash = "", "", ""
+	if !jsonEqual(t, baseResult, gate) {
 		bb, _ := json.Marshal(baseResult)
 		lb, _ := json.Marshal(laneResult)
 		t.Errorf("ApplyResult differs between realizer-only baseline and the RunApply gate.\n--- baseline ---\n%s\n--- gate ---\n%s", bb, lb)
@@ -483,11 +489,11 @@ func TestRunApply_BrewLane_NonDarwinHost_VisibleSkip(t *testing.T) {
 // test helpers
 // ---------------------------------------------------------------------------
 
-// replaceGOOS substitutes the literal "GOOS" ref key with the current host OS so
-// a fixture's nix app resolves on whatever OS the test runs on (linux/darwin/
-// windows CI — the realizer functions are invoked directly by these unit tests).
+// replaceGOOS substitutes the literal "GOOS" ref key with the engine's host OS
+// (hostOSFn) so a fixture's nix app resolves on whatever OS the test runs on or
+// sets. Call it after any seam that sets the host OS.
 func replaceGOOS(s string) string {
-	return replaceAll(s, "GOOS", runtime.GOOS)
+	return replaceAll(s, "GOOS", hostOSFn())
 }
 
 func replaceAll(s, old, new string) string {

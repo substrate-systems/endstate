@@ -23,16 +23,64 @@ func verifyAllTransactionStates(
 	return nil
 }
 
+// verifyAllRolledBackStates is verifyAllTransactionStates for the prior state
+// after a rollback or a revert, where a created parent that holds other entries
+// is allowed to remain.
+func verifyAllRolledBackStates(ctx context.Context, actions []JournalAction, registry RegistryMutator) error {
+	for index, action := range actions {
+		if err := verifyRolledBackActionState(ctx, action, registry); err != nil {
+			return fmt.Errorf("action[%d] target %q: %w", index, action.Target, err)
+		}
+	}
+	return nil
+}
+
 func verifyTransactionActionState(
 	ctx context.Context,
 	action JournalAction,
 	registry RegistryMutator,
 	desired bool,
 ) error {
-	if action.Kind != ActionRegistrySet {
+	if action.Kind != ActionRegistrySet && action.Kind != ActionDesktopValue {
 		if err := verifyTransactionParentState(ctx, action.MissingParents, desired); err != nil {
 			return err
 		}
+	}
+	return verifyTransactionTargetState(ctx, action, registry, desired)
+}
+
+func verifyRolledBackActionState(ctx context.Context, action JournalAction, registry RegistryMutator) error {
+	if action.Kind != ActionRegistrySet && action.Kind != ActionDesktopValue {
+		if err := verifyRolledBackTransactionParents(ctx, action.MissingParents); err != nil {
+			return err
+		}
+	}
+	return verifyTransactionTargetState(ctx, action, registry, false)
+}
+
+func verifyTransactionTargetState(
+	ctx context.Context,
+	action JournalAction,
+	registry RegistryMutator,
+	desired bool,
+) error {
+	if action.Kind == ActionDesktopValue {
+		want := action.Prior
+		if desired {
+			want = action.Desired
+		}
+		expected, err := journalDesktopSnapshot(action, want)
+		if err != nil {
+			return err
+		}
+		actual, err := readDesktopSnapshot(ctx, expected.Target)
+		if err != nil {
+			return err
+		}
+		if actual.digest() != expected.digest() {
+			return fmt.Errorf("desktop state or scope differs from recorded %s state", statePosition(desired))
+		}
+		return nil
 	}
 	want := action.Prior
 	if desired {
@@ -50,7 +98,7 @@ func verifyTransactionActionState(
 		if actual.Exists {
 			actualKind = StateRegistryValue
 		}
-		if actualKind != want.Kind || digestRegistrySnapshot(actual) != want.Digest {
+		if actualKind != want.Kind || !hasRegistryDigest(actual, want.Digest) {
 			return fmt.Errorf("registry state differs from recorded %s state", statePosition(desired))
 		}
 		return nil

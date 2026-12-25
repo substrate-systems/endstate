@@ -200,7 +200,7 @@ Automated module generation via Windows Sandbox:
 | 5 | **Firefox** | Browser | `about:config`, containers, extensions |
 | 6 | **Obsidian** | Productivity | Plugins, themes, vault settings |
 | 7 | **Lightroom Classic** | Photography | Catalogs, presets, keywords |
-| 8 | **OBS Studio** | Video/Streaming | Scenes, sources, profiles |
+| 8 | **OBS Studio** | Video/Streaming | Named preferences only: scenes, sources and profiles can hold stream keys and passwords |
 | 9 | **MSI Afterburner** | Hardware | OC profiles, fan curves |
 | 10 | **Windows Terminal** | Development | Profiles, settings, themes |
 

@@ -12,8 +12,12 @@
 package realizer
 
 import (
+	"encoding/json"
 	"errors"
+	"sort"
+	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 )
 
@@ -23,19 +27,140 @@ import (
 // re-activating the recorded configuration source instead of failing outright.
 var ErrHomeSnapshotMissing = errors.New("home-manager generation snapshot is unavailable")
 
-// Installable is one resolved package to realize: the manifest App.ID plus the
-// concrete reference passed to the backend (e.g. a pinned nixpkgs flake
-// installable such as "nixpkgs#ripgrep").
+// Installable retains a package's portable ID and requested reference separately
+// from the native resolution prepared for mutation.
 type Installable struct {
-	ID  string
-	Ref string
+	AllowUnfree bool `json:"-"`
+	ID          string
+	Ref         string
+	Resolution  *InputResolution `json:"resolution,omitempty"`
+}
+
+// ErrInputProvenanceUnresolved refuses an operation whose exact native target
+// cannot be established before user-state mutation.
+const ErrInputProvenanceUnresolved envelope.ErrorCode = "INPUT_PROVENANCE_UNRESOLVED"
+
+// InputResolution separates requested intent from the native evaluation used to
+// mutate state. Source may remain mutable even when Derivation is immutable.
+type InputResolution struct {
+	ExpandedRef string            `json:"expandedRef"`
+	Source      InputSource       `json:"source"`
+	LockGraph   json.RawMessage   `json:"lockGraph"`
+	Derivation  string            `json:"drvPath"`
+	Outputs     []string          `json:"outputs"`
+	OutputPaths map[string]string `json:"outputPaths,omitempty"`
+	Priority    int               `json:"priority"`
+	MutationRef string            `json:"mutationRef"`
+	WrapperURL  string            `json:"wrapperUrl,omitempty"`
+	AttrPath    string            `json:"attrPath,omitempty"`
+}
+
+type InputSource struct {
+	URL      string          `json:"url"`
+	Path     string          `json:"path,omitempty"`
+	Locked   json.RawMessage `json:"locked,omitempty"`
+	Strength string          `json:"strength"` // immutable | mutable | unknown (native source metadata)
+}
+
+// InputResolver preflights every requested package before user-state mutation.
+type InputResolver interface {
+	Prepare([]Installable) ([]Installable, error)
+}
+
+// PreparationFinalizer releases temporary native roots after a non-committing
+// run. Committed roots remain available to provisioning history and rollback.
+type PreparationFinalizer interface{ FinalizePreparation(committed bool) }
+
+// HomePreparation keeps ephemeral flat targets beside frozen activation provenance.
+// FlatTargets is nil when optional parent configuration metadata is unavailable.
+// A non-nil empty slice means evaluation found no enabled nonrecursive targets.
+// RecursiveDeclarations reports an enabled recursive declaration: its leaves are
+// not in FlatTargets, so evaluation alone cannot list every target.
+// DefinedOutside names the programs whose enable, package or settings option a file
+// outside Home Manager's own modules defines. It is nil when evaluation could not
+// tell, which callers treat as "defined"; a non-nil empty slice means none.
+type HomePreparation struct {
+	Resolution            *InputResolution
+	FlatTargets           []string
+	RecursiveDeclarations bool
+	DefinedOutside        []string
+	// DconfKeys identifies activation writes that are absent from the built files.
+	DconfKeys []string
+}
+
+// HomePreparer freezes and optionally builds activation before package mutation.
+type HomePreparer interface {
+	PrepareHome(flake string, build bool) (*HomePreparation, error)
+	// A positive generation with an error identifies the active intended output
+	// after failed settings activation. The profile may already have been active.
+	ActivatePreparedHome(*InputResolution) (int, error)
+}
+
+// Matches preserves portable identity without changing native removal keys.
+func Matches(element Element, desired Installable) bool {
+	if element.ID != "" {
+		// The request decides, not the app ID: two profiles can name one package
+		// differently, and adding it again would collide with the installed files.
+		// An unchanged bare request can keep its installed pin.
+		return desired.Ref != "" &&
+			(element.RequestedRef == desired.Ref || element.DefaultRef == desired.Ref || sourceRef(element.Resolution) == desired.Ref && ResolutionMatches(element, element.Resolution))
+	}
+	return false
+}
+
+// ResolutionMatches requires both native identity and observed selected outputs.
+func ResolutionMatches(element Element, resolution *InputResolution) bool {
+	if resolution == nil || resolution.WrapperURL == "" || element.AttrPath != resolution.AttrPath {
+		return false
+	}
+	if element.URL != resolution.WrapperURL && element.OriginalURL != resolution.WrapperURL {
+		return false
+	}
+	expected := make([]string, 0, len(resolution.Outputs))
+	seen := map[string]bool{}
+	for _, output := range resolution.Outputs {
+		path := resolution.OutputPaths[output]
+		if path == "" {
+			return false
+		}
+		if !seen[path] {
+			expected = append(expected, path)
+			seen[path] = true
+		}
+	}
+	actual := append([]string(nil), element.StorePaths...)
+	sort.Strings(expected)
+	sort.Strings(actual)
+	if len(expected) != len(actual) {
+		return false
+	}
+	for i := range actual {
+		if actual[i] != expected[i] {
+			return false
+		}
+	}
+	return len(expected) > 0
 }
 
 // Element is a single entry in the currently-installed set.
 type Element struct {
-	Name       string
-	AttrPath   string
-	StorePaths []string
+	ID           string
+	RequestedRef string
+	Resolution   *InputResolution
+	Name         string
+	AttrPath     string
+	StorePaths   []string
+	// ObservedVersion retains a parsed Nix version when an inventory bridge
+	// carries portable references without machine-local store paths.
+	ObservedVersion string
+	// OriginalURL is the flakeref requested when the profile element was added;
+	// URL is Nix's resolved/locked source when present. Capture preserves this
+	// provenance instead of reducing an immutable profile entry to a bare attr.
+	OriginalURL string
+	URL         string
+	// DefaultRef is the attribute by which a bare request names this element: it comes
+	// from the source that bare attributes expand against, at any revision. Else "".
+	DefaultRef string
 }
 
 // Set is the currently-installed package set plus the active generation number.
@@ -60,6 +185,20 @@ type Result struct {
 	After          Set // installed set after the operation
 	// Err is non-nil on failure, carrying the already-classified engine code.
 	Err *Error
+	// Failed holds, by position in the requested list, the packages excluded
+	// because each one was shown to fail. An app ID is no key: two entries can
+	// share one. With a nil Err every other package was added.
+	Failed map[int]ItemFailure
+}
+
+// ItemFailure is why one package was left out of an otherwise working set.
+type ItemFailure struct {
+	Err *Error
+	// ConflictsWith is the Ref of the requested package that provides the same
+	// file. ConflictsWithInstalled is the store name of a package that was
+	// installed before. A conflict has at most one of them.
+	ConflictsWith          string
+	ConflictsWithInstalled string
 }
 
 // Error is a classified realizer failure. Raw carries the backend's raw text and
@@ -67,8 +206,8 @@ type Result struct {
 // message (the moat: the user never has to read Nix output).
 type Error struct {
 	Code    envelope.ErrorCode
-	Subcode string // eval | network | collision | store | permission | daemon | spawn
-	Stage   string // eval | fetch | build | commit | spawn (pipeline stage, informational)
+	Subcode string // eval | network | build | collision | store | permission | daemon | spawn
+	Stage   string // eval | fetch | build | commit | activation | spawn (pipeline stage, informational)
 	Raw     string
 }
 
@@ -78,6 +217,17 @@ func (e *Error) Error() string {
 		return ""
 	}
 	return string(e.Code)
+}
+
+// SubcodeSpawn marks a failure to start the backend executable at all.
+const SubcodeSpawn = "spawn"
+
+// IsSpawnFailure reports whether err says the backend executable is missing or
+// unrunnable. A backend that ran and failed is a different failure.
+func IsSpawnFailure(err error) bool {
+	var failure *Error
+	return errors.As(err, &failure) && failure != nil &&
+		failure.Code == envelope.ErrRealizerUnavailable && failure.Subcode == SubcodeSpawn
 }
 
 // Realizer is a whole-set, declarative package backend. It owns PACKAGES ONLY;
@@ -110,6 +260,30 @@ type Pruner interface {
 	Remove(names []string) (Result, error)
 }
 
+// AvailabilityChecker is an OPTIONAL realizer capability: checking, before the
+// atomic switch, which installables the backend cannot realize on this host.
+// Discovered by type-assertion like Pruner. Apply removes the unavailable ones
+// from the switch and reports them failed, so one bad attribute does not sink
+// the whole set.
+type AvailabilityChecker interface {
+	// Unavailable checks toAdd and answers by Installable.Ref for each installable
+	// that cannot be realized. An error means the backend itself does not work; the
+	// caller then realizes the whole set unfiltered.
+	Unavailable(toAdd []Installable) (map[string]Unavailability, error)
+}
+
+// ReasonSourceUnreadable marks an installable whose package source the backend
+// cannot read. It says nothing about the package.
+const ReasonSourceUnreadable = "source_unreadable"
+
+// Unavailability is why a backend cannot realize an installable. Source and Cause
+// belong to ReasonSourceUnreadable: the package source, and what the backend said.
+type Unavailability struct {
+	Reason string
+	Source string
+	Cause  string
+}
+
 // HomeActivator is an OPTIONAL realizer capability: activating a declared
 // home-manager configuration as the config stage of apply. Like Pruner it is
 // discovered by type-assertion on a Realizer, so only a backend that owns a
@@ -124,16 +298,18 @@ type HomeActivator interface {
 	ActivateHome(flake string) (generation int, err error)
 }
 
-// HomeGenerationReader is an OPTIONAL realizer capability: reading the active
-// home-manager generation number from the system. Discovered by type-assertion
-// on a Realizer, like Pruner / HomeActivator / HomeRollbacker, so only a backend
-// that owns the home-manager profile (the Nix realizer) implements it; other
-// backends simply do not, and the verify home-manager check is silently skipped.
-type HomeGenerationReader interface {
-	// ActiveHomeGeneration returns the current active home-manager generation
-	// number, or 0 when no home-manager generation is active (profile symlink
-	// absent or unreadable).
-	ActiveHomeGeneration() int
+// HomeObservation joins the native generation and its exact activation output.
+// Present is false only when the native profile is missing.
+type HomeObservation struct {
+	Present          bool
+	Generation       int
+	ActivationOutput string
+}
+
+// HomeObserver reads one native profile identity. Unreadable, incomplete or
+// changing state returns an error instead of establishing absence.
+type HomeObserver interface {
+	ObserveHome() (HomeObservation, error)
 }
 
 // HomeRollbacker is an OPTIONAL realizer capability: reverting the home-manager
@@ -152,4 +328,34 @@ type HomeRollbacker interface {
 	// recorded configuration source), or a classified *Error on activation failure
 	// (raw backend text in Error.Raw only).
 	RollbackHome(generation int) (newGen int, err error)
+}
+
+// PortableRef exports the original native target only when its source has
+// immutable provenance and holds no login. The metadata flake remains machine-local runtime
+// state.
+func PortableRef(resolution *InputResolution) string {
+	if ref := sourceRef(resolution); !addresses.HoldsLogin(ref) {
+		return ref
+	}
+	return ""
+}
+
+// sourceRef is the identity of the original native target, for a comparison on this
+// computer. A capture takes PortableRef.
+func sourceRef(resolution *InputResolution) string {
+	if resolution == nil || resolution.Source.Strength != "immutable" {
+		return ""
+	}
+	root := resolution.Source.URL
+	if root == "" || strings.HasPrefix(root, "path:") || strings.HasPrefix(root, "/") {
+		return ""
+	}
+	_, target, ok := strings.Cut(resolution.ExpandedRef, "#")
+	if ok {
+		return root + "#" + target
+	}
+	if i := strings.LastIndexByte(resolution.ExpandedRef, '^'); i >= 0 {
+		return root + resolution.ExpandedRef[i:]
+	}
+	return root
 }

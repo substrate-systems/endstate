@@ -45,10 +45,15 @@ func ValidateFilesystemTarget(target string) error {
 			return err
 		}
 		if isLinkOrReparse(info) {
-			return fmt.Errorf("restore target component %q is a link or reparse point", current)
+			if !safepath.IsHomeAncestorLink(current) {
+				return &safepath.UnsupportedPathError{Path: current, Info: info, Err: fmt.Errorf("restore target component %q is a link or reparse point", current)}
+			}
+			if info, err = os.Stat(current); err != nil {
+				return err
+			}
 		}
 		if index > 0 && !info.IsDir() {
-			return fmt.Errorf("restore target parent %q is not a directory", current)
+			return &safepath.UnsupportedPathError{Path: current, Info: info, Err: fmt.Errorf("restore target parent %q is not a directory", current)}
 		}
 	}
 	return nil
@@ -60,6 +65,15 @@ func ValidateFilesystemTarget(target string) error {
 func ConcreteFilesystemTarget(target string) (string, error) {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return "", err
+	}
+	return FilesystemTargetIdentity(target)
+}
+
+// FilesystemTargetIdentity identifies a lexical path without granting mutation
+// authority or following a leaf symlink. Direct writers must still validate it.
+func FilesystemTargetIdentity(target string) (string, error) {
+	if strings.TrimSpace(target) == "" {
+		return "", fmt.Errorf("filesystem target is empty")
 	}
 	abs, err := filepath.Abs(filepath.Clean(target))
 	if err != nil {
@@ -110,6 +124,36 @@ func ConcreteFilesystemTarget(target string) (string, error) {
 		current = strings.ToLower(current)
 	}
 	return filepath.Clean(current), nil
+}
+
+// FilesystemTargetIdentities retains lexical containment and known identities
+// through existing ancestors. The leaf remains a link that activation replaces.
+func FilesystemTargetIdentities(target string) ([]string, error) {
+	lexical, err := FilesystemTargetIdentity(target)
+	if err != nil {
+		return nil, err
+	}
+	identities := []string{lexical}
+	seen := map[string]bool{lexical: true}
+	for ancestor := filepath.Dir(lexical); ; ancestor = filepath.Dir(ancestor) {
+		resolved, err := filepath.EvalSymlinks(ancestor)
+		if err == nil {
+			suffix, relErr := filepath.Rel(ancestor, lexical)
+			if relErr == nil {
+				identity, identityErr := FilesystemTargetIdentity(filepath.Join(resolved, suffix))
+				if identityErr == nil && !seen[identity] {
+					identities = append(identities, identity)
+					seen[identity] = true
+				}
+			}
+		}
+		// Missing or unreadable ancestors add no known alias; retain the lexical
+		// claim and inspect earlier ancestors for a resolvable missing suffix.
+		if filepath.Dir(ancestor) == ancestor {
+			break
+		}
+	}
+	return identities, nil
 }
 
 func actualFilesystemEntryName(parent, requested string, requestedInfo os.FileInfo) (string, error) {
@@ -179,7 +223,8 @@ func toggledCase(value string) (string, bool) {
 	return value, false
 }
 
-func atomicRestoreWrite(target string, data []byte, mode os.FileMode) error {
+// atomicRestoreWrite puts the ID of owner in the name of the temporary file, if there is one.
+func atomicRestoreWrite(owner, target string, data []byte, mode os.FileMode) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
@@ -189,13 +234,20 @@ func atomicRestoreWrite(target string, data []byte, mode os.FileMode) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
-	if err := safepath.AtomicWriteFile(target, data, mode); err != nil {
+	write := safepath.AtomicWriteFile
+	if owner != "" {
+		write = func(target string, data []byte, mode os.FileMode) error {
+			return safepath.AtomicWriteFileFor(owner, target, data, mode)
+		}
+	}
+	if err := write(target, data, mode); err != nil {
 		return err
 	}
 	return ValidateFilesystemTarget(target)
 }
 
-func atomicRestoreCopy(source, target string) error {
+// atomicRestoreCopy puts the ID of owner in the name of the temporary file, if there is one.
+func atomicRestoreCopy(owner, source, target string) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
@@ -205,14 +257,17 @@ func atomicRestoreCopy(source, target string) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
-	info, err := os.Lstat(source)
+	info, err := legacyValidationBoundary{}.regularSource(source)
 	if err != nil {
 		return err
 	}
-	if isLinkOrReparse(info) || !info.Mode().IsRegular() {
-		return fmt.Errorf("restore source %q is not a safe regular file", source)
+	copyFile := safepath.AtomicCopyFile
+	if owner != "" {
+		copyFile = func(source, target string, mode os.FileMode) error {
+			return safepath.AtomicCopyFileFor(owner, source, target, mode)
+		}
 	}
-	if err := safepath.AtomicCopyFile(source, target, info.Mode()); err != nil {
+	if err := copyFile(source, target, info.Mode()); err != nil {
 		return err
 	}
 	return ValidateFilesystemTarget(target)

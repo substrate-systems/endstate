@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "gnupg",
+  "displayName": "GnuPG",
+  "nix": { "attribute": "gnupg" },
+  "aliases": {
+    "debian": ["gnupg", "gpg"],
+    "rpm": ["gnupg2"],
+    "arch": ["gnupg"],
+    "executable": ["gpg"]
+  }
+}

@@ -5,6 +5,7 @@ package manifest
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1075,6 +1076,30 @@ func TestLoadManifestIncludes_MergesV1ConfigModulesAndAppliesRootExclude(t *test
 	}
 }
 
+// An exclusion names a package ref, and the app that carries it is out of the
+// merged list on every platform, not only where the ref is a Windows one.
+func TestLoadManifest_ExcludeMatchesARefOfAnyPlatform(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "root.jsonc")
+	if err := os.WriteFile(root, []byte(`{
+		"version": 1,
+		"apps": [
+			{"id": "linux-only", "refs": {"linux": "org.example.LinuxOnly"}},
+			{"id": "both", "refs": {"windows": "Vendor.Both", "linux": "org.example.Both"}},
+			{"id": "kept", "refs": {"linux": "org.example.Kept"}}
+		],
+		"exclude": ["org.example.LinuxOnly", "org.example.Both"]
+	}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadManifest(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Apps) != 1 || got.Apps[0].ID != "kept" {
+		t.Fatalf("Apps = %+v, want only the app no exclusion names", got.Apps)
+	}
+}
+
 // TestLoadManifest_AbsoluteIncludePath verifies that absolute include paths
 // are resolved correctly.
 // (Pester: ManifestPathResolution - "returns absolute path unchanged")
@@ -1217,127 +1242,60 @@ func TestLoadManifest_VerifyEntryFields(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// HashManifest — CRLF→LF normalization
-// ---------------------------------------------------------------------------
-
-// TestHashManifest_CRLFAndLFProduceSameHash verifies the core invariant:
-// the same manifest content with CRLF line endings and with LF line endings
-// must produce identical hashes.
-func TestHashManifest_CRLFAndLFProduceSameHash(t *testing.T) {
-	dir := t.TempDir()
-
-	content := `{"version":1,"name":"test","apps":[]}` + "\n"
-
-	// Write LF version.
-	lfPath := filepath.Join(dir, "lf.jsonc")
-	if err := os.WriteFile(lfPath, []byte(content), 0644); err != nil {
-		t.Fatal(err)
+// The hash of a manifest is that of its text and of the text of what it includes. It
+// does not change with line ends, folder or name of the file.
+func TestManifestHash(t *testing.T) {
+	const root = "{\n  // a comment\n  \"version\": 1,\n  \"apps\": []\n}\n"
+	including := `{"version":1,"apps":[],"includes":["one.jsonc","two.jsonc"]}`
+	app := func(id string) string {
+		return `{"version":1,"apps":[{"id":"` + id + `","refs":{"windows":"Example.` + id + `"}}]}`
 	}
-
-	// Write CRLF version.
-	crlfContent := strings.ReplaceAll(content, "\n", "\r\n")
-	crlfPath := filepath.Join(dir, "crlf.jsonc")
-	if err := os.WriteFile(crlfPath, []byte(crlfContent), 0644); err != nil {
-		t.Fatal(err)
+	hash := func(files map[string]string) string {
+		t.Helper()
+		dir := t.TempDir()
+		for name, text := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m, err := LoadManifestOrBundle(filepath.Join(dir, "root.jsonc"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Hash
 	}
+	crlf := func(text string) string { return strings.ReplaceAll(text, "\n", "\r\n") }
 
-	lfHash, err := HashManifest(lfPath)
-	if err != nil {
-		t.Fatalf("HashManifest(lf) error: %v", err)
+	// The first half of `sha256sum` of the text.
+	if got := hash(map[string]string{"root.jsonc": root}); got != "f30e06291a3964d3" {
+		t.Errorf("the hash of a file without includes: %q", got)
 	}
-
-	crlfHash, err := HashManifest(crlfPath)
-	if err != nil {
-		t.Fatalf("HashManifest(crlf) error: %v", err)
+	whole := map[string]string{"root.jsonc": including, "one.jsonc": app("a") + "\n", "two.jsonc": app("b")}
+	want := hash(whole)
+	for name, test := range map[string]struct {
+		file, text string
+		same       bool
+	}{
+		"nothing changes":         {"two.jsonc", app("b"), true},
+		"line ends of an include": {"one.jsonc", crlf(app("a") + "\n"), true},
+		"the text of the root":    {"root.jsonc", including + "\n", false},
+		"an app of an include":    {"two.jsonc", app("c"), false},
+		"the order of the files":  {"root.jsonc", `{"version":1,"apps":[],"includes":["two.jsonc","one.jsonc"]}`, false},
+	} {
+		changed := maps.Clone(whole)
+		changed[test.file] = test.text
+		if got := hash(changed); (got == want) != test.same || len(got) != 16 {
+			t.Errorf("%s: hash %q beside %q, want the same: %v", name, got, want, test.same)
+		}
 	}
-
-	if lfHash != crlfHash {
-		t.Errorf("CRLF and LF hashes differ: LF=%q CRLF=%q", lfHash, crlfHash)
+	if got := hash(map[string]string{"root.jsonc": crlf(root)}); got != "f30e06291a3964d3" {
+		t.Errorf("the hash of the file with CRLF: %q", got)
 	}
-}
-
-// TestHashManifest_DifferentContentProducesDifferentHash verifies that
-// genuinely different manifest content produces different hashes.
-func TestHashManifest_DifferentContentProducesDifferentHash(t *testing.T) {
-	dir := t.TempDir()
-
-	aPath := filepath.Join(dir, "a.jsonc")
-	bPath := filepath.Join(dir, "b.jsonc")
-	os.WriteFile(aPath, []byte(`{"version":1,"name":"a","apps":[]}`), 0644)
-	os.WriteFile(bPath, []byte(`{"version":1,"name":"b","apps":[]}`), 0644)
-
-	hashA, err := HashManifest(aPath)
-	if err != nil {
-		t.Fatalf("HashManifest(a) error: %v", err)
-	}
-	hashB, err := HashManifest(bPath)
-	if err != nil {
-		t.Fatalf("HashManifest(b) error: %v", err)
-	}
-
-	if hashA == hashB {
-		t.Errorf("expected different hashes for different content, both got %q", hashA)
-	}
-}
-
-// TestHashManifest_SameContentProducesSameHash verifies that identical
-// manifest files always produce the same hash (determinism).
-func TestHashManifest_SameContentProducesSameHash(t *testing.T) {
-	dir := t.TempDir()
-	content := []byte(`{"version":1,"name":"stable","apps":[]}`)
-
-	aPath := filepath.Join(dir, "a.jsonc")
-	bPath := filepath.Join(dir, "b.jsonc")
-	os.WriteFile(aPath, content, 0644)
-	os.WriteFile(bPath, content, 0644)
-
-	hashA, err := HashManifest(aPath)
-	if err != nil {
-		t.Fatalf("HashManifest(a) error: %v", err)
-	}
-	hashB, err := HashManifest(bPath)
-	if err != nil {
-		t.Fatalf("HashManifest(b) error: %v", err)
-	}
-
-	if hashA != hashB {
-		t.Errorf("identical files produced different hashes: %q vs %q", hashA, hashB)
-	}
-}
-
-// TestHashManifest_MissingFileReturnsError verifies that a missing file
-// returns an error rather than panicking or returning an empty hash.
-func TestHashManifest_MissingFileReturnsError(t *testing.T) {
-	_, err := HashManifest("/nonexistent/path/missing.jsonc")
-	if err == nil {
-		t.Error("expected error for missing file, got nil")
-	}
-}
-
-// TestHashManifest_MultilineCRLFNormalized verifies multi-line JSONC content
-// with CRLF line endings hashes identically to the same content with LF.
-func TestHashManifest_MultilineCRLFNormalized(t *testing.T) {
-	dir := t.TempDir()
-
-	lfContent := "{\n  \"version\": 1,\n  \"name\": \"multi\",\n  \"apps\": []\n}\n"
-	crlfContent := strings.ReplaceAll(lfContent, "\n", "\r\n")
-
-	lfPath := filepath.Join(dir, "lf.jsonc")
-	crlfPath := filepath.Join(dir, "crlf.jsonc")
-	os.WriteFile(lfPath, []byte(lfContent), 0644)
-	os.WriteFile(crlfPath, []byte(crlfContent), 0644)
-
-	hashLF, err := HashManifest(lfPath)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	hashCRLF, err := HashManifest(crlfPath)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if hashLF != hashCRLF {
-		t.Errorf("multi-line CRLF and LF hashes differ: LF=%q CRLF=%q", hashLF, hashCRLF)
+	// An include of an include counts too.
+	deep := map[string]string{"root.jsonc": `{"version":1,"apps":[],"includes":["one.jsonc"]}`, "one.jsonc": `{"apps":[],"includes":["two.jsonc"]}`, "two.jsonc": app("a")}
+	before := hash(deep)
+	deep["two.jsonc"] = app("b")
+	if hash(deep) == before {
+		t.Error("a change in an include of an include does not change the hash")
 	}
 }

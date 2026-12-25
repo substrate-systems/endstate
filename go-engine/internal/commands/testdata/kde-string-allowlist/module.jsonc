@@ -1,0 +1,68 @@
+// Reviewed KDE kdeglobals strings, kept dark as test data. They move into the
+// shipped module catalogue only after the real-session gate (task 10.14) passes.
+//
+// A string target declares a closed format, and the format binds desired values
+// only: the captured payload, the restore and the apply. A stored value outside
+// it still reads and reverts exactly. kdeglobals is also the file KDE reads as a
+// lower layer, so the write policy applies: an absence state is refused while a
+// lower file defines the key.
+//
+// Reviewed values: kdeglobals [General] TerminalApplication (program-name) and
+// TerminalService (desktop-file-id). They name the preferred terminal program and
+// its desktop entry only: no account, history, device, or session state. The
+// module declares no filesystem capture or restore.
+{
+  "moduleSchemaVersion": 3,
+  "id": "desktop.kde-terminal",
+  "displayName": "KDE opens the preferred terminal",
+  "sensitivity": "low",
+  "platforms": {
+    "linux": {
+      "realization": "endstate-restore",
+      "config": {
+        "instanceDetectors": [
+          {
+            "id": "session",
+            "type": "desktop",
+            "desktop": {"file": "kdeglobals", "group": "General", "key": "TerminalApplication", "type": "string", "format": "program-name"}
+          }
+        ],
+        "sets": [
+          {
+            "id": "preferences",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "capture": {
+                  "desktopValues": [
+                    {
+                      "target": {"file": "kdeglobals", "group": "General", "key": "TerminalApplication", "type": "string", "format": "program-name"},
+                      "dest": "terminal-application.json"
+                    },
+                    {
+                      "target": {"file": "kdeglobals", "group": "General", "key": "TerminalService", "type": "string", "format": "desktop-file-id"},
+                      "dest": "terminal-service.json"
+                    }
+                  ]
+                },
+                "restore": [
+                  {
+                    "type": "desktop-value",
+                    "source": "terminal-application.json",
+                    "desktop": {"file": "kdeglobals", "group": "General", "key": "TerminalApplication", "type": "string", "format": "program-name"}
+                  },
+                  {
+                    "type": "desktop-value",
+                    "source": "terminal-service.json",
+                    "desktop": {"file": "kdeglobals", "group": "General", "key": "TerminalService", "type": "string", "format": "desktop-file-id"}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

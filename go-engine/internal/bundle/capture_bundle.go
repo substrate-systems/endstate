@@ -4,6 +4,7 @@
 package bundle
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,16 +51,25 @@ type CaptureBundleRequest struct {
 	ManifestPath    string
 	OutputPath      string
 	EndstateVersion string
+	// OS is the system that the capture ran on, as its manifest names it. Empty is this one.
+	OS              string
 	Modules         []*modules.Module
 	GenerationPlans []ConfigSetCapturePlan
 	OnStage         func(Stage)
+	// RequireUsefulPayload rejects a settings-only capture when every selected
+	// file was unavailable. It costs an empty capture, never a useful payload.
+	RequireUsefulPayload bool
+	// IncidentalModules names modules whose payload is not useful on its own, such as a
+	// desktop setting that the person did not ask for.
+	IncidentalModules map[string]bool
 	// PreplanningDiagnostics carries deterministic catalog/discovery/generation
 	// refusals that produced no executable collection plan. They are reported
 	// and persisted exactly like collection-time diagnostics.
 	PreplanningDiagnostics []CaptureBundleDiagnostic
 	// Share marks this bundle as produced for sharing rather than self-rebuild.
 	// It makes restore entries merge-preferring and blanks the machine name.
-	Share bool
+	Share           bool
+	OmitMachineName bool
 	// Name is the human label for the bundle (--name), recorded in metadata.
 	Name string
 	// ValidationContext virtualizes capture-side host I/O only. Nil preserves
@@ -77,6 +88,8 @@ type CaptureBundleDiagnostic struct {
 	Status      string `json:"status"`
 	Code        string `json:"code"`
 	Detail      string `json:"detail,omitempty"`
+	// Withheld marks an empty set whose every file its module keeps private.
+	Withheld bool `json:"-"`
 }
 
 // CaptureBundleResult describes the artifact that was actually produced.
@@ -109,6 +122,10 @@ type LegacyModuleCaptureResult struct {
 	// Warnings are plain-language notes about settings this capture could not
 	// carry, such as a value that was not set on this PC.
 	Warnings []string
+	// Reason says why some or all settings were not saved; empty when none was.
+	Reason string
+	// ByHand are those of Paths that nothing in the finished bundle restores.
+	ByHand []string
 }
 
 // LegacyCaptureID returns a deterministic, opaque module-scoped identity in a
@@ -246,6 +263,9 @@ func captureModuleObjectIdentity(mod *modules.Module) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
+// ErrNothingCaptured ends a capture that had to hold settings and got none.
+var ErrNothingCaptured = errors.New("no supported configuration files were captured; no setup was saved")
+
 // CreateCaptureBundle creates either a v1 compatibility bundle or a
 // structurally isolated v2 bundle. Only successful, nonempty generation
 // captures enable v2.
@@ -313,6 +333,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	})
 	configCaptures := make([]manifest.ConfigCapture, 0, len(plans))
 	successfulGenerationModules := make([]*modules.Module, 0, len(plans))
+	successfulPlans := make([]ConfigSetCapturePlan, 0, len(plans))
 	diagnostics := append([]CaptureBundleDiagnostic(nil), request.PreplanningDiagnostics...)
 	var payloadValidationWarnings []string
 	sensitiveExcluded := 0
@@ -335,6 +356,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		}
 		configCaptures = append(configCaptures, *capture)
 		successfulGenerationModules = append(successfulGenerationModules, plan.Module)
+		successfulPlans = append(successfulPlans, plan)
 	}
 	sort.Slice(configCaptures, func(left, right int) bool { return configCaptures[left].CaptureID < configCaptures[right].CaptureID })
 	sortCaptureDiagnostics(diagnostics)
@@ -357,14 +379,27 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	if err != nil {
 		return nil, err
 	}
+	if request.RequireUsefulPayload && !slices.ContainsFunc(successfulGenerationModules, func(module *modules.Module) bool { return !request.IncidentalModules[module.ID] }) {
+		useful := false
+		for _, module := range legacy.modules {
+			useful = useful || module.Status == LegacyCaptureStatusCaptured && module.FilesCaptured > 0
+		}
+		if !useful {
+			return nil, fmt.Errorf("capture bundle: %w", ErrNothingCaptured)
+		}
+	}
 
 	verifiedModules := append([]*modules.Module(nil), legacy.capturedModules...)
 	verifiedModules = append(verifiedModules, successfulGenerationModules...)
-	baseManifest.Verify, err = capturedModuleVerifies(verifiedModules, legacy.capturedValues)
+	baseManifest.Verify, err = capturedModuleVerifies(verifiedModules, legacy.capturedValues, legacy.saved(stagingRoot))
 	if err != nil {
 		return nil, err
 	}
+	for _, moduleID := range deniedModules {
+		legacy.modules = append(legacy.modules, LegacyModuleCaptureResult{ModuleID: moduleID, Status: LegacyCaptureStatusSkipped, Reason: CaptureReasonAccountBound})
+	}
 	prepareCaptureManifest(baseManifest, manifestVersion, configCaptures, legacy)
+	legacy.markByHand(successfulPlans, baseManifest.Restore)
 	var redaction RedactionReport
 	if request.Share {
 		// Redact before the merge sniff, because redaction rewrites payload bytes
@@ -426,7 +461,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	}
 	sort.Strings(captureWarnings)
 	machineName := captureHostname()
-	if request.Share {
+	if request.Share || request.OmitMachineName {
 		// The hostname is an identifier of the sender, and a share bundle is
 		// handed to someone else.
 		machineName = ""
@@ -439,7 +474,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		ConfigModulesIncluded: nonNilStrings(legacy.included),
 		ConfigModulesSkipped:  nonNilStrings(legacy.skipped),
 		CaptureWarnings:       nonNilStrings(captureWarnings),
-		OS:                    runtime.GOOS,
+		OS:                    cmp.Or(request.OS, runtime.GOOS),
 		Share:                 request.Share,
 		Name:                  request.Name,
 	}
@@ -507,6 +542,7 @@ func collectGenerationCapture(plan ConfigSetCapturePlan, stagingRoot string, con
 		diagnostic.Status = CaptureBundleStatusSkipped
 		diagnostic.Code = CaptureBundleDiagnosticEmpty
 		diagnostic.Detail = "generation capture produced no regular files"
+		diagnostic.Withheld = collection.SecretsExcluded > 0
 		return nil, collection.SecretsExcluded, &diagnostic, nil
 	}
 	payloadHost, err := resolveCapturePortable(context, plan.Module.ID, "payloadRoot", stagingRoot, collection.PayloadRoot)
@@ -553,9 +589,10 @@ func collectGenerationCapture(plan ConfigSetCapturePlan, stagingRoot string, con
 func projectConfigCapture(plan ConfigSetCapturePlan, payloadRoot string, payloadManifest []manifest.PayloadManifestEntry, snapshot ModuleSnapshot) manifest.ConfigCapture {
 	evidence := plan.Instance.Evidence
 	return manifest.ConfigCapture{
-		CaptureID:   CaptureID(plan.Module.ID, plan.Set.ID, plan.Instance.ID),
-		ModuleID:    plan.Module.ID,
-		ConfigSetID: plan.Set.ID,
+		CaptureID:      CaptureID(plan.Module.ID, plan.Set.ID, plan.Instance.ID),
+		ModuleID:       plan.Module.ID,
+		ConfigSetID:    plan.Set.ID,
+		SourcePlatform: plan.Module.Platform,
 		SourceInstance: manifest.ConfigSourceInstance{
 			ID:                plan.Instance.ID,
 			DetectorID:        plan.Instance.DetectorID,
@@ -569,7 +606,7 @@ func projectConfigCapture(plan ConfigSetCapturePlan, payloadRoot string, payload
 		SourceGeneration:            plan.Generation.ID,
 		SourceGenerationFingerprint: plan.Generation.Fingerprint,
 		CaptureModule: manifest.CaptureModuleProvenance{
-			SchemaVersion: plan.Module.EffectiveSchemaVersion(), ContentHash: snapshot.ContentHash, SnapshotPath: snapshot.Path,
+			SchemaVersion: plan.Module.AuthoredSchemaVersion(), ContentHash: snapshot.ContentHash, SnapshotPath: snapshot.Path,
 		},
 		PayloadRoot:     payloadRoot,
 		PayloadManifest: payloadManifest,
@@ -599,7 +636,7 @@ func validateCapturedPayload(plan ConfigSetCapturePlan, capture manifest.ConfigC
 		}
 		return "", nil
 	}
-	if err := configvalidate.ValidateStaging(payloadHost, plan.Generation.Validate); err != nil {
+	if err := configvalidate.ValidateStaging(payloadHost, configvalidate.ForSave(payloadHost, plan.Generation.Validate)); err != nil {
 		return capturePayloadValidationWarning(plan.Module), nil
 	}
 	return "", nil
@@ -633,6 +670,8 @@ type legacyCaptureCollection struct {
 	skipped        []string
 	warnings       []string
 	modules        []LegacyModuleCaptureResult
+	// stages are the modules whose restore entries the bundle carries.
+	stages []stagedLegacyRestores
 }
 
 func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string, mixedV2 bool, context *validationmode.Context) (*legacyCaptureCollection, error) {
@@ -661,7 +700,7 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 		if mixedV2 && len(mod.Restore) == 0 {
 			legacy.skipped = append(legacy.skipped, shortID)
 			legacy.warnings = append(legacy.warnings, fmt.Sprintf("module %s: captured legacy payload has no flat restore actions", mod.ID))
-			legacy.modules = append(legacy.modules, LegacyModuleCaptureResult{ModuleID: mod.ID, Paths: []string{}, Status: LegacyCaptureStatusSkipped})
+			legacy.modules = append(legacy.modules, LegacyModuleCaptureResult{ModuleID: mod.ID, Paths: []string{}, Status: LegacyCaptureStatusSkipped, Reason: CaptureReasonNoRestore})
 			continue
 		}
 		workRoot, err := createCaptureWorkRoot(context, "endstate-legacy-capture-")
@@ -679,6 +718,7 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 			legacy.warnings = append(legacy.warnings, fmt.Sprintf("module %s: %v", mod.ID, fileErr))
 			legacy.modules = append(legacy.modules, LegacyModuleCaptureResult{
 				ModuleID: mod.ID, Paths: []string{}, SecretsExcluded: secretsExcluded, Status: LegacyCaptureStatusFailed,
+				Reason: collectionFailureReason(fileErr, workRoot),
 			})
 			continue
 		}
@@ -718,8 +758,14 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 		moduleWarnings = append(moduleWarnings, unboundWarnings...)
 		collected := append(fileCollected, registryKeys.Paths...)
 		collected = append(collected, registryValues.Paths...)
+		reason := registryLossReason(workRoot, registryErr, registryValuesErr, registryValues.Unreadable, conflicts)
 		if len(collected) == 0 {
 			_ = os.RemoveAll(workRoot)
+			if reason == "" && secretsExcluded > 0 {
+				reason = CaptureReasonWithheld
+			} else if reason == "" {
+				reason = CaptureReasonNotFound
+			}
 			legacy.skipped = append(legacy.skipped, shortID)
 			status := LegacyCaptureStatusSkipped
 			if hadCollectionError {
@@ -727,7 +773,7 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 			}
 			legacy.modules = append(legacy.modules, LegacyModuleCaptureResult{
 				ModuleID: mod.ID, Paths: []string{}, SecretsExcluded: secretsExcluded, Status: status,
-				Conflicts: conflicts, Warnings: moduleWarnings,
+				Conflicts: conflicts, Warnings: moduleWarnings, Reason: reason,
 			})
 			continue
 		}
@@ -783,6 +829,7 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 			Status:          LegacyCaptureStatusCaptured,
 			Conflicts:       conflicts,
 			Warnings:        moduleWarnings,
+			Reason:          reason,
 		})
 		if mixedV2 {
 			legacy.lanes = append(legacy.lanes, manifest.LegacyConfigLane{
@@ -822,11 +869,8 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 				entry.ValueType, entry.Data = valueType, data
 			}
 			// Module provenance travels with every bundle, not just mixed-v2 ones.
-			// Restore input building routes an entry with an empty FromModule into
-			// ordinaryRestores, which is converted with an empty filter and is never
-			// reached by --only scoping — so a plain v1 bundle's entries were
-			// unfilterable, and a recipient running `apply --only <app>
-			// --enable-restore` got every module's config instead of the selection.
+			// Without it, only the source path of an entry says to which module it
+			// belongs, so --only and a restore filter could leave it out.
 			entry.FromModule = stage.mod.ID
 			// LegacyCaptureID stays v2-only: the v1 input validator rejects a
 			// manifest that carries explicit v2 legacy identity.
@@ -842,10 +886,15 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 		// winner already restores. Drop the lane with the entries instead of
 		// shipping half a module.
 		if len(entries) == 0 && len(stage.mod.Restore) > 0 {
-			legacy.dropLegacyLane(stage, stagingRoot)
+			reason := CaptureReasonNoRestore
+			if len(dropSet) > 0 {
+				reason = CaptureReasonDuplicateSettings
+			}
+			legacy.dropLegacyLane(stage, stagingRoot, reason)
 			continue
 		}
 		legacy.restores = append(legacy.restores, entries...)
+		legacy.stages = append(legacy.stages, stage)
 	}
 	sort.Strings(legacy.included)
 	sort.Strings(legacy.skipped)
@@ -904,7 +953,7 @@ type stagedLegacyRestores struct {
 // and the staged payload nothing would restore. The module is reported as
 // skipped rather than captured so the capture summary matches what the bundle
 // actually carries.
-func (legacy *legacyCaptureCollection) dropLegacyLane(stage stagedLegacyRestores, stagingRoot string) {
+func (legacy *legacyCaptureCollection) dropLegacyLane(stage stagedLegacyRestores, stagingRoot, reason string) {
 	lanes := legacy.lanes[:0]
 	for _, lane := range legacy.lanes {
 		if lane.ModuleID != stage.mod.ID {
@@ -937,6 +986,9 @@ func (legacy *legacyCaptureCollection) dropLegacyLane(stage stagedLegacyRestores
 		legacy.modules[index].Status = LegacyCaptureStatusSkipped
 		legacy.modules[index].Paths = []string{}
 		legacy.modules[index].FilesCaptured = 0
+		if reason == CaptureReasonDuplicateSettings || legacy.modules[index].Reason == "" {
+			legacy.modules[index].Reason = reason
+		}
 	}
 
 	if payloadRoot, err := containedHostPath(stagingRoot, path.Join("configs", stage.layoutID)); err == nil {
@@ -1090,6 +1142,30 @@ func cloneLegacyModuleResults(values []LegacyModuleCaptureResult) []LegacyModule
 	return cloned
 }
 
+// saved returns a check whether the save holds a file or a folder of a module, named as in
+// the source of its restore entry.
+func (legacy *legacyCaptureCollection) saved(stagingRoot string) func(moduleID, source string) bool {
+	return func(moduleID, source string) bool {
+		for _, stage := range legacy.stages {
+			if stage.mod.ID != moduleID {
+				continue
+			}
+			for _, restore := range stage.mod.Restore {
+				declared := path.Clean(strings.ReplaceAll(restore.Source, `\`, "/"))
+				rest, below := strings.CutPrefix(path.Clean(source), declared)
+				if !below || rest != "" && !strings.HasPrefix(rest, "/") {
+					continue
+				}
+				saved := filepath.Join(stagingRoot, filepath.FromSlash(rewriteSourcePath(restore.Source, stage.layoutID)), filepath.FromSlash(rest))
+				if _, err := os.Lstat(saved); err == nil {
+					return true
+				}
+			}
+		}
+		return false
+	}
+}
+
 func rewriteLegacyRestore(restore modules.RestoreDef, layoutID string) manifest.RestoreEntry {
 	return manifest.RestoreEntry{
 		Type: restore.Type, Source: rewriteSourcePath(restore.Source, layoutID), Target: restore.Target,
@@ -1119,7 +1195,9 @@ func projectModuleVerifies(mod *modules.Module) []manifest.VerifyEntry {
 // A registry-value-equals entry that names a captured value is bound to the
 // captured type and data, marked with its module, and dropped when the value
 // was absent or has an unsupported type.
-func capturedModuleVerifies(capturedModules []*modules.Module, capturedValues map[string][]CapturedRegistryValue) ([]manifest.VerifyEntry, error) {
+// A check for a settings file is dropped when the save does not bring that file, because
+// the restored computer does not get it from the save.
+func capturedModuleVerifies(capturedModules []*modules.Module, capturedValues map[string][]CapturedRegistryValue, saved func(moduleID, source string) bool) ([]manifest.VerifyEntry, error) {
 	ordered := append([]*modules.Module(nil), capturedModules...)
 	sort.SliceStable(ordered, func(left, right int) bool {
 		if ordered[left] == nil {
@@ -1148,6 +1226,9 @@ func capturedModuleVerifies(capturedModules []*modules.Module, capturedValues ma
 		}
 		seen[mod.ID] = identity
 		for index, verify := range projectModuleVerifies(mod) {
+			if mod.ChecksSettings(mod.Verify[index]) && !mod.Brings(mod.Verify[index], func(source string) bool { return saved(mod.ID, source) }) {
+				continue
+			}
 			if verify.Type != "registry-value-equals" {
 				projected = append(projected, verify)
 				continue
@@ -1329,6 +1410,8 @@ func captureBundleDiagnosticWarning(diagnostic CaptureBundleDiagnostic) string {
 func removeCapturePayload(stagingRoot, portableRoot string) {
 	if hostPath, err := containedHostPath(stagingRoot, portableRoot); err == nil {
 		_ = os.RemoveAll(hostPath)
+		// A skipped generation must leave no configs/ ZIP entry. Remove preserves nonempty siblings.
+		_ = os.Remove(filepath.Join(stagingRoot, "configs"))
 	}
 }
 

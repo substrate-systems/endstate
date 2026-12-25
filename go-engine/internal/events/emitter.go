@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
+	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
@@ -22,6 +24,32 @@ type Emitter struct {
 	enabled       bool
 	writer        io.Writer
 	emittedPhases map[string]bool
+	// itemNotes appends a note to the message of every item event with that
+	// ID, so a fact decided before the lanes run (such as a lossy cross-OS
+	// mapping) reaches each lane's events without every lane carrying it.
+	itemNotes map[string]string
+	// phaseSkips counts items skipped before the lanes ran (such as apps the
+	// catalogue cannot place on this OS), added to that phase's summary event
+	// so its totals match the item events emitted in it.
+	phaseSkips map[string]int
+	mu         sync.Mutex // parallel uploads share one emitter
+}
+
+// SetItemNotes sets the notes appended to item event messages, keyed by the
+// item event ID. It replaces any notes set before.
+func (e *Emitter) SetItemNotes(notes map[string]string) {
+	e.itemNotes = notes
+}
+
+// AddPhaseSkips adds n skipped items to every later summary event of phase.
+func (e *Emitter) AddPhaseSkips(phase string, n int) {
+	if n <= 0 {
+		return
+	}
+	if e.phaseSkips == nil {
+		e.phaseSkips = map[string]int{}
+	}
+	e.phaseSkips[phase] += n
 }
 
 var (
@@ -88,6 +116,8 @@ func (e *Emitter) emit(v interface{}) {
 	if err != nil {
 		return
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	fmt.Fprintln(e.writer, string(b))
 }
 
@@ -139,20 +169,38 @@ func (e *Emitter) EmitProgress(phase, stage string) {
 // when no reason is available — here we use empty string). name is the
 // optional human-readable display name; when empty it is omitted from JSON.
 func (e *Emitter) EmitItem(id, driver, status, reason, message, name string) {
-	e.EmitItemWithReboot(id, driver, status, reason, message, name, false)
+	e.emitItem(id, driver, "", status, reason, message, name, false)
 }
 
-// EmitItemWithReboot emits an item progress event and carries the successful
-// package-manager reboot fact when one was reported. False is omitted from the
-// wire shape for backwards compatibility.
-func (e *Emitter) EmitItemWithReboot(id, driver, status, reason, message, name string, rebootRequired bool) {
+// EmitPackage is EmitItem for a package that its reference identifies. The event
+// names a source that is not the standard collection of the driver.
+func (e *Emitter) EmitPackage(ref, driver, status, reason, message, name string) {
+	e.EmitItemWithReboot(ref, driver, status, reason, message, name, false)
+}
+
+// EmitItemWithReboot is EmitPackage that carries the successful package-manager
+// reboot fact when one was reported. False is omitted from the wire shape for
+// backwards compatibility.
+func (e *Emitter) EmitItemWithReboot(ref, driver, status, reason, message, name string, rebootRequired bool) {
+	e.emitItem(ref, driver, packagesource.Other(driver, ref), status, reason, message, name, rebootRequired)
+}
+
+func (e *Emitter) emitItem(id, driver, otherSource, status, reason, message, name string, rebootRequired bool) {
 	if !e.enabled {
 		return
+	}
+	if note := e.itemNotes[id]; note != "" {
+		if message == "" {
+			message = note
+		} else {
+			message += " (" + note + ")"
+		}
 	}
 	e.emit(ItemEvent{
 		BaseEvent:      e.base("item"),
 		ID:             id,
 		Driver:         driver,
+		OtherSource:    otherSource,
 		Name:           name,
 		Status:         status,
 		Reason:         reason,
@@ -161,11 +209,42 @@ func (e *Emitter) EmitItemWithReboot(id, driver, status, reason, message, name s
 	})
 }
 
+// EmitDiscoverySources preserves the authoritative normalized source order,
+// including failed and unavailable sources, without projecting private plans.
+func (e *Emitter) EmitDiscoverySources(sources []discovery.SourceStatus) {
+	if !e.enabled {
+		return
+	}
+	for _, source := range sources {
+		e.emit(DiscoverySourceEvent{BaseEvent: e.base("discovery-source"), Source: source})
+	}
+}
+
+// EmitDiscoveryItems projects reconciled public rows, independently of capture
+// selection. The event contract fixes the row kinds and array ordering.
+func (e *Emitter) EmitDiscoveryItems(result discovery.Result) {
+	if !e.enabled {
+		return
+	}
+	for _, row := range result.Resolved {
+		e.emit(DiscoveryItemEvent{BaseEvent: e.base("discovery-item"), Kind: "resolved", Resolved: &row})
+	}
+	for _, row := range result.Settings {
+		e.emit(DiscoveryItemEvent{BaseEvent: e.base("discovery-item"), Kind: "settings", Settings: &row})
+	}
+	for _, row := range result.Unresolved {
+		e.emit(DiscoveryItemEvent{BaseEvent: e.base("discovery-item"), Kind: "unresolved", Unresolved: &row})
+	}
+}
+
 // EmitSummary emits a summary event at the end of a phase.
 func (e *Emitter) EmitSummary(phase string, total, success, skipped, failed int) {
 	if !e.enabled {
 		return
 	}
+	extra := e.phaseSkips[phase]
+	total += extra
+	skipped += extra
 	e.emit(SummaryEvent{
 		BaseEvent: e.base("summary"),
 		Phase:     phase,
@@ -174,6 +253,14 @@ func (e *Emitter) EmitSummary(phase string, total, success, skipped, failed int)
 		Skipped:   skipped,
 		Failed:    failed,
 	})
+}
+
+// EmitPlanSummary emits the plan phase's summary. A summary has no slot for an
+// item that waits to be installed, and such an item has not failed, so a planned
+// install counts as success beside the packages already present; failed counts
+// only the items the plan could not determine.
+func (e *Emitter) EmitPlanSummary(total, present, toInstall, skipped, failed int) {
+	e.EmitSummary("plan", total, present+toInstall, skipped, failed)
 }
 
 // EmitError emits an error event. scope must be "item" or "engine". id is
@@ -224,6 +311,10 @@ func (e *Emitter) EmitConfigResolution(set planner.PlanSet) {
 		SourceInstanceID:            resolution.SourceInstanceID,
 		TargetInstanceID:            resolution.TargetInstanceID,
 		TargetCandidates:            targetCandidates,
+		SourcePlatform:              resolution.SourcePlatform,
+		MappingID:                   resolution.MappingID,
+		TargetConfigSetID:           resolution.TargetConfigSetID,
+		TargetPlatform:              resolution.TargetPlatform,
 		SourceGeneration:            resolution.SourceGeneration,
 		SourceGenerationFingerprint: resolution.SourceGenerationFingerprint,
 		TargetGeneration:            resolution.TargetGeneration,

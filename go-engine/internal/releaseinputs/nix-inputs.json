@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "nixpkgs": {
+    "revision": "21757821b3c182b13d9a7eea3d907e0e8b2a83c3",
+    "flakeRef": "github:NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3",
+    "narHash": "sha256-WIp15Eqn1rQvQKC1Fop7/wwWGnBK5Gx0ZQzfybqGIkg="
+  },
+  "homeManager": {
+    "revision": "9119e111003c5f7bacaf5c51e554f93d8c32f1f1",
+    "flakeRef": "github:nix-community/home-manager/9119e111003c5f7bacaf5c51e554f93d8c32f1f1",
+    "narHash": "sha256-vJwVuPSAgaguvZVio39P/dAYZvXuGq5iHJxAwUh1TF8=",
+    "compatibleNixpkgsRevision": "21757821b3c182b13d9a7eea3d907e0e8b2a83c3"
+  }
+}

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.betterbird",
-  "moduleRevision": "3576fac61044adec6c6aab0380a904f22bc23eb1fec634230d9fa6d23cd97d8c",
+  "moduleRevision": "6d172ab743d1ec050264f1f34d1c03cad57daf605d2fc731beb71a3a49a56b23",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

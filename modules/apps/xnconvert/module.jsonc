@@ -1,0 +1,23 @@
+{
+  "id": "apps.xnconvert",
+  "displayName": "XnConvert",
+  "sensitivity": "none",
+
+  "matches": {
+    "winget": ["XnSoft.XnConvert"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\XnConvert\\xnconvert.exe" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.xnview.XnConvert", "driver": "flatpak" }
+    }
+  }
+}

@@ -4,14 +4,21 @@
 package nix
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
@@ -240,6 +247,97 @@ func GenerateHomeFlakeFromSettings(stateDir string, s *manifest.HomeManagerSetti
 	return writeHomeFlake(stateDir, homeNix, staged, secrets)
 }
 
+// HomeFilePlacement carries one staged regular file to its resolved target.
+type HomeFilePlacement struct{ Source, Target string }
+
+var ErrHomeFileCollision = errors.New("declared Home Manager file placements overlap")
+
+// HomeRelativeTarget proves a resolved placement is representable below home.
+func HomeRelativeTarget(target string) (string, error) {
+	identity, err := homeIdentityFn()
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(target) {
+		return "", fmt.Errorf("requested Home Manager target is not absolute")
+	}
+	relative, err := filepath.Rel(identity.HomeDir, target)
+	// These tokens describe path containment, never a settings vocabulary.
+	if err != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("requested Home Manager target is outside its home directory")
+	}
+	return filepath.ToSlash(relative), nil
+}
+
+// GenerateHomeFlakeWithPlacements clones explicit settings before joining staged
+// files. The persistent wrapper owns bytes, never disposable staging paths. Typed
+// settings join as a separate module beside the explicit configuration.
+func GenerateHomeFlakeWithPlacements(stateDir string, settings *manifest.HomeManagerSettings, manifestDir string, files []HomeFilePlacement, configPath string, secrets []manifest.HomeManagerSecret, typed []TypedSetting) (string, error) {
+	owned := &manifest.HomeManagerSettings{}
+	if settings != nil {
+		data, err := json.Marshal(settings)
+		if err != nil {
+			return "", err
+		}
+		if err := json.Unmarshal(data, owned); err != nil {
+			return "", err
+		}
+	}
+	if owned.Files == nil {
+		owned.Files = map[string]string{}
+	}
+	for _, file := range files {
+		relative, err := HomeRelativeTarget(file.Target)
+		if err != nil {
+			return "", err
+		}
+		if _, exists := owned.Files[relative]; exists {
+			return "", ErrHomeFileCollision
+		}
+		owned.Files[relative] = file.Source
+	}
+	homeNix, staged, err := CompileHomeNix(owned, manifestDir)
+	if err != nil {
+		return "", err
+	}
+	// home.nix becomes an import list when another module joins the generated one.
+	var imports []string
+	if configPath != "" {
+		if !filepath.IsAbs(configPath) {
+			configPath = filepath.Join(manifestDir, configPath)
+		}
+		explicit, err := os.ReadFile(configPath)
+		if err != nil {
+			return "", err
+		}
+		staged["explicit.nix"] = explicit
+		imports = append(imports, "./explicit.nix")
+	}
+	if len(typed) > 0 {
+		module, canonical, err := compileTypedModule(typed)
+		if err != nil {
+			return "", err
+		}
+		staged[typedModule] = module
+		for name, content := range canonical {
+			staged[name] = content
+		}
+	}
+	if configPath != "" || len(typed) > 0 {
+		staged["placements.nix"] = homeNix
+		imports = append(imports, "./placements.nix")
+		if len(typed) > 0 {
+			imports = append(imports, "./"+typedModule)
+		}
+		homeNix = []byte("{ ... }: { imports = [ " + strings.Join(imports, " ") + " ]; }\n")
+	}
+	return writeHomeFlake(stateDir, homeNix, staged, secrets)
+}
+
+// optionPath is what a raw programs key can be. It is written unquoted, so that a key can
+// name an option below the program.
+var optionPath = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_'-]*(\.[A-Za-z_][A-Za-z0-9_'-]*)*$`)
+
 // CompileHomeNix renders a home-manager module (home.nix) from the declared
 // settings and returns it plus the files to stage beside it (relative path within
 // the flake dir → content). It maps curated concepts to home-manager options,
@@ -249,16 +347,20 @@ func GenerateHomeFlakeFromSettings(stateDir string, s *manifest.HomeManagerSetti
 func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte, map[string][]byte, error) {
 	staged := map[string][]byte{}
 	var stmts []string
+	var expectations []string
 
 	// A raw programs key must not collide with a curated concept.
 	for name := range s.Programs {
+		if !optionPath.MatchString(name) {
+			return nil, nil, fmt.Errorf("homeManager.settings: programs has the name %q, which is no program name", name)
+		}
 		if curatedPrograms[name] {
 			return nil, nil, fmt.Errorf("homeManager.settings: programs.%s conflicts with the curated %q concept — set one or the other", name, name)
 		}
 	}
 
-	// git → the STABLE programs.git.extraConfig (insulates the user from
-	// home-manager option renames — the moat the curated layer buys).
+	// git → programs.git.settings (home-manager renamed extraConfig to settings and
+	// now rejects extraConfig; the curated layer absorbs the rename).
 	if s.Git != nil {
 		stmts = append(stmts, "programs.git.enable = true;")
 		extra := map[string]any{}
@@ -276,7 +378,7 @@ func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte
 			extra["init"] = map[string]any{"defaultBranch": s.Git.DefaultBranch}
 		}
 		if len(extra) > 0 {
-			stmts = append(stmts, "programs.git.extraConfig = "+nixValue(extra)+";")
+			stmts = append(stmts, "programs.git.settings = "+nixValue(extra)+";")
 		}
 	}
 
@@ -303,6 +405,11 @@ func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte
 		}
 		stmts = append(stmts, "programs."+c.Name+".enable = "+nixValue(enable)+";")
 		if c.StableField != "" && !secondFieldEmpty(c.Kind, second) {
+			if c.Name == "ssh" {
+				// Home Manager 26.05 requires the default host block to exist
+				// whenever extraConfig is set, even when it carries no typed keys.
+				stmts = append(stmts, `programs.ssh.settings."*" = {};`)
+			}
 			stmts = append(stmts, "programs."+c.Name+"."+c.StableField+" = "+renderSecondField(c.Kind, second)+";")
 		}
 	}
@@ -329,18 +436,33 @@ func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte
 			if err != nil {
 				return nil, nil, fmt.Errorf("homeManager.settings.files: read source %q: %w", srcRel, err)
 			}
-			homeRel := homeRelTarget(target)
-			stagedRel := "files/" + sanitizeTarget(homeRel)
+			placement, placementTarget, err := homeManagerFilePlacement(target)
+			if err != nil {
+				return nil, nil, fmt.Errorf("homeManager.settings.files: target %q: %w", target, err)
+			}
+			sum := sha256.Sum256([]byte(target))
+			stagedRel := "files/" + hex.EncodeToString(sum[:])
 			staged[stagedRel] = content
-			stmts = append(stmts, fmt.Sprintf("home.file.%s.source = ./%s;", nixString(homeRel), stagedRel))
+			stmts = append(stmts, fmt.Sprintf("%s.%s.source = ./%s;", placement, nixString(placementTarget), stagedRel))
+			expectations = append(expectations, fmt.Sprintf(`(let file = config.%s.%s; in {
+      target = toString (/. + (if lib.hasPrefix "/" file.target then file.target else "${config.home.homeDirectory}/${file.target}"));
+      sha256 = builtins.hashFile "sha256" file.source;
+    })`, placement, nixString(placementTarget)))
 		}
 	}
 
 	var b strings.Builder
-	b.WriteString("{ ... }:\n{\n")
+	b.WriteString("{ config, lib, pkgs, ... }:\n{\n")
 	for _, st := range stmts {
 		b.WriteString("  " + st + "\n")
 	}
+	// The activation output owns this evidence; later generated files are mutable.
+	b.WriteString(`  home.extraBuilderCommands = ''
+    cp ${pkgs.writeText "endstate-home-files.json" (builtins.toJSON {
+      files = [ ` + strings.Join(expectations, "\n    ") + ` ];
+    })} "$out/endstate-home-files.json"
+  '';
+`)
 	b.WriteString("}\n")
 	return []byte(b.String()), staged, nil
 }
@@ -396,6 +518,20 @@ func nixString(s string) string {
 	return `"` + s + `"`
 }
 
+// QuoteString is nixString for untrusted text: Nix has no escape for other
+// control characters, so it refuses them and invalid UTF-8 instead.
+func QuoteString(s string) (string, error) {
+	if !utf8.ValidString(s) {
+		return "", fmt.Errorf("string is not valid UTF-8")
+	}
+	for _, r := range s {
+		if (r < 0x20 && r != '\n' && r != '\r' && r != '\t') || r == 0x7f {
+			return "", fmt.Errorf("string contains unsupported control character")
+		}
+	}
+	return nixString(s), nil
+}
+
 // homeRelTarget normalizes a declared file target to a home-relative path (home.file
 // keys are relative to $HOME): strips a leading "~/" and any leading "/".
 func homeRelTarget(target string) string {
@@ -404,11 +540,47 @@ func homeRelTarget(target string) string {
 	return target
 }
 
-// sanitizeTarget turns a home-relative target into a single staged filename by
-// replacing path separators with underscores (readable + collision-free for
-// distinct targets).
-func sanitizeTarget(homeRel string) string {
-	return strings.ReplaceAll(homeRel, "/", "_")
+// DeclaredFiles are the files that settings place under files, by its text alone. The
+// files of the programs need an evaluation and are not among them.
+func DeclaredFiles(settings *manifest.HomeManagerSettings) []string {
+	identity, err := homeIdentityFn()
+	if settings == nil || err != nil {
+		return nil
+	}
+	var files []string
+	for target := range settings.Files {
+		path := filepath.Join(identity.HomeDir, filepath.FromSlash(homeRelTarget(target)))
+		if strings.HasPrefix(target, "${") {
+			if path, err = config.ResolveHostEnginePath(target); err != nil {
+				continue
+			}
+		}
+		files = append(files, path)
+	}
+	return files
+}
+
+func homeManagerFilePlacement(target string) (placement, relative string, err error) {
+	if !strings.HasPrefix(target, "${") {
+		return "home.file", homeRelTarget(target), nil
+	}
+	if err := config.ValidateEnginePath(target, "linux"); err != nil {
+		return "", "", err
+	}
+	for prefix, namespace := range map[string]string{
+		"${home}":       "home.file",
+		"${xdg.config}": "xdg.configFile",
+		"${xdg.data}":   "xdg.dataFile",
+	} {
+		if strings.HasPrefix(target, prefix) {
+			relative := strings.TrimLeft(strings.TrimPrefix(target, prefix), "/\\")
+			if relative == "" {
+				return "", "", fmt.Errorf("target must name a file below its coordinate")
+			}
+			return namespace, filepath.ToSlash(relative), nil
+		}
+	}
+	return "", "", fmt.Errorf("coordinate has no lossless Home Manager file placement")
 }
 
 // stringMapToAny lifts a map[string]string to map[string]any for nixValue.

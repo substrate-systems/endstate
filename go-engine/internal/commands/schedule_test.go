@@ -4,13 +4,19 @@
 package commands
 
 import (
+	"bufio"
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -31,22 +37,41 @@ type fakeScheduleRegistrar struct {
 	lastArgs        string
 }
 
-func (f *fakeScheduleRegistrar) Register(taskName, exePath, args, interval, timeOfDay string) error {
+func (f *fakeScheduleRegistrar) Availability(context.Context, *schedule.Config) schedule.Availability {
+	return schedule.Availability{Supported: true, Backend: "windows-task-scheduler"}
+}
+func (f *fakeScheduleRegistrar) LockRegistration(context.Context) (func(), error) {
+	return func() {}, nil
+}
+func (f *fakeScheduleRegistrar) Enable(_ context.Context, intent schedule.Intent, cfg *schedule.Config, save func() error) error {
+	cfg.Enabled = true
+	if err := save(); err != nil {
+		return err
+	}
 	f.registerCalls++
-	f.lastArgs = args
+	f.lastArgs = strings.Join(intent.Args, " ")
 	return f.registerErr
 }
-
-func (f *fakeScheduleRegistrar) Unregister(taskName string) error {
+func (f *fakeScheduleRegistrar) Disable(_ context.Context, cfg *schedule.Config, save func() error) error {
+	cfg.Enabled = false
+	if err := save(); err != nil {
+		return err
+	}
 	f.unregisterCalls++
 	return f.unregisterErr
+}
+func (f *fakeScheduleRegistrar) Inspect(context.Context, *schedule.Config) schedule.Observation {
+	return schedule.Observation{Availability: schedule.Availability{Supported: true, Backend: "windows-task-scheduler"}}
 }
 
 // withFakeRegistrar installs a fake registrar for the duration of the test
 // and restores the original on cleanup.
-func withFakeRegistrar(t *testing.T, reg *fakeScheduleRegistrar) {
+func withFakeRegistrar(t *testing.T, reg schedule.Registrar) {
 	t.Helper()
 	orig := scheduleRegistrarFn
+	originalSupported := scheduleRunSupportedFn
+	scheduleRunSupportedFn = func() bool { return true }
+	t.Cleanup(func() { scheduleRunSupportedFn = originalSupported })
 	scheduleRegistrarFn = func() schedule.Registrar { return reg }
 	t.Cleanup(func() { scheduleRegistrarFn = orig })
 }
@@ -198,8 +223,8 @@ func TestRunScheduleStatus_DistinguishesHardError(t *testing.T) {
 
 // TestRunScheduleEnable_NonWindows verifies NOT_SUPPORTED on non-Windows.
 func TestRunScheduleEnable_NonWindows(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("NOT_SUPPORTED path only applies to non-Windows")
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		t.Skip("shared schedule platform")
 	}
 
 	_, envErr := RunSchedule(ScheduleFlags{
@@ -216,8 +241,8 @@ func TestRunScheduleEnable_NonWindows(t *testing.T) {
 
 // TestRunScheduleDisable_NonWindows verifies NOT_SUPPORTED on non-Windows.
 func TestRunScheduleDisable_NonWindows(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("NOT_SUPPORTED path only applies to non-Windows")
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		t.Skip("shared schedule platform")
 	}
 
 	_, envErr := RunSchedule(ScheduleFlags{Subcommand: "disable"})
@@ -232,9 +257,6 @@ func TestRunScheduleDisable_NonWindows(t *testing.T) {
 // TestRunScheduleEnable_RegistrationFailure verifies TASK_REGISTRATION_FAILED
 // error code and that config is not persisted as enabled.
 func TestRunScheduleEnable_RegistrationFailure(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("schedule enable Windows-only")
-	}
 
 	dir := t.TempDir()
 	withStateRoot(t, dir)
@@ -265,9 +287,6 @@ func TestRunScheduleEnable_RegistrationFailure(t *testing.T) {
 }
 
 func TestRunScheduleEnable_CorruptExistingConfigDoesNotRegisterTask(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("schedule enable Windows-only")
-	}
 	dir := t.TempDir()
 	withStateRoot(t, dir)
 	manifestPath := filepath.Join(dir, "manifest.jsonc")
@@ -293,9 +312,6 @@ func TestRunScheduleEnable_CorruptExistingConfigDoesNotRegisterTask(t *testing.T
 }
 
 func TestRunScheduleEnable_ConfigWriteFailureKeepsExistingHealthyTask(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("schedule enable Windows-only")
-	}
 	dir := t.TempDir()
 	withStateRoot(t, dir)
 	manifest := filepath.Join(dir, "manifest.jsonc")
@@ -320,9 +336,6 @@ func TestRunScheduleEnable_ConfigWriteFailureKeepsExistingHealthyTask(t *testing
 }
 
 func TestRunScheduleEnable_ReconfigurationWriteFailureDoesNotMutatePriorTask(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("schedule enable Windows-only")
-	}
 	dir := t.TempDir()
 	withStateRoot(t, dir)
 	manifest := filepath.Join(dir, "manifest.jsonc")
@@ -352,9 +365,6 @@ func TestRunScheduleEnable_ReconfigurationWriteFailureDoesNotMutatePriorTask(t *
 }
 
 func TestRunScheduleDisable_WaitsForRunningScheduleLockBeforeMutatingState(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("schedule disable Windows-only")
-	}
 	dir := t.TempDir()
 	withStateRoot(t, dir)
 	stateDir := filepath.Join(dir, "state")
@@ -400,12 +410,159 @@ func TestRunScheduleDisable_WaitsForRunningScheduleLockBeforeMutatingState(t *te
 	}
 }
 
+// limitedRegistrar refuses work without a time limit, and fails once the limit
+// has passed, as the native schedulers do.
+type limitedRegistrar struct {
+	fakeScheduleRegistrar
+	waiting chan struct{}
+}
+
+func withinLimit(ctx context.Context) error {
+	if _, limited := ctx.Deadline(); !limited {
+		return errors.New("no time limit")
+	}
+	return ctx.Err()
+}
+
+func (r *limitedRegistrar) LockRegistration(ctx context.Context) (func(), error) {
+	close(r.waiting)
+	return func() {}, withinLimit(ctx)
+}
+
+func (r *limitedRegistrar) Enable(ctx context.Context, intent schedule.Intent, cfg *schedule.Config, save func() error) error {
+	if err := withinLimit(ctx); err != nil {
+		return err
+	}
+	return r.fakeScheduleRegistrar.Enable(ctx, intent, cfg, save)
+}
+
+func (r *limitedRegistrar) Disable(ctx context.Context, cfg *schedule.Config, save func() error) error {
+	if err := withinLimit(ctx); err != nil {
+		return err
+	}
+	return r.fakeScheduleRegistrar.Disable(ctx, cfg, save)
+}
+
+// waitingSchedule is an enabled schedule whose run holds run.lock.
+func waitingSchedule(t *testing.T) (manifest, cfgPath string, lock *flock.Flock) {
+	t.Helper()
+	dir := t.TempDir()
+	withStateRoot(t, dir)
+	manifest = filepath.Join(dir, "manifest.jsonc")
+	if err := os.WriteFile(manifest, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stateDir := filepath.Join(dir, "state")
+	cfgPath = schedule.ConfigPath(stateDir)
+	if err := schedule.WriteConfig(cfgPath, &schedule.Config{SchemaVersion: "1.0", Enabled: true, Manifest: manifest, Interval: "weekly", Time: "10:00", TaskName: schedule.TaskName}); err != nil {
+		t.Fatal(err)
+	}
+	lock = flock.New(filepath.Join(stateDir, "schedule", "run.lock"))
+	if err := lock.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lock.Unlock() })
+	return manifest, cfgPath, lock
+}
+
+func TestRunScheduleRegistration_SucceedsAfterARunLongerThanItsLimit(t *testing.T) {
+	original := scheduleRegistrationLimit
+	scheduleRegistrationLimit = 500 * time.Millisecond
+	t.Cleanup(func() { scheduleRegistrationLimit = original })
+	for _, subcommand := range []string{"enable", "disable"} {
+		t.Run(subcommand, func(t *testing.T) {
+			manifest, cfgPath, lock := waitingSchedule(t)
+			reg := &limitedRegistrar{waiting: make(chan struct{})}
+			withFakeRegistrar(t, reg)
+			done := make(chan *envelope.Error, 1)
+			go func() {
+				_, err := RunSchedule(ScheduleFlags{Subcommand: subcommand, Manifest: manifest})
+				done <- err
+			}()
+			<-reg.waiting
+			time.Sleep(scheduleRegistrationLimit + 200*time.Millisecond)
+			if err := lock.Unlock(); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("%s after a long run: %+v", subcommand, err)
+			}
+			cfg, err := schedule.ReadConfig(cfgPath)
+			if err != nil || cfg.Enabled != (subcommand == "enable") || reg.registerCalls+reg.unregisterCalls != 1 {
+				t.Fatalf("config = %+v, %v after %d registrations and %d removals", cfg, err, reg.registerCalls, reg.unregisterCalls)
+			}
+		})
+	}
+}
+
+// TestRunScheduleEnable_StoppedWhileItWaitsChangesNothing stops a real process
+// that waits for a run to end.
+func TestRunScheduleEnable_StoppedWhileItWaitsChangesNothing(t *testing.T) {
+	const childManifest = "ENDSTATE_TEST_WAITING_ENABLE_MANIFEST"
+	if manifest := os.Getenv(childManifest); manifest != "" {
+		reg := &limitedRegistrar{waiting: make(chan struct{})}
+		withFakeRegistrar(t, reg)
+		go func() { <-reg.waiting; fmt.Println("waiting") }()
+		_, err := RunSchedule(ScheduleFlags{Subcommand: "enable", Manifest: manifest})
+		t.Fatalf("enable returned while a run held the lock: %+v", err)
+	}
+
+	manifest, cfgPath, lock := waitingSchedule(t)
+	before, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	cmd.Env = append(os.Environ(), childManifest+"="+manifest)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	output := bufio.NewScanner(stdout)
+	waiting := false
+	for !waiting && output.Scan() {
+		waiting = output.Text() == "waiting"
+	}
+	if !waiting {
+		t.Fatal("the command ended before it waited for the run")
+	}
+	time.Sleep(200 * time.Millisecond)
+	// Windows can only end the process. The CLI has no signal handler, so Ctrl+C
+	// ends it in the same way.
+	stop := func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	if runtime.GOOS == "windows" {
+		stop = cmd.Process.Kill
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("stop the waiting command: %v", err)
+	}
+	for output.Scan() {
+		if strings.Contains(output.Text(), "enable returned") {
+			t.Fatal(output.Text())
+		}
+	}
+	_ = cmd.Wait()
+
+	if after, err := os.ReadFile(cfgPath); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("config after the stop = %s, %v, want %s", after, err, before)
+	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+	reg := &limitedRegistrar{waiting: make(chan struct{})}
+	withFakeRegistrar(t, reg)
+	if _, err := RunSchedule(ScheduleFlags{Subcommand: "enable", Manifest: manifest}); err != nil || reg.registerCalls != 1 {
+		t.Fatalf("enable after the stop: %+v, %d registrations", err, reg.registerCalls)
+	}
+}
+
 // TestRunScheduleEnable_BakesRoot verifies that the registered task args
 // contain --root with the resolved root value.
 func TestRunScheduleEnable_BakesRoot(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("schedule enable Windows-only")
-	}
 
 	dir := t.TempDir()
 	withStateRoot(t, dir)
@@ -436,9 +593,6 @@ func TestRunScheduleEnable_BakesRoot(t *testing.T) {
 // TestRunScheduleEnable_Idempotent verifies that calling enable twice
 // results in two Register calls (schtasks /F makes it idempotent at OS level).
 func TestRunScheduleEnable_Idempotent(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("schedule enable Windows-only")
-	}
 
 	dir := t.TempDir()
 	withStateRoot(t, dir)
@@ -468,8 +622,8 @@ func TestRunScheduleEnable_Idempotent(t *testing.T) {
 // TestRunScheduleRun_DisabledReturnsError verifies that schedule run on a
 // disabled schedule returns SCHEDULE_DISABLED and records it in last-run.json.
 func TestRunScheduleRun_DisabledReturnsError(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("schedule run disabled-config path only reachable on Windows (non-Windows returns NOT_SUPPORTED first)")
+	if !schedule.ManualSupported() {
+		t.Skip("manual schedule unsupported on this host")
 	}
 
 	dir := t.TempDir()
@@ -507,8 +661,8 @@ func TestRunScheduleRun_DisabledReturnsError(t *testing.T) {
 // TestRunScheduleRun_NonWindows verifies that schedule run on a non-Windows
 // platform returns NOT_SUPPORTED before attempting any state access.
 func TestRunScheduleRun_NonWindows(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("NOT_SUPPORTED path only applies to non-Windows")
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		t.Skip("shared schedule platform")
 	}
 
 	_, envErr := RunSchedule(ScheduleFlags{Subcommand: "run"})
@@ -1111,7 +1265,7 @@ func TestCapabilities_ScheduleFeature(t *testing.T) {
 	if !sched.BundleManifestSupported {
 		t.Error("features.schedule.bundleManifestSupported = false, want true")
 	}
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
 		if !sched.Supported {
 			t.Error("features.schedule.supported = false on Windows, want true")
 		}

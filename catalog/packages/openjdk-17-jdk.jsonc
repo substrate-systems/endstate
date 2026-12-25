@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "openjdk-17-jdk",
+  "displayName": "OpenJDK 17 (JDK)",
+  "nix": { "attribute": "jdk17" },
+  "aliases": {
+    "debian": ["openjdk-17-jdk", "openjdk-17-jdk-headless"],
+    "rpm": ["java-17-openjdk-devel"],
+    "arch": ["jdk17-openjdk"],
+    "executable": ["javac"]
+  }
+}

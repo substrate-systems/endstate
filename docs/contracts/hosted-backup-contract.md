@@ -620,10 +620,13 @@ self-hosted server may support the same additive capability under its own explic
 rollout control.
 
 Automatic scheduled delivery persists an existing `backupId`, operation ID and
-the encrypted create payload before the first create POST. If that capability
-is absent it records legacy create-started before the POST and never repeats an
-ambiguous request; definite pre-mutation failures such as subscription denial
-clear that marker. A first scheduled backup never calls `POST /api/backups`:
+the encrypted create payload before the first create POST. If a valid discovery
+document lacks that capability it records legacy create-started before the POST
+and never repeats an ambiguous request; definite pre-mutation failures such as
+subscription denial clear that marker. A failed discovery is not an absent
+capability: the delivery ends with the discovery error, records and sends
+nothing, and the next run tries the same queue item again, under its persisted
+operation ID when it has one. A first scheduled backup never calls `POST /api/backups`:
 the user must save the first version manually, yielding `BACKUP_SETUP_REQUIRED`.
 An ambiguous legacy create yields `BACKUP_UPLOAD_UNCERTAIN` / scheduled outcome
 `upload_uncertain`; the queue remains truthful and automatic retry is suppressed.

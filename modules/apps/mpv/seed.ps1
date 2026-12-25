@@ -8,11 +8,11 @@
     to generate representative config files for module validation.
 
     Configures:
-    - mpv.conf (player configuration)
     - input.conf (input bindings)
     - scripts/ (user scripts placeholder)
 
     DOES NOT configure:
+    - mpv.conf (it can hold a login, so the module does not capture it)
     - Watch-later resume data
     - Cache files
 
@@ -52,62 +52,6 @@ foreach ($dir in @($mpvDir, $scriptsDir)) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
 }
-
-# ============================================================================
-# MPV.CONF
-# ============================================================================
-Write-Step "Writing mpv.conf..."
-
-$mpvConfPath = Join-Path $mpvDir "mpv.conf"
-$mpvConf = @'
-# mpv configuration - Endstate seed
-# Video
-profile=gpu-hq
-gpu-api=vulkan
-hwdec=auto-copy
-vo=gpu-next
-
-# Audio
-volume=80
-volume-max=150
-audio-file-auto=fuzzy
-
-# Subtitles
-sub-auto=fuzzy
-sub-font="Segoe UI"
-sub-font-size=42
-sub-border-size=2
-sub-shadow-offset=1
-sub-shadow-color="#33000000"
-
-# OSD
-osd-font="Segoe UI"
-osd-font-size=32
-osd-duration=2000
-osd-bar=yes
-
-# Window
-keep-open=yes
-autofit-larger=90%x90%
-cursor-autohide=1000
-force-window=immediate
-
-# Screenshot
-screenshot-format=png
-screenshot-png-compression=7
-screenshot-directory=~~desktop/
-
-# Cache
-cache=yes
-demuxer-max-bytes=512MiB
-demuxer-max-back-bytes=128MiB
-
-# Misc
-save-position-on-quit=yes
-watch-later-options-clr=
-'@
-$mpvConf | Set-Content -Path $mpvConfPath -Encoding UTF8
-Write-Pass "mpv.conf written"
 
 # ============================================================================
 # INPUT.CONF
@@ -184,7 +128,7 @@ Write-Pass "autoload.lua written"
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($mpvConfPath, $inputConfPath, $scriptPath)
+$seededFiles = @($inputConfPath, $scriptPath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

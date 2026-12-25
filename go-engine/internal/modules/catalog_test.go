@@ -471,7 +471,7 @@ func TestExpandConfigModules_InjectsEntries(t *testing.T) {
 		Verify:        []manifest.VerifyEntry{},
 	}
 
-	err := ExpandConfigModules(m, catalog)
+	err := ExpandConfigModulesFor(m, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -516,7 +516,7 @@ func TestExpandConfigModules_AppendsToExisting(t *testing.T) {
 		},
 	}
 
-	err := ExpandConfigModules(m, catalog)
+	err := ExpandConfigModulesFor(m, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -541,7 +541,7 @@ func TestExpandConfigModules_UnknownModuleSkipped(t *testing.T) {
 		ConfigModules: []string{"apps.nonexistent"},
 	}
 
-	err := ExpandConfigModules(m, catalog)
+	err := ExpandConfigModulesFor(m, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -850,7 +850,7 @@ func TestExpandConfigModules_ModuleWithNoRestoreEntries(t *testing.T) {
 		ConfigModules: []string{"apps.no-restore"},
 	}
 
-	err := ExpandConfigModules(m, catalog)
+	err := ExpandConfigModulesFor(m, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -895,7 +895,7 @@ func TestExpandConfigModules_MultipleModules_InjectsAll(t *testing.T) {
 		ConfigModules: []string{"apps.mod-a", "apps.mod-b"},
 	}
 
-	err := ExpandConfigModules(m, catalog)
+	err := ExpandConfigModulesFor(m, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -935,7 +935,7 @@ func TestExpandConfigModules_PropagatesExcludePatterns(t *testing.T) {
 		ConfigModules: []string{"apps.test-exclude"},
 	}
 
-	err := ExpandConfigModules(m, catalog)
+	err := ExpandConfigModulesFor(m, catalog, "windows")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

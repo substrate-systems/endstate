@@ -2,7 +2,7 @@
   // Config Module: TigerVNC
   // VNC viewer/server — all user preferences stored in the Windows registry under HKCU\Software\TigerVNC\vncviewer
   // configType: registry (HKCU-only)
-  // Capture-only module — no shipped payload; restore[] is empty until a capture is taken
+  // Capture-only module — no shipped payload; restore is empty; the notes say why
 
   "id": "apps.tigervnc",
   "displayName": "TigerVNC",
@@ -43,12 +43,18 @@
       // This string coordinate keeps older engines failing closed on the capture.
       "HKCU\\Software\\TigerVNC\\vncviewer\\Password"
     ],
-    "registryValues": [
-      { "key": "HKCU\\Software\\TigerVNC\\vncviewer", "valueName": "Password" }
+    "registryKeys": [
+      // The servers that a person typed
+      "HKCU\\Software\\TigerVNC\\vncviewer\\history"
     ],
-    "warning": "TigerVNC Viewer may store a saved VNC password as an obfuscated value under HKCU\\Software\\TigerVNC\\vncviewer\\Password. Endstate leaves that value out of the capture, so re-enter the password after a rebuild.",
+    "registryValues": [
+      { "key": "HKCU\\Software\\TigerVNC\\vncviewer", "valueName": "Password" },
+      // The server that a person typed last
+      { "key": "HKCU\\Software\\TigerVNC\\vncviewer", "valueName": "ServerName" }
+    ],
+    "warning": "TigerVNC Viewer may store a saved VNC password as an obfuscated value under HKCU\\Software\\TigerVNC\\vncviewer\\Password. Endstate leaves that value out of the capture, so re-enter the password after a rebuild. The servers that a person typed (the subkey history and the value ServerName) stay behind too.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures TigerVNC Viewer preferences from HKCU\\Software\\TigerVNC\\vncviewer (connection defaults, display/encoding options, UI behaviour). The saved VNC password is declared in secrets and filtered out of the capture. HKCU-only capture. Confidence: medium — registry path inferred from TigerVNC source and community reports; no official backup documentation exists."
+  "notes": "Captures TigerVNC Viewer preferences from HKCU\\Software\\TigerVNC\\vncviewer (connection defaults, display/encoding options, UI behaviour). The saved VNC password is declared in secrets and filtered out of the capture. The servers that a person typed (the subkey history and the value ServerName) stay behind too. HKCU-only capture. Confidence: medium — registry path inferred from TigerVNC source and community reports; no official backup documentation exists. Nothing is restored yet. The viewer can use these values on another PC, but the round-trip validation does not accept a registry capture beside the string coordinate in secrets.files."
 }

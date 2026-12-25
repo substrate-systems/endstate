@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -280,7 +279,7 @@ func newRealizerConfigRestoreEvidenceSourceWithBrewError(
 	brewBackendErr error,
 	manifestApps []manifest.App,
 ) configRestoreEvidenceSource {
-	brewApps, unsupportedApps, realizerApps := partitionRealizerLanes(manifestApps)
+	brewApps, unsupportedApps, realizerApps := partitionRealizerLanes(manifestApps, hostOSFn())
 	sources := make([]configRestoreEvidenceLane, 0, 2+len(unsupportedApps))
 	if len(realizerApps) > 0 {
 		sources = append(sources, configRestoreEvidenceLane{
@@ -378,7 +377,7 @@ func newNixConfigRestoreEvidenceSource(
 			app := &detected[index]
 			app.Installed = false
 			app.InstalledVersion = ""
-			ref := app.Refs[runtime.GOOS]
+			ref := app.Refs[hostOSFn()]
 			if ref == "" {
 				continue
 			}

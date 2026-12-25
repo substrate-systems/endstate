@@ -52,7 +52,7 @@
     "files": [
       { "source": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\user.js", "dest": "apps/thunderbird/user.js", "optional": true },
       { "source": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\msgFilterRules.dat", "dest": "apps/thunderbird/msgFilterRules.dat", "optional": true },
-      { "source": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\extensions", "dest": "apps/thunderbird/extensions", "optional": true }
+      { "source": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\extensions", "dest": "apps/thunderbird/extensions", "optional": true, "includeGlobs": ["*.xpi"] }
     ],
     "excludeGlobs": [
       "**\\cache2\\**",
@@ -78,5 +78,13 @@
     "restorer": "block"
   },
 
-  "notes": "Captures Thunderbird user preferences, message filters, and extensions. Mail data, credential stores, and certificates excluded per security guardrails. Config at %APPDATA%\\Thunderbird\\Profiles\\<profile>\\."
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.mozilla.thunderbird", "driver": "flatpak" },
+      "equivalents": { "dnf": ["thunderbird"] }
+    }
+  },
+
+  "notes": "Captures Thunderbird user preferences, message filters, and extensions. Mail data, credential stores, and certificates excluded per security guardrails. Config at %APPDATA%\\Thunderbird\\Profiles\\<profile>\\. A login that you type into user.js is saved as it is. From the extensions only the .xpi files travel."
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 )
 
@@ -33,10 +34,22 @@ type PlanAction struct {
 	Ref           string `json:"ref"`
 	Driver        string `json:"driver"`
 	Source        string `json:"source,omitempty"`
+	OtherSource   string `json:"otherSource,omitempty"` // the source when it is not the standard one of the driver
+	Version       string `json:"version,omitempty"`     // the version that the manifest asks for
 	CurrentStatus string `json:"currentStatus"`
 	PlannedAction string `json:"plannedAction"`
 	DisplayName   string `json:"displayName,omitempty"`
-	Message       string `json:"message,omitempty"`
+	// StandsFor is manifest.App.StandsFor of the app of the row.
+	StandsFor string `json:"standsFor,omitempty"`
+	// Reason is a stable code for an app that the plan skips.
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
+	// Mapping is set when the catalogue gave the app its install on this OS.
+	Mapping *modules.PlatformMapping `json:"mapping,omitempty"`
+	// Selected is set when the plan also lists what its options leave out.
+	Selected *bool `json:"selected,omitempty"`
+	// Copy is manifest.App.Copy of the app that provides this one.
+	Copy manifest.InstalledCopy `json:"-"`
 }
 
 // PlanSummary aggregates the plan outcome counts.
@@ -49,15 +62,21 @@ type PlanSummary struct {
 
 // ComputePlan builds a plan by detecting each app in the manifest using the
 // provided driver. Apps without a resolvable ref or manual.verifyPath are
-// silently skipped.
+// silently skipped. It reads refs for this process's OS; the command layer
+// calls ComputePlanForHost with the engine's host OS instead.
 func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
+	return ComputePlanForHost(mf, drv, runtime.GOOS)
+}
+
+// ComputePlanForHost is ComputePlan reading each app's ref for host OS goos.
+func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (*Plan, error) {
 	var plan Plan
 	isWinget := strings.EqualFold(strings.TrimSpace(drv.Name()), "winget")
 
 	// Batch-detect all winget apps in one call for performance.
 	var wingetRefs []string
 	for _, app := range mf.Apps {
-		ref := resolveRef(app)
+		ref := resolveRef(app, goos)
 		if ref != "" {
 			wingetRefs = append(wingetRefs, ref)
 		}
@@ -75,7 +94,7 @@ func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
 		refsBySource := map[string][]string{}
 		var sourceOrder []string
 		for _, app := range mf.Apps {
-			ref := resolveRef(app)
+			ref := resolveRef(app, goos)
 			if ref == "" {
 				continue
 			}
@@ -95,7 +114,7 @@ func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
 	}
 
 	for _, app := range mf.Apps {
-		ref := resolveRef(app)
+		ref := resolveRef(app, goos)
 		isManual := ref == "" && app.Manual != nil && app.Manual.VerifyPath != ""
 
 		if ref == "" && !isManual {
@@ -103,7 +122,7 @@ func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
 		}
 
 		if isManual {
-			expanded := expandVerifyPath(app.Manual.VerifyPath)
+			expanded := ExpandVerifyPath(app.Manual.VerifyPath)
 			_, err := statFn(expanded)
 			exists := err == nil
 
@@ -152,7 +171,7 @@ func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
 
 		// Use batch results if available; otherwise detect this ref directly.
 		var installed bool
-		var displayName string
+		var displayName, version string
 		var detectErr error
 		if batchUsed {
 			results := batchResults
@@ -162,6 +181,7 @@ func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
 			if br, ok := results[ref]; ok {
 				installed = br.Installed
 				displayName = br.DisplayName
+				version = br.Version
 			}
 		} else if sourceDriver, ok := drv.(driver.SourceDriver); ok && isWinget {
 			installed, displayName, detectErr = sourceDriver.DetectSource(ref, source)
@@ -190,6 +210,7 @@ func ComputePlan(mf *manifest.Manifest, drv driver.Driver) (*Plan, error) {
 			Driver:      drv.Name(),
 			Source:      source,
 			DisplayName: resolveDisplayName(displayName, app),
+			Copy:        manifest.InstalledCopy{Version: version},
 		}
 
 		if installed {
@@ -222,16 +243,21 @@ func resolveDisplayName(resolved string, app manifest.App) string {
 	return app.ID
 }
 
-// expandVerifyPath expands Windows-style %VAR% and Go-style $VAR environment
-// variables in a verify path.
-func expandVerifyPath(p string) string {
-	expanded := config.ExpandEnvVars(p)
-	expanded = os.ExpandEnv(expanded)
-	return expanded
+// ExpandVerifyPath gives the path on this computer that a verifyPath names. It takes
+// %VAR%, $VAR and the folder names of modules, such as ${windows.appdata}.
+func ExpandVerifyPath(p string) string {
+	if config.IsEngineCoordinatePath(p) {
+		resolved, err := config.ResolveHostEnginePath(p)
+		if err != nil {
+			return ""
+		}
+		return resolved
+	}
+	return os.ExpandEnv(config.ExpandEnvVars(p))
 }
 
-// resolveRef returns the package ref for an app on the host platform via the
-// shared manifest.ResolveRef resolver (prefers refs[GOOS], else first non-empty).
-func resolveRef(app manifest.App) string {
-	return manifest.ResolveRef(app, runtime.GOOS)
+// resolveRef returns the package ref for an app on host OS goos via the
+// shared manifest.ResolveRef resolver.
+func resolveRef(app manifest.App, goos string) string {
+	return manifest.ResolveRef(app, goos)
 }

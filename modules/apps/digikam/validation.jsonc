@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.digikam",
-  "moduleRevision": "cd69d600477651f75554b13d02b9174597f4b3a3813811cf5f632823f53b1683",
+  "moduleRevision": "57e99eb209a014b5e6e26df0075a9f13a8fb6e10610e6ee2101307e0abd18768",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

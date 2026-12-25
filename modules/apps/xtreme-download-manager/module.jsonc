@@ -1,6 +1,6 @@
 {
   // Config Module: Xtreme Download Manager
-  // Download manager - captures settings and blocklist; capture-only (no shipped payload)
+  // Download manager. Install-only: the settings file also holds saved passwords
 
   "id": "apps.xtreme-download-manager",
   "displayName": "Xtreme Download Manager",
@@ -13,39 +13,23 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\XDM\\config.txt" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\XDM\\xdm-app.exe" }
   ],
 
   "restore": [],
 
   "capture": {
-    "files": [
-      // Main application settings (bandwidth limits, download folders, UI preferences)
-      { "source": "%LOCALAPPDATA%\\XDM\\config.txt", "dest": "apps/xtreme-download-manager/config.txt", "optional": true },
-      // User-maintained blocklist of sites/patterns to skip or block
-      { "source": "%LOCALAPPDATA%\\XDM\\blocklist.ini", "dest": "apps/xtreme-download-manager/blocklist.ini", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Download queue state and incomplete transfer control files (runtime, not config)
-      "**\\XDM\\Downloads\\**",
-      "**\\XDM\\temp\\**",
-      "**\\XDM\\*.lock",
-      // Log files
-      "**\\XDM\\logs\\**",
-      "**\\XDM\\*.log",
-      // Crash reports and telemetry
-      "**\\XDM\\crash\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
-      "%LOCALAPPDATA%\\XDM\\cookies.db",
-      "%LOCALAPPDATA%\\XDM\\credentials.dat"
+      "%USERPROFILE%\\.xdm-app-data",
+      "%LOCALAPPDATA%\\.xdm-app-data"
     ],
-    "warning": "XDM may persist browser-injected cookies and saved credentials for authenticated downloads. These files MUST NOT be auto-restored as they contain session tokens or passwords.",
+    "warning": "XDM keeps the saved passwords for downloads and for a proxy in settings.dat. The file is not captured. Set the options and enter the passwords again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures XDM settings (config.txt) and site blocklist (blocklist.ini) from %LOCALAPPDATA%\\XDM\\. Excludes download queue, temp files, logs, and any credential/cookie stores. Capture-only; no payload shipped. Confidence: medium - paths inferred from XDM 8.x default install layout on Windows."
+  "notes": "Install-only. XDM 8 keeps its settings in settings.dat in the folder %USERPROFILE%\\.xdm-app-data, or %LOCALAPPDATA%\\.xdm-app-data in the build for old Windows versions. The same file holds the saved passwords for downloads, so the module captures none of it. Set the options again on a new PC. Confidence: high - XDM source (Config.cs and ConfigIO.cs)."
 }

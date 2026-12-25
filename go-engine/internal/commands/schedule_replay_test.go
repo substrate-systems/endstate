@@ -15,6 +15,10 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/schedule"
 )
 
+// RunScheduleAutoPush lets the external test package drain a queue through the
+// real push code and its mock service.
+var RunScheduleAutoPush = runScheduleAutoPush
+
 func replayQueue(t *testing.T) (string, *schedule.Config) {
 	t.Helper()
 	stateDir := t.TempDir()

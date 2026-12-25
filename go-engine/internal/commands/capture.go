@@ -16,6 +16,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -32,6 +33,7 @@ type CaptureFlags struct {
 	Out              string // output path
 	Profile          string // profile name
 	Name             string // manifest name
+	Portable         bool
 	Sanitize         bool
 	Discover         bool
 	Update           bool
@@ -53,6 +55,9 @@ type CaptureFlags struct {
 	// merely has a path on this filesystem is not part of the selection — see
 	// modules.MatchModulesForAppsSelective.
 	Only string
+	// Exclude is a comma-separated list of app and module IDs with the token
+	// rules of Only. The save holds everything else. See leaveOut.
+	Exclude string
 	// Share produces a bundle intended to be handed to someone else rather than
 	// used to rebuild the capturing machine. A share bundle prefers merging config
 	// onto the recipient's existing settings instead of replacing them, and omits
@@ -61,6 +66,30 @@ type CaptureFlags struct {
 	// Requires --only: an unscoped share would attach every matched module's
 	// config, which is the opposite of handing over a curated setup.
 	Share bool
+
+	// linuxConfigFiles is private execution state populated by the Linux
+	// discovery lane for both settings writers. Absolute host sources must never
+	// enter an envelope.
+	linuxConfigFiles []bundle.SettingsFileCapturePlan
+	exclusion        captureExclusion // what Exclude means for this run
+	linuxInventory   map[string][]string
+	linuxSections    map[string]map[string]string
+	linuxEquivalents map[string]map[string][]string
+	// linuxFlatpakRefs holds, by app ID, the Flatpak ref of the module that
+	// installs a discovered program, in place of the catalogue's Nix copy.
+	linuxFlatpakRefs map[string]string
+	// linuxFlatpakListing is how discovery's listing of Flatpak apps ended.
+	linuxFlatpakListing discovery.SourceState
+	// linuxSettingsApps/linuxSettingsModules allow a Linux --only selection to
+	// name detected settings even when no portable package was resolved. They
+	// contain identifiers only; live paths remain in linuxConfigFiles.
+	linuxSettingsApps    map[string]bool
+	linuxSettingsModules map[string]bool
+	// linuxDiscoveryCounts marks an ordinary-machine Linux capture. It lets the
+	// shared finalizer reject an empty artifact before writing while reporting
+	// useful discovery counts to the caller.
+	linuxDiscoveryCounts *discovery.Counts
+	incompleteInventory  bool
 }
 
 // validateShareFlags rejects --share combinations that cannot produce a useful
@@ -142,9 +171,18 @@ func parseCaptureOnly(only string, tiers []string) captureSelection {
 }
 
 // validateCaptureOnly parses and validates --only against the captured app set,
-// returning the selection and the filtered apps. Mirrors validateOnly's posture:
+// returning the selection and the filtered apps. Mirrors limitToOnly's posture:
 // every rejection happens before anything is written.
 func validateCaptureOnly(only string, captured []capturedApp) (captureSelection, []capturedApp, *envelope.Error) {
+	return validateCaptureOnlyWithSettings(only, captured, nil, nil)
+}
+
+func validateCaptureOnlyWithSettings(
+	only string,
+	captured []capturedApp,
+	settingsApps map[string]bool,
+	settingsModules map[string]bool,
+) (captureSelection, []capturedApp, *envelope.Error) {
 	if only == "" {
 		return captureSelection{}, captured, nil
 	}
@@ -164,10 +202,33 @@ func validateCaptureOnly(only string, captured []capturedApp) (captureSelection,
 			WithRemediation("Provide one or more comma-separated ids, e.g. --only git-git,apps.vscode.")
 	}
 
-	// A module-only selection yields a manifest with no apps, which collides with
-	// the zero-apps capture failure and leaves nothing for module matching to work
-	// from. Reject it explicitly rather than failing later with a worse message.
+	selectedSettings := false
+	for _, id := range sel.moduleIDs {
+		if settingsModules[id] {
+			selectedSettings = true
+			continue
+		}
+		// A known unavailable settings candidate cannot borrow package authority.
+		_, knownSettings := settingsModules[id]
+		if len(sel.appIDs) == 0 || knownSettings {
+			message := fmt.Sprintf("--only references settings that were not detected on this machine: %s", id)
+			if knownSettings {
+				message = fmt.Sprintf("--only references settings unavailable for automatic capture: %s", id)
+			}
+			return sel, nil, envelope.NewError(
+				envelope.ErrManifestValidationError,
+				message).
+				WithRemediation("Run capture without --only to see the detected settings ids, then select from those.")
+		}
+	}
+
+	// Module-only capture is useful on Linux when discovery produced a reviewed
+	// live settings plan. Other capture lanes retain the established app-backed
+	// contract because their settings maps are nil.
 	if len(sel.appIDs) == 0 {
+		if selectedSettings {
+			return sel, nil, nil
+		}
 		return sel, nil, envelope.NewError(
 			envelope.ErrManifestValidationError,
 			"--only selected config modules but no apps; a capture must contain at least one app").
@@ -189,7 +250,10 @@ func validateCaptureOnly(only string, captured []capturedApp) (captureSelection,
 
 	var unknown []string
 	for _, id := range sel.appIDs {
-		if !matched[id] {
+		if settingsApps[id] {
+			selectedSettings = true
+		}
+		if !matched[id] && !settingsApps[id] {
 			unknown = append(unknown, id)
 		}
 	}
@@ -200,7 +264,7 @@ func validateCaptureOnly(only string, captured []capturedApp) (captureSelection,
 			WithRemediation("Run capture without --only to see the detected app ids, then select from those.")
 	}
 
-	if len(filtered) == 0 {
+	if len(filtered) == 0 && !selectedSettings {
 		return sel, nil, envelope.NewError(
 			envelope.ErrManifestValidationError,
 			"--only produced an empty app selection; no apps would be captured").
@@ -231,6 +295,11 @@ type CaptureResult struct {
 	ManifestVersion      int                   `json:"manifestVersion,omitempty"`
 	CaptureWarnings      []string              `json:"captureWarnings"`
 	ConfigCapture        *CaptureConfigSummary `json:"configCapture,omitempty"`
+	Discovery            *discovery.Result     `json:"discovery,omitempty"`
+	// SourceInventoryCounts says how many distribution packages the manifest's
+	// sourceInventory records, per package manager. A capture that records only
+	// packages has no apps, so without it the result reads as empty.
+	SourceInventoryCounts map[string]int `json:"sourceInventoryCounts,omitempty"`
 
 	// Manifest identifies the manifest that was produced (kept for tooling
 	// and test compatibility).
@@ -248,7 +317,8 @@ type CaptureApp struct {
 	// token `--only` and `apply --only` match. It differs from ID, so without it
 	// a client cannot turn capture output into a selection: nothing in the
 	// envelope showed the value the user has to pass.
-	ManifestID string `json:"manifestId,omitempty"`
+	ManifestID string   `json:"manifestId,omitempty"`
+	SettingIDs []string `json:"settingIds,omitempty"`
 }
 
 // CaptureModuleResult holds per-module capture details for ConfigModules.
@@ -260,7 +330,10 @@ type CaptureModuleResult struct {
 	ID             string   `json:"id"`
 	Paths          []string `json:"paths"`
 	FilesCaptured  int      `json:"filesCaptured"`
-	Status         string   `json:"status"` // "captured" or "skipped"
+	Status         string   `json:"status"`           // "captured", "skipped" or "error"
+	Reason         string   `json:"reason,omitempty"` // why some or all settings were not saved
+	ByHand         []string `json:"byHand,omitempty"` // those of Paths that nothing restores
+	NeverShared    bool     `json:"neverShared"`      // --share leaves the module out
 	Warnings       []string `json:"warnings,omitempty"`
 	Errors         []string `json:"errors,omitempty"`
 }
@@ -306,10 +379,14 @@ var resolveRepoRootFn = config.ResolveRepoRoot
 // user profile directory.
 var resolveProfileDirFn = config.ProfileDir
 
-// loadModuleCatalogFn loads the module catalog from the given repo root. It
-// defaults to modules.GetCatalog and can be replaced in tests.
+// loadModuleCatalogFn loads only the current host's executable module
+// projections from the given repo root and can be replaced in tests.
 var loadModuleCatalogFn = func(repoRoot string) (map[string]*modules.Module, error) {
-	return modules.GetCatalog(repoRoot)
+	catalog, err := modules.GetCatalog(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	return modules.FilterCatalogForPlatform(catalog, captureGOOSFn()), nil
 }
 
 // matchModulesForAppsFn is the narrow matching boundary used after capture.
@@ -319,10 +396,11 @@ var matchModulesForAppsFn = modules.MatchModulesForApps
 // capturedApp is an internal representation of a captured application entry
 // before it is written to the output manifest.
 type capturedApp struct {
-	ID      string            `json:"id"`
-	Refs    map[string]string `json:"refs"`
-	Driver  string            `json:"driver,omitempty"`
-	Version string            `json:"version,omitempty"`
+	Equivalents map[string][]string `json:"equivalents,omitempty"`
+	ID          string              `json:"id"`
+	Refs        map[string]string   `json:"refs"`
+	Driver      string              `json:"driver,omitempty"`
+	Version     string              `json:"version,omitempty"`
 	// Serialized as displayName, matching manifest.App.DisplayName. Under the
 	// old "_name" key this value was written by capture and then silently lost:
 	// the bundle writer round-trips the manifest through manifest.App, which
@@ -337,6 +415,7 @@ type capturedApp struct {
 	Backend          string                       `json:"-"`
 	Source           string                       `json:"source,omitempty"`
 	Fingerprint      *manifest.InstallFingerprint `json:"fingerprint,omitempty"`
+	detectedID       string                       // see asDetected
 }
 
 type enumeratedCapturePackage struct {
@@ -712,6 +791,7 @@ func captureHasAnyVersion(apps []capturedApp) bool {
 
 // cleanApp is the sanitized version of capturedApp without underscore-prefixed fields.
 type cleanApp struct {
+	Equivalents map[string][]string          `json:"equivalents,omitempty"`
 	ID          string                       `json:"id"`
 	Refs        map[string]string            `json:"refs"`
 	Driver      string                       `json:"driver,omitempty"`
@@ -722,11 +802,20 @@ type cleanApp struct {
 
 // captureManifestOutput is the manifest structure written to disk.
 type captureManifestOutput struct {
+	CaptureOS   string                      `json:"captureOs,omitempty"`
 	Version     int                         `json:"version"`
 	Name        string                      `json:"name,omitempty"`
 	Captured    string                      `json:"captured,omitempty"`
 	Apps        interface{}                 `json:"apps"`
 	HomeManager *manifest.HomeManagerConfig `json:"homeManager,omitempty"`
+	// SourceInventory lists distribution packages by manager. It is inventory
+	// for transfer planning only; apply never installs from it.
+	SourceInventory map[string][]string `json:"sourceInventory,omitempty"`
+	// SourceInventorySections names the section each inventory package is filed
+	// under, per manager, when the distribution records one.
+	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
+	Settings                []manifest.PortableSetting   `json:"settings,omitempty"`
+	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
 }
 
 // RunCapture executes the capture command with the provided flags.
@@ -744,6 +833,11 @@ type captureManifestOutput struct {
 //  10. Non-sanitized: create zip bundle, populate config module fields
 //  11. Emit artifact and summary events
 func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
+	// A portable export cannot promise both a preference and an inventory-only
+	// or third-party artifact. Updating a full bundle would silently drop files.
+	if flags.Portable && (flags.Sanitize || flags.Share || flags.Update) {
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Use --portable for a new personal transfer without --sanitize, --share or --update.")
+	}
 	if shareErr := validateShareFlags(flags); shareErr != nil {
 		return nil, shareErr
 	}
@@ -783,7 +877,19 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		return runCaptureRealizerSelected(flags, rz, emitter, selection)
 	}
 
-	// --- 0. Realizer path (whole-set, e.g. Nix on linux/darwin) ---
+	// --- 0. Linux ordinary-machine discovery path ---
+	// Linux discovery is useful without Nix or prior Endstate state. A working
+	// realizer remains additive profile evidence and preserves the established
+	// profile-only capture behavior while the common reconciliation lane fills in.
+	if captureGOOSFn() == "linux" {
+		var rz realizer.Realizer
+		if candidate, rerr := newRealizerFn(); rerr == nil {
+			rz = candidate
+		}
+		return runCaptureLinux(flags, rz, emitter)
+	}
+
+	// --- 0b. Realizer path (whole-set, e.g. Nix on darwin) ---
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget capture path below, byte-identical to prior behavior.
 	if rz, rerr := newRealizerFn(); rerr == nil {
@@ -813,6 +919,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 
 	// --- 3. Convert and filter package records ---
 	var captured []capturedApp
+	var copies installedCopies
 	matchedInventory := make(map[int]bool)
 	allRelationshipsKnown := true
 	filteredRuntimes := 0
@@ -888,6 +995,11 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 			})
 		}
 	} else {
+		if flags.Only == "" {
+			for _, entry := range inventory {
+				copies.listed = append(copies.listed, entry.DisplayName)
+			}
+		}
 		warnings = append(warnings, CommandWarning{Code: "inventory_union_skipped", Message: "Installed-software inventory union skipped because a package-manager row lacks an authoritative ARP binding."})
 	}
 	captured = collapseSharedInstallRows(captured)
@@ -911,7 +1023,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	//
 	// One insertion point then scopes duplicate warnings, pin warnings, item
 	// events, counts, the manifest write, and module matching alike.
-	totalDetected := len(captured)
+	totalDetected, onComputer := len(captured), asDetected(captured)
 	selection, selectedApps, onlyErr := validateCaptureOnly(flags.Only, captured)
 	if onlyErr != nil {
 		return nil, onlyErr
@@ -922,34 +1034,17 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// is what makes the subset visible as a subset.
 	skipped += totalDetected - len(captured)
 
-	warnings = append(warnings, possibleDuplicateWarnings(captured)...)
-	if flags.Pin {
-		storeCount := 0
-		for _, app := range captured {
-			if effectiveCapturedSource(app) == packagesource.MSStore {
-				storeCount++
-			}
-		}
-		if storeCount > 0 {
-			warnings = append(warnings, CommandWarning{Code: "store_version_unpinned", Message: fmt.Sprintf("%d Microsoft Store package(s) were captured without exact version pins", storeCount), Driver: "winget", Source: packagesource.MSStore})
-		}
-	}
-	if flags.Pin && !captureHasAnyVersion(captured) && flags.Events != "jsonl" {
-		fmt.Fprintln(os.Stderr, "Warning: --pin requested but installed-package enumeration exposed no versions; the manifest will be written without pins.")
-	}
-
-	// --- 4. Emit item events for each included app ---
-	for _, app := range captured {
-		ref := app.Refs["windows"]
-		emitter.EmitItem(ref, effectiveCaptureDriver(app.Driver), "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
-	}
-
-	// --- 5. If --update and --manifest: merge with existing manifest ---
+	// --- 4. If --update and --manifest: merge with existing manifest ---
+	earlier := &manifest.Manifest{}
 	if flags.Update && flags.Manifest != "" {
 		existingMf, loadErr := loadManifest(flags.Manifest)
 		if loadErr != nil {
 			return nil, loadErr
 		}
+		if existingMf.CaptureOS != "" && existingMf.CaptureOS != captureGOOSFn() {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, "Update a capture on its source system. Use a new capture for this host.")
+		}
+		earlier = existingMf
 
 		// A current app can join an existing declaration by its package-manager
 		// ref or its durable ARP fingerprint. The latter keeps app identity stable
@@ -1015,6 +1110,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 				ca.InstalledVersion = detected.InstalledVersion
 				ca.Backend = detected.Backend
 				ca.Source = detected.Source
+				ca.detectedID = detected.detectedID
 				if detected.Fingerprint != nil {
 					ca.Fingerprint = detected.Fingerprint
 				}
@@ -1042,20 +1138,56 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		captured = merged
 	}
 
+	// After the merge, so --exclude also takes out what only the earlier capture
+	// has. The warnings and the item events below then skip an excluded app.
+	captured, loginWarnings := withoutLogins(captured)
+	warnings = append(warnings, loginWarnings...)
+	everything := captured
+	captured, excludeErr := leaveOut(&flags, onComputer, everything, nil, earlier)
+	if excludeErr != nil {
+		return nil, excludeErr
+	}
+	reported := flags.exclusion.reported(selectedApps)
+	skipped += len(selectedApps) - len(reported)
+
+	warnings = append(warnings, possibleDuplicateWarnings(reported)...)
+	if flags.Pin {
+		storeCount := 0
+		for _, app := range reported {
+			if effectiveCapturedSource(app) == packagesource.MSStore {
+				storeCount++
+			}
+		}
+		if storeCount > 0 {
+			warnings = append(warnings, CommandWarning{Code: "store_version_unpinned", Message: fmt.Sprintf("%d Microsoft Store package(s) were captured without exact version pins", storeCount), Driver: "winget", Source: packagesource.MSStore})
+		}
+	}
+	if flags.Pin && !captureHasAnyVersion(reported) && flags.Events != "jsonl" {
+		fmt.Fprintln(os.Stderr, "Warning: --pin requested but installed-package enumeration exposed no versions; the manifest will be written without pins.")
+	}
+
+	// --- 5. Emit item events for each included app ---
+	for _, app := range reported {
+		ref := app.Refs["windows"]
+		emitter.EmitItem(ref, effectiveCaptureDriver(app.Driver), "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
+	}
+
 	included := len(captured)
 
 	// --- 6. Sanitize ---
 	var outputApps interface{}
-	if flags.Sanitize {
+	if flags.Sanitize || flags.Portable {
 		sorted := make([]cleanApp, len(captured))
 		for i, app := range captured {
 			sorted[i] = cleanApp{
-				ID:          app.ID,
-				Refs:        app.Refs,
-				Driver:      app.Driver,
-				Source:      app.Source,
-				Version:     app.Version,
-				Fingerprint: app.Fingerprint,
+				ID:      app.ID,
+				Refs:    app.Refs,
+				Driver:  app.Driver,
+				Source:  app.Source,
+				Version: app.Version,
+			}
+			if !flags.Portable {
+				sorted[i].Fingerprint = app.Fingerprint
 			}
 		}
 		sort.Slice(sorted, func(i, j int) bool {
@@ -1063,9 +1195,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		})
 		outputApps = sorted
 	} else {
-		sort.Slice(captured, func(i, j int) bool {
-			return captured[i].ID < captured[j].ID
-		})
+		for _, apps := range [][]capturedApp{everything, captured} {
+			sort.Slice(apps, func(i, j int) bool { return apps[i].ID < apps[j].ID })
+		}
 		outputApps = captured
 	}
 
@@ -1083,12 +1215,16 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// Build the output manifest.
 	capturedTimestamp := time.Now().UTC().Format(time.RFC3339)
 	outManifest := captureManifestOutput{
-		Version:  1,
-		Name:     manifestName,
-		Captured: capturedTimestamp,
-		Apps:     outputApps,
+		CaptureOS:    captureGOOSFn(),
+		AdditiveOnly: flags.incompleteInventory || len(loginWarnings) > 0 || flags.Only != "" || flags.exclusion.partial(),
+		Version:      1,
+		Name:         manifestName,
+		Captured:     capturedTimestamp,
+		Apps:         outputApps,
 	}
 
+	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
+	flags.exclusion.settle(&outManifest)
 	// Write manifest as pretty-printed JSON (JSONC-compatible).
 	data, marshalErr := json.MarshalIndent(outManifest, "", "  ")
 	if marshalErr != nil {
@@ -1098,19 +1234,23 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		)
 	}
 
+	mustHold := flags.Exclude != "" && len(captured) == 0 && len(outManifest.Settings) == 0
+	if mustHold && (flags.Sanitize || flags.Portable) {
+		return nil, nothingLeft()
+	}
 	var preparedCapture *captureConfigPreparation
 	if currentValidationMode != nil && flags.Sanitize {
 		if validationErr := gateActiveValidationMutation(); validationErr != nil {
 			return nil, validationErr
 		}
-	} else if currentValidationMode != nil {
+	} else if currentValidationMode != nil || mustHold {
 		absoluteManifest, absErr := filepath.Abs(outputPath)
 		if absErr != nil {
 			return nil, validationPreflightFailureEnvelope(currentValidationSession, "capture.output", "materialized-path")
 		}
 		preparationRequest := captureConfigFinalizeRequest{
 			Flags: flags, ManifestPath: absoluteManifest,
-			Apps: buildModuleMatchApps(captured), Selection: selection, ValidationContext: currentValidationMode,
+			Apps: buildModuleMatchApps(everything), Platform: captureGOOSFn(), Selection: selection, ValidationContext: currentValidationMode,
 		}
 		var prepareErr error
 		preparedCapture, prepareErr = prepareCaptureConfig(preparationRequest)
@@ -1120,22 +1260,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 			}
 			return nil, envelope.NewError(envelope.ErrCaptureFailed, fmt.Sprintf("Failed to plan capture bundle: %v", prepareErr))
 		}
-		planningManifest, projectionErr := validationManifestFromCapturePreparation(preparedCapture, preparationRequest.Apps)
-		if projectionErr != nil {
-			return nil, validationPreflightFailureEnvelope(currentValidationSession, "planning.materialized", "capture-projection")
-		}
-		configPlans, instances := validationCapturePlanningFacts(preparedCapture)
-		if validationErr := preflightActiveValidationCommand(validationProductionModulePreflight{
-			Catalog: preparedCapture.Catalog, Modules: preparedCapture.Planning.Modules, Manifest: planningManifest,
-			PortableRoot: validationManifestPortableRoot(absoluteManifest), ConfigPlans: configPlans, Instances: instances,
-			SandboxTargets: []validationProductionSandboxTarget{
-				validationSandboxTarget("capture.output", absoluteManifest),
-				validationSandboxTarget("capture.bundle", preparedCapture.OutputPath),
-			},
-		}); validationErr != nil {
+		if validationErr := preflightPreparedCaptureConfig(preparationRequest, preparedCapture); validationErr != nil {
 			return nil, validationErr
 		}
-		preparedCapture.ValidationPreflightComplete = true
 	}
 
 	// Ensure parent directory exists.
@@ -1152,6 +1279,15 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		emitter.EmitProgress("capture", "packaging")
 	}
 
+	if mustHold {
+		// The save can still turn out empty, and then nothing may be written.
+		file, tempErr := intermediateManifest(outputPath)
+		if tempErr != nil {
+			return nil, tempErr
+		}
+		outputPath = file
+		defer os.Remove(file)
+	}
 	if writeErr := os.WriteFile(outputPath, data, 0644); writeErr != nil {
 		return nil, envelope.NewError(
 			envelope.ErrManifestWriteFailed,
@@ -1180,14 +1316,19 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// --- 10. Plan config capture and publish one canonical artifact ---
 	finalization, finalizeErr := finalizeCaptureConfig(captureConfigFinalizeRequest{
 		Flags: flags, ManifestPath: absPath,
-		Apps:              buildModuleMatchApps(captured),
+		Apps:              buildModuleMatchApps(everything),
+		Platform:          captureGOOSFn(),
 		Selection:         selection,
 		Prepared:          preparedCapture,
+		MustHold:          mustHold,
 		ValidationContext: currentValidationMode,
 		OnStage: func(stage bundle.Stage) {
 			emitter.EmitProgress("capture", string(stage))
 		},
 	})
+	if mustHold && errors.Is(finalizeErr, bundle.ErrNothingCaptured) {
+		return nil, nothingLeft()
+	}
 	if finalizeErr != nil {
 		if selErr, ok := asCaptureSelectionError(finalizeErr); ok {
 			return nil, selErr
@@ -1202,13 +1343,14 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		warnings = append(warnings, captureCatalogUnavailableWarning())
 	}
 	warnings = append(warnings, finalization.Warnings...)
+	warnings = append(warnings, flags.exclusion.warnings(finalization.ConfigModules, outManifest.Settings)...)
 
 	// --- 11. Emit artifact and summary events ---
 	emitter.EmitArtifact("capture", "manifest", finalization.OutputPath)
 	emitter.EmitSummary("capture", totalFound, included, skipped, 0)
 
 	return &CaptureResult{
-		AppsIncluded:         appsIncluded,
+		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
 		ConfigModules:        finalization.ConfigModules,
 		ConfigModuleMap:      finalization.ConfigModuleMap,
 		PackageModuleMap:     finalization.PackageModuleMap,
@@ -1264,6 +1406,7 @@ func captureMetadataFromBundleReport(report bundle.BundleReport, existingErrors 
 			Paths:          safeStringSlice(mod.Paths),
 			FilesCaptured:  mod.FilesCaptured,
 			Status:         mod.Status,
+			NeverShared:    bundle.ShareModuleDenied(mod.ID),
 			Warnings:       safeStringSlice(mod.Warnings),
 			Errors:         safeStringSlice(mod.Errors),
 		})

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
 // configRestoreDetectionEvidence contains the replaceable machine evidence for
@@ -79,6 +80,7 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 	moduleIDs := selectedConfigRestoreModuleIDs(sources)
 	targetsByModule := make(map[string][]planner.TargetInstance, len(moduleIDs))
 	failedModules := make(map[string]struct{}, len(evidence.FailedModules))
+	failures := map[string]configRestoreTargetFailure{}
 	for moduleID := range evidence.FailedModules {
 		failedModules[moduleID] = struct{}{}
 	}
@@ -92,14 +94,22 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 			targetsByModule[moduleID] = []planner.TargetInstance{}
 			continue
 		}
+		discovery := modules.DiscoveryOptions{Glob: evidence.Glob, Desktop: desktopSettingsBackend}
+		if currentValidationMode != nil {
+			discovery.Glob = currentValidationMode.GlobSandboxPattern
+			discovery.ResolveHostPath = func(authored string) (string, error) {
+				return currentValidationMode.ResolveHostPattern(authored, validationmode.HostPathPolicy{AllowRoot: true})
+			}
+		}
 		targets, err := session.runtime.catalog.resolver.DiscoverTargets(
 			moduleID,
 			evidence.PackagesByModule[moduleID],
-			modules.DiscoveryOptions{Glob: evidence.Glob},
+			discovery,
 		)
 		if err != nil {
 			targetsByModule[moduleID] = []planner.TargetInstance{}
 			failedModules[moduleID] = struct{}{}
+			failures[moduleID] = classifyConfigRestoreTargetFailure(err)
 			continue
 		}
 		targetsByModule[moduleID] = targets
@@ -110,7 +120,7 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 		targetsByModule,
 		session.runtime.inputs.targetMappings,
 	)
-	applyTargetDetectionFailures(&plan, failedModules)
+	applyTargetDetectionFailures(&plan, failedModules, failures)
 	mergeFilteredConfigRestoreSources(&plan, session.runtime.inputs.generationSources)
 	return plan
 }
@@ -138,7 +148,24 @@ func selectedConfigRestoreModuleIDs(sources []planner.SourceCapture) []string {
 	return moduleIDs
 }
 
-func applyTargetDetectionFailures(plan *planner.ConfigPlan, failedModules map[string]struct{}) {
+// configRestoreTargetFailure is why a module's targets could not be discovered: the
+// reason its sets report and the bounded cause for their resolution message.
+type configRestoreTargetFailure struct {
+	Reason planner.ResolutionReason
+	Cause  string
+}
+
+// classifyConfigRestoreTargetFailure reports a failed target discovery as a desktop
+// refusal under its own reason, and any other failure as a detection failure whose
+// cause has host paths redacted.
+func classifyConfigRestoreTargetFailure(err error) configRestoreTargetFailure {
+	if failure, ok := classifyConfigRestoreDesktopFailure(err); ok {
+		return configRestoreTargetFailure{Reason: failure.Reason, Cause: failure.Cause}
+	}
+	return configRestoreTargetFailure{Reason: planner.ReasonTargetDetectionFailed, Cause: sanitizeConfigRestoreDetectionDetail(err.Error())}
+}
+
+func applyTargetDetectionFailures(plan *planner.ConfigPlan, failedModules map[string]struct{}, failures map[string]configRestoreTargetFailure) {
 	if plan == nil || len(failedModules) == 0 {
 		return
 	}
@@ -147,17 +174,32 @@ func applyTargetDetectionFailures(plan *planner.ConfigPlan, failedModules map[st
 		if _, failed := failedModules[set.Source.ModuleID]; !failed {
 			continue
 		}
+		if set.Resolution.Reason != nil {
+			// These fixed resolution reasons do not depend on target discovery.
+			switch *set.Resolution.Reason {
+			case planner.ReasonPlatformMappingMissing, planner.ReasonPayloadIntegrityFailed,
+				planner.ReasonUnsupportedModuleSchema, planner.ReasonCatalogModuleMissing,
+				planner.ReasonConfigSetMissing, planner.ReasonSourceGenerationUnknown,
+				planner.ReasonSourceGenerationDefinitionChanged:
+				continue
+			}
+		}
 		reason := planner.ReasonTargetDetectionFailed
+		failure := failures[set.Source.ModuleID]
+		if failure.Reason != "" {
+			reason = failure.Reason
+		}
+		set.CauseDetail = failure.Cause
 		set.TargetInstances = []planner.TargetInstance{}
 		set.TargetGenerationDef = nil
 		set.MigrationEdges = nil
-		set.Resolution = planner.ConfigResolution{
-			Resolution:      planner.ResolutionUnknown,
-			Reason:          &reason,
-			MigrationPath:   []string{},
-			ResolvedTargets: []string{},
-			Status:          planner.StatusSkipped,
-		}
+		set.Resolution.Resolution = planner.ResolutionUnknown
+		set.Resolution.Reason = &reason
+		set.Resolution.TargetInstanceID = ""
+		set.Resolution.TargetGeneration = ""
+		set.Resolution.MigrationPath = []string{}
+		set.Resolution.ResolvedTargets = []string{}
+		set.Resolution.Status = planner.StatusSkipped
 		set.Resolution = planner.ProjectConfigResolution(*set)
 	}
 	recomputeConfigPlanSummary(plan)

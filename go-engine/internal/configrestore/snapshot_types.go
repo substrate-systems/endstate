@@ -58,11 +58,13 @@ const (
 	StateFile          StateKind = "file"
 	StateDirectory     StateKind = "directory"
 	StateRegistryValue StateKind = "registry-value"
+	StateDesktopValue  StateKind = "desktop-value"
 )
 
 // StateRecord is an immutable-by-value summary of one prior or desired state.
 // BackupPath is empty when the prior filesystem target was absent.
 type StateRecord struct {
+	desktop    *desktopSnapshot
 	Kind       StateKind
 	Digest     string
 	Mode       os.FileMode
@@ -97,6 +99,12 @@ type PreparedAction struct {
 func (a PreparedAction) Action() Action       { return cloneAction(a.action) }
 func (a PreparedAction) Prior() StateRecord   { return cloneStateRecord(a.prior) }
 func (a PreparedAction) Desired() StateRecord { return cloneStateRecord(a.desired) }
+
+// RemovesDesktopChoice reports that the action resets a desktop setting that the person
+// has set to a value of their own.
+func (a PreparedAction) RemovesDesktopChoice() bool {
+	return a.action.DesktopValue != nil && !a.action.DesktopValue.Present && a.prior.desktop != nil && a.prior.desktop.Value.Present
+}
 func (a PreparedAction) SourceDigest() string { return a.sourceDigest }
 func (a PreparedAction) MissingParents() []string {
 	return append([]string(nil), a.missingParents...)
@@ -159,7 +167,16 @@ func formatActionIndex(index int) string { return fmt.Sprintf("%06d", index) }
 
 func cloneAction(action Action) Action {
 	copy := action
+	if action.DesktopTarget != nil {
+		target := action.DesktopTarget.Clone()
+		copy.DesktopTarget = &target
+	}
+	if action.DesktopValue != nil {
+		value := action.DesktopValue.Clone()
+		copy.DesktopValue = &value
+	}
 	copy.Exclude = append([]string(nil), action.Exclude...)
+	copy.transferredPaths = append([]string(nil), action.transferredPaths...)
 	copy.DesiredContent = append([]byte(nil), action.DesiredContent...)
 	if action.RegistryValue != nil {
 		value := *action.RegistryValue
@@ -177,6 +194,11 @@ func clonePreparedAction(action PreparedAction) PreparedAction {
 }
 
 func cloneStateRecord(state StateRecord) StateRecord {
+	if state.desktop != nil {
+		snapshot := *state.desktop
+		snapshot.Value = snapshot.Value.Clone()
+		state.desktop = &snapshot
+	}
 	state.entries = append([]StateEntry(nil), state.entries...)
 	return state
 }

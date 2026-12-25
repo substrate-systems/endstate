@@ -1,6 +1,7 @@
 {
   // Config Module: Docker Desktop
-  // Container runtime - captures settings
+  // Install-only: the settings file of this container runtime can hold a proxy address with its
+  // login, so nothing is captured or restored.
 
   "id": "apps.docker-desktop",
   "displayName": "Docker Desktop",
@@ -13,39 +14,24 @@
   },
 
   "verify": [
-    { "type": "command-exists", "command": "docker" }
+    // Not the docker command: Windows Server and other tools bring one without Docker Desktop.
+    { "type": "file-exists", "path": "%ProgramFiles%\\Docker\\Docker\\Docker Desktop.exe" }
   ],
 
-  "restore": [
-    // Docker Desktop has used different filenames across versions
-    {
-      "type": "copy",
-      "source": "./payload/apps/docker-desktop/settings.json",
-      "target": "%APPDATA%\\Docker\\settings.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/docker-desktop/settings-store.json",
-      "target": "%APPDATA%\\Docker\\settings-store.json",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\Docker\\settings.json", "dest": "apps/docker-desktop/settings.json", "optional": true },
-      { "source": "%APPDATA%\\Docker\\settings-store.json", "dest": "apps/docker-desktop/settings-store.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\log\\**",
-      "**\\*.log",
-      "**\\data\\**",
-      "**\\bin\\**"
-    ]
+    "files": []
   },
 
-  "notes": "Captures Docker Desktop settings (resource limits, WSL integration, Kubernetes toggle). Docker has used both settings.json and settings-store.json across versions — both are captured. Data volumes and logs excluded. Config at %APPDATA%\\Docker\\."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Docker\\settings.json",
+      "%APPDATA%\\Docker\\settings-store.json"
+    ],
+    "warning": "The settings file of Docker Desktop holds the proxy addresses as typed, and such an address can contain a user name and a password. Neither settings.json nor settings-store.json is captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Install-only. Docker Desktop keeps the resource limits, the WSL integration and the Kubernetes switch in %APPDATA%\\Docker\\settings-store.json (settings.json in older versions). The same file holds the proxy addresses as typed, which can contain a login, so the module neither captures nor restores it. Set the options again on a new PC. Containers, images and volumes are not captured."
 }

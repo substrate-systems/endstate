@@ -19,7 +19,7 @@ func TestV2MigrationTransitionFailureLaunchesNoFurtherChild(t *testing.T) {
 	runtime := &scenarioRuntime{
 		Module: &modules.Module{ID: "apps.owncloud"},
 		Scenario: validationmatrix.Scenario{
-			ID: "migration-preferences-g1-to-g2", Mode: validationmatrix.ScenarioConfigMigrationV2,
+			ID: "migration-ignored-files-g1-to-g2", Mode: validationmatrix.ScenarioConfigMigrationV2,
 		},
 		V2Plan: &V2FixturePlan{},
 	}
@@ -31,11 +31,48 @@ func TestV2MigrationTransitionFailureLaunchesNoFurtherChild(t *testing.T) {
 	}
 }
 
+// The current definition has to replace the released one after the capture. Otherwise the
+// rebuild would prove only that the released definition can read its own save.
+func TestV2AcceptedSourceInstallsTheCurrentDefinitionAfterTheCapture(t *testing.T) {
+	repo, mod, scenario := trackedV2Fixture(t, "apps.studio-one", "generation-preferences-g1-61e9f6f3c254")
+	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	root := t.TempDir()
+	runtime := &scenarioRuntime{Module: mod, Scenario: scenario, Root: root, V2Plan: &V2FixturePlan{Compiled: compiled}}
+	installed := func() string {
+		catalog, err := modules.GetCatalog(root)
+		if err != nil || len(catalog) != 1 || catalog[mod.ID] == nil {
+			t.Fatalf("validation root catalog = %v, %v", catalog, err)
+		}
+		return catalog[mod.ID].Revision
+	}
+	if err := copyProductionModule(mod, runtime.captureModule(), root); err != nil || installed() != compiled.SourceModule.Revision {
+		t.Fatalf("the capture does not use the released definition: %v", err)
+	}
+	executor := &v2JourneyExecutorFixture{}
+	executor.transition = func(evidence captureEvidence) *Failure {
+		return (&cliJourneyExecutor{}).TransitionV2(context.Background(), runtime, evidence)
+	}
+	executor.rebuild = func() *Failure {
+		if installed() != mod.Revision {
+			t.Fatal("the rebuild does not use the current definition")
+		}
+		return fail(CodeExecutionFailure, "rebuild", "command", "stop here")
+	}
+	executeV2Journey(context.Background(), runtime, executor)
+	if !reflect.DeepEqual(executor.calls, []string{"capture", "transition", "rebuild"}) {
+		t.Fatalf("calls = %v", executor.calls)
+	}
+}
+
 type v2JourneyExecutorFixture struct {
 	calls             []string
 	transitionFailure *Failure
 	captureEvidence   captureEvidence
 	transition        func(captureEvidence) *Failure
+	rebuild           func() *Failure
 }
 
 func (executor *v2JourneyExecutorFixture) CaptureV2(context.Context, *scenarioRuntime) (captureEvidence, *Failure) {
@@ -53,6 +90,9 @@ func (executor *v2JourneyExecutorFixture) TransitionV2(_ context.Context, _ *sce
 
 func (executor *v2JourneyExecutorFixture) RebuildV2(context.Context, *scenarioRuntime, captureEvidence) *Failure {
 	executor.calls = append(executor.calls, "rebuild")
+	if executor.rebuild != nil {
+		return executor.rebuild()
+	}
 	return nil
 }
 

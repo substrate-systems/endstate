@@ -235,3 +235,38 @@ func assertPrimaryCause(t *testing.T, result *TransactionResult, err, cause erro
 		t.Fatalf("result primary=%v err=%v, want cause %v", result.PrimaryError(), err, cause)
 	}
 }
+
+// Windows adds a zero to a text or a list that has none when it can. The value is then the recorded one.
+func TestAValueWithAndWithoutItsLastZeroHasOneDigest(t *testing.T) {
+	for name, test := range map[string]struct {
+		kind           uint32
+		recorded, read []byte
+		want           bool
+	}{
+		"a text":                    {RegistryTypeSZ, []byte{'a', 0}, []byte{'a', 0, 0, 0}, true},
+		"a text to expand":          {2, []byte{'a', 0}, []byte{'a', 0, 0, 0}, true},
+		"a list":                    {7, []byte{'a', 0}, []byte{'a', 0, 0, 0}, true},
+		"bytes":                     {3, []byte{'a', 0}, []byte{'a', 0, 0, 0}, false},
+		"a text that ends earlier":  {RegistryTypeSZ, []byte{'a', 0, 0, 0}, []byte{'a', 0}, false},
+		"a text with two ends more": {RegistryTypeSZ, []byte{'a', 0}, []byte{'a', 0, 0, 0, 0, 0}, false},
+		"another text":              {RegistryTypeSZ, []byte{'a', 0}, []byte{'b', 0, 0, 0}, false},
+		"half a character":          {RegistryTypeSZ, []byte{'a'}, []byte{'a', 0, 0}, false},
+		"the same":                  {3, []byte{1}, []byte{1}, true},
+	} {
+		snapshot := func(data []byte) registrySnapshot {
+			return registrySnapshot{Key: `HKCU\App`, ValueName: "Mode", Exists: true, ValueType: test.kind, Data: data}
+		}
+		if got := hasRegistryDigest(snapshot(test.read), digestRegistrySnapshot(snapshot(test.recorded))); got != test.want {
+			t.Errorf("%s: %v", name, got)
+		}
+		read := &memoryRegistryMutator{values: map[string]RegistryReadResult{"HKCU\\App\x00Mode": {Exists: true, ValueType: test.kind, Data: test.read}}}
+		action := JournalAction{Kind: ActionRegistrySet, RegistryKey: `HKCU\App`, RegistryValueName: "Mode"}
+		action.Prior.Kind, action.Prior.Digest = StateRegistryValue, digestRegistrySnapshot(snapshot(test.recorded))
+		if class, err := classifyRegistryRollbackState(t.Context(), action, read); (err == nil && class == rollbackStatePrior) != test.want {
+			t.Errorf("%s: before a rollback: %v, %v", name, class, err)
+		}
+		if err := verifyRolledBackActionState(t.Context(), action, read); (err == nil) != test.want {
+			t.Errorf("%s: after a rollback: %v", name, err)
+		}
+	}
+}

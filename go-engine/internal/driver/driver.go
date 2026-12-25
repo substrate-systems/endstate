@@ -54,6 +54,8 @@ const (
 // InstallResult is returned by Driver.Install and carries the outcome of a
 // single package installation attempt.
 type InstallResult struct {
+	// AddedOnFailure records a verified new package despite a failed transaction.
+	AddedOnFailure bool
 	// Status is one of the Status* constants above.
 	Status string
 	// Reason is one of the Reason* constants above, or empty when not applicable.

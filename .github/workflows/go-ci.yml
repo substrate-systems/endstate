@@ -13,9 +13,19 @@ jobs:
   test:
     # Keep this exact stable check name: branch protection may require it.
     name: Go Tests
+    needs: [nix-catalog-evaluation, linux-no-nix-capture]
+    if: ${{ always() }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
+      - name: Require pinned mapping evaluation on both Linux architectures
+        if: ${{ needs.nix-catalog-evaluation.result != 'success' }}
+        shell: pwsh
+        run: exit 1
+      - name: Require Linux capture on a machine without Nix
+        if: ${{ needs.linux-no-nix-capture.result != 'success' }}
+        shell: pwsh
+        run: exit 1
       - name: Checkout repository
         # v5.0.0
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -37,13 +47,19 @@ jobs:
           $allPackages = @(go list ./...)
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $packages = @($allPackages | Where-Object { $_ -ne $harness })
-          go test -timeout 8m @packages
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A failure does not stop the step: each run below still starts, and the end
+          # of the step names the runs that failed and fails the job.
+          $failed = @()
+          # Every `go test` in this file has -count=1. The tests read files outside
+          # the Go module, such as modules/. The result cache does not see a change
+          # there, so it can answer "ok (cached)" for a module that now fails.
+          go test -count=1 -timeout 20m @packages
+          if ($LASTEXITCODE -ne 0) { $failed += 'packages' }
           # The harness repeatedly hashes the repository boundary. Run it alone
           # so concurrent package I/O cannot starve its Windows safety checks.
           $freshEnginePattern = '^TestRunFreshBuiltEngine'
-          go test -timeout 3m ./internal/validationharness -skip $freshEnginePattern
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -timeout 3m ./internal/validationharness -skip $freshEnginePattern
+          if ($LASTEXITCODE -ne 0) { $failed += 'validationharness' }
           # Each real-engine case gets an independent package deadline in
           # addition to the child engine command's stricter sidecar deadline.
           $freshEngineTests = @(
@@ -52,15 +68,96 @@ jobs:
             'TestRunFreshBuiltEngineTrackedNotepadDefaultV1',
             'TestRunFreshBuiltEngineTrackedSchemaV1FileMerges',
             'TestRunFreshBuiltEngineRegistryRoundtrips',
-            'TestRunFreshBuiltEngineTrackedKubectlInstallV1',
-            'TestRunFreshBuiltEngineTrackedMGBACaptureV1',
+            'TestRunFreshBuiltEngineTrackedInstallV1',
+            'TestRunFreshBuiltEngineTrackedParsecCaptureV1',
             'TestRunFreshBuiltEngineTrackedRestoreContractV1',
             'TestRunFreshBuiltEngineTrackedSchemaV2'
           )
           foreach ($test in $freshEngineTests) {
-            go test -timeout 3m ./internal/validationharness -run ('^' + $test + '$')
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            go test -count=1 -timeout 3m ./internal/validationharness -run ('^' + $test + '$')
+            if ($LASTEXITCODE -ne 0) { $failed += $test }
           }
+          if ($failed.Count -ne 0) {
+            Write-Host "Failed test runs: $($failed -join ', ')"
+            exit 1
+          }
+
+  nix-catalog-evaluation:
+    name: Nix Catalog (${{ matrix.system }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [x86_64-linux, aarch64-linux]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e
+        with:
+          github-token: ''
+          diagnostic-endpoint: ''
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - name: Evaluate every advertised target at the release revision
+        working-directory: go-engine
+        # The prebuilt check covers x86_64, the architecture of the desktop release.
+        run: go run ./cmd/endstate-validation nix-mappings --repo "$GITHUB_WORKSPACE" --system '${{ matrix.system }}' ${{ matrix.system == 'x86_64-linux' && '--require-prebuilt' || '' }} > "$RUNNER_TEMP/nix-catalog.json"
+      - name: Build every typed settings fixture through the runtime generator
+        if: ${{ matrix.system == 'x86_64-linux' }}
+        working-directory: go-engine
+        run: go run ./cmd/endstate-hm-registry --render-typed --registry "$GITHUB_WORKSPACE/catalog/home-manager/registry.jsonc" --probe-timeout 6m
+      - name: Upload mapping evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nix-catalog-${{ matrix.system }}
+          path: ${{ runner.temp }}/nix-catalog.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  linux-no-nix-capture:
+    # Required through the stable Go Tests job. It runs the built binary on a host
+    # with no Nix executable and no Endstate state, as a new user would.
+    name: Linux No-Nix Capture (${{ matrix.runner }})
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        # v5.0.0
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        # v6.0.0
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - name: Test the Linux release archive without Nix
+        run: |
+          binary="$RUNNER_TEMP/endstate"
+          (cd go-engine && CGO_ENABLED=0 go build -trimpath -o "$binary" ./cmd/endstate)
+          bash scripts/package-unix.sh "$binary"
+          bash scripts/smoke/linux-distribution.sh "$binary.tar.gz"
+      - name: Upload capture evidence
+        if: always()
+        # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-no-nix-capture-${{ matrix.runner }}
+          path: ${{ runner.temp }}/no-nix-capture.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   build-windows:
     name: Build Validation Binaries
@@ -416,7 +513,7 @@ jobs:
       - name: Vet
         run: cd go-engine && go vet ./...
       - name: Test
-        run: cd go-engine && go test ./...
+        run: cd go-engine && go test -count=1 ./...
 
   # Engineering-practices quality check (https://github.com/Artexis10/engineering-practices):
   # fails on Go functions a pull request adds that nothing reaches (deadcode on windows, linux, darwin)

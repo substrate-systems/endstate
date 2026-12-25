@@ -10,7 +10,8 @@ import (
 
 // ConfigResultFields is the shared config-result vocabulary for restore-capable
 // command envelopes. Embed a nil *ConfigResultFields to preserve the legacy
-// config-free wire shape; NewConfigResultFields marks config payload presence.
+// config-free wire shape; NewConfigResultFields marks config payload presence, or a
+// restore entry that failed.
 type ConfigResultFields struct {
 	ConfigResolutions       []planner.ConfigResolution      `json:"configResolutions"`
 	ConfigResolutionSummary planner.ConfigResolutionSummary `json:"configResolutionSummary"`
@@ -18,8 +19,8 @@ type ConfigResultFields struct {
 }
 
 // NewConfigResultFields finalizes the envelope-facing config results for a
-// restore-capable command. Calling it means config payloads were present, so
-// collections are always non-nil even when planning produced no actions.
+// restore-capable command. Its collections are always non-nil even when planning
+// produced no actions.
 //
 // Plan sets are projected at this boundary so callers cannot inject host-local
 // roots or stale presentation. Restore results are cloned so later execution

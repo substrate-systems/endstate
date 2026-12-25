@@ -4,13 +4,19 @@
 package provision
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/state"
 )
 
@@ -58,7 +64,84 @@ func WriteTo(dir string, g *Generation) error {
 	if err := os.WriteFile(tmp, data, 0644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	if g.Backend == "nix" {
+		for _, item := range g.Items {
+			r := item.Resolution
+			if r == nil || r.WrapperURL == "" || r.AttrPath == "" {
+				continue
+			}
+			index := resolutionIndexPath(dir, r.WrapperURL, r.AttrPath)
+			if err := os.MkdirAll(filepath.Dir(index), 0700); err != nil {
+				return err
+			}
+			if err := safepath.AtomicWriteFile(index, []byte(strconv.Itoa(n)), 0600); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Only the wrapper and attribute observed in the active profile can select a
+// generation. The index is a hint, never a substitute for matching its outputs.
+func resolutionIndexPath(dir, wrapper, attr string) string {
+	return filepath.Join(dir, "resolutions", fmt.Sprintf("%x", sha256.Sum256([]byte(wrapper+"\x00"+attr))))
+}
+
+type resolutionKey struct{ wrapper, attr string }
+
+// BindResolutions names every element of the active profile by the request that installed
+// it, or that a later run found it by. It reads at most one generation per active native
+// identity, and the newest one that names an element decides. In-memory entries are newer
+// than any persisted inventory.
+func BindResolutions(set realizer.Set, prepared []realizer.Installable) {
+	dir := Dir()
+	numbers := map[int]bool{}
+	for _, element := range set.Elements {
+		for _, url := range []string{element.URL, element.OriginalURL} {
+			if url == "" || element.AttrPath == "" {
+				continue
+			}
+			raw, _, err := safepath.ReadRegularFileBounded(resolutionIndexPath(dir, url, element.AttrPath), 32)
+			if err != nil {
+				continue
+			}
+			if n, err := strconv.Atoi(string(raw)); err == nil && n > 0 {
+				numbers[n] = true
+			}
+		}
+	}
+	index := map[resolutionKey]realizer.Installable{}
+	add := func(item realizer.Installable) {
+		if r := item.Resolution; r != nil && r.WrapperURL != "" {
+			index[resolutionKey{r.WrapperURL, r.AttrPath}] = item
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(numbers)) {
+		data, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("%06d.json", n)))
+		var g Generation
+		if err != nil || json.Unmarshal(data, &g) != nil || g.Backend != "nix" || g.Number != n {
+			continue
+		}
+		for _, item := range g.Items {
+			add(realizer.Installable{ID: item.ID, Ref: item.Ref, Resolution: item.Resolution})
+		}
+	}
+	for _, item := range prepared {
+		add(item)
+	}
+	for key, element := range set.Elements {
+		for _, url := range []string{element.URL, element.OriginalURL} {
+			if item := index[resolutionKey{url, element.AttrPath}]; realizer.ResolutionMatches(element, item.Resolution) {
+				element.ID, element.RequestedRef, element.Resolution = item.ID, item.Ref, item.Resolution
+				set.Elements[key] = element
+				break
+			}
+		}
+	}
 }
 
 // ListFrom returns all Provisioning Generations in dir, newest first (highest

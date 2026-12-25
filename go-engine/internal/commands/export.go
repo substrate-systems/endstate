@@ -12,6 +12,8 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ExportFlags holds the parsed CLI flags for the export-config command.
@@ -70,6 +72,12 @@ func RunExport(flags ExportFlags) (interface{}, *envelope.Error) {
 		// Expand target path (system path).
 		target := config.ExpandEnvVars(entry.Target)
 		target = os.ExpandEnv(target)
+
+		if share, err := safepath.LeadsToShare("", target); flags.DryRun && err == nil && share != "" {
+			emitter.EmitItem(entry.Source, "export", "would_export", restore.ReasonNetworkPathNotChecked, share+" is on a network share, so a preview does not look there", "")
+			exportCount++
+			continue
+		}
 
 		// Check if system target exists.
 		if _, err := os.Stat(target); os.IsNotExist(err) {

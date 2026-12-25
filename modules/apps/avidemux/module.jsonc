@@ -49,7 +49,7 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\avidemux\\custom", "dest": "apps/avidemux/custom", "optional": true },
+      { "source": "%APPDATA%\\avidemux\\custom", "dest": "apps/avidemux/custom", "optional": true, "includeGlobs": ["*.py", "*.js"] },
       { "source": "%APPDATA%\\avidemux\\pluginSettings", "dest": "apps/avidemux/pluginSettings", "optional": true },
       { "source": "%APPDATA%\\avidemux\\config3", "dest": "apps/avidemux/config3", "optional": true }
     ],
@@ -64,5 +64,5 @@
     ]
   },
 
-  "notes": "Captures Avidemux user presets (%APPDATA%\\avidemux\\custom *.js), encoder/plugin profiles (pluginSettings *.json), and the root preferences file (%APPDATA%\\avidemux\\config3 - single file, no extension). Logs (kept under %LOCALAPPDATA%\\avidemux), lock files, and caches are excluded. Avidemux has no account/credential store, so nothing sensitive is captured. Confidence: high - config root %APPDATA%\\avidemux with custom/ and pluginSettings/ subfolders confirmed by the official Avidemux wiki and forum; the main preferences file is named config3 (per Avidemux source, ~/.avidemux6/config3 on Linux -> %APPDATA%\\avidemux\\config3 on Windows)."
+  "notes": "Captures Avidemux user presets (%APPDATA%\\avidemux\\custom, .py and .js), encoder/plugin profiles (pluginSettings *.json), and the root preferences file (%APPDATA%\\avidemux\\config3 - single file, no extension). Logs (kept under %LOCALAPPDATA%\\avidemux), lock files, and caches are excluded. Avidemux has no account/credential store, so nothing sensitive is captured. From the folder custom only scripts (.py, .js) travel. Confidence: high - config root %APPDATA%\\avidemux with custom/ and pluginSettings/ subfolders confirmed by the official Avidemux wiki and forum; the main preferences file is named config3 (per Avidemux source, ~/.avidemux6/config3 on Linux -> %APPDATA%\\avidemux\\config3 on Windows)."
 }

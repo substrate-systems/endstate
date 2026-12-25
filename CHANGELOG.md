@@ -6,6 +6,130 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.39.0](https://github.com/substrate-systems/endstate/compare/v2.38.1...v2.39.0) (2026-12-24)
+
+
+### Features
+
+* **engine:** carry more app settings, keep logins out of saves and show what a setup will do ([#295](https://github.com/substrate-systems/endstate/issues/295)) ([7a2bd84](https://github.com/substrate-systems/endstate/commit/7a2bd8474f0c40e72876cbf088067e55cb9aa5f7))
+
+## [2.38.1](https://github.com/substrate-systems/endstate/compare/v2.38.0...v2.38.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **bootstrap:** keep the whole user PATH when Endstate adds its folder ([#292](https://github.com/substrate-systems/endstate/issues/292)) ([09e39a2](https://github.com/substrate-systems/endstate/commit/09e39a2978b5d2ee7ccf4a0826a520cdc82e2a31))
+
+## [2.38.0](https://github.com/substrate-systems/endstate/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+
+### Features
+
+* **engine:** make every restore reversible and list what it writes ([#289](https://github.com/substrate-systems/endstate/issues/289)) ([df03a11](https://github.com/substrate-systems/endstate/commit/df03a11ca9961ef33df0ae8e29482445dc7aca11))
+
+## [2.37.0](https://github.com/substrate-systems/endstate/compare/v2.36.0...v2.37.0) (2026-12-22)
+
+
+### Features
+
+* **engine:** set up Nix on Fedora and keep stored logins out of saves ([#286](https://github.com/substrate-systems/endstate/issues/286)) ([e247131](https://github.com/substrate-systems/endstate/commit/e247131fb581fe1b29f5c7915d1c570722319502))
+
+## [2.36.0](https://github.com/substrate-systems/endstate/compare/v2.35.8...v2.36.0) (2026-12-21)
+
+
+### Features
+
+* **engine:** map common Linux tools, sort libraries by section and refuse a foreign manifest without the catalog ([#283](https://github.com/substrate-systems/endstate/issues/283)) ([0c477a4](https://github.com/substrate-systems/endstate/commit/0c477a476bf9a7eb2874d16580b416ce6c8ee9d6))
+
+## [2.35.8](https://github.com/substrate-systems/endstate/compare/v2.35.7...v2.35.8) (2026-12-21)
+
+
+### Bug Fixes
+
+* **engine:** close cross-OS mapping gaps and write package-only Linux captures ([#281](https://github.com/substrate-systems/endstate/issues/281)) ([1d3dd7b](https://github.com/substrate-systems/endstate/commit/1d3dd7b28c18d9a4daab986ec7b29fcfe6520afd))
+
+## [2.35.7](https://github.com/substrate-systems/endstate/compare/v2.35.6...v2.35.7) (2026-12-20)
+
+
+### Bug Fixes
+
+* **engine:** align revert, rollback and apply previews with what runs ([#279](https://github.com/substrate-systems/endstate/issues/279)) ([ae5bf92](https://github.com/substrate-systems/endstate/commit/ae5bf92032f87d1de9be02ac856461550162e593))
+
+## [2.35.6](https://github.com/substrate-systems/endstate/compare/v2.35.5...v2.35.6) (2026-12-20)
+
+
+### Bug Fixes
+
+* **engine:** make profile inspect, linked homes, revert and scheduled runs work on Linux desktops ([#274](https://github.com/substrate-systems/endstate/issues/274)) ([1b5c7a8](https://github.com/substrate-systems/endstate/commit/1b5c7a8193fa10f90f7b8404100e1aec3afcfb53))
+
+## [2.35.5](https://github.com/substrate-systems/endstate/compare/v2.35.4...v2.35.5) (2026-12-20)
+
+
+### Bug Fixes
+
+* **engine:** stop capturing and restoring ~/.gitconfig in the apps.git module ([#267](https://github.com/substrate-systems/endstate/issues/267)) ([82dc03a](https://github.com/substrate-systems/endstate/commit/82dc03a2e7f3287a983f446c54f3993842b3af14))
+
+## [2.35.4](https://github.com/substrate-systems/endstate/compare/v2.35.3...v2.35.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* **engine:** refuse a link inside a catalogue tree when bootstrap copies it ([#265](https://github.com/substrate-systems/endstate/issues/265)) ([cd74cfa](https://github.com/substrate-systems/endstate/commit/cd74cfa99f78ea171b8c3e407dbba51e82317001))
+
+## [2.35.3](https://github.com/substrate-systems/endstate/compare/v2.35.2...v2.35.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **engine:** report an unreadable module directory and check a verify restore filter against the full catalog on every run ([#261](https://github.com/substrate-systems/endstate/issues/261)) ([ebaa265](https://github.com/substrate-systems/endstate/commit/ebaa265babd117dda6874afcc04e3d8971771bd9))
+
+## [2.35.2](https://github.com/substrate-systems/endstate/compare/v2.35.1...v2.35.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **engine:** report an unreadable module file and a verify restore filter that names no module ([#259](https://github.com/substrate-systems/endstate/issues/259)) ([e72c77e](https://github.com/substrate-systems/endstate/commit/e72c77e07824c89b38086c5dc2c8473a6f179c0c))
+
+## [2.35.1](https://github.com/substrate-systems/endstate/compare/v2.35.0...v2.35.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **engine:** keep chosen skips complete and let verify follow the scope of a setup ([#256](https://github.com/substrate-systems/endstate/issues/256)) ([f19c878](https://github.com/substrate-systems/endstate/commit/f19c8786c2d4251ec311d6adb1f0fcdddb282b26))
+
+## [2.35.0](https://github.com/substrate-systems/endstate/compare/v2.34.0...v2.35.0) (2026-12-17)
+
+
+### Features
+
+* map applications across systems and restore portable settings ([#220](https://github.com/substrate-systems/endstate/issues/220)) ([7b83c7a](https://github.com/substrate-systems/endstate/commit/7b83c7a18596a15dffa148ab00b7c900a19ac1b6))
+
+## [2.34.0](https://github.com/substrate-systems/endstate/compare/v2.33.0...v2.34.0) (2026-12-14)
+
+
+### Features
+
+* **engine:** complete cross-OS transfer with Flatpak rollback and Linux catalogue data ([#252](https://github.com/substrate-systems/endstate/issues/252)) ([cdc2b32](https://github.com/substrate-systems/endstate/commit/cdc2b32ed0c041068dd9fc26e6a852a1ad94ded9))
+
+
+### Bug Fixes
+
+* **nix:** write git settings with the current home-manager option ([#254](https://github.com/substrate-systems/endstate/issues/254)) ([f432551](https://github.com/substrate-systems/endstate/commit/f432551e51689dc4e00ff9b8a5c61de6b4dc05c0))
+
+## [2.33.0](https://github.com/substrate-systems/endstate/compare/v2.32.1...v2.33.0) (2026-12-13)
+
+
+### Features
+
+* **engine:** apply a manifest on any OS through per-OS catalogue entries ([#250](https://github.com/substrate-systems/endstate/issues/250)) ([3455bce](https://github.com/substrate-systems/endstate/commit/3455bce52e846d6aaa72ab10c725970797c5873d))
+
+## [2.32.1](https://github.com/Artexis10/endstate/compare/v2.32.0...v2.32.1) (2026-10-24)
+
+
+### Bug Fixes
+
+* **deps:** patch x/crypto and cryptography security advisories ([#241](https://github.com/Artexis10/endstate/issues/241)) ([2c01f46](https://github.com/Artexis10/endstate/commit/2c01f46b36a3835b2ca8cb2c5ebbca1c71770e70))
+
 ## [2.32.0](https://github.com/Artexis10/endstate/compare/v2.31.0...v2.32.0) (2026-10-19)
 
 

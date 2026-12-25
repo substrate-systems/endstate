@@ -102,7 +102,7 @@ func TestRunRevertUsesActiveValidationAuthorityForSemanticGenerationHistory(t *t
 		t.Fatalf("RunRevert() error = %+v", envErr)
 	}
 	result := got.(*RevertData)
-	if len(result.Results) != 1 || result.Results[0].Target != semanticTarget {
+	if len(result.Results) != 1 || result.Results[0].TargetPath != semanticTarget {
 		t.Fatalf("semantic revert result = %#v", result)
 	}
 	encoded, err := json.Marshal(result)
@@ -281,10 +281,10 @@ func TestRunRevertInterleavesGenerationAndLegacyMembersInReverseOrdinalOrder(t *
 			if registered {
 				wantCount = 3
 			}
-			if len(result.Results) != wantCount || result.Results[0].Target != legacyTarget || result.Results[len(result.Results)-1].Target != generationTarget {
+			if len(result.Results) != wantCount || result.Results[0].TargetPath != legacyTarget || result.Results[len(result.Results)-1].TargetPath != generationTarget {
 				t.Fatalf("reverse interleave = %+v", result.Results)
 			}
-			if registered && result.Results[1].Target != firstLegacyTarget {
+			if registered && result.Results[1].TargetPath != firstLegacyTarget {
 				t.Fatalf("multiple legacy order = %+v", result.Results)
 			}
 			if data, _ := os.ReadFile(legacyTarget); string(data) != "legacy-prior" {
@@ -301,8 +301,9 @@ func TestRunRevertInterleavesGenerationAndLegacyMembersInReverseOrdinalOrder(t *
 			if err := os.WriteFile(legacyTarget, []byte("user-edit-after-revert"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, secondErr := RunRevert(RevertFlags{}); secondErr == nil {
-				t.Fatal("consumed legacy journal was replayed")
+			second, secondErr := RunRevert(RevertFlags{})
+			if secondErr != nil || len(second.(*RevertData).Results) != 0 {
+				t.Fatalf("consumed legacy journal was replayed or failed: %+v, %+v", second, secondErr)
 			}
 			if data, _ := os.ReadFile(legacyTarget); string(data) != "user-edit-after-revert" {
 				t.Fatalf("second revert overwrote user edit = %q", data)
@@ -376,15 +377,28 @@ func TestRunRevertRetrySuppressesConsumedSyntheticJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Drift the older generation member so the first attempt consumes the
-	// newer synthetic journal and then fails before reverting generation state.
-	if err := os.WriteFile(generationTarget, []byte("generation-drift"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	// Edit the older generation member's target after the newer synthetic
+	// journal has been reverted. The revert checks every member before it changes
+	// anything, so an edit made before it starts is refused with nothing reverted.
+	// An edit made while it runs fails the first attempt after it consumed the
+	// newer journal and before it reverted generation state, which is the state
+	// this test needs to retry from.
 	originalRoot := resolveRepoRootFn
 	resolveRepoRootFn = func() string { return repoRoot }
 	t.Cleanup(func() { resolveRepoRootFn = originalRoot })
-	if _, envErr := RunRevert(RevertFlags{}); envErr == nil {
+	originalLegacyRevert := runDurableLegacyRevertFn
+	runDurableLegacyRevertFn = func(
+		journal *restore.Journal, backupDir, workRoot string, context *validationmode.Context, replaced *restore.RevertBackup,
+	) ([]restore.RevertResult, error) {
+		results, err := originalLegacyRevert(journal, backupDir, workRoot, context, replaced)
+		if err == nil {
+			err = os.WriteFile(generationTarget, []byte("generation-drift"), 0o600)
+		}
+		return results, err
+	}
+	_, firstErr := RunRevert(RevertFlags{})
+	runDurableLegacyRevertFn = originalLegacyRevert
+	if firstErr == nil {
 		t.Fatal("generation drift did not fail first revert")
 	}
 	if data, err := os.ReadFile(legacyTarget); err != nil || string(data) != "legacy-prior" {
@@ -399,7 +413,7 @@ func TestRunRevertRetrySuppressesConsumedSyntheticJournal(t *testing.T) {
 		t.Fatalf("retry RunRevert: %+v", envErr)
 	}
 	result := got.(*RevertData)
-	if len(result.Results) != 1 || result.Results[0].Target != generationTarget {
+	if len(result.Results) != 1 || result.Results[0].TargetPath != generationTarget {
 		t.Fatalf("retry history selection = %+v", result.Results)
 	}
 	if data, err := os.ReadFile(generationTarget); err != nil || string(data) != "generation-prior" {
@@ -415,7 +429,7 @@ func TestEmitConfigRevertResultsUsesContractedRestoreLifecycle(t *testing.T) {
 		{Target: "restored-target", Action: "reverted"},
 		{Target: "deleted-target", Action: "deleted"},
 		{Target: "skipped-target", Action: "skipped"},
-	}, false)
+	}, nil, false, false)
 	lines := bytes.Split(bytes.TrimSpace(buffer.Bytes()), []byte("\n"))
 	if len(lines) != 5 {
 		t.Fatalf("events = %s", buffer.String())
@@ -433,7 +447,7 @@ func TestEmitConfigRevertResultsUsesContractedRestoreLifecycle(t *testing.T) {
 	}
 
 	buffer.Reset()
-	emitConfigRevertResults(emitter, nil, true)
+	emitConfigRevertResults(emitter, nil, nil, true, false)
 	var summary map[string]any
 	if err := json.Unmarshal(bytes.TrimSpace(buffer.Bytes()), &summary); err != nil {
 		t.Fatal(err)
@@ -479,7 +493,7 @@ func TestRunRevertEmitsCompletedLegacyResultsBeforeFailure(t *testing.T) {
 	newRevertEmitterFn = func(runID string, jsonl bool) *events.Emitter {
 		return events.NewEmitterWithWriter(runID, jsonl, buffer)
 	}
-	runDurableLegacyRevertFn = func(*restore.Journal, string, string, *validationmode.Context) ([]restore.RevertResult, error) {
+	runDurableLegacyRevertFn = func(*restore.Journal, string, string, *validationmode.Context, *restore.RevertBackup) ([]restore.RevertResult, error) {
 		return []restore.RevertResult{{Target: "completed-target", Action: "reverted"}}, errors.New("later entry failed")
 	}
 	t.Cleanup(func() {
@@ -547,7 +561,7 @@ func TestDurableLegacyRevertCompletionClosesCrashBeforeConsumptionWindow(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := restore.RunRevertDurable(journal, "", workRoot); err != nil {
+	if _, err := restore.RunRevertDurableWithValidation(journal, "", workRoot, nil, testReplacedBackup(t)); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate process death before MarkLegacyMemberReverted.
@@ -572,7 +586,7 @@ func TestDurableLegacyRevertCompletionClosesCrashBeforeConsumptionWindow(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := restore.RunRevertDurable(journal, "", workRoot); err != nil {
+	if _, err := restore.RunRevertDurableWithValidation(journal, "", workRoot, nil, testReplacedBackup(t)); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != "post-crash-user-edit" {
@@ -662,7 +676,7 @@ func TestRunRevertChoosesNewerStandaloneLegacyJournalBeforeOlderStoreRun(t *test
 		t.Fatalf("RunRevert: %+v", envErr)
 	}
 	result := got.(*RevertData)
-	if len(result.Results) != 1 || result.Results[0].Target != legacyTarget {
+	if len(result.Results) != 1 || result.Results[0].TargetPath != legacyTarget {
 		t.Fatalf("newest history selection = %+v", result.Results)
 	}
 	if data, _ := os.ReadFile(legacyTarget); string(data) != "legacy-prior" {
@@ -746,7 +760,7 @@ func TestRunRevertChoosesNewerStandaloneLegacyJournalBeforeOlderStoreRun(t *test
 		t.Fatalf("second RunRevert: %+v", envErr)
 	}
 	result = got.(*RevertData)
-	if len(result.Results) != 1 || result.Results[0].Target != generationTarget {
+	if len(result.Results) != 1 || result.Results[0].TargetPath != generationTarget {
 		t.Fatalf("next active history selection = %+v", result.Results)
 	}
 	if data, err := os.ReadFile(generationTarget); err != nil || string(data) != "generation-prior" {

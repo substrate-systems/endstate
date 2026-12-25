@@ -18,8 +18,7 @@
   },
 
   "verify": [
-    // Gajim creates settings.sqlite on first run; its presence confirms a real profile
-    { "type": "file-exists", "path": "%APPDATA%\\Gajim\\settings.sqlite" }
+    { "type": "file-exists", "path": "%APPDATA%\\Gajim" }
   ],
 
   "restore": [
@@ -27,13 +26,6 @@
       "type": "copy",
       "source": "./payload/apps/gajim/shortcuts.json",
       "target": "%APPDATA%\\Gajim\\shortcuts.json",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/gajim/pluginsconfig",
-      "target": "%APPDATA%\\Gajim\\pluginsconfig",
       "backup": true,
       "optional": true
     },
@@ -50,8 +42,6 @@
     "files": [
       // Keyboard shortcut overrides (CONFIG, plain JSON)
       { "source": "%APPDATA%\\Gajim\\shortcuts.json", "dest": "apps/gajim/shortcuts.json", "optional": true },
-      // Per-plugin configuration (CONFIG)
-      { "source": "%APPDATA%\\Gajim\\pluginsconfig", "dest": "apps/gajim/pluginsconfig", "optional": true },
       // User-authored UI themes (CONFIG)
       { "source": "%APPDATA%\\Gajim\\theme", "dest": "apps/gajim/theme", "optional": true }
     ],
@@ -82,11 +72,13 @@
     "files": [
       "%APPDATA%\\Gajim\\settings.sqlite",
       "%APPDATA%\\Gajim\\logs.db",
-      "%APPDATA%\\Gajim\\cert_store"
+      "%APPDATA%\\Gajim\\cert_store",
+      // The options of every plug-in, also passwords
+      "%APPDATA%\\Gajim\\pluginsconfig"
     ],
-    "warning": "settings.sqlite holds account configuration and can contain PLAINTEXT account passwords when the OS keyring is unavailable; logs.db is the private message-history database; cert_store holds TLS trust material. These MUST NOT be auto-captured or auto-restored. Re-add accounts and re-enter passwords after restore.",
+    "warning": "settings.sqlite holds the accounts, and it holds their passwords in plain text when the system has no keyring. pluginsconfig holds the options of the plug-ins, and a plug-in can keep a login there. logs.db holds the messages, and cert_store holds certificates. None of them is captured or restored. Add the accounts and set the plug-ins again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Gajim's portable, credential-free preferences only: keyboard shortcuts (shortcuts.json), per-plugin configuration (pluginsconfig\\), and user themes (theme\\) under %APPDATA%\\Gajim. The main settings.sqlite is deliberately EXCLUDED because it can store plaintext account passwords when no keyring is present; the logs.db chat history, cache.db, avatar/thumbnail caches, downloaded plugins, and cert_store are also excluded. Accounts must be re-added after restore. Confidence: high - paths confirmed from Gajim's own configpaths.py source (CONFIG/DATA/CACHE all resolve to %APPDATA%\\Gajim on Windows)."
+  "notes": "Captures the keyboard shortcuts (shortcuts.json) and the themes (theme) of Gajim from %APPDATA%\\Gajim. The options and the accounts (settings.sqlite) are not captured, because the file holds the passwords of the accounts in plain text when the system has no keyring. The options of the plug-ins (pluginsconfig) are not captured, because a plug-in keeps what it likes there, also a login. The chat history (logs.db), the certificates (cert_store), the caches and the downloaded plug-ins are never captured. Add the accounts and set the options again on a new PC. Confidence: high - Gajim source (configpaths.py, gajimplugin.py)."
 }

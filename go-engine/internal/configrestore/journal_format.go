@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 )
 
 const (
@@ -61,8 +63,11 @@ type journalIntentDisk struct {
 }
 
 func newJournalIntentDisk(lineage JournalLineage, actions []JournalAction, validations []JournalValidation) (journalIntentDisk, []byte, error) {
+	if err := validateMappedJournalTransfers(lineage, actions, validations); err != nil {
+		return journalIntentDisk{}, nil, err
+	}
 	identity := journalIntentIdentity{
-		Format: journalIntentFormat, Version: journalFormatVersion, State: JournalPending,
+		Format: journalIntentFormat, Version: journalIntentVersion(actions), State: JournalPending,
 		Lineage: cloneJournalLineage(lineage), Actions: cloneJournalActions(actions),
 		Validations:      append([]JournalValidation{}, validations...),
 		ValidationStatus: ValidationPending, RollbackOutcome: RollbackNotAttempted,
@@ -85,6 +90,35 @@ func newJournalIntentDisk(lineage JournalLineage, actions []JournalAction, valid
 	return disk, append(encoded, '\n'), nil
 }
 
+// Only desktop-bearing intents use v2 or later; old action encodings stay
+// unchanged. Version 3 marks an intent that holds a non-boolean value or a
+// nested group, so an engine that knows neither refuses it by its header.
+func journalIntentVersion(actions []JournalAction) int {
+	version := 1
+	for _, action := range actions {
+		if action.Kind != ActionDesktopValue {
+			continue
+		}
+		version = 2
+		if journalActionNeedsVersion3(action) {
+			return 3
+		}
+	}
+	return version
+}
+
+func journalActionNeedsVersion3(action JournalAction) bool {
+	if action.DesktopTarget != nil && (action.DesktopTarget.Type != "boolean" || len(action.DesktopTarget.Subgroups) > 0) {
+		return true
+	}
+	for _, state := range []*desktopsettings.Value{action.Prior.Desktop, action.Desired.Desktop} {
+		if state != nil && state.Type != "boolean" {
+			return true
+		}
+	}
+	return false
+}
+
 func decodeJournalIntent(data []byte) (journalIntentDisk, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -95,7 +129,7 @@ func decodeJournalIntent(data []byte) (journalIntentDisk, error) {
 	if err := ensureJSONEOF(decoder); err != nil {
 		return journalIntentDisk{}, err
 	}
-	if disk.Format != journalIntentFormat || disk.Version != journalFormatVersion || disk.State != JournalPending ||
+	if disk.Format != journalIntentFormat || (disk.Version < 1 || disk.Version > 3) || disk.State != JournalPending ||
 		disk.ValidationStatus != ValidationPending || disk.RollbackOutcome != RollbackNotAttempted {
 		return journalIntentDisk{}, fmt.Errorf("unsupported or inconsistent journal intent header")
 	}

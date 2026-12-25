@@ -106,11 +106,8 @@ func TestDriversFor_Windows(t *testing.T) {
 
 func TestDriversFor_Linux(t *testing.T) {
 	got := driversFor("linux")
-	if len(got) != 1 {
-		t.Fatalf("driversFor(linux) = %v, want [nix]", got)
-	}
-	if got[0] != "nix" {
-		t.Errorf("driversFor(linux)[0] = %q, want nix", got[0])
+	if len(got) != 2 || got[0] != "nix" || got[1] != "flatpak" {
+		t.Fatalf("driversFor(linux) = %v, want [nix flatpak]", got)
 	}
 }
 

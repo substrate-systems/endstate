@@ -43,7 +43,7 @@ func planUnsupportedDriverApply(apps []manifest.App, emitter *events.Emitter) []
 			ID: app.ID, Ref: refPtrOrNil(ref), Driver: driverName, Name: name,
 			Status: driver.StatusSkipped, Reason: driver.ReasonFiltered, Message: message,
 		})
-		emitter.EmitItem(brewEventID(app.ID, ref), driverName, driver.StatusSkipped, driver.ReasonFiltered, message, name)
+		emitter.EmitPackage(brewEventID(app.ID, ref), driverName, driver.StatusSkipped, driver.ReasonFiltered, message, name)
 	}
 	return actions
 }
@@ -54,9 +54,9 @@ func planUnsupportedDrivers(apps []manifest.App, emitter *events.Emitter) []plan
 		driverName, ref, name, message := unsupportedDriverDetails(app)
 		actions = append(actions, planner.PlanAction{
 			Type: "app", ID: app.ID, Ref: ref, Driver: driverName,
-			CurrentStatus: driver.StatusSkipped, PlannedAction: "skip", DisplayName: name, Message: message,
+			CurrentStatus: driver.StatusSkipped, PlannedAction: "skip", DisplayName: name, Reason: driver.ReasonFiltered, Message: message,
 		})
-		emitter.EmitItem(brewEventID(app.ID, ref), driverName, driver.StatusSkipped, driver.ReasonFiltered, message, name)
+		emitter.EmitPackage(brewEventID(app.ID, ref), driverName, driver.StatusSkipped, driver.ReasonFiltered, message, name)
 	}
 	return actions
 }
@@ -69,7 +69,7 @@ func verifyUnsupportedDrivers(apps []manifest.App, emitter *events.Emitter) []Ve
 			Type: "app", ID: app.ID, Ref: ref, Driver: driverName, Name: name,
 			Status: driver.StatusSkipped, Reason: driver.ReasonFiltered, Message: message,
 		})
-		emitter.EmitItem(brewEventID(app.ID, ref), driverName, driver.StatusSkipped, driver.ReasonFiltered, message, name)
+		emitter.EmitPackage(brewEventID(app.ID, ref), driverName, driver.StatusSkipped, driver.ReasonFiltered, message, name)
 	}
 	return items
 }

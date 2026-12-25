@@ -168,5 +168,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures POSIX shell startup files from the home directory (~ == %USERPROFILE%): Bash (.bashrc, .bash_profile, .bash_login, .bash_logout, .bash_aliases, .aliases), shell-agnostic (.profile, .inputrc), and Zsh (.zshenv, .zprofile, .zshrc, .zlogin, .zlogout). Shells install via Git for Windows / MSYS2 / Cygwin (no standalone winget id). Command history files are explicitly excluded as they may contain plaintext secrets. Confidence: high - dotfile names are stable POSIX/Bash/Zsh conventions confirmed by official Zsh docs and multiple independent sources."
+  "notes": "Captures POSIX shell startup files from the home directory (~ == %USERPROFILE%): Bash (.bashrc, .bash_profile, .bash_login, .bash_logout, .bash_aliases, .aliases), shell-agnostic (.profile, .inputrc), and Zsh (.zshenv, .zprofile, .zshrc, .zlogin, .zlogout). Shells install via Git for Windows / MSYS2 / Cygwin (no standalone winget id). Command history files are explicitly excluded as they may contain plaintext secrets. A login that you type into one of these start files, for example with export, is saved as it is. Confidence: high - dotfile names are stable POSIX/Bash/Zsh conventions confirmed by official Zsh docs and multiple independent sources."
 }

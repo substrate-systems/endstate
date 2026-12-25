@@ -11,11 +11,16 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
+
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
+	"github.com/Artexis10/endstate/go-engine/internal/settingscodec"
 )
 
 const (
 	DiagnosticInvalidJSON                = "invalid_json"
+	DiagnosticUnreadableModule           = "unreadable_module"
 	DiagnosticDuplicateModuleID          = "duplicate_module_id"
 	DiagnosticSchemaVersionRequired      = "module_schema_version_required"
 	DiagnosticUnsupportedSchema          = "unsupported_module_schema"
@@ -88,6 +93,14 @@ func validationError(mod *Module, filePath, code, format string, args ...any) er
 
 func validateModuleV2(mod *Module, filePath string) error {
 	schemaVersion := mod.EffectiveSchemaVersion()
+	if mod.Capture != nil && len(mod.Capture.DesktopValues) > 0 {
+		return validationError(mod, filePath, DiagnosticInvalidValidation, "desktop capture requires an authored generation")
+	}
+	for _, restore := range mod.Restore {
+		if restore.Type == "desktop-value" || restore.Desktop != nil {
+			return validationError(mod, filePath, DiagnosticInvalidValidation, "desktop restore requires an authored generation")
+		}
+	}
 	if schemaVersion != 1 && schemaVersion != 2 {
 		return validationError(mod, filePath, DiagnosticUnsupportedSchema, "moduleSchemaVersion %d is not supported", schemaVersion)
 	}
@@ -114,7 +127,17 @@ func validateModuleV2(mod *Module, filePath string) error {
 			return validationError(mod, filePath, DiagnosticDuplicateID, "duplicate instance detector id %q", detector.ID)
 		}
 		detectorIDs[detector.ID] = struct{}{}
+		if detector.Type != "desktop" && detector.Desktop != nil {
+			return validationError(mod, filePath, DiagnosticInvalidDetector, "non-desktop detector has desktop target")
+		}
 		switch detector.Type {
+		case "desktop":
+			if mod.SourceSchemaVersion != 3 || mod.Platform != "linux" || mod.Realization != "endstate-restore" || detector.Desktop == nil || detector.Glob != "" || detector.VersionPattern != "" {
+				return validationError(mod, filePath, DiagnosticInvalidDetector, "desktop detector requires schema-v3 Linux endstate-restore target")
+			}
+			if err := detector.Desktop.Validate(); err != nil {
+				return validationError(mod, filePath, DiagnosticInvalidDetector, "desktop detector: %v", err)
+			}
 		case "package":
 			if detector.Glob != "" || detector.VersionPattern != "" {
 				return validationError(mod, filePath, DiagnosticInvalidDetector, "package detector %q cannot declare glob or versionPattern", detector.ID)
@@ -123,7 +146,11 @@ func validateModuleV2(mod *Module, filePath string) error {
 			if strings.TrimSpace(detector.Glob) == "" {
 				return validationError(mod, filePath, DiagnosticInvalidDetector, "path detector %q requires glob", detector.ID)
 			}
-			if err := validateTemplatePlaceholders(detector.Glob); err != nil {
+			validateGlob := validateTemplatePlaceholders
+			if mod.SourceSchemaVersion == 3 {
+				validateGlob = func(value string) error { return validateModuleHostPath(mod, value) }
+			}
+			if err := validateGlob(detector.Glob); err != nil {
 				return validationError(mod, filePath, DiagnosticInvalidPlaceholder, "path detector %q glob: %v", detector.ID, err)
 			}
 			if hasTraversal(detector.Glob) {
@@ -204,10 +231,16 @@ func validateConfigSet(mod *Module, filePath string, set *ConfigSetDef) error {
 }
 
 func validateGenerationPaths(mod *Module, filePath, setID string, generation *GenerationDef) error {
+	if err := validateDesktopGeneration(mod, generation); err != nil {
+		return validationError(mod, filePath, DiagnosticInvalidValidation, "desktop generation: %v", err)
+	}
 	if generation.Capture != nil {
 		for index, captureFile := range generation.Capture.Files {
-			if err := validateHostTemplatePath(captureFile.Source); err != nil {
+			if err := validateModuleHostPath(mod, captureFile.Source); err != nil {
 				return validationError(mod, filePath, DiagnosticCodeForPathError(err), "config set %q generation %q capture.files[%d].source: %v", setID, generation.ID, index, err)
+			}
+			if err := validateNotDconfDatabase(mod, captureFile.Source); err != nil {
+				return validationError(mod, filePath, DiagnosticUnsafePath, "config set %q generation %q capture.files[%d].source: %v", setID, generation.ID, index, err)
 			}
 			if err := validatePortablePath(captureFile.Dest); err != nil {
 				return validationError(mod, filePath, DiagnosticCodeForPathError(err), "config set %q generation %q capture.files[%d].dest: %v", setID, generation.ID, index, err)
@@ -226,8 +259,11 @@ func validateGenerationPaths(mod *Module, filePath, setID string, generation *Ge
 			}
 		}
 		if restore.Target != "" {
-			if err := validateHostTemplatePath(restore.Target); err != nil {
+			if err := validateModuleHostPath(mod, restore.Target); err != nil {
 				return validationError(mod, filePath, DiagnosticCodeForPathError(err), "config set %q generation %q restore[%d].target: %v", setID, generation.ID, index, err)
+			}
+			if err := validateNotDconfDatabase(mod, restore.Target); err != nil {
+				return validationError(mod, filePath, DiagnosticUnsafePath, "config set %q generation %q restore[%d].target: %v", setID, generation.ID, index, err)
 			}
 		}
 	}
@@ -238,6 +274,17 @@ func validateGenerationPaths(mod *Module, filePath, setID string, generation *Ge
 				code = validationDiagnosticCode(validation.Type)
 			}
 			return validationError(mod, filePath, code, "config set %q generation %q validate[%d]: %v", setID, generation.ID, index, err)
+		}
+		if validation.Type == "settings-codec" {
+			matches := 0
+			for _, restore := range generation.Restore {
+				if filepath.ToSlash(filepath.Clean(restore.Source)) == filepath.ToSlash(filepath.Clean(validation.Path)) && restore.Type == "copy" && settingscodec.TargetSupported(validation.Codec, restore.Target) && validation.Optional == restore.Optional {
+					matches++
+				}
+			}
+			if matches != 1 {
+				return validationError(mod, filePath, DiagnosticInvalidValidation, "settings-codec validation must identify one reviewed copy target with matching optionality")
+			}
 		}
 	}
 	return nil
@@ -449,7 +496,14 @@ func validateValidation(validation ValidationDef) error {
 	if err := validateStagingPath(validation.Path); err != nil {
 		return err
 	}
+	if validation.Type != "settings-codec" && (validation.Codec != "" || validation.Optional) {
+		return fmt.Errorf("codec and optional are reserved for settings-codec validation")
+	}
 	switch validation.Type {
+	case "settings-codec":
+		if !settingscodec.Validates(validation.Codec) || validation.JSONPath != "" || validation.Section != "" || validation.Key != "" {
+			return fmt.Errorf("settings-codec validation requires a rejecting codec and no foreign fields")
+		}
 	case "file-exists", "json-parse", "ini-parse":
 	case "json-path-exists":
 		if validation.JSONPath == "" {
@@ -473,7 +527,7 @@ func validateValidation(validation ValidationDef) error {
 
 func validationDiagnosticCode(validationType string) string {
 	switch validationType {
-	case "file-exists", "json-parse", "json-path-exists", "ini-parse", "ini-key-exists":
+	case "file-exists", "json-parse", "json-path-exists", "ini-parse", "ini-key-exists", "settings-codec":
 		return DiagnosticInvalidValidation
 	default:
 		return DiagnosticUnknownValidation
@@ -539,6 +593,35 @@ func validateTemplatePlaceholders(value string) error {
 		return &pathValidationError{code: DiagnosticInvalidPlaceholder, detail: "placeholder syntax is malformed"}
 	}
 	return nil
+}
+
+// validateNotDconfDatabase refuses a Linux capture source or restore target that
+// is the dconf user database or a directory above it. The session's dconf writer
+// undoes such a restore, so GNOME settings travel as values, never as whole
+// databases. It judges the authored path in a fixed Linux environment, so a
+// module is valid or not whatever host loads it. A Linux variant authors only
+// engine coordinates (${instance.root} is rejected before this check), so every
+// path resolves. A custom XDG_CONFIG_HOME moves the host's real database, so a
+// path that covers only that one passes here. Plan time still collides a restore
+// target with a planned desktop value there; a capture source gets no such check.
+func validateNotDconfDatabase(mod *Module, authored string) error {
+	if mod.Platform != "linux" {
+		return nil
+	}
+	if configtarget.AuthoredPathCoversDesktopDatabase(authored) {
+		return fmt.Errorf("%q covers the dconf user database; capture and restore GNOME settings as desktop values", authored)
+	}
+	return nil
+}
+
+func validateModuleHostPath(mod *Module, value string) error {
+	if mod.SourceSchemaVersion == 3 {
+		if err := config.ValidateEnginePath(value, mod.Platform); err != nil {
+			return &pathValidationError{code: DiagnosticUnsafePath, detail: err.Error()}
+		}
+		return nil
+	}
+	return validateHostTemplatePath(value)
 }
 
 func validateHostTemplatePath(path string) error {

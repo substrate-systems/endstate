@@ -1,7 +1,7 @@
 {
   // Config Module: Deluge
-  // Provides verify/restore/capture configuration for the Deluge BitTorrent client
-  // Curated module - captures user/daemon preferences, excludes credentials and torrent session state
+  // Captures the console and AutoAdd settings of the Deluge BitTorrent client. The other settings
+  // can hold passwords and are not captured, and neither is the torrent session state.
 
   "id": "apps.deluge",
   "displayName": "Deluge",
@@ -17,39 +17,15 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\deluge\\core.conf" }
+    { "type": "file-exists", "path": "%APPDATA%\\deluge" }
   ],
 
   "restore": [
-    {
-      // Core daemon / torrent preferences (download paths, limits, queue settings)
-      "type": "copy",
-      "source": "./payload/apps/deluge/core.conf",
-      "target": "%APPDATA%\\deluge\\core.conf",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // GTK3 desktop UI preferences (columns, window geometry, classic mode)
-      "type": "copy",
-      "source": "./payload/apps/deluge/gtk3ui.conf",
-      "target": "%APPDATA%\\deluge\\gtk3ui.conf",
-      "backup": true,
-      "optional": true
-    },
     {
       // Console UI preferences
       "type": "copy",
       "source": "./payload/apps/deluge/console.conf",
       "target": "%APPDATA%\\deluge\\console.conf",
-      "backup": true,
-      "optional": true
-    },
-    {
-      // Label plugin configuration
-      "type": "copy",
-      "source": "./payload/apps/deluge/label.conf",
-      "target": "%APPDATA%\\deluge\\label.conf",
       "backup": true,
       "optional": true
     },
@@ -65,34 +41,8 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\deluge\\core.conf", "dest": "apps/deluge/core.conf", "optional": true },
-      { "source": "%APPDATA%\\deluge\\gtk3ui.conf", "dest": "apps/deluge/gtk3ui.conf", "optional": true },
       { "source": "%APPDATA%\\deluge\\console.conf", "dest": "apps/deluge/console.conf", "optional": true },
-      { "source": "%APPDATA%\\deluge\\label.conf", "dest": "apps/deluge/label.conf", "optional": true },
       { "source": "%APPDATA%\\deluge\\autoadd.conf", "dest": "apps/deluge/autoadd.conf", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Credentials - daemon auth (plaintext user:pass:level) and connection list
-      "**\\auth",
-      "**\\hostlist.conf",
-      // Web UI config holds hashed password (pwd_sha1/pwd_salt) - never capture
-      "**\\web.conf",
-      // Private keys / certificates for the daemon TLS interface
-      "**\\ssl\\**",
-      // Torrent session state, resume data, and the .torrent store (large, machine-specific, non-portable)
-      "**\\state\\**",
-      "**\\*.fastresume",
-      "**\\session.state",
-      "**\\torrents.state",
-      // Runtime / cache / transient
-      "**\\ipc\\**",
-      "**\\icons\\**",
-      "**\\plugins\\**",
-      "**\\*.log",
-      "**\\*.log.*",
-      "**\\deluged.pid",
-      "**\\*.tmp",
-      "**\\*.bak"
     ]
   },
 
@@ -101,12 +51,15 @@
       "%APPDATA%\\deluge\\auth",
       "%APPDATA%\\deluge\\hostlist.conf",
       "%APPDATA%\\deluge\\web.conf",
+      "%APPDATA%\\deluge\\core.conf",
+      "%APPDATA%\\deluge\\gtk3ui.conf",
+      "%APPDATA%\\deluge\\label.conf",
       "%APPDATA%\\deluge\\ssl\\daemon.pkey",
       "%APPDATA%\\deluge\\ssl\\daemon.cert"
     ],
-    "warning": "The Deluge 'auth' file stores daemon credentials as plaintext username:password:level, hostlist.conf stores saved daemon connection credentials, and web.conf stores the hashed Web UI password (pwd_sha1/pwd_salt). These MUST NOT be auto-captured or restored - re-set passwords after restore.",
+    "warning": "auth and hostlist.conf hold the daemon logins, web.conf holds the hashed Web UI password, core.conf can hold the password of a proxy, gtk3ui.conf can hold the login of a daemon, and label.conf can hold a tracker address with its passkey. None of this is captured or restored. Set the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Deluge daemon/UI preferences (core.conf, gtk3ui.conf, console.conf) and label/autoadd plugin configs from %APPDATA%\\deluge\\. Excludes credentials (auth, hostlist.conf, web.conf), TLS private keys (ssl/), and torrent session/resume state (state/, *.fastresume, *.state) which are large and non-portable. Confidence: high - config directory %APPDATA%\\deluge\\ and file roles (core.conf, web.conf pwd_sha1/pwd_salt, auth plaintext, hostlist.conf) confirmed by official Deluge FAQ/docs and multiple independent sources."
+  "notes": "Captures the console UI settings (console.conf) and the watch-folder rules (autoadd.conf) of Deluge from %APPDATA%\\deluge. core.conf, gtk3ui.conf, label.conf, web.conf, auth and hostlist.conf can hold passwords, so they are not captured: set the options again on a new PC. TLS keys and the torrent session state are not captured."
 }

@@ -1,8 +1,6 @@
 {
   // Config Module: WireGuard
-  // Provides verify/restore/capture configuration for WireGuard (VPN)
-  // SENSITIVE: Tunnel configs contain private keys - warn-only restorer
-  // Curated module - captures tunnel configuration files
+  // Install-only: a tunnel file holds a private key
 
   "id": "apps.wireguard",
   "displayName": "WireGuard",
@@ -15,31 +13,25 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "C:\\Program Files\\WireGuard\\wireguard.exe" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\WireGuard\\wireguard.exe" }
   ],
 
   "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\WireGuard\\wireguard.exe.config", "dest": "apps/wireguard/wireguard.exe.config", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\*.log",
-      "**\\*.conf",
-      "**\\log.bin"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
-      "%APPDATA%\\WireGuard\\*.conf"
+      "%APPDATA%\\WireGuard\\*.conf",
+      "%ProgramFiles%\\WireGuard\\Data"
     ],
-    "warning": "WireGuard tunnel configuration files (*.conf) contain PRIVATE KEYS. These MUST NEVER be auto-captured or auto-restored. Tunnel configs must be manually managed and securely transferred.",
+    "warning": "A WireGuard tunnel holds a private key. No tunnel is captured or restored. Export the tunnels in WireGuard and move them yourself.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures WireGuard application config only. Tunnel configuration files (*.conf) are EXCLUDED from capture and restore because they contain private keys. Tunnel configs must be manually and securely managed. Config at %APPDATA%\\WireGuard\\.",
+  "notes": "Install-only. WireGuard for Windows keeps its tunnels in %ProgramFiles%\\WireGuard\\Data, encrypted for one PC, and its options in HKLM\\Software\\WireGuard, which needs administrator rights. A tunnel holds a private key, so the module captures none of them. Export the tunnels in WireGuard and import them on a new PC. Confidence: high - WireGuard for Windows documentation (docs/enterprise.md and docs/adminregistry.md).",
 
   "curation": {
     "seed": {

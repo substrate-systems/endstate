@@ -71,7 +71,51 @@ The bundle freezes source identity and bytes. The current trusted catalog suppli
 }
 ```
 
+A folder entry can name the files that travel with `includeGlobs`, for example
+`["*.lua", "colors\\*.toml"]`. Every other file of the folder stays behind. Use
+it for each folder in which people keep scripts or plug-ins, because a script
+can write a login into any file beside itself. The field works in the same way
+in `capture.files` of a schema-v1 module.
+
 Generation-relative `source`, `dest`, and validation paths are portable paths. They must be clean, relative, and contained. Host destinations may use the existing environment-variable allowlist or `${instance.*}` placeholders supported by the engine.
+
+## Platform host coordinates
+
+Schema-v3 modules declare executable settings under `platforms.windows`,
+`platforms.linux`, or `platforms.darwin`. Each variant declares its realization
+strategy and uses engine coordinates for host paths.
+
+| Coordinate | Platforms | Root |
+| --- | --- | --- |
+| `${home}` | Windows, Linux, Darwin | The current user's home directory |
+| `${xdg.config}` | Linux, Darwin | Absolute `XDG_CONFIG_HOME`, otherwise `${home}/.config` |
+| `${xdg.data}` | Linux, Darwin | Absolute `XDG_DATA_HOME`, otherwise `${home}/.local/share` |
+| `${xdg.state}` | Linux, Darwin | Absolute `XDG_STATE_HOME`, otherwise `${home}/.local/state` |
+| `${xdg.cache}` | Linux, Darwin | Absolute `XDG_CACHE_HOME`, otherwise `${home}/.cache` |
+| `${windows.appdata}` | Windows | `APPDATA`, otherwise `${home}/AppData/Roaming` |
+| `${windows.localAppData}` | Windows | `LOCALAPPDATA`, otherwise `${home}/AppData/Local` |
+| `${darwin.applicationSupport}` | Darwin | `${home}/Library/Application Support` |
+
+XDG roots follow POSIX absolute-path rules. The engine ignores relative values
+and preserves spaces in valid roots. These defaults belong to the engine;
+authors do not embed shell fallback expressions.
+
+A host path starts with one coordinate, followed by a separator and its suffix.
+For example, `${xdg.config}/example/preferences.json` names a Linux settings
+file. The coordinate alone is also valid. Path detectors may place supported
+glob syntax in the suffix. Resolved root characters remain literal.
+
+The engine rejects unknown or wrong-platform coordinates, parent traversal,
+nested expansion, command substitution, backticks, and shell fallback syntax.
+Resolution cleans the path beneath its coordinate root. Capture and restore
+then apply their containment, symlink, and secret checks. Portable payload and
+validation paths remain relative; a host coordinate does not relax those rules.
+
+Validation mode redirects these coordinates into disposable roots. It retains
+the original detector coordinate and host roots to detect writes outside the
+sandbox. Frozen generation fixtures bind capture and restore declarations by
+their exact declaration coordinates and content hash. A platform projection
+does not waive generation validation or migration assertions.
 
 ## Instance detectors
 
@@ -164,6 +208,8 @@ Each migration edge needs validation, and the target generation needs final vali
 - `json-parse`, `json-path-exists`
 - `ini-parse`, `ini-key-exists`
 
+A check applies to a file that the save holds. A capture leaves out an optional file that the source computer does not have, and a save of an earlier release can hold other files than one of today, so a direct restore passes over the check for a file that is not in the save. A migration edge has to make its output, so its checks and those after it are for every file.
+
 Migration runs only in a disposable staging tree. The source bundle is immutable, every edge is validated in order, and target files are not touched until staging and transaction preflight succeed.
 
 ## Stable IDs and released fingerprints
@@ -191,6 +237,8 @@ Otherwise introduce a new generation ID and an explicit forward migration.
 For each generation:
 
 - Every restore source must come from that generation's captured payload or from a declared migration output.
+- A top-level `file-exists` check for a settings file goes into a save only when the save holds that file. Name a file that the app always has.
+- When you retire a config set, add its reason to the exceptions of `catalog/former-targets.json` with `configSet`, so that a person with an older save reads why the settings stay behind.
 - Every validation path must map unambiguously through a restore declaration to a concrete target.
 - Preserve nested relative paths; do not collapse files to basenames.
 - Keep secrets, credentials, caches, logs, locks, machine-bound license files, and volatile databases excluded just as strictly as in schema v1.

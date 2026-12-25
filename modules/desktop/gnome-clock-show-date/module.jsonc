@@ -1,0 +1,60 @@
+// GNOME clock-show-date, a desktop value of the current user.
+//
+// The path is the directory that `gsettings list-schemas --print-paths` reports
+// for the schema, so the engine proves that the installed schema matches before it
+// touches dconf. The value is a display preference only: no account, history, device
+// or window-session state. The module declares no file, so it cannot name the dconf
+// database or a directory above it.
+//
+// The version range starts at the oldest release with a live acceptance run, GNOME 50.1
+// on Ubuntu 26.04.1 (22 December 2026). It has no upper bound, so that a desktop upgrade
+// keeps the captured setting. The engine proves
+// the schema, type, path, profile and locks at run time. Lower the start only with a new
+// acceptance run, and add an upper bound when a release changes the key.
+{
+  "moduleSchemaVersion": 3,
+  "id": "desktop.gnome-clock-show-date",
+  "displayName": "GNOME clock date",
+  "sensitivity": "low",
+  "platforms": {
+    "linux": {
+      "realization": "endstate-restore",
+      "config": {
+        "instanceDetectors": [
+          {
+            "id": "session",
+            "type": "desktop",
+            "desktop": {"schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "clock-show-date", "type": "boolean"}
+          }
+        ],
+        "sets": [
+          {
+            "id": "preferences",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "matches": [{"versionRange": ">=50"}],
+                "capture": {
+                  "desktopValues": [
+                    {
+                      "target": {"schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "clock-show-date", "type": "boolean"},
+                      "dest": "clock-show-date.json"
+                    }
+                  ]
+                },
+                "restore": [
+                  {
+                    "type": "desktop-value",
+                    "source": "clock-show-date.json",
+                    "desktop": {"schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "clock-show-date", "type": "boolean"}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,5 +1,8 @@
 {
   // Config Module: Microsoft PowerToys
+  // Captures the settings of the PowerToys modules that store no credentials, as named files.
+  // Mouse Without Borders holds a pairing key, and Advanced Paste, PowerToys Run and Environment
+  // Variables can hold API keys; their settings are not captured.
   
   "id": "apps.powertoys",
   "displayName": "Microsoft PowerToys",
@@ -31,39 +34,298 @@
   },
   
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\settings.json" }
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Microsoft\\PowerToys" }
   ],
   
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/powertoys",
-      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys",
+      "source": "./payload/apps/powertoys/settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\settings.json",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\Logs\\**",
-        "**\\Temp\\**",
-        "**\\Cache\\**",
-        "**\\GPUCache\\**",
-        "**\\Crashpad\\**",
-        "**\\Updates\\**"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/FancyZones.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/custom-layouts.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\custom-layouts.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/default-layouts.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\default-layouts.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/layout-hotkeys.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\layout-hotkeys.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/layout-templates.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\layout-templates.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Keyboard Manager.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Keyboard Manager\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Keyboard Manager.default.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Keyboard Manager\\default.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/AlwaysOnTop.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\AlwaysOnTop\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Awake.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Awake\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/ColorPicker.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\ColorPicker\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/CropAndLock.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\CropAndLock\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/File Explorer.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\File Explorer\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/File Locksmith.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\File Locksmith\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/file-locksmith-settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\File Locksmith\\file-locksmith-settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/FindMyMouse.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FindMyMouse\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Hosts.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Hosts\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Image Resizer.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Image Resizer\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Measure Tool.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Measure Tool\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/MouseHighlighter.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\MouseHighlighter\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/MouseJump.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\MouseJump\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/MousePointerCrosshairs.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\MousePointerCrosshairs\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Peek.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Peek\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/PowerRename.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\PowerRename\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/power-rename-settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\PowerRename\\power-rename-settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/RegistryPreview.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\RegistryPreview\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Shortcut Guide.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Shortcut Guide\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/TextExtractor.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\TextExtractor\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/CursorWrap.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\CursorWrap\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/GrabAndMove.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\GrabAndMove\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/LightSwitch.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\LightSwitch\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/NewPlus.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\NewPlus\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/QuickAccent.settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\QuickAccent\\settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/powertoys/Peek.preview-settings.json",
+      "target": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Peek\\preview-settings.json",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys", "dest": "apps/powertoys", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Logs\\**",
-      "**\\Temp\\**",
-      "**\\Cache\\**",
-      "**\\GPUCache\\**",
-      "**\\Crashpad\\**",
-      "**\\Updates\\**"
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\settings.json", "dest": "apps/powertoys/settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\settings.json", "dest": "apps/powertoys/FancyZones.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\custom-layouts.json", "dest": "apps/powertoys/custom-layouts.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\default-layouts.json", "dest": "apps/powertoys/default-layouts.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\layout-hotkeys.json", "dest": "apps/powertoys/layout-hotkeys.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FancyZones\\layout-templates.json", "dest": "apps/powertoys/layout-templates.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Keyboard Manager\\settings.json", "dest": "apps/powertoys/Keyboard Manager.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Keyboard Manager\\default.json", "dest": "apps/powertoys/Keyboard Manager.default.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\AlwaysOnTop\\settings.json", "dest": "apps/powertoys/AlwaysOnTop.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Awake\\settings.json", "dest": "apps/powertoys/Awake.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\ColorPicker\\settings.json", "dest": "apps/powertoys/ColorPicker.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\CropAndLock\\settings.json", "dest": "apps/powertoys/CropAndLock.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\File Explorer\\settings.json", "dest": "apps/powertoys/File Explorer.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\File Locksmith\\settings.json", "dest": "apps/powertoys/File Locksmith.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\File Locksmith\\file-locksmith-settings.json", "dest": "apps/powertoys/file-locksmith-settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\FindMyMouse\\settings.json", "dest": "apps/powertoys/FindMyMouse.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Hosts\\settings.json", "dest": "apps/powertoys/Hosts.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Image Resizer\\settings.json", "dest": "apps/powertoys/Image Resizer.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Measure Tool\\settings.json", "dest": "apps/powertoys/Measure Tool.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\MouseHighlighter\\settings.json", "dest": "apps/powertoys/MouseHighlighter.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\MouseJump\\settings.json", "dest": "apps/powertoys/MouseJump.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\MousePointerCrosshairs\\settings.json", "dest": "apps/powertoys/MousePointerCrosshairs.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Peek\\settings.json", "dest": "apps/powertoys/Peek.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\PowerRename\\settings.json", "dest": "apps/powertoys/PowerRename.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\PowerRename\\power-rename-settings.json", "dest": "apps/powertoys/power-rename-settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\RegistryPreview\\settings.json", "dest": "apps/powertoys/RegistryPreview.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Shortcut Guide\\settings.json", "dest": "apps/powertoys/Shortcut Guide.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\TextExtractor\\settings.json", "dest": "apps/powertoys/TextExtractor.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\CursorWrap\\settings.json", "dest": "apps/powertoys/CursorWrap.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\GrabAndMove\\settings.json", "dest": "apps/powertoys/GrabAndMove.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\LightSwitch\\settings.json", "dest": "apps/powertoys/LightSwitch.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\NewPlus\\settings.json", "dest": "apps/powertoys/NewPlus.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\QuickAccent\\settings.json", "dest": "apps/powertoys/QuickAccent.settings.json", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Peek\\preview-settings.json", "dest": "apps/powertoys/Peek.preview-settings.json", "optional": true }
     ]
+  },
+
+  "secrets": {
+    "files": [
+      "%LOCALAPPDATA%\\Microsoft\\PowerToys\\MouseWithoutBorders",
+      "%LOCALAPPDATA%\\Microsoft\\PowerToys\\AdvancedPaste",
+      "%LOCALAPPDATA%\\Microsoft\\PowerToys\\PowerToys Run",
+      "%LOCALAPPDATA%\\Microsoft\\PowerToys\\EnvironmentVariables"
+    ],
+    "warning": "The Mouse Without Borders settings hold the security key that pairs the PCs, the Advanced Paste settings can name an AI service and its account, a plugin of PowerToys Run can hold an API key, and a profile of environment variables can hold any value that a person entered. None of this is captured or restored. Pair the PCs and set these modules again after a rebuild.",
+    "restorer": "warn-only"
   },
 
   "curation": {
@@ -73,5 +335,5 @@
     }
   },
 
-  "notes": "Full PowerToys configuration including all enabled modules. Excludes runtime logs, volatile files, and the Updates/ dir where PowerToys stages its ~400 MiB self-update installer (otherwise dominates the capture; see substrate PR #15 regression notes)."
+  "notes": "Captures the general PowerToys settings and the settings of these modules: Always On Top, Awake, Color Picker, Crop And Lock, Cursor Wrap, FancyZones with its layouts, File Explorer add-ons, File Locksmith, Find My Mouse, Grab And Move, Hosts File Editor, Image Resizer, Keyboard Manager with its remaps, Light Switch, Mouse Highlighter, Mouse Jump, Mouse Pointer Crosshairs, New+, Peek, PowerRename, Quick Accent, Registry Preview, Screen Ruler, Shortcut Guide and Text Extractor. The new editor of Keyboard Manager also keeps a list of its own (editorSettings.json) with the remaps that are switched off; it is not captured, and the editor builds it again from the active remaps. A keyboard remap can type text that a person chose, and Light Switch can hold the coordinates of a location. Not captured, because they can hold keys: Mouse Without Borders, Advanced Paste and PowerToys Run; pair the PCs and set these modules again on a new PC. The profiles of Environment Variables can hold a key as a value and are not captured either. Not captured and not reviewed: Alt Window Cycle, Auto Hide Cursor, Command Not Found, Command Palette, Mouse Button Lock, Power Display, Workspaces, ZoomIt and any module that is not named here. Also not captured: the templates of New+, the colour, search and rename histories, the pins of Shortcut Guide (Pinned.json), the layout that each monitor had last (applied-layouts.json) and the places of windows."
 }

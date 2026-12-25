@@ -1,6 +1,6 @@
 {
   // Config Module: Inkscape
-  // Vector graphics editor - captures preferences and extensions
+  // Vector graphics editor - captures the shortcuts and the templates; extensions keep their input in preferences.xml
 
   "id": "apps.inkscape",
   "displayName": "Inkscape",
@@ -19,13 +19,6 @@
   "restore": [
     {
       "type": "copy",
-      "source": "./payload/apps/inkscape/preferences.xml",
-      "target": "%APPDATA%\\inkscape\\preferences.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
       "source": "./payload/apps/inkscape/keys",
       "target": "%APPDATA%\\inkscape\\keys",
       "backup": true,
@@ -42,7 +35,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\inkscape\\preferences.xml", "dest": "apps/inkscape/preferences.xml", "optional": true },
       { "source": "%APPDATA%\\inkscape\\keys", "dest": "apps/inkscape/keys", "optional": true },
       { "source": "%APPDATA%\\inkscape\\templates", "dest": "apps/inkscape/templates", "optional": true }
     ],
@@ -53,5 +45,22 @@
     ]
   },
 
-  "notes": "Captures Inkscape preferences, custom keyboard shortcuts, and document templates. Cache and extension error logs excluded. Config at %APPDATA%\\inkscape\\."
+  "secrets": {
+    "files": [
+      // /options/ocalpassword/str: the password of the Open Clip Art Library; /extensions: the last input of every extension
+      "%APPDATA%\\inkscape\\preferences.xml"
+    ],
+    "warning": "preferences.xml holds the options of Inkscape and the last input of every extension, and it can hold the password of the Open Clip Art Library. It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.inkscape.Inkscape", "driver": "flatpak" },
+      "equivalents": { "dnf": ["inkscape"] }
+    }
+  },
+
+  "notes": "Captures the keyboard shortcuts (keys) and the templates of Inkscape from %APPDATA%\\inkscape. The options file preferences.xml is not captured, because it can hold the password of the Open Clip Art Library (/options/ocalpassword), and every extension keeps its last input there (/extensions). Set the options again on a new PC. The caches and the logs are excluded. Confidence: high - Inkscape source (inkscape-preferences.cpp, extension/param)."
 }

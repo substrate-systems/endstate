@@ -4,6 +4,7 @@
 package bundle
 
 import (
+	stdcontext "context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -17,7 +18,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/settingscodec"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -29,6 +33,7 @@ const (
 	ConfigCaptureLinkUnsupported      = "CONFIG_CAPTURE_LINK_UNSUPPORTED"
 	ConfigCaptureIO                   = "CONFIG_CAPTURE_IO"
 	ConfigCaptureRegistryUnsupported  = "CONFIG_CAPTURE_REGISTRY_UNSUPPORTED"
+	ConfigCaptureContentPolicy        = "CONFIG_CAPTURE_CONTENT_POLICY"
 )
 
 // ConfigCaptureError is a stable typed collection failure suitable for later
@@ -65,10 +70,15 @@ func ConfigCaptureDiagnosticCode(err error) string {
 // ConfigSetCapturePlan pins the exact catalog objects and discovered source
 // instance used to collect one independently versioned config set.
 type ConfigSetCapturePlan struct {
+	Desktop    desktopsettings.Reader
 	Module     *modules.Module
 	Set        *modules.ConfigSetDef
 	Generation *modules.GenerationDef
 	Instance   modules.ConfigInstance
+
+	// ObservedFiles fences registry-backed collection to the selected source
+	// observations. Nil preserves ordinary, non-registry module collection.
+	ObservedFiles []SettingsFileCapturePlan
 }
 
 // ConfigSetCollection describes one isolated staged payload. PayloadRoot and
@@ -178,6 +188,8 @@ type configCopyItem struct {
 	source string
 	dest   string
 	digest [sha256.Size]byte
+	// Non-nil content holds the canonical bytes from a bounded observation.
+	content []byte
 }
 
 type configCopyPreflight struct {
@@ -214,7 +226,7 @@ func CollectConfigSetWithValidation(plan ConfigSetCapturePlan, stagingRoot strin
 	if len(plan.Generation.Capture.RegistryKeys) > 0 || len(plan.Generation.Capture.RegistryValues) > 0 {
 		return nil, &UnsupportedConfigCaptureError{
 			Code:   ConfigCaptureRegistryUnsupported,
-			Detail: fmt.Sprintf("generation registry capture is unsupported for %s/%s/%s", plan.Module.ID, plan.Set.ID, plan.Generation.ID),
+			Detail: fmt.Sprintf("generation registry capture is unsupported for %s", modules.GenerationIdentity(plan.Module.ID, plan.Module.Platform, plan.Set.ID, plan.Generation.ID)),
 		}
 	}
 
@@ -286,7 +298,13 @@ func CollectConfigSetWithValidation(plan ConfigSetCapturePlan, stagingRoot strin
 			}
 			return nil, capturePathError(err, "destination %q", item.dest)
 		}
-		if err := copyRegularFile(item.source, destination, item.digest); err != nil {
+		var copyErr error
+		if item.content != nil {
+			copyErr = os.WriteFile(destination, item.content, 0o600)
+		} else {
+			copyErr = copyRegularFile(item.source, destination, item.digest)
+		}
+		if err := copyErr; err != nil {
 			if context != nil {
 				return nil, captureIsolation(plan.Module.ID, "capture.files[].source", "path", "capture.files[].source", validationmode.ErrUnsafePath)
 			}
@@ -356,11 +374,22 @@ func moduleMatchesPinnedSnapshot(mod *modules.Module) bool {
 	if err != nil || pinned.Revision != mod.Revision {
 		return false
 	}
-	// Catalog loading adds only host-location metadata after parsing. Align
+	if mod.SourceSchemaVersion == 3 {
+		if pinned.EffectiveSchemaVersion() == 3 {
+			pinned = modules.ProjectModuleForPlatform(pinned, mod.Platform)
+			if pinned == nil {
+				return false
+			}
+		} else {
+			return false
+		}
+	}
+	// Catalog loading adds only host-location metadata and former targets after parsing. Align
 	// those loader fields before comparing the complete declarative snapshot.
 	pinned.FilePath = mod.FilePath
 	pinned.ModuleDir = mod.ModuleDir
 	pinned.Tier = mod.Tier
+	pinned.Former = mod.Former
 	return reflect.DeepEqual(pinned, mod)
 }
 
@@ -382,7 +411,39 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 		return nil, err
 	}
 	preflight := &configCopyPreflight{}
+	for _, decl := range capture.DesktopValues {
+		observed, err := desktopsettings.Read(stdcontext.Background(), plan.Desktop, decl.Target)
+		if err != nil {
+			return nil, captureError(ConfigCaptureIO, "desktop read: %v", err)
+		}
+		// A captured value must be one a restore would accept, or the bundle holds a payload that cannot apply.
+		if err := decl.Target.Admits(observed.User); err != nil {
+			return nil, captureError(ConfigCaptureContentPolicy, "desktop value violates its reviewed target: %v", err)
+		}
+		content, err := desktopsettings.Encode(observed.User)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkConfigCopyDestination(preflight, decl.Dest); err != nil {
+			return nil, err
+		}
+		preflight.items = append(preflight.items, configCopyItem{dest: decl.Dest, content: content})
+	}
 	for index, declaration := range capture.Files {
+		var observation *SettingsFileCapturePlan
+		if plan.ObservedFiles != nil {
+			for i := range plan.ObservedFiles {
+				if plan.ObservedFiles[i].Target == declaration.Source {
+					if observation != nil {
+						return nil, captureError(ConfigCaptureInvalidPlan, "duplicate selected observation")
+					}
+					observation = &plan.ObservedFiles[i]
+				}
+			}
+			if observation == nil {
+				continue
+			}
+		}
 		var source string
 		if context != nil {
 			source, err = resolveCaptureHost(context, plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), declaration.Source, policy)
@@ -409,6 +470,32 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 			continue
 		}
 		if matchesExcludeGlobs(filepath.Base(source), excludeGlobs) {
+			continue
+		}
+		if observation != nil {
+			if err := ensureNoLinksInExistingPath(source); err != nil {
+				return nil, captureError(ConfigCaptureUnsafePath, "selected settings source is linked or unavailable")
+			}
+			if observation.CandidateID != plan.Module.ID || filepath.Clean(observation.Source) != filepath.Clean(source) || observation.ObservedSHA256 == "" {
+				return nil, captureError(ConfigCaptureInvalidPlan, "selected observation does not match its pinned source")
+			}
+			if err := validateHomeManagerCapturePlan(*observation); err != nil {
+				return nil, captureError(ConfigCaptureInvalidPlan, "invalid selected observation: %v", err)
+			}
+			data, err := readStableHomeManagerSource(*observation)
+			if err != nil {
+				return nil, captureError(ConfigCaptureIO, "selected settings source changed or could not be read")
+			}
+			canonical, err := settingscodec.Transform(observation.Codec, observation.Target, data)
+			if err != nil {
+				return nil, captureError(ConfigCaptureContentPolicy, "selected settings source violates its reviewed content policy: %v", err)
+			}
+			if err := checkConfigCopyDestination(preflight, destination); err != nil {
+				return nil, err
+			}
+			content := make([]byte, len(canonical))
+			copy(content, canonical)
+			preflight.items = append(preflight.items, configCopyItem{source: source, dest: destination, content: content})
 			continue
 		}
 		if err := ensureNoLinksInExistingPath(source); err != nil {
@@ -460,7 +547,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 			}
 			return nil, captureError(ConfigCaptureLinkUnsupported, "source %q is not a regular file or directory", source)
 		}
-		if err := preflightConfigDirectory(preflight, source, destination, excludeGlobs, secretFiles, resolvedSecrets, context, plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), declaration.Source); err != nil {
+		if err := preflightConfigDirectory(preflight, source, destination, excludeGlobs, declaration.IncludeGlobs, secretFiles, resolvedSecrets, context, plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), declaration.Source); err != nil {
 			return nil, err
 		}
 	}
@@ -468,7 +555,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 	return preflight, nil
 }
 
-func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destinationRoot string, excludeGlobs, secretFiles, resolvedSecrets []string, context *validationmode.Context, moduleID, coordinate, authored string) error {
+func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destinationRoot string, excludeGlobs, includeGlobs, secretFiles, resolvedSecrets []string, context *validationmode.Context, moduleID, coordinate, authored string) error {
 	return filepath.WalkDir(sourceRoot, func(source string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if context != nil {
@@ -532,7 +619,7 @@ func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destin
 			}
 			return captureError(ConfigCaptureLinkUnsupported, "source %q is not a regular file", source)
 		}
-		if isOversizedInstaller(source, info.Size()) {
+		if isOversizedInstaller(source, info.Size()) || !ConfigPathIncluded(relative, includeGlobs) {
 			return nil
 		}
 		destination, err := normalizePortablePath(path.Join(destinationRoot, filepath.ToSlash(relative)))
@@ -551,6 +638,18 @@ func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destin
 }
 
 func addConfigCopyItem(preflight *configCopyPreflight, source, destination string) error {
+	if err := checkConfigCopyDestination(preflight, destination); err != nil {
+		return err
+	}
+	digest, err := fingerprintConfigCaptureSource(source)
+	if err != nil {
+		return capturePathError(err, "fingerprint source %q", source)
+	}
+	preflight.items = append(preflight.items, configCopyItem{source: source, dest: destination, digest: digest})
+	return nil
+}
+
+func checkConfigCopyDestination(preflight *configCopyPreflight, destination string) error {
 	key := strings.ToLower(destination)
 	for _, existingItem := range preflight.items {
 		existing := existingItem.dest
@@ -559,11 +658,6 @@ func addConfigCopyItem(preflight *configCopyPreflight, source, destination strin
 			return captureError(ConfigCaptureDestinationCollision, "destination collision between %q and %q", existing, destination)
 		}
 	}
-	digest, err := fingerprintConfigCaptureSource(source)
-	if err != nil {
-		return capturePathError(err, "fingerprint source %q", source)
-	}
-	preflight.items = append(preflight.items, configCopyItem{source: source, dest: destination, digest: digest})
 	return nil
 }
 
@@ -655,7 +749,7 @@ func copyRegularFile(source, destination string, expectedDigest [sha256.Size]byt
 	if err := verifyConfigCaptureSourceIdentity(source, preOpenInfo, info); err != nil {
 		return err
 	}
-	if err := output.Sync(); err != nil {
+	if err := checkpoint.Flush(output.Sync); err != nil {
 		return err
 	}
 	if err := output.Close(); err != nil {

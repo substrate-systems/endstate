@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -230,12 +231,47 @@ func TestRollback_Realizer_Bare_BrewOnlyAllFailedReturnsRollbackFailed(t *testin
 	}
 }
 
+func TestExplicitRollbackRetiresAdditionsBeforeManualReinstall(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	for _, g := range []*provision.Generation{
+		{Backend: "brew", RunID: "base", AddedRefs: []string{"base"}},
+		{Backend: "brew", RunID: "extra", AddedRefs: []string{"extra"}},
+	} {
+		if err := provision.Write(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fb := &fakeBrewDriver{installed: map[string]bool{"base": true, "extra": true}}
+	withRealizerAndBrew(capableRealizer(setOf(0)), func() (driver.Driver, error) { return fb, nil }, func() {
+		preview, e := RunRollback(RollbackFlags{RunID: "extra", DryRun: true, EnableRestore: true})
+		if e != nil || !preview.(*RollbackResult).DryRun || !fb.installed["extra"] {
+			t.Fatalf("run preview tried to select a Home Manager generation: %+v, %+v", preview, e)
+		}
+		if _, e := RunRollback(RollbackFlags{To: "1", Confirm: true}); e != nil || fb.installed["extra"] {
+			t.Fatalf("first undo: %+v", e)
+		}
+		fb.installed["extra"] = true
+		for _, flags := range []RollbackFlags{{To: "1", Confirm: true}, {RunID: "extra", Confirm: true}} {
+			_, _ = RunRollback(flags)
+			if !fb.installed["extra"] || len(fb.uninstallCalls) != 1 {
+				t.Fatal("undid a manual reinstall")
+			}
+		}
+		if err := provision.Write(&provision.Generation{Backend: settingsBackend, RunID: "preference"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, e := RunRollback(RollbackFlags{To: " 1 ", DryRun: true}); e == nil || e.Code != envelope.ErrConfirmationRequired {
+			t.Fatalf("padded selector crossed a preference: %+v", e)
+		}
+	})
+}
+
 func TestRollback_Realizer_Bare_NativeSuccessToleratesAllBrewFailures(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	if err := provision.Write(&provision.Generation{Backend: "nix", Native: "3", RunID: "apply-old"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := provision.Write(&provision.Generation{Backend: "nix", Native: "4", RunID: "apply-mixed", AddedRefs: []string{"nixpkgs#jq"}}); err != nil {
+	if err := provision.Write(&provision.Generation{Backend: "nix", Native: "4", PreviousNative: "3", RunID: "apply-mixed", AddedRefs: []string{"nixpkgs#jq"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := provision.Write(&provision.Generation{Backend: "brew", RunID: "apply-mixed", AddedRefs: []string{"hello"}}); err != nil {
@@ -257,9 +293,21 @@ func TestRollback_Realizer_Bare_NativeSuccessToleratesAllBrewFailures(t *testing
 		}
 		result = raw.(*RollbackResult)
 	})
-	if fr.rollbackCalls != 1 || !result.Partial || len(result.RemovedRefs) != 0 || len(result.FailedRefs) != 1 || result.FailedRefs[0] != "hello" {
+	if fr.rollbackCalls != 1 || !result.Partial || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq" || len(result.FailedRefs) != 1 || result.FailedRefs[0] != "hello" {
 		t.Fatalf("native-success/Brew-failure result = %+v; native calls=%d", result, fr.rollbackCalls)
 	}
+	delete(fb.uninstallResults, "hello")
+	withRealizerAndBrew(fr, func() (driver.Driver, error) { return fb, nil }, func() {
+		fr.currentSet.Generation++
+		if _, e := RunRollback(RollbackFlags{Confirm: true, RunID: "apply-mixed"}); e == nil || len(fb.uninstallCalls) != 1 {
+			t.Fatal("retry ignored a changed native profile")
+		}
+		fr.currentSet.Generation--
+		raw, e := RunRollback(RollbackFlags{Confirm: true, RunID: "apply-mixed"})
+		if e != nil || raw.(*RollbackResult).Partial || fr.rollbackCalls != 1 || fb.installed["hello"] {
+			t.Fatalf("retry did not complete only the pending uninstall: %+v, %+v", raw, e)
+		}
+	})
 }
 
 func TestRollback_Realizer_ConfigSuccessToleratesAllBrewFailures(t *testing.T) {
@@ -440,8 +488,8 @@ func TestRollback_Realizer_Bare_RevertsNewestMixedRun(t *testing.T) {
 	if got := len(fb.uninstallCalls); got != 1 || fb.uninstallCalls[0] != "hello" {
 		t.Fatalf("brew uninstall calls = %v, want [hello]", fb.uninstallCalls)
 	}
-	if result.Backend != "mixed" || result.TargetGeneration != 1 || len(result.RemovedRefs) != 1 || result.RemovedRefs[0] != "hello" {
-		t.Errorf("mixed bare result = %+v, want mixed target 1 removing hello", result)
+	if result.Backend != "mixed" || result.TargetGeneration != 1 || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq,hello" {
+		t.Errorf("mixed bare result = %+v, want mixed target 1 removing nixpkgs#jq and hello", result)
 	}
 
 	gens, err := provision.List()
@@ -527,7 +575,7 @@ func TestRollback_Realizer_Bare_MixedPartialBrewFailure(t *testing.T) {
 		result = raw.(*RollbackResult)
 	})
 
-	if fr.rollbackCalls != 1 || !result.Partial || len(result.RemovedRefs) != 1 || result.RemovedRefs[0] != "a" || len(result.FailedRefs) != 1 || result.FailedRefs[0] != "b" {
+	if fr.rollbackCalls != 1 || !result.Partial || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq,a" || len(result.FailedRefs) != 1 || result.FailedRefs[0] != "b" {
 		t.Fatalf("partial mixed result = %+v; native calls=%d", result, fr.rollbackCalls)
 	}
 }
@@ -554,7 +602,8 @@ func TestRollback_Realizer_Bare_MixedDryRunDoesNotResolveBrew(t *testing.T) {
 		result = raw.(*RollbackResult)
 	})
 
-	if fr.rollbackCalls != 0 || result.Backend != "mixed" || result.TargetGeneration != 1 || len(result.RemovedRefs) != 1 || result.RemovedRefs[0] != "hello" {
+	// The preview names the Nix package the native switch removes as well as the Brew ref.
+	if fr.rollbackCalls != 0 || result.Backend != "mixed" || result.TargetGeneration != 1 || strings.Join(result.RemovedRefs, ",") != "nixpkgs#jq,hello" {
 		t.Fatalf("dry-run result = %+v; native rollback calls=%d", result, fr.rollbackCalls)
 	}
 	if gens, _ := provision.List(); len(gens) != 3 {

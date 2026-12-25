@@ -199,7 +199,11 @@ func prepareScenarioRuntimeWithRegistryFixtureFactory(selected *selection, facto
 		failure, setupErr := abandonScenarioRuntime(cleanup, nil, err)
 		return nil, func() error { return nil }, failure, setupErr
 	}
-	if err := copyProductionModule(selected.module, root); err != nil {
+	definition := selected.module
+	if selected.v2Fixture.SourceModule != nil {
+		definition = selected.v2Fixture.SourceModule
+	}
+	if err := copyProductionModule(selected.module, definition, root); err != nil {
 		failure, setupErr := abandonScenarioRuntime(cleanup, nil, err)
 		return nil, func() error { return nil }, failure, setupErr
 	}
@@ -274,6 +278,21 @@ func prepareScenarioRuntimeWithRegistryFixtureFactory(selected *selection, facto
 		compiled.Verifiers = append([]modules.VerifyDef(nil), selected.capturePlan.Verifiers...)
 		compiled.context = validationContext
 		compiled.root = root
+		if compiled.generationPlan != nil {
+			instances, err := modules.DiscoverInstances(selected.module, nil, modules.DiscoveryOptions{
+				Glob: validationContext.GlobSandboxPattern,
+				ResolveHostPath: func(authored string) (string, error) {
+					return validationContext.ResolveHostPattern(authored, validationmode.HostPathPolicy{AllowRoot: true})
+				},
+			})
+			if err != nil || len(instances) != 1 {
+				fixtureFailure = fail(CodeGenerationContract, "fixture", "instance", "flat schema-v3 detector must identify one contained settings location")
+				break
+			}
+			pinned := *compiled.generationPlan
+			pinned.Instance = instances[0]
+			compiled.generationPlan = &pinned
+		}
 		capturePlan = &compiled
 	case validationmatrix.ScenarioRestoreContract:
 		if selected.restorePlan == nil || selected.restorePlan.Inventory != inventory {
@@ -397,8 +416,9 @@ func validationInventory(mod *modules.Module) validationmode.Inventory {
 	}
 }
 
-func copyProductionModule(mod *modules.Module, root string) error {
-	raw, _, err := safepath.ReadRegularFile(mod.FilePath)
+// copyProductionModule installs definition, mod itself or a released definition of it, as mod.
+func copyProductionModule(mod, definition *modules.Module, root string) error {
+	raw, _, err := safepath.ReadRegularFile(definition.FilePath)
 	if err != nil {
 		return err
 	}
@@ -427,7 +447,7 @@ func copyProductionModule(mod *modules.Module, root string) error {
 		return err
 	}
 	loaded := catalog[mod.ID]
-	if loaded == nil || loaded.Revision != mod.Revision || string(loaded.CanonicalSnapshot()) != string(mod.CanonicalSnapshot()) {
+	if loaded == nil || loaded.Revision != definition.Revision || string(loaded.CanonicalSnapshot()) != string(definition.CanonicalSnapshot()) {
 		return fmt.Errorf("production module canonical identity changed during copy")
 	}
 	return nil

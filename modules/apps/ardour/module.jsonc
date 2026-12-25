@@ -19,58 +19,178 @@
   },
 
   "verify": [
-    // Ardour appends the major version number to the config dir name, so we
-    // check the two most recent majors. file-exists passes if the dir exists.
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Ardour8\\config" }
+    // No check: each version has folders of its own, and a PC can have only one of them
   ],
 
   "restore": [
-    // Ardour 8 user configuration directory
     {
+      // ---- Ardour 8 ----
       "type": "copy",
-      "source": "./payload/apps/ardour/Ardour8",
-      "target": "%LOCALAPPDATA%\\Ardour8",
+      "source": "./payload/apps/ardour/8-config",
+      "target": "%LOCALAPPDATA%\\Ardour8\\config",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\cache\\**",
-        "**\\peaks\\**",
-        "**\\backups\\**",
-        "**\\vst_blacklist*",
-        "**\\*.vstinfo",
-        "**\\*.bak",
-        "**\\*.tmp",
-        "**\\*.history",
-        "**\\*.log"
-      ]
+      "optional": true
     },
-    // Ardour 7 user configuration directory (previous major)
     {
       "type": "copy",
-      "source": "./payload/apps/ardour/Ardour7",
-      "target": "%LOCALAPPDATA%\\Ardour7",
+      "source": "./payload/apps/ardour/8-ui_config",
+      "target": "%LOCALAPPDATA%\\Ardour8\\ui_config",
       "backup": true,
-      "optional": true,
-      "exclude": [
-        "**\\cache\\**",
-        "**\\peaks\\**",
-        "**\\backups\\**",
-        "**\\vst_blacklist*",
-        "**\\*.vstinfo",
-        "**\\*.bak",
-        "**\\*.tmp",
-        "**\\*.history",
-        "**\\*.log"
-      ]
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/8-ardour.keys",
+      "target": "%LOCALAPPDATA%\\Ardour8\\ardour.keys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/8-loudness-presets",
+      "target": "%LOCALAPPDATA%\\Ardour8\\loudness-presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/8-chords.txt",
+      "target": "%LOCALAPPDATA%\\Ardour8\\chords.txt",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/8-export",
+      "target": "%LOCALAPPDATA%\\Ardour8\\export",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/8-templates",
+      "target": "%LOCALAPPDATA%\\Ardour8\\templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/8-route_templates",
+      "target": "%LOCALAPPDATA%\\Ardour8\\route_templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/8-scripts",
+      "target": "%LOCALAPPDATA%\\Ardour8\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/8-themes",
+      "target": "%LOCALAPPDATA%\\Ardour8\\themes",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // ---- Ardour 7 ----
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-config",
+      "target": "%LOCALAPPDATA%\\Ardour7\\config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-ui_config",
+      "target": "%LOCALAPPDATA%\\Ardour7\\ui_config",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-ardour.keys",
+      "target": "%LOCALAPPDATA%\\Ardour7\\ardour.keys",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-loudness-presets",
+      "target": "%LOCALAPPDATA%\\Ardour7\\loudness-presets",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-chords.txt",
+      "target": "%LOCALAPPDATA%\\Ardour7\\chords.txt",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-export",
+      "target": "%LOCALAPPDATA%\\Ardour7\\export",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-templates",
+      "target": "%LOCALAPPDATA%\\Ardour7\\templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-route_templates",
+      "target": "%LOCALAPPDATA%\\Ardour7\\route_templates",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-scripts",
+      "target": "%LOCALAPPDATA%\\Ardour7\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/ardour/7-themes",
+      "target": "%LOCALAPPDATA%\\Ardour7\\themes",
+      "backup": true,
+      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // Whole user config dir: config, ui_config, recent, recent.template,
-      // instant.xml, themes, keybindings, templates/ and scripts/ subfolders.
-      { "source": "%LOCALAPPDATA%\\Ardour8", "dest": "apps/ardour/Ardour8", "optional": true },
-      { "source": "%LOCALAPPDATA%\\Ardour7", "dest": "apps/ardour/Ardour7", "optional": true }
+      // ---- Ardour 8 ----
+      { "source": "%LOCALAPPDATA%\\Ardour8\\config", "dest": "apps/ardour/8-config", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\ui_config", "dest": "apps/ardour/8-ui_config", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\ardour.keys", "dest": "apps/ardour/8-ardour.keys", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\loudness-presets", "dest": "apps/ardour/8-loudness-presets", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\chords.txt", "dest": "apps/ardour/8-chords.txt", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\export", "dest": "apps/ardour/8-export", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\templates", "dest": "apps/ardour/8-templates", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\route_templates", "dest": "apps/ardour/8-route_templates", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\scripts", "dest": "apps/ardour/8-scripts", "optional": true, "includeGlobs": ["*.lua"] },
+      { "source": "%LOCALAPPDATA%\\Ardour8\\themes", "dest": "apps/ardour/8-themes", "optional": true },
+      // ---- Ardour 7 ----
+      { "source": "%LOCALAPPDATA%\\Ardour7\\config", "dest": "apps/ardour/7-config", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\ui_config", "dest": "apps/ardour/7-ui_config", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\ardour.keys", "dest": "apps/ardour/7-ardour.keys", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\loudness-presets", "dest": "apps/ardour/7-loudness-presets", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\chords.txt", "dest": "apps/ardour/7-chords.txt", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\export", "dest": "apps/ardour/7-export", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\templates", "dest": "apps/ardour/7-templates", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\route_templates", "dest": "apps/ardour/7-route_templates", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\scripts", "dest": "apps/ardour/7-scripts", "optional": true, "includeGlobs": ["*.lua"] },
+      { "source": "%LOCALAPPDATA%\\Ardour7\\themes", "dest": "apps/ardour/7-themes", "optional": true }
     ],
     "excludeGlobs": [
       // Plugin scan results are machine-specific and regenerate on next launch.
@@ -87,5 +207,11 @@
     ]
   },
 
-  "notes": "Captures Ardour's user configuration directory at %LOCALAPPDATA%\\Ardour<major>\\ (config, ui_config, recent, instant.xml, themes, keybindings, templates/ and scripts/) for the two most recent majors (Ardour8, Ardour7). Excludes the plugin-scan cache (machine-specific, regenerated on launch), peak files, autosave backups, undo history and logs. No credentials are stored by Ardour. Confidence: medium - directory location and 'config does not copy the cache' migration guidance confirmed by the Ardour manual and Ardour developer Robin Gareus on the official forum; exact internal filenames are not enumerated in docs so the whole dir is captured with cache/peak exclusions."
+  "secrets": {
+    "files": [],
+    "warning": "A script can write a data file beside itself, and it can keep a login there. The file is not captured or restored. Set the options of the scripts again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures named files and folders of Ardour from %LOCALAPPDATA%\\Ardour8 and %LOCALAPPDATA%\\Ardour7: the options (config, ui_config), the shortcuts (ardour.keys), the loudness presets, the chords, the export formats, the templates of sessions and tracks, the scripts and the themes. Other files of the folder do not travel: Ardour writes the state of the last session, the caches and the data of plug-ins there too. Colours that you changed in the program are in a file with the name of the theme and the version, and it is not captured. Newer versions than 8 are not covered yet. From the folder scripts only .lua files travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - Ardour source (directory_names.cc, ui_config.cc)."
 }

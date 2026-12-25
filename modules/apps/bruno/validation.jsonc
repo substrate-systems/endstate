@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.bruno",
-  "moduleRevision": "5e5f39b682e04760265c3e84949afa789cf01e50d6593371cdfad8eba57aa09e",
+  "moduleRevision": "6d2b7ab93673907af5b60d731bdbea5e4c962bd40a931ea445abd06b0755800b",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

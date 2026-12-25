@@ -7,13 +7,11 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
-	"github.com/Artexis10/endstate/go-engine/internal/state"
 )
 
 // RestoreFlags holds the parsed CLI flags for the restore command.
@@ -41,6 +39,9 @@ type RestoreData struct {
 	Results     []restore.RestoreResult `json:"results"`
 	JournalPath string                  `json:"journalPath,omitempty"`
 	DryRun      bool                    `json:"dryRun"`
+	Warnings    []CommandWarning        `json:"warnings,omitempty"`
+	// RestoreEntries lists what a restore of this manifest can write.
+	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
 	*ConfigResultFields
 }
 
@@ -48,6 +49,10 @@ type RestoreData struct {
 // RestoreEntries to RestoreActions, runs restore, writes the journal, and
 // returns an envelope.
 func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
+	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRestore(notes, flags) })
+}
+
+func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope.Error) {
 	runID := buildRunID("restore")
 	emitter := events.NewEmitter(runID, flags.Events == "jsonl")
 	if validationErr := preflightActiveValidationSandboxPaths(validationSandboxTarget("manifest.input", flags.Manifest)); validationErr != nil {
@@ -59,6 +64,7 @@ func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
+	notes.add(outsideIncludes(mf)...)
 	repoRoot := resolveRepoRootFn()
 	configRuntime, configInputErr := newConfigRestoreRuntime(configRestoreBuildRequest{
 		Manifest:       mf,
@@ -66,9 +72,14 @@ func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
 		RepoRoot:       repoRoot,
 		RestoreFilter:  flags.RestoreFilter,
 		RestoreTargets: flags.RestoreTargets,
+		Export:         flags.Export,
 	})
 	if configInputErr != nil {
 		return nil, configInputErr
+	}
+	configRuntime.notes = notes
+	if flags.EnableRestore {
+		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore, mf.ConfigCaptures)...)
 	}
 
 	if !configRuntime.inputs.hasConfigPayloads && len(mf.Restore) == 0 {
@@ -136,6 +147,19 @@ func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
 			return nil, validationErr
 		}
 	}
+	// This command activates no homeManager configuration, so the list has none.
+	// The list is made before the restore changes what is at a target.
+	listed := *mf
+	listed.HomeManager = nil
+	catalog := configRuntime.catalog.ModuleCatalog()
+	if len(catalog) == 0 {
+		catalog = hostCatalog(nil, repoRoot)
+	}
+	restoreRows := hostRestoreRows(&listed, configRuntime.inputs.entryOwners(catalog, flags.Manifest, flags.Export),
+		newRestoreSelection(configRuntime.inputs, flags.RestoreFilter, nil, nil))
+	for i := range restoreRows {
+		restoreRows[i].OtherTarget = "" // only a run that installs the app moves its files
+	}
 	execution, executeErr := session.Execute(context.Background(), options)
 	var configFields *ConfigResultFields
 	if configRuntime.inputs.hasConfigPayloads {
@@ -143,6 +167,7 @@ func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
 	}
 
 	data := &RestoreData{
+		RestoreEntries:     restoreRows,
 		Results:            execution.Results,
 		JournalPath:        execution.JournalPath,
 		DryRun:             flags.DryRun,
@@ -162,15 +187,7 @@ func restoreConfigRestoreExecutionOptions(
 	if flags.Export != "" {
 		exportRoot, _ = filepath.Abs(flags.Export)
 	}
-	stateDir := state.StateDir()
-	if repoRoot != "" {
-		stateDir = filepath.Join(repoRoot, "state")
-	}
-	stateDir, _ = filepath.Abs(stateDir)
-	logsDir := ""
-	if repoRoot != "" {
-		logsDir = filepath.Join(repoRoot, "logs")
-	}
+	stateDir, logsDir := restoreDirectories(repoRoot)
 	options := configRestoreExecutionOptions{
 		RestoreEnabled: flags.EnableRestore, DryRun: flags.DryRun,
 		RunID: runID, StateDir: stateDir, ManifestPath: flags.Manifest,
@@ -184,18 +201,8 @@ func restoreConfigRestoreExecutionOptions(
 }
 
 // convertToActions converts manifest RestoreEntry items to
-// restore.RestoreAction items, applying the optional filter.
-func convertToActions(entries []manifest.RestoreEntry, filter string) []restore.RestoreAction {
-	var filterList []string
-	if filter != "" {
-		for _, f := range strings.Split(filter, ",") {
-			trimmed := strings.TrimSpace(f)
-			if trimmed != "" {
-				filterList = append(filterList, trimmed)
-			}
-		}
-	}
-
+// restore.RestoreAction items.
+func convertToActions(entries []manifest.RestoreEntry) []restore.RestoreAction {
 	var actions []restore.RestoreAction
 	usedIDs := make(map[string]struct{}, len(entries))
 	for _, e := range entries {
@@ -229,20 +236,7 @@ func convertToActions(entries []manifest.RestoreEntry, filter string) []restore.
 			ValueName:  e.ValueName,
 			ValueType:  e.ValueType,
 			Data:       e.Data,
-		}
-		// Apply filter: if filter is set, skip entries that don't match.
-		// Inline entries (no FromModule) always pass the filter.
-		if len(filterList) > 0 && action.FromModule != "" {
-			matched := false
-			for _, f := range filterList {
-				if f == action.FromModule || "apps."+f == action.FromModule {
-					matched = true
-					break
-				}
-			}
-			if !matched {
-				continue
-			}
+			LeaveOut:   e.LeaveOut,
 		}
 		baseID := action.ID
 		for suffix := 2; ; suffix++ {

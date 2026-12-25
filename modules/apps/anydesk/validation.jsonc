@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.anydesk",
-  "moduleRevision": "8a009e4cf7cb5d061af05803cacd9a0216ac75affc6f5ade04adfa2adfeb2a9e",
+  "moduleRevision": "7545db556a7085e6747c8bd33229b68d66e67839e7e90a1f6ce3f0d8794a333b",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

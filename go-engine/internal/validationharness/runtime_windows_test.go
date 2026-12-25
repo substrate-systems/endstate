@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestRunFreshBuiltEngineTrackedSchemaV1FileMerges(t *testing.T) {
 		t.Fatal(err)
 	}
 	engine := freshBuiltEngine(t, engineRoot)
-	rows := []string{"apps.beekeeper-studio", "apps.copyq", "apps.core-temp", "apps.crystaldiskinfo", "apps.drawio-desktop", "apps.duckstation", "apps.files", "apps.flameshot", "apps.mkvtoolnix", "apps.nomacs", "apps.pip", "apps.smplayer", "apps.wiztree"}
+	rows := []string{"apps.beekeeper-studio", "apps.copyq", "apps.core-temp", "apps.crystaldiskinfo", "apps.drawio-desktop", "apps.flameshot", "apps.mkvtoolnix", "apps.pip", "apps.smplayer"}
 	targets := map[string]int{}
 	total := 0
 	for _, moduleID := range rows {
@@ -80,8 +81,8 @@ func TestRunFreshBuiltEngineTrackedSchemaV1FileMerges(t *testing.T) {
 		targets[moduleID] = len(definitions.Entries)
 		total += len(definitions.Entries)
 	}
-	if total != 32 {
-		t.Fatalf("merge target total = %d, want 32", total)
+	if total != 16 {
+		t.Fatalf("merge target total = %d, want 16", total)
 	}
 	for _, moduleID := range rows {
 		moduleID := moduleID
@@ -136,7 +137,7 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := make([]string, 0, 33)
+	rows := make([]string, 0, 26)
 	validationRoot := filepath.Join(t.TempDir(), "endstate-validation-registry-contract")
 	for moduleID, mod := range catalog.Modules {
 		if mod.Capture == nil || len(mod.Capture.RegistryKeys) == 0 && len(mod.Capture.RegistryValues) == 0 {
@@ -158,38 +159,41 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 		if failure != nil {
 			validFailure := false
 			switch moduleID {
-			case "apps.ccleaner", "apps.revo-uninstaller", "apps.tableplus":
+			case "apps.ccleaner":
 				validFailure = failure.Coordinate == "capture.registryKeys[0].key"
 			case "apps.kleopatra":
 				validFailure = failure.Coordinate == "capture.files[4].dest" && failure.Detail == "capture destinations collide after the production flattened payload rewrite"
 			}
 			if !validFailure || failure.Code != CodeUnsupportedFixture || failure.Phase != "fixture" {
-				t.Fatalf("registry contract %s = %+v", moduleID, failure)
+				t.Errorf("registry contract %s = %+v", moduleID, failure)
 			}
 			continue
 		}
 		rows = append(rows, moduleID)
 	}
 	sort.Strings(rows)
-	if len(rows) != 33 {
-		t.Fatalf("safe registry rows = %d, want 33 (%v)", len(rows), rows)
+	if len(rows) != 26 {
+		t.Errorf("safe registry rows = %d, want 26 (%v)", len(rows), rows)
 	}
 	engine := freshBuiltEngine(t, engineRoot)
 	for _, moduleID := range rows {
-		result, err := Run(context.Background(), Request{
-			EnginePath: engine, RepoRoot: repoRoot, ModuleID: moduleID, ScenarioID: "default-v1",
-			ResultPath: filepath.Join(t.TempDir(), moduleID+".json"),
+		t.Run(moduleID, func(t *testing.T) {
+			result, err := Run(context.Background(), Request{
+				EnginePath: engine, RepoRoot: repoRoot, ModuleID: moduleID, ScenarioID: "default-v1",
+				ResultPath: filepath.Join(t.TempDir(), moduleID+".json"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Status != ResultStatusPassed || result.Failure != nil {
+				t.Fatalf("failure = %+v; counts=%v", result.Failure, result.AssertionCounts)
+			}
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result.Status != ResultStatusPassed || result.Failure != nil {
-			t.Fatalf("registry roundtrip %s = %+v; counts=%v", moduleID, result.Failure, result.AssertionCounts)
-		}
 	}
 }
 
-func TestRunFreshBuiltEngineTrackedKubectlInstallV1(t *testing.T) {
+// Waveform has no package, so its row reaches the module by its name alone.
+func TestRunFreshBuiltEngineTrackedInstallV1(t *testing.T) {
 	engineRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -197,32 +201,29 @@ func TestRunFreshBuiltEngineTrackedKubectlInstallV1(t *testing.T) {
 	repoRoot := filepath.Dir(engineRoot)
 	engine := freshBuiltEngine(t, engineRoot)
 
-	resultPath := filepath.Join(t.TempDir(), "kubectl-install-v1.json")
-	result, err := Run(context.Background(), Request{
-		EnginePath: engine, RepoRoot: repoRoot, ModuleID: "apps.kubectl",
-		ScenarioID: "install-v1", ResultPath: resultPath,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Status != ResultStatusPassed || result.Failure != nil {
-		t.Fatalf("failure = %+v; counts=%v timings=%v", result.Failure, result.AssertionCounts, result.PhaseTimings)
-	}
-	if result.AssertionCounts["appReferences"] != 1 || result.AssertionCounts["verify"] != 1 {
-		t.Fatalf("assertion counts = %v", result.AssertionCounts)
-	}
-	want := []string{"catalog", "engine-contract"}
-	if len(result.ProofLevels) != len(want) {
-		t.Fatalf("proof levels = %v", result.ProofLevels)
-	}
-	for index, proof := range result.ProofLevels {
-		if string(proof) != want[index] {
-			t.Fatalf("proof levels = %v", result.ProofLevels)
-		}
+	for _, moduleID := range []string{"apps.kubectl", "apps.waveform"} {
+		t.Run(moduleID, func(t *testing.T) {
+			result, err := Run(context.Background(), Request{
+				EnginePath: engine, RepoRoot: repoRoot, ModuleID: moduleID,
+				ScenarioID: "install-v1", ResultPath: filepath.Join(t.TempDir(), "install-v1.json"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Status != ResultStatusPassed || result.Failure != nil {
+				t.Fatalf("failure = %+v; counts=%v timings=%v", result.Failure, result.AssertionCounts, result.PhaseTimings)
+			}
+			if result.AssertionCounts["appReferences"] != 1 || result.AssertionCounts["verify"] != 1 {
+				t.Fatalf("assertion counts = %v", result.AssertionCounts)
+			}
+			if want := []validationmatrix.ProofLevel{"catalog", "engine-contract"}; !slices.Equal(result.ProofLevels, want) {
+				t.Fatalf("proof levels = %v", result.ProofLevels)
+			}
+		})
 	}
 }
 
-func TestRunFreshBuiltEngineTrackedMGBACaptureV1(t *testing.T) {
+func TestRunFreshBuiltEngineTrackedParsecCaptureV1(t *testing.T) {
 	engineRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -230,9 +231,9 @@ func TestRunFreshBuiltEngineTrackedMGBACaptureV1(t *testing.T) {
 	repoRoot := filepath.Dir(engineRoot)
 	engine := freshBuiltEngine(t, engineRoot)
 
-	resultPath := filepath.Join(t.TempDir(), "mgba-capture-v1.json")
+	resultPath := filepath.Join(t.TempDir(), "parsec-capture-v1.json")
 	result, err := Run(context.Background(), Request{
-		EnginePath: engine, RepoRoot: repoRoot, ModuleID: "apps.mgba",
+		EnginePath: engine, RepoRoot: repoRoot, ModuleID: "apps.parsec",
 		ScenarioID: "reviewed-capture-v1", ResultPath: resultPath,
 	})
 	if err != nil {
@@ -304,9 +305,10 @@ func TestRunFreshBuiltEngineTrackedSchemaV2(t *testing.T) {
 
 	tests := []struct{ module, scenario string }{
 		{"apps.windows-terminal", "generation-preferences-g1-97631ba2d2e5"},
-		{"apps.owncloud", "generation-preferences-g1-1c4479cb88b9"},
-		{"apps.owncloud", "generation-preferences-g2-899536c068d4"},
-		{"apps.owncloud", "migration-preferences-g1-to-g2"},
+		{"apps.owncloud", "generation-ignored-files-g1-e28b80a07e06"},
+		{"apps.owncloud", "generation-ignored-files-g2-28fb0dfc61a9"},
+		{"apps.owncloud", "migration-ignored-files-g1-to-g2"},
+		{"apps.studio-one", "generation-preferences-g1-a272e7cb5957"},
 		{"apps.studio-one", "generation-preferences-g1-61e9f6f3c254"},
 	}
 	for _, test := range tests {

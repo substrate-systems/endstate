@@ -72,6 +72,7 @@ func nixSet(names ...string) realizer.Set {
 		els[n] = realizer.Element{
 			Name:     n,
 			AttrPath: "legacyPackages.x86_64-linux." + n,
+			URL:      "github:NixOS/nixpkgs/1111111111111111111111111111111111111111",
 			// 32-char base32 hash (all zeros is valid base32) + name + version.
 			StorePaths: []string{"/nix/store/00000000000000000000000000000000-" + n + "-1.0.0"},
 		}
@@ -89,6 +90,9 @@ type capturedManifestFile struct {
 		Refs    map[string]string `json:"refs"`
 		Version string            `json:"version"`
 	} `json:"apps"`
+	ConfigCaptures []struct {
+		ModuleID string `json:"moduleId"`
+	} `json:"configCaptures"`
 	HomeManager *struct {
 		Flake    string          `json:"flake"`
 		Config   string          `json:"config"`
@@ -237,6 +241,31 @@ func TestRunCaptureRealizer_EmitsBareAttrHostKeyedRefs(t *testing.T) {
 
 // --pin is accepted as a no-op on the realizer path: versions are already
 // recorded unconditionally there, so the flag must change nothing.
+// An app that Endstate installed sits in the profile as p0. The capture must
+// record its version and must not show the person that internal name.
+func TestRunCaptureRealizer_NamesAndVersionsAppsThatEndstateInstalled(t *testing.T) {
+	const source = "github:NixOS/nixpkgs/1111111111111111111111111111111111111111"
+	set := realizer.Set{Generation: 1, Elements: map[string]realizer.Element{"p0": {
+		ID: "search", Name: "p0", AttrPath: "packages.x86_64-linux.p0",
+		URL:        "path:/nix/store/11111111111111111111111111111111-metadata",
+		StorePaths: []string{"/nix/store/00000000000000000000000000000000-ripgrep-14.1.1"},
+		Resolution: &realizer.InputResolution{ExpandedRef: source + "#ripgrep", Source: realizer.InputSource{URL: source, Strength: "immutable"}},
+	}}}
+	out := filepath.Join(t.TempDir(), "captured.jsonc")
+	var buf bytes.Buffer
+	emitter := events.NewEmitterWithWriter("capture-names", true, &buf)
+	if _, eerr := runCaptureRealizer(CaptureFlags{Out: out}, &fakeRealizer{currentSet: set}, emitter); eerr != nil {
+		t.Fatalf("runCaptureRealizer: %+v", eerr)
+	}
+	apps := readCapturedManifest(t, out).Apps
+	if len(apps) != 1 || apps[0].ID != "search" || apps[0].Version != "14.1.1" {
+		t.Fatalf("captured apps = %+v, want search at 14.1.1", apps)
+	}
+	if strings.Contains(buf.String(), `"p0"`) || !strings.Contains(buf.String(), "Detected search") {
+		t.Fatalf("events name the profile element instead of the app: %s", buf.String())
+	}
+}
+
 func TestRunCaptureRealizer_PinFlag_IsNoOp(t *testing.T) {
 	outDefault := filepath.Join(t.TempDir(), "default.jsonc")
 	outPinned := filepath.Join(t.TempDir(), "pinned.jsonc")
@@ -337,19 +366,16 @@ func TestRunCaptureRealizer_SystemicError_ReturnsEnvelopeError(t *testing.T) {
 	}
 }
 
-// A non-systemic read issue is treated as an empty set (mirrors verify): capture
-// writes a valid empty manifest rather than failing the whole command.
-func TestRunCaptureRealizer_NonSystemicError_CapturesEmpty(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "nonsystemic.jsonc")
+// A failed inventory cannot authorize pruning a managed profile.
+func TestRunCaptureRealizer_FailedReadCannotPublishEmptyManifest(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "incomplete.jsonc")
 	fr := &fakeRealizer{currentErr: errors.New("transient read glitch")}
-
 	raw, eerr := runCaptureRealizer(CaptureFlags{Out: out}, fr, noopEmitter())
-	if eerr != nil {
-		t.Fatalf("non-systemic error should not fail capture, got: %+v", eerr)
+	if eerr == nil || raw != nil {
+		t.Fatalf("expected a visible failure, got %v, %v", raw, eerr)
 	}
-	res := raw.(*CaptureResult)
-	if res.Counts.Included != 0 {
-		t.Errorf("Counts.Included = %d, want 0", res.Counts.Included)
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("published manifest after a failed read: %v", err)
 	}
 }
 
@@ -466,6 +492,7 @@ func TestRunCapture_NoRealizer_UsesWingetPath(t *testing.T) {
 func TestRunCaptureRealizer_EmitsHomeManagerFlakeFromHistory(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "hm.jsonc")
 	fr := &fakeRealizer{currentSet: nixSet("ripgrep")}
+	fr.homeObservation = realizer.HomeObservation{Present: true, Generation: 3, ActivationOutput: "/nix/store/legacy-home-output"}
 
 	withFakeGenerations([]*provision.Generation{hmGen("/home/me/dots#hugo", 3)}, nil, func() {
 		if _, eerr := runCaptureRealizer(CaptureFlags{Out: out}, fr, noopEmitter()); eerr != nil {
@@ -490,6 +517,7 @@ func TestRunCaptureRealizer_EmitsHomeManagerFlakeFromHistory(t *testing.T) {
 func TestRunCaptureRealizer_HomeManager_MostRecentNonNil(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "hm2.jsonc")
 	fr := &fakeRealizer{currentSet: nixSet("jq")}
+	fr.homeObservation = realizer.HomeObservation{Present: true, Generation: 2, ActivationOutput: "/nix/store/legacy-home-output"}
 
 	// newest-first: newest is package-only, older activated the flake.
 	gens := []*provision.Generation{pkgGen(), hmGen("github:me/dots#box", 2)}
@@ -584,6 +612,7 @@ func TestRunCaptureRealizer_Update_PreservesExistingHomeManager(t *testing.T) {
 func TestRunCaptureRealizer_EmitsConfigOverGeneratedFlake(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "hmcfg.jsonc")
 	fr := &fakeRealizer{currentSet: nixSet("ripgrep")}
+	fr.homeObservation = realizer.HomeObservation{Present: true, Generation: 4, ActivationOutput: "/nix/store/legacy-home-output"}
 
 	gen := hmGenConfig("./home.nix", "/home/me/.local/state/endstate/state/home-manager/me#me", 4)
 	withFakeGenerations([]*provision.Generation{gen}, nil, func() {
@@ -608,6 +637,7 @@ func TestRunCaptureRealizer_EmitsConfigOverGeneratedFlake(t *testing.T) {
 func TestRunCaptureRealizer_FlakeDeclared_StillEmitsFlake(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "hmflake.jsonc")
 	fr := &fakeRealizer{currentSet: nixSet("ripgrep")}
+	fr.homeObservation = realizer.HomeObservation{Present: true, Generation: 2, ActivationOutput: "/nix/store/legacy-home-output"}
 
 	withFakeGenerations([]*provision.Generation{hmGen("github:me/dots#hugo", 2)}, nil, func() {
 		if _, eerr := runCaptureRealizer(CaptureFlags{Out: out}, fr, noopEmitter()); eerr != nil {
@@ -635,6 +665,7 @@ func hmGenSettingsSecrets(settings *manifest.HomeManagerSettings, secrets []mani
 func TestRunCaptureRealizer_CarriesSecretReference(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "hmsec.jsonc")
 	fr := &fakeRealizer{currentSet: nixSet("ripgrep")}
+	fr.homeObservation = realizer.HomeObservation{Present: true, Generation: 7, ActivationOutput: "/nix/store/legacy-home-output"}
 
 	secrets := []manifest.HomeManagerSecret{
 		{Name: "~/.npmrc", Path: "/run/secrets/npmrc"},
@@ -679,6 +710,7 @@ func TestRunCaptureRealizer_CarriesSecretReference(t *testing.T) {
 func TestRunCaptureRealizer_SecretMaterialNeverCaptured(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "hmsec2.jsonc")
 	fr := &fakeRealizer{currentSet: nixSet("ripgrep")}
+	fr.homeObservation = realizer.HomeObservation{Present: true, Generation: 1, ActivationOutput: "/nix/store/legacy-home-output"}
 
 	const sentinel = "CAPTURE-LEAK-SENTINEL-91baf2"
 	secretFile := filepath.Join(t.TempDir(), "material")
@@ -722,6 +754,7 @@ func nixSetWithVersion(name, version string) realizer.Set {
 			name: {
 				Name:     name,
 				AttrPath: "legacyPackages.x86_64-linux." + name,
+				URL:      "github:NixOS/nixpkgs/1111111111111111111111111111111111111111",
 				StorePaths: []string{
 					"/nix/store/2rwsbbpn5p76jf35rv7cb9qlhpxnp83p-" + name + "-" + version,
 				},
@@ -739,6 +772,7 @@ func nixSetNoStorePaths(name string) realizer.Set {
 			name: {
 				Name:       name,
 				AttrPath:   "legacyPackages.x86_64-linux." + name,
+				URL:        "github:NixOS/nixpkgs/1111111111111111111111111111111111111111",
 				StorePaths: []string{},
 			},
 		},

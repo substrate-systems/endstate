@@ -19,14 +19,6 @@
 
   "restore": [
     {
-      // Main configuration file (all preferences/options). Use a Unix-line-ending-aware editor if hand-editing.
-      "type": "copy",
-      "source": "./payload/apps/darktable/darktablerc",
-      "target": "%LOCALAPPDATA%\\darktable\\darktablerc",
-      "backup": true,
-      "optional": true
-    },
-    {
       // Keyboard shortcut configuration (darktable 3.6+)
       "type": "copy",
       "source": "./payload/apps/darktable/shortcutsrc",
@@ -78,14 +70,13 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\darktable\\darktablerc", "dest": "apps/darktable/darktablerc", "optional": true },
       { "source": "%LOCALAPPDATA%\\darktable\\shortcutsrc", "dest": "apps/darktable/shortcutsrc", "optional": true },
       { "source": "%LOCALAPPDATA%\\darktable\\user.css", "dest": "apps/darktable/user.css", "optional": true },
       { "source": "%LOCALAPPDATA%\\darktable\\luarc", "dest": "apps/darktable/luarc", "optional": true },
       // data.db holds presets/styles/global settings and is machine-independent (unlike library.db)
       { "source": "%LOCALAPPDATA%\\darktable\\data.db", "dest": "apps/darktable/data.db", "optional": true },
       { "source": "%LOCALAPPDATA%\\darktable\\styles", "dest": "apps/darktable/styles", "optional": true },
-      { "source": "%LOCALAPPDATA%\\darktable\\lua", "dest": "apps/darktable/lua", "optional": true }
+      { "source": "%LOCALAPPDATA%\\darktable\\lua", "dest": "apps/darktable/lua", "optional": true, "includeGlobs": ["*.lua", "*.mo", "*.po"] }
     ],
     "excludeGlobs": [
       // Machine-specific image catalog (file locations, edits, tags, history) - not portable
@@ -106,5 +97,22 @@
     ]
   },
 
-  "notes": "Captures darktable user preferences (darktablerc), keyboard shortcuts (shortcutsrc), UI theme (user.css), Lua config (luarc, lua/), user styles (styles/), and the machine-independent presets/styles database (data.db) from %LOCALAPPDATA%\\darktable. Excludes library.db (the machine-specific image catalog: file locations, edits, tags, history), SQLite WAL/SHM/journal sidecars, rotated db backups, lock files, mipmap thumbnail caches, and logs. darktable stores no settings in the Windows registry. Confidence: high - config folder (%LOCALAPPDATA%\\darktable) and file names confirmed by official darktable user manual plus pixls.us community sources."
+  "secrets": {
+    "files": [
+      // lua/<script>/<name>: a Lua script keeps its options here, also the key of a service,
+      // for example lua/immich/immich_key
+      "%LOCALAPPDATA%\\darktable\\darktablerc"
+    ],
+    "warning": "darktablerc holds the options of the Lua scripts, and a script can keep the key of a service there. It is not captured or restored. Set the options again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "driver": "flatpak", "ref": "org.darktable.Darktable" }
+    }
+  },
+
+  "notes": "Captures the keyboard shortcuts (shortcutsrc), the user style sheet (user.css), the Lua scripts (luarc, lua), the styles and the presets (data.db) of darktable from %LOCALAPPDATA%\\darktable. The options file darktablerc is not captured, because Lua scripts keep their options in it, also the key of a service (for example lua/immich/immich_key). Set the options again on a new PC. The image catalogue (library.db), its backups, the locks, the thumbnail caches and the logs are excluded. darktable keeps nothing in the Windows registry. From the folder lua only the scripts (.lua) and their translations (.mo, .po) travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - darktable manual, and the source of the Lua scripts of the project."
 }

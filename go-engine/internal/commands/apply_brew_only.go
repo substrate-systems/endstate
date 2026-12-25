@@ -6,7 +6,7 @@ package commands
 import (
 	"context"
 	"fmt"
-	"runtime"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -14,12 +14,10 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
-// configStageApplies reports whether the home-manager config stage would run this
-// apply: it is realizer-only and gated by --enable-restore plus a declared
-// home-manager input. It mirrors resolveHomeFlake's guard and is used to decide
-// whether the Nix backend is NEEDED (so an absent Nix is offered for bootstrap).
+// configStageApplies reports explicit or captured Home Manager work that can
+// require Nix. Restore consent still selects the settings stage.
 func configStageApplies(flags ApplyFlags, mf *manifest.Manifest) bool {
-	return flags.EnableRestore && mf.HomeManager != nil
+	return flags.EnableRestore && (mf.HomeManager != nil || flags.configRestoreRuntime.hasHomeManagerSources())
 }
 
 // runApplyBrewOnly is the apply path taken when the Nix realizer lane is NOT
@@ -36,7 +34,7 @@ func configStageApplies(flags ApplyFlags, mf *manifest.Manifest) bool {
 // home-manager config stage cannot run without the realizer and is therefore
 // skipped here.
 func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApps []manifest.App, brewDrv driver.Driver, emitter *events.Emitter, runID string, configModuleMap map[string]string, packageModuleMap map[string][]string, restoreScope *restoreModuleScope, unsupportedApps ...[]manifest.App) (interface{}, *envelope.Error) {
-	brew := newBrewLane(brewDrv, emitter, brewApps)
+	brew := newBrewLane(brewDrv, emitter, brewApps, flags.sideLanes)
 
 	// --- Phase 1: Plan ---
 	emitter.EmitPhase("plan")
@@ -49,37 +47,33 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	}
 	var entries []restEntry
 	for _, app := range restApps {
-		ref := app.Refs[runtime.GOOS]
+		ref := app.Refs[hostOSFn()]
 		name := realizerItemName(app)
 		switch {
+		case installedByHand(app, hostOSFn()):
+			entries = append(entries, restEntry{app: app, isManual: true, name: name})
 		case ref != "":
 			entries = append(entries, restEntry{app: app, name: name, ref: ref})
-		case app.Manual != nil && app.Manual.VerifyPath != "":
-			entries = append(entries, restEntry{app: app, isManual: true, name: name})
 		default:
 			// No host ref and not a manual app: nothing to do (matches realizer path).
 		}
 	}
 
 	actions := make([]ApplyAction, 0, len(entries))
-	idx := map[string]int{}
-	presentCount, skippedRealizer := 0, 0
+	presentCount, skippedRealizer, uncheckedCount := 0, 0, 0
 	for _, e := range entries {
 		if e.isManual {
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+			a, envErr := planManualApp(e.app, e.name, flags.DryRun, emitter)
+			if envErr != nil {
+				return nil, envErr
 			}
-			a := ApplyAction{ID: e.app.ID, Driver: "manual", Name: e.name, Manual: e.app.Manual}
-			if exists {
-				a.Status, a.Reason, a.Message = "present", "already_installed", fmt.Sprintf("Verified at %s", expanded)
-				emitter.EmitItem(e.app.ID, "manual", "present", "already_installed", a.Message, e.name)
+			a.Manual = e.app.Manual
+			switch a.Status {
+			case driver.StatusPresent:
 				presentCount++
-			} else {
-				a.Status, a.Reason, a.Message = "to_install", "manual_required", fmt.Sprintf("Not found at %s", expanded)
-				emitter.EmitItem(e.app.ID, "manual", "to_install", "manual_required", a.Message, e.name)
+			case driver.StatusSkipped:
+				uncheckedCount++
 			}
-			idx[e.app.ID] = len(actions)
 			actions = append(actions, a)
 			continue
 		}
@@ -87,19 +81,16 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		msg := "Package backend is not set up; skipped"
 		a := ApplyAction{ID: e.app.ID, Ref: stringPtr(e.ref), Driver: "nix", Name: e.name,
 			Status: "skipped", Reason: "backend_unavailable", Message: msg}
-		emitter.EmitItem(e.ref, "nix", "skipped", "backend_unavailable", msg, e.name)
-		idx[e.app.ID] = len(actions)
+		emitter.EmitPackage(e.ref, "nix", "skipped", "backend_unavailable", msg, e.name)
 		actions = append(actions, a)
 		skippedRealizer++
 	}
 
-	brewPresent, brewToInstall := brew.planBrew()
-	brewPlanSkipped := len(brew.brewActions()) - brewPresent - brewToInstall
+	brewPresent, brewToInstall := brew.plan()
+	brewPlanSkipped := len(brew.laneActions()) - brewPresent - brewToInstall
 	unsupportedActions := planUnsupportedDriverApply(firstAppSlice(unsupportedApps), emitter)
-	totalApps := len(actions) + len(brew.brewActions()) + len(unsupportedActions)
-	// Plan-phase convention mirrors the realizer path: present entries occupy
-	// the success slot, unavailable lanes are skipped, and installs are pending.
-	emitter.EmitSummary("plan", totalApps, presentCount+brewPresent, skippedRealizer+brewPlanSkipped+len(unsupportedActions), brewToInstall)
+	totalApps := len(actions) + len(brew.laneActions()) + len(unsupportedActions)
+	emitter.EmitPlanSummary(totalApps, presentCount+brewPresent, brewToInstall, uncheckedCount+skippedRealizer+brewPlanSkipped+len(unsupportedActions), 0)
 	evidence := newBrewOnlyConfigRestoreEvidenceSource(
 		brewDrv, flags.configRestoreBrewErr, restApps, brewApps, firstAppSlice(unsupportedApps),
 	)
@@ -111,15 +102,15 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 
 	if flags.DryRun {
 		var configErr *envelope.Error
-		configFields, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession,
+		configFields, _, configErr = executePreparedApplyConfigRestore(
+			context.Background(), flags, runID, emitter, configSession, nil, slices.Concat(actions, brew.laneActions()),
 		)
-		dryActions := append(append([]ApplyAction{}, actions...), brew.brewActions()...)
+		dryActions := append(append([]ApplyAction{}, actions...), brew.laneActions()...)
 		dryActions = append(dryActions, unsupportedActions...)
 		result := &ApplyResult{
 			DryRun:                  true,
 			Manifest:                ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-			Summary:                 ApplySummary{Total: totalApps, Skipped: skippedRealizer + presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
+			Summary:                 ApplySummary{Total: totalApps, Skipped: uncheckedCount + skippedRealizer + presentCount + brewPresent + brewPlanSkipped + len(unsupportedActions)},
 			Actions:                 dryActions,
 			ConfigModuleMap:         configModuleMap,
 			PackageModuleMap:        packageModuleMap,
@@ -134,34 +125,36 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	successCount, skippedCount, failedCount := 0, 0, 0
 
 	// Manual apps: present → success; otherwise skipped (manual_required).
-	for _, e := range entries {
+	for i, e := range entries { // actions has one row for each entry, in this order
 		if !e.isManual {
 			continue
 		}
-		if actions[idx[e.app.ID]].Status == "present" {
+		if actions[i].Status == "present" {
 			successCount++
 		} else {
-			actions[idx[e.app.ID]].Status = "skipped"
-			actions[idx[e.app.ID]].Reason = "manual_required"
-			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[idx[e.app.ID]].Message, e.name)
+			actions[i].Status = "skipped"
+			actions[i].Reason = "manual_required"
+			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[i].Message, e.name)
 			skippedCount++
 		}
 	}
 	// Skipped Nix-ref apps stay skipped through apply.
 	skippedCount += skippedRealizer + len(unsupportedActions)
 
-	brewInstalled, brewSkipped, brewFailed := brew.applyBrew()
+	brewInstalled, brewSkipped, brewFailed := brew.apply()
 	successCount += brewInstalled
 	skippedCount += brewSkipped
 	failedCount += brewFailed
 	emitter.EmitSummary("apply", successCount+skippedCount+failedCount, successCount, skippedCount, failedCount)
 	var configErr *envelope.Error
-	configFields, configErr = executePreparedApplyConfigRestore(
-		context.Background(), flags, runID, emitter, configSession,
+	configFields, _, configErr = executePreparedApplyConfigRestore(
+		context.Background(), flags, runID, emitter, configSession, nil, slices.Concat(actions, brew.laneActions()),
 	)
 	if configErr != nil {
-		brewActions := brew.brewActions()
-		writeProvisioningGeneration(runID, "brew", brewActions, nil, "", brewFailed > 0, nil)
+		brewActions := brew.laneActions()
+		if err := brew.writeGeneration(runID); err != nil {
+			configErr = provenanceWriteError(err)
+		}
 		resultActions := append(append([]ApplyAction{}, actions...), brewActions...)
 		resultActions = append(resultActions, unsupportedActions...)
 		return &ApplyResult{
@@ -192,7 +185,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 			verifyFail++
 		}
 	}
-	brewPass, brewVerifyFail, brewVerifySkip := brew.verifyBrew()
+	brewPass, brewVerifyFail, brewVerifySkip := brew.verify()
 	verifyPass += brewPass
 	verifyFail += brewVerifyFail
 	verifyUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
@@ -202,8 +195,10 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	// Record ONLY the brew generation (the realizer lane committed nothing). It is
 	// append-only and no-ops when nothing was installed, so a declined-Nix run with
 	// no brew installs records no generation at all.
-	brewActions := brew.brewActions()
-	writeProvisioningGeneration(runID, "brew", brewActions, nil, "", brewFailed > 0, nil)
+	brewActions := brew.laneActions()
+	if err := brew.writeGeneration(runID); err != nil {
+		configErr = provenanceWriteError(err)
+	}
 	actions = append(actions, brewActions...)
 	actions = append(actions, unsupportedActions...)
 
@@ -216,5 +211,5 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		PackageModuleMap:        packageModuleMap,
 		RestoreModulesAvailable: restoreScope.modules(),
 		ConfigResultFields:      configFields,
-	}, nil
+	}, configErr
 }

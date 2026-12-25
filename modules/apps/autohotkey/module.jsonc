@@ -30,7 +30,7 @@
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\Documents\\AutoHotkey", "dest": "apps/autohotkey/scripts", "optional": true }
+      { "source": "%USERPROFILE%\\Documents\\AutoHotkey", "dest": "apps/autohotkey/scripts", "optional": true, "includeGlobs": ["*.ahk", "*.ah2", "*.ico", "*.png", "*.bmp", "*.gif", "*.jpg", "*.cur", "*.wav"] }
     ],
     "excludeGlobs": [
       "**\\*.log",
@@ -39,7 +39,7 @@
     ]
   },
 
-  "notes": "AutoHotkey has no app-level configuration file. This module captures user scripts from %USERPROFILE%\\Documents\\AutoHotkey\\. Scripts are user-created content, not app config - treat as convenience backup. Only .ahk files are meaningful.",
+  "notes": "AutoHotkey has no app-level configuration file. This module captures user scripts from %USERPROFILE%\\Documents\\AutoHotkey\\. Scripts are user-created content, not app config - treat as convenience backup. A login that you type into one of these scripts is saved as it is. Only scripts (.ahk, .ah2), pictures, icons and sounds travel. Every other file there stays behind, because a script can keep a login beside itself.",
 
   "curation": {
     "seed": {

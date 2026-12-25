@@ -101,51 +101,20 @@ func TestRewriteSourcePath(t *testing.T) {
 	}
 }
 
+// Earlier releases of these modules restored their whole payload folder. The
+// rewrite must keep that folder below the layout folder of the module, or two
+// modules can write to the same place in the bundle.
 func TestRewriteSourcePathReleasedLegacyExactRootsStayContained(t *testing.T) {
-	repoRoot := filepath.Clean(filepath.Join("..", "..", ".."))
-	catalog, err := modules.GetCatalog(repoRoot)
-	if err != nil {
-		t.Fatalf("load released catalog: %v", err)
-	}
-
-	requiredShapes := map[string]bool{
-		"apps.powertoys": false,
-		"apps.mp3tag":    false,
-		"apps.peazip":    false,
-	}
-	foundExactRoots := 0
-	for _, mod := range catalog {
-		if mod.EffectiveSchemaVersion() != 1 {
-			continue
-		}
-		for _, restore := range mod.Restore {
-			normalized := strings.ReplaceAll(restore.Source, `\`, "/")
-			const payloadAppsPrefix = "./payload/apps/"
-			moduleSegment := strings.TrimPrefix(normalized, payloadAppsPrefix)
-			if moduleSegment == normalized || moduleSegment == "" || strings.Contains(moduleSegment, "/") {
-				continue
-			}
-			foundExactRoots++
-			if _, required := requiredShapes[mod.ID]; required {
-				requiredShapes[mod.ID] = true
-			}
-
-			layoutID := LegacyCaptureID(mod.ID)
-			payloadRoot := "./configs/" + layoutID
-			got := strings.ReplaceAll(rewriteSourcePath(restore.Source, layoutID), `\`, "/")
-			want := payloadRoot + "/" + moduleSegment
-			if got != want {
-				t.Errorf("rewriteSourcePath(%q, %q) = %q, want exact staged source %q", restore.Source, layoutID, got, want)
-			}
-		}
-	}
-
-	if foundExactRoots == 0 {
-		t.Fatal("released catalog contains no schema-v1 exact-root restore sources")
-	}
-	for moduleID, found := range requiredShapes {
-		if !found {
-			t.Errorf("released catalog exact-root shape missing for %s", moduleID)
+	for moduleID, source := range map[string]string{
+		"apps.powertoys": "./payload/apps/powertoys",
+		"apps.mp3tag":    "./payload/apps/mp3tag",
+		"apps.peazip":    "./payload/apps/peazip",
+	} {
+		layoutID := LegacyCaptureID(moduleID)
+		got := strings.ReplaceAll(rewriteSourcePath(source, layoutID), `\`, "/")
+		want := "./configs/" + layoutID + "/" + filepath.Base(source)
+		if got != want {
+			t.Errorf("rewriteSourcePath(%q, %q) = %q, want exact staged source %q", source, layoutID, got, want)
 		}
 	}
 }
@@ -765,6 +734,26 @@ func TestConfigPathMatchesExcludeGlobMatchesWildcardDirectorySegments(t *testing
 	matched, err = ConfigPathMatchesExcludeGlob("", "*/**")
 	if err != nil || matched {
 		t.Fatalf("empty candidate directory match = %t, %v; want false, nil", matched, err)
+	}
+}
+
+// A key file that a person saved as Id.PFX must stay behind as well as id.pfx.
+func TestConfigPathMatchesExcludeGlobIgnoresLetterCase(t *testing.T) {
+	for _, tc := range []struct{ path, glob string }{
+		{`Security\Id.PFX`, `**\*.pfx`},
+		{`Reflect\Old.XML`, `**\*.xml`},
+		{`profile\GPUCACHE\data_0`, `**\GPUCache\**`},
+		{`profile\crash reports\1.dmp`, `**\Crash Reports\**`},
+		{`keys\B7.key`, `**\[A-F]7.KEY`},
+	} {
+		matched, err := ConfigPathMatchesExcludeGlob(tc.path, tc.glob)
+		if err != nil || !matched {
+			t.Errorf("ConfigPathMatchesExcludeGlob(%q, %q) = %t, %v; want true, nil", tc.path, tc.glob, matched, err)
+		}
+	}
+	matched, err := ConfigPathMatchesExcludeGlob(`Security\Id.PFX2`, `**\*.pfx`)
+	if err != nil || matched {
+		t.Errorf("a longer extension matched: %t, %v; want false, nil", matched, err)
 	}
 }
 

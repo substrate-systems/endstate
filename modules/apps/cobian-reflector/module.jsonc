@@ -1,6 +1,7 @@
 {
   // Config Module: Cobian Reflector
-  // Backup scheduler / task runner — captures task definitions and app preferences only.
+  // Backup scheduler / task runner — captures nothing, because a task can hold the password
+  // of a backup destination.
   // No winget package ID exists; matched by executable name and uninstall display name.
 
   "id": "apps.cobian-reflector",
@@ -25,6 +26,8 @@
 
   "capture": {
     "files": [
+      // Withheld as a whole by secrets.files. The entry stays, because an app without a
+      // package reference cannot have an install contract in the validation.
       {
         "source": "%APPDATA%\\CobianSoft\\Cobian Reflector",
         "dest": "apps/cobian-reflector/Cobian Reflector",
@@ -45,12 +48,11 @@
 
   "secrets": {
     "files": [
-      "%APPDATA%\\CobianSoft\\Cobian Reflector\\*.xml",
-      "%APPDATA%\\CobianSoft\\Cobian Reflector\\*.ini"
+      "%APPDATA%\\CobianSoft\\Cobian Reflector"
     ],
-    "warning": "Cobian Reflector task definition files (XML/INI) may embed destination credentials (FTP passwords, remote-path auth tokens). Review captured files before restoring on a new machine; do not auto-restore without inspection.",
+    "warning": "A Cobian Reflector task can hold the password of an FTP server or of a remote folder. Nothing is captured. Make the tasks again after a rebuild, or move the task list yourself.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Cobian Reflector task definitions and preferences from %APPDATA%\\CobianSoft\\Cobian Reflector. Logs and temp files excluded. Task XML files may contain plaintext destination credentials — restorer set to warn-only. Confidence: medium — config path confirmed by community sources; no official docs available."
+  "notes": "Nothing is captured. A task can hold the password of an FTP server or of a remote folder, and the vendor does not publish which file of %APPDATA%\\CobianSoft\\Cobian Reflector holds what, so the secrets list withholds the whole folder. Public user guides place the task list in the program folder (Lists\\MainList.lst), and it holds these passwords too. Export the tasks in Cobian Reflector and import them on a new PC. Confidence: medium - community sources only; no official documentation of the files is available."
 }

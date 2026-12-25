@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.tailscale",
+  "moduleRevision": "bd7f1e7b1d4e0b52f36712a09f9802043e4b344523d67d2591bae13ad73546c5",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

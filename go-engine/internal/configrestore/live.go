@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/gofrs/flock"
 )
 
@@ -33,10 +35,32 @@ type Guard struct {
 	runID            string
 	restoreRunID     string
 	runStartedAt     time.Time
-	nextOrdinal      uint64
-	registry         RegistryMutator
-	boundary         HostBoundary
-	closed           bool
+	// logsDir is where a recovery writes the journal of the targets that it leaves.
+	logsDir     string
+	nextOrdinal uint64
+	desktop     desktopsettings.Mutator
+	registry    RegistryMutator
+	boundary    HostBoundary
+	closed      bool
+	// aside holds the interrupted transactions that recovery could not undo, and
+	// recovered the targets that it changed back, with the desktop values that it left
+	// because something changed them.
+	aside     []*PendingRevert
+	recovered []GenerationRevertAction
+	// holdsRecords sets aside every interrupted restore that stays; see WithHeldRecords.
+	holdsRecords bool
+	// preview marks a read-only guard from BeginPreviewWithBoundary. It holds
+	// a shared lock at most, so every mutating method refuses it.
+	preview bool
+	// storeAbsent marks a preview of a state directory that has no store.
+	storeAbsent bool
+	// running holds the records of this command between RecordEntries and FinishEntries.
+	running *openRun
+	// stopped describes the restores that stopped early. toClose holds their records, which
+	// Close removes, and unregistered the ones whose journal a preview must not write.
+	stopped      []StoppedRestore
+	toClose      []*openRun
+	unregistered []*openRun
 }
 
 // BeginLive acquires the global config-mutation lock for stateDir, recovers
@@ -110,11 +134,19 @@ func BeginLiveWithBoundary(
 		return nil, fmt.Errorf("create restore run identity: %w", err)
 	}
 	guard := &Guard{
+		desktop: desktopsettings.Backend(ctx), holdsRecords: holdsRecords(ctx),
 		lock: processLock, storeRoot: storeRoot, transactions: transactions,
 		legacyMembers: legacyMembers, legacyReverts: legacyReverts, legacyRevertWork: legacyRevertWork,
-		runID: runID, restoreRunID: restoreRunID, runStartedAt: time.Now().UTC(), registry: registry, boundary: boundary,
+		runID: runID, restoreRunID: restoreRunID, logsDir: journalFolder(ctx, stateDir), runStartedAt: time.Now().UTC(), registry: registry, boundary: boundary,
 	}
 	if err := guard.recoverPending(ctx); err != nil {
+		var stopped *RecoveryError
+		if errors.As(err, &stopped) {
+			stopped.Recovered = guard.recovered
+		}
+		return nil, err
+	}
+	if err := guard.takeStoppedRestores(ctx); err != nil {
 		return nil, err
 	}
 	releaseOnFailure = false
@@ -210,7 +242,8 @@ func (g *Guard) DiscardTransactionRoot(root string) error {
 	return removeSafeTransactionPath(withHostBoundary(context.Background(), g.boundary), root)
 }
 
-// Close releases the process-wide mutation lock. It is idempotent.
+// Close removes the records of the stopped restores that this command put into the history,
+// and releases the process-wide mutation lock. It is idempotent.
 func (g *Guard) Close() error {
 	if g == nil {
 		return nil
@@ -223,6 +256,9 @@ func (g *Guard) Close() error {
 	if g.lock == nil {
 		g.closed = true
 		return nil
+	}
+	if !g.preview && g.lock.Locked() {
+		g.closeStoppedRestores()
 	}
 	if err := g.lock.Unlock(); err != nil {
 		return err
@@ -250,33 +286,53 @@ func validateMutationLockPath(path string, allowMissing bool) error {
 
 func ensureStoreDirectories(boundary HostBoundary, paths ...string) error {
 	for _, path := range paths {
-		if boundary != nil {
-			if err := boundary.ValidateFilesystemTarget(path); err != nil {
-				return err
-			}
-		}
-		if err := rejectExistingTargetLinks(path); err != nil {
+		if err := ensureStoreDirectory(boundary, path); err != nil {
 			return err
 		}
-		created := false
-		if err := os.Mkdir(path, 0o700); err == nil {
-			created = true
-		} else if !os.IsExist(err) {
+	}
+	return nil
+}
+
+// ensureStoreDirectory creates one private store directory. When its parent is
+// missing, as on a new account with no ~/.local/state yet, it creates the
+// missing parents the same way, so the first restore or revert opens the store
+// instead of failing.
+func ensureStoreDirectory(boundary HostBoundary, path string) error {
+	if boundary != nil {
+		if err := boundary.ValidateFilesystemTarget(path); err != nil {
 			return err
 		}
-		info, err := os.Lstat(path)
-		if err != nil || !info.IsDir() || isLinkOrReparse(info) {
-			return fmt.Errorf("store path %q is not a safe directory", path)
-		}
-		if created {
-			if err := syncDurableDirectory(path); err != nil {
+	}
+	if err := rejectExistingTargetLinks(path); err != nil {
+		return err
+	}
+	created := false
+	err := os.Mkdir(path, 0o700)
+	if os.IsNotExist(err) {
+		if parent := filepath.Dir(path); parent != path {
+			if err := ensureStoreDirectory(boundary, parent); err != nil {
 				return err
 			}
-			parent := filepath.Dir(path)
-			if parent != path {
-				if err := syncDurableDirectory(parent); err != nil {
-					return err
-				}
+			err = os.Mkdir(path, 0o700)
+		}
+	}
+	if err == nil {
+		created = true
+	} else if !os.IsExist(err) {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() || isLinkOrReparse(info) {
+		return fmt.Errorf("store path %q is not a safe directory", path)
+	}
+	if created {
+		if err := syncDurableDirectory(path); err != nil {
+			return err
+		}
+		parent := filepath.Dir(path)
+		if parent != path {
+			if err := syncDurableDirectory(parent); err != nil {
+				return err
 			}
 		}
 	}
@@ -328,7 +384,7 @@ func publishStoreRecordWithBoundary(directory, name string, data []byte, boundar
 	if _, err := temporary.Write(data); err != nil {
 		return err
 	}
-	if err := temporary.Sync(); err != nil {
+	if err := checkpoint.Flush(temporary.Sync); err != nil {
 		return err
 	}
 	if err := temporary.Close(); err != nil {

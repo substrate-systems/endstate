@@ -28,7 +28,7 @@ type v2TransitionTestRig struct {
 
 func TestCompileV2VersionTransitionRejectsSelfConsistentForeignDescriptorIdentity(t *testing.T) {
 	root := t.TempDir()
-	repo, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-preferences-g1-to-g2")
+	repo, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-ignored-files-g1-to-g2")
 	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
 	if failure != nil {
 		t.Fatal(failure)
@@ -95,8 +95,8 @@ func TestCompileV2VersionTransitionRejectsSelfConsistentForeignDescriptorIdentit
 
 func TestV2VersionTransitionRepinsExactDescriptorAndReinitializedState(t *testing.T) {
 	root := t.TempDir()
-	_, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-preferences-g1-to-g2")
-	repo, _, _ := trackedV2Fixture(t, "apps.owncloud", "migration-preferences-g1-to-g2")
+	_, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-ignored-files-g1-to-g2")
+	repo, _, _ := trackedV2Fixture(t, "apps.owncloud", "migration-ignored-files-g1-to-g2")
 	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
 	if failure != nil {
 		t.Fatal(failure)
@@ -276,7 +276,7 @@ func TestV2VersionTransitionFailureRollsBackExactOldStateAndLaunchesNoFurtherChi
 			}
 			runtime := &scenarioRuntime{
 				Module:   &modules.Module{ID: "apps.owncloud"},
-				Scenario: validationmatrix.Scenario{ID: "migration-preferences-g1-to-g2", Mode: validationmatrix.ScenarioConfigMigrationV2},
+				Scenario: validationmatrix.Scenario{ID: "migration-ignored-files-g1-to-g2", Mode: validationmatrix.ScenarioConfigMigrationV2},
 				V2Plan:   &V2FixturePlan{},
 			}
 			result := executeV2Journey(context.Background(), runtime, executor)
@@ -306,7 +306,7 @@ func assertV2TransitionOldState(t *testing.T, rig v2TransitionTestRig) {
 func newV2TransitionTestRig(t *testing.T) v2TransitionTestRig {
 	t.Helper()
 	root := t.TempDir()
-	repo, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-preferences-g1-to-g2")
+	repo, mod, scenario := trackedV2Fixture(t, "apps.owncloud", "migration-ignored-files-g1-to-g2")
 	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
 	if failure != nil {
 		t.Fatal(failure)

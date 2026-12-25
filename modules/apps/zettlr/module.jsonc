@@ -1,7 +1,8 @@
 {
   // Config Module: Zettlr
-  // Provides verify/capture configuration for Zettlr (Markdown editor / Zettelkasten tool)
-  // Capture-only module - no shipped payload; restore array is empty
+  // Provides verify/restore/capture configuration for Zettlr (Markdown editor / Zettelkasten tool)
+  // Captures and restores the user CSS and the dictionaries. The main settings file
+  // stays out, because Zettlr keeps the API key of a LanguageTool account in it.
 
   "id": "apps.zettlr",
   "displayName": "Zettlr",
@@ -14,15 +15,28 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Zettlr\\config.json" }
+    { "type": "file-exists", "path": "%APPDATA%\\Zettlr" }
   ],
 
-  "restore": [],
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/zettlr/custom.css",
+      "target": "%APPDATA%\\Zettlr\\custom.css",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/zettlr/dict",
+      "target": "%APPDATA%\\Zettlr\\dict",
+      "backup": true,
+      "optional": true
+    }
+  ],
 
   "capture": {
     "files": [
-      // Main application preferences (theme, editor settings, export, spellcheck, etc.)
-      { "source": "%APPDATA%\\Zettlr\\config.json", "dest": "apps/zettlr/config.json", "optional": true },
       // User CSS overrides injected into the editor / preview pane
       { "source": "%APPDATA%\\Zettlr\\custom.css", "dest": "apps/zettlr/custom.css", "optional": true },
       // Bundled / user-added dictionary files (hunspell .dic / .aff pairs)
@@ -43,9 +57,12 @@
   },
 
   "secrets": {
-    "files": [],
+    "files": [
+      "%APPDATA%\\Zettlr\\config.json"
+    ],
+    "warning": "config.json of Zettlr can hold the user name and the API key of a LanguageTool account. It is not captured. Set the options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Zettlr app-level preferences (config.json), user CSS (custom.css), and dictionary files from %APPDATA%\\Zettlr\\. Workspaces/vaults (user document trees) are user content and are NOT captured. stats.json (writing statistics) excluded as volatile runtime data. Confidence: high — Electron app; config dir is the standard Electron userData path resolved via app.getPath('userData') which maps to %APPDATA%\\Zettlr on Windows."
+  "notes": "Captures and restores the user CSS (custom.css) and the dictionaries (dict) from %APPDATA%\\Zettlr. The main settings (config.json) are not captured: Zettlr keeps the user name and the API key of a LanguageTool account in this file, together with an identifier of the installation and the workspaces and open files of the old PC. Set the options again on a new PC. Workspaces and documents are the work of the person and are not captured. Confidence: high - Zettlr source (LanguageTool provider, CSS provider and dictionary provider)."
 }

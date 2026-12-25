@@ -5,7 +5,6 @@ package commands
 
 import (
 	"fmt"
-	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -341,8 +340,8 @@ func TestRunPlanRealizer_SkipsAppsWithNoHostRef(t *testing.T) {
 	if len(fr.lastPlanArgs) != 1 {
 		t.Errorf("Plan received %d installables, want 1 (windows-only app excluded)", len(fr.lastPlanArgs))
 	}
-	if len(fr.lastPlanArgs) == 1 && fr.lastPlanArgs[0].Ref != nixApp1.Refs[runtime.GOOS] {
-		t.Errorf("Plan installable ref = %q, want %q", fr.lastPlanArgs[0].Ref, nixApp1.Refs[runtime.GOOS])
+	if len(fr.lastPlanArgs) == 1 && fr.lastPlanArgs[0].Ref != nixApp1.Refs[hostOSFn()] {
+		t.Errorf("Plan installable ref = %q, want %q", fr.lastPlanArgs[0].Ref, nixApp1.Refs[hostOSFn()])
 	}
 }
 
@@ -370,7 +369,7 @@ func TestRunPlanRealizer_ActionDriver(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// home-manager verify tests (HomeGenerationReader seam)
+// home-manager verify tests (HomeObserver seam)
 // ---------------------------------------------------------------------------
 
 // seedHMGeneration writes a Provisioning Generation recording a home-manager
@@ -380,8 +379,9 @@ func seedHMGeneration(t *testing.T, hmGen int) {
 	if err := provision.Write(&provision.Generation{
 		Backend: "nix",
 		HomeManager: &provision.HomeGenRef{
-			Flake:      "/dot#me",
-			Generation: hmGen,
+			Flake:            "/dot#me",
+			Generation:       hmGen,
+			FileExpectations: &provision.HomeFileExpectations{Files: []provision.HomeFileExpectation{}},
 		},
 	}); err != nil {
 		t.Fatalf("seedHMGeneration: provision.Write: %v", err)
@@ -409,7 +409,7 @@ func TestRunVerifyRealizer_HomeManager_Pass(t *testing.T) {
 			Generation: 3,
 			Elements:   map[string]realizer.Element{"ripgrep": {Name: "ripgrep", AttrPath: "ripgrep"}},
 		},
-		activeHomeGen: 5, // matches recorded
+		homeObservation: realizer.HomeObservation{Present: true, Generation: 5, ActivationOutput: "/nix/store/fake-home-output"}, // matches recorded
 	}
 
 	flags := VerifyFlags{Manifest: "hm-pass"}
@@ -458,7 +458,7 @@ func TestRunVerifyRealizer_HomeManager_ConfigDrift(t *testing.T) {
 		currentSet: realizer.Set{
 			Elements: map[string]realizer.Element{"ripgrep": {Name: "ripgrep", AttrPath: "ripgrep"}},
 		},
-		activeHomeGen: 7, // differs from recorded (5)
+		homeObservation: realizer.HomeObservation{Present: true, Generation: 7, ActivationOutput: "/nix/store/fake-home-output"}, // differs from recorded (5)
 	}
 
 	flags := VerifyFlags{Manifest: "hm-drift"}
@@ -507,7 +507,7 @@ func TestRunVerifyRealizer_HomeManager_Missing(t *testing.T) {
 		currentSet: realizer.Set{
 			Elements: map[string]realizer.Element{"ripgrep": {Name: "ripgrep", AttrPath: "ripgrep"}},
 		},
-		activeHomeGen: 0, // nothing active
+		homeObservation: realizer.HomeObservation{}, // nothing active
 	}
 
 	flags := VerifyFlags{Manifest: "hm-missing"}
@@ -545,8 +545,8 @@ func TestRunVerifyRealizer_HomeManager_NoRecordedGen_Missing(t *testing.T) {
 	mf := hmManifest(app)
 
 	fr := &fakeRealizer{
-		currentSet:    realizer.Set{Elements: map[string]realizer.Element{}},
-		activeHomeGen: 0,
+		currentSet:      realizer.Set{Elements: map[string]realizer.Element{}},
+		homeObservation: realizer.HomeObservation{},
 	}
 
 	flags := VerifyFlags{Manifest: "hm-no-history"}
@@ -586,7 +586,7 @@ func TestRunVerifyRealizer_NoHomeManager_NoHmItem(t *testing.T) {
 		currentSet: realizer.Set{
 			Elements: map[string]realizer.Element{"ripgrep": {Name: "ripgrep", AttrPath: "ripgrep"}},
 		},
-		activeHomeGen: 3,
+		homeObservation: realizer.HomeObservation{Present: true, Generation: 3, ActivationOutput: "/nix/store/fake-home-output"},
 	}
 
 	flags := VerifyFlags{Manifest: "no-hm-field"}
@@ -609,7 +609,7 @@ func TestRunVerifyRealizer_NoHomeManager_NoHmItem(t *testing.T) {
 	}
 }
 
-// minimalRealizer implements only realizer.Realizer — NOT HomeGenerationReader —
+// minimalRealizer implements only realizer.Realizer — NOT HomeObserver —
 // so the verify path must skip the hm check when using it.
 type minimalRealizer struct {
 	currentSet realizer.Set
@@ -624,9 +624,9 @@ func (m *minimalRealizer) Realize([]realizer.Installable) (realizer.Result, erro
 	return realizer.Result{}, nil
 }
 
-// TestRunVerifyRealizer_NoHomeGenerationReader_Skips: realizer does not implement
-// HomeGenerationReader → no home-manager item even when manifest declares hm.
-func TestRunVerifyRealizer_NoHomeGenerationReader_Skips(t *testing.T) {
+// TestRunVerifyRealizer_NoHomeObserver_Skips: realizer does not implement
+// HomeObserver → no home-manager item even when manifest declares hm.
+func TestRunVerifyRealizer_NoHomeObserver_Skips(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	seedHMGeneration(t, 5)
 
@@ -648,7 +648,35 @@ func TestRunVerifyRealizer_NoHomeGenerationReader_Skips(t *testing.T) {
 
 	for _, item := range vr.Results {
 		if item.Type == "home-manager" {
-			t.Errorf("unexpected home-manager item: backend does not implement HomeGenerationReader")
+			t.Errorf("unexpected home-manager item: backend does not implement HomeObserver")
 		}
+	}
+}
+
+// A setup that left restore off never activated Home Manager, so verify with
+// --no-restore skips the check rather than failing it.
+func TestRunVerifyRealizer_HomeManager_NoRestoreSkipsTheCheck(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	mf := hmManifest(nixApp("ripgrep", "nixpkgs#ripgrep"))
+	fr := &fakeRealizer{
+		currentSet:      realizer.Set{Generation: 3, Elements: map[string]realizer.Element{"ripgrep": {Name: "ripgrep", AttrPath: "ripgrep"}}},
+		homeObservation: realizer.HomeObservation{},
+	}
+	raw, eerr := runVerifyRealizer(VerifyFlags{Manifest: "hm-no-restore", NoRestore: true}, mf, fr, noopEmitter(), nil, nil)
+	if eerr != nil {
+		t.Fatalf("unexpected envelope error: %v", eerr)
+	}
+	// The row must exist: a missing row would pass this test without proving the skip.
+	found := false
+	for _, item := range raw.(*VerifyResult).Results {
+		if item.Type == "home-manager" {
+			found = true
+			if item.Status != "skipped" || item.Reason != "restore_not_enabled" {
+				t.Fatalf("home-manager item = %+v, want skipped restore_not_enabled", item)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("verify reported no home-manager item under --no-restore")
 	}
 }

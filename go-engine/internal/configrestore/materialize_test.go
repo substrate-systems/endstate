@@ -132,6 +132,33 @@ func TestMaterializeMapsValidationWithinCopiedDirectory(t *testing.T) {
 	}
 }
 
+// A check for a file that is not in the stage is passed over only for a save as it is,
+// not for a set that was upgraded.
+func TestMaterializeKeepsEveryCheckOfAnUpgradedSet(t *testing.T) {
+	stageRoot, hostRoot := t.TempDir(), t.TempDir()
+	writeTestFile(t, filepath.Join(stageRoot, "prefs", "settings.json"), `{}`)
+	plan := testPlan(hostRoot, modules.GenerationDef{
+		ID:       "g2",
+		Restore:  []modules.RestoreDef{{Type: "copy", Source: "prefs", Target: instancePath("prefs")}},
+		Validate: []modules.ValidationDef{{Type: "json-parse", Path: "prefs/absent.json"}},
+	})
+	checks := func() int {
+		t.Helper()
+		got, err := Materialize(context.Background(), Request{Stage: &migration.StageResult{Root: stageRoot, TargetGeneration: "g2"}, Plan: plan})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(got.Validations)
+	}
+	if n := checks(); n != 0 {
+		t.Errorf("a save as it is has %d checks, want none", n)
+	}
+	plan.MigrationEdges = []modules.MigrationEdgeDef{{From: "g1", To: "g2"}}
+	if n := checks(); n != 1 {
+		t.Errorf("an upgraded set has %d checks, want 1", n)
+	}
+}
+
 func TestMaterializeRejectsUnmappedAndMultiplyMappedValidation(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -272,6 +299,51 @@ func TestMaterializeRejectsHostTargetLinkBeforeReadingOrPlanningMutation(t *test
 		t.Fatalf("error = %v, code = %q, want %q", err, CodeOf(err), CodeUnsafePath)
 	}
 	assertTestFile(t, realTarget, `{"old":1}`)
+}
+
+// /home is a link to /var/home on image-based Linux desktops. A restore target
+// under such a home is planned normally, while a link below the home directory
+// keeps being refused.
+func TestMaterializeAcceptsLinkInHomeAncestryButNotBelowIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows rule refuses every reparse point")
+	}
+	realParent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(realParent, "home"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(realParent, link); err != nil {
+		t.Skipf("creating a test symlink is unavailable: %v", err)
+	}
+	home := filepath.Join(link, "home")
+	t.Setenv("HOME", home)
+	stageRoot := t.TempDir()
+	writeTestFile(t, filepath.Join(stageRoot, "copy.txt"), "replacement")
+	generation := modules.GenerationDef{ID: "g2", Restore: []modules.RestoreDef{{
+		Type: "copy", Source: "copy.txt", Target: instancePath("copy.txt"),
+	}}}
+	materialize := func(hostRoot string) error {
+		_, err := Materialize(context.Background(), Request{
+			Stage: &migration.StageResult{Root: stageRoot, TargetGeneration: "g2"},
+			Plan:  testPlan(hostRoot, generation),
+		})
+		return err
+	}
+
+	if err := materialize(filepath.Join(home, ".config", "app")); err != nil {
+		t.Fatalf("target under a linked home ancestor: %v", err)
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(realParent, "home", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if err := materialize(filepath.Join(home, "linked", "app")); CodeOf(err) != CodeUnsafePath {
+		t.Fatalf("target below a link in home: error = %v, code = %q, want %q", err, CodeOf(err), CodeUnsafePath)
+	}
 }
 
 func TestMaterializeRejectsStageSourceChangedToLinkOrSpecialFile(t *testing.T) {

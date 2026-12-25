@@ -40,17 +40,30 @@ Application versions are evidence used to select config generations; they are no
 
 Same-generation transfer is direct. Different generations require one explicit, uniquely resolvable forward migration path in the same config set. Generation `order` proves direction but never creates an edge; a lower-order target is an unsupported downgrade. No path, ambiguous path, changed/unaccepted source fingerprint, or missing current-catalog knowledge remains incompatible/unknown rather than guessed.
 
-The engine never chooses a newest side-by-side instance. It auto-selects only one viable target or one unique exact-version target. Otherwise it reports `ambiguous_target_instance` until the caller supplies `--restore-target <captureId>=<targetInstanceId>`. Module-level `--restore-filter` applies first. Invalid mapping syntax, duplicate capture mappings, and unknown/non-targetable capture IDs return `INVALID_RESTORE_TARGET` with engine-authored message and remediation before installation or config mutation; a mapped target absent/incompatible after final post-install detection skips only that set.
+The engine never chooses a newest side-by-side instance. It auto-selects only one viable target or one unique exact-version target. Otherwise it reports `ambiguous_target_instance` until the caller supplies `--restore-target <captureId>=<targetInstanceId>`. Module-level `--restore-filter` applies first. The word `_manifest` in the filter selects what belongs to no module: the manifest's own `homeManager` configuration, and restore entries that the engine's catalogue does not confirm for the module that they name, or that name none. A filter without the word leaves them out (see *Which restore entries a filter selects* in the CLI JSON contract). Invalid mapping syntax, duplicate capture mappings, and unknown/non-targetable capture IDs return `INVALID_RESTORE_TARGET` with engine-authored message and remediation before installation or config mutation; a mapped target absent/incompatible after final post-install detection skips only that set.
 
 Source provenance comes from the bundle and remains immutable. Target discovery, current generation definitions, and migration edges come only from the trusted catalog snapshot pinned for the run. Bundle-supplied module snapshots are inspectable but never executable or authoritative.
 
 Every result preserves a portable, non-secret `sourceInstance` and a non-null `targetCandidates[]` containing portable target identity and version evidence. Host-local target roots and locators remain internal engine data. The engine authors `label`, `message`, nullable `remediation`, and all technical detail; GUI consumers render those values verbatim and never reconstruct them from application versions, candidates, module rules, or bundle data.
 
-Stable per-set reasons include compatibility causes plus `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, and `already_up_to_date`. A missing reason or remediation is serialized as `null`.
+Stable per-set reasons include compatibility causes plus `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `home_files_would_be_removed`, `desktop_change_refused`, `setting_conflict`, and `already_up_to_date`. A missing reason or remediation is serialized as `null`.
 
 Preflight rejects selected config sets whose concrete target paths are equal or overlap by parent/child containment, and rejects multiple captured sets competing for one target instance/config set. Neither colliding set mutates its target.
 
+The engine joins flat Home Manager placements and direct targets in that same
+collision check. It compares lexical paths and resolved ancestor aliases before
+any settings writer runs. Home Manager placements form one atomic owner;
+independent direct sets and committed package work retain their own outcomes.
+An inactive import request makes no activation claim.
+
+The declared writer controls target validation. Home Manager reapply permits
+its existing symlink leaves without treating their referents as placement
+targets. Direct mutation retains its stricter symlink checks. Compatibility
+`direct` does not authorize changing a `home-manager` writer into direct copying.
+
 Host-path validation canonicalizes fixed operating-system root aliases before walking path components. In particular, macOS `/var` is validated and compared through its standard `/private/var` identity; links below that canonical root remain rejected.
+
+On Linux and macOS, a link that is a proper ancestor of the user's home directory, such as `/home` linking to `/var/home` on image-based desktops, is the user's own layout. The home directory is the lexical `$HOME` that `os.UserHomeDir` returns, never a resolved path. Portable settings, capture, restore, verify, undo and the state directory accept the ancestor link. The home directory itself and every link below it remain rejected. Windows rejects every reparse point.
 
 ### onConflict Field
 
@@ -81,7 +94,9 @@ Instead, `registry-set`:
    mandatory and unconditional (it is not gated on a `backup: true` flag).
    When the prior value cannot be read, `registry-set` records no backup and
    writes nothing; the item is `failed` in a live run and in a preview alike.
-   The same holds when the prior value has a type outside the supported set.
+   The same holds when the prior value has a type outside the supported set, or
+   when its text does not give back each byte of it, such as a text with more
+   bytes after its first zero.
 2. Skips the write only when the named value already equals the desired
    type+data (idempotency); in that case no backup is written because nothing
    changes.
@@ -94,6 +109,72 @@ rejected before any registry access. `registry-set` performs no uninstall,
 debloat, service, or scheduled-task changes — it is a reversible single-value
 write.
 
+### `registry-import`: imported as it was read
+
+The engine reads a `registry-import` file once and checks that each key in it lies inside the
+declared target. It then writes a new file from what it read and imports that one, never the
+source. Comments are left out. Text is written as bytes, so each program that reads the new file
+finds the same keys and values.
+
+A file that can be read in more than one way fails, in a preview too, before anything is written.
+The engine takes:
+
+- UTF-16 little endian with a byte order mark, or UTF-8 without a zero character;
+- the header `Windows Registry Editor Version 5.00`, or `REGEDIT4` in a plain ASCII file;
+- keys, values, comments and blank lines, also entries that remove a key or a value inside the
+  target;
+- names of keys and values without a line break or a similar character;
+- text in quotes with any character in it. A quote and a backslash in it have a backslash before
+  them. A return and a line feed in it stand for one line feed, because Windows exports a line feed
+  that way. In a file whose own lines end with a line feed only, it stands for itself.
+
+The target names one key below `HKEY_CURRENT_USER`, directly below it too. The hive is `HKCU` or
+`HKEY_CURRENT_USER` in any case, and directly after it there is a backslash: a target with a slash or
+a colon there fails. Later in the path a slash separates two names as a backslash does, and
+backslashes at the end do not count. A target fails when one of its names is empty or has a blank at
+an end. `HKCU\Software` and `HKCU\Software\Classes` fail as a whole, because Windows keeps `Classes` as
+a hive of its own. A target also fails when a name in its path has more than 254 characters, its last
+name more than 214, or its path, with `HKEY_CURRENT_USER`, more than 255, also when there is no key
+yet: `reg.exe` exports no name of more than 254 and no path of more than 295, and `revert` gives two
+longer names beside the key. A file fails when a name in one of its keys has more than 254 characters.
+
+The restore keeps the export of the key that it replaces. Before it writes, it takes the steps of
+`revert` with that copy, up to the state that the copy gives back, which must be the state that the
+key has now. If a step fails, the entry fails, and nothing is written. This happens when a key or a
+value has a line break or a similar character in its name, and when the key changes during
+the copy. A preview decides in the same way, with a temporary copy that it removes.
+
+`reg.exe` can leave a key or a value out of a copy and still say that it succeeded, for example a key
+below the target whose name has 255 characters. So after each export, a restore, its preview and
+`revert` compare the copy with the names of all keys and values that Windows lists below the key. When
+one is missing, or when Windows does not list them all, the copy does not count: a restore writes
+nothing, and `revert` deletes no key that only this copy would hold. The message names what is missing.
+`reg.exe` can also write other data than Windows holds: it ends a text at the first zero in it.
+Endstate compares the bytes of each value and corrects the copy. A text or a list that has no zero at its
+end gets one, which Windows also adds when a program writes such a text.
+Endstate up to 2.37.0 kept such a cut text in its copies. A `revert` puts that copy back, names the text in
+`reason`, and has all of it in its own copy of the key. When this `revert` stops on the way, the next one
+does not name it.
+A `revert` that stops at a name says to revert again, and when that does not help, to rename or delete that
+key or value. The dry
+run of `revert` does not make this comparison, so it can show an entry that the `revert` then refuses.
+
+`revert` exchanges the key by two renames beside it. When Windows refuses a step, `revert` fails
+and names the key, the copy and the two ways to go on. When Windows refuses to rename the replaced
+key back, the message says to rename that key instead, or only to revert again when there is a key
+at the target again. A key is the earlier one, or one that is saved already, only when each value
+has the same type and bytes. `revert` deletes a key beside the target only after it read the key,
+and after it saved what no other place has. Once the earlier key is back, a key beside it that
+`revert` cannot read, save or delete stops nothing: the entry is undone, and the result names that
+key. When the copy is lost and a stopped `revert` left the whole earlier key beside the target, that
+key stays, and the result names it. The target then counts as undone only when it has every byte of
+that key.
+
+A journal of an earlier engine can have a target that a restore refuses now. `revert` then changes
+no registry key for that entry, also none that a stopped `revert` left beside the target. It
+reports the entry as `kept`, names the place of the copy and the keys that are there, and says when
+there is none at the target.
+
 ### Restore Result Per Entry
 
 Each restore entry emits a result with:
@@ -103,6 +184,7 @@ Each restore entry emits a result with:
 | `source` | string | Source path in bundle |
 | `target` | string | Target path on system |
 | `status` | string | `restored`, `skipped_up_to_date`, `skipped_missing_source`, or `failed`. `cli-json-contract.md` defines each meaning under "Restore item status meanings". |
+| `reason` | string | Optional, in a dry run only: `network_path_not_checked` when the source leads to a network share or the target names one, where a dry run does not look |
 | `targetExistedBefore` | boolean | Whether target existed before restore |
 | `backupCreated` | boolean | Whether a backup was created |
 | `backupPath` | string or null | Backup location if created |
@@ -112,7 +194,7 @@ Each restore entry emits a result with:
 - `--enable-restore` — required to activate restore (existing, unchanged)
 - `--restore-overwrite` — override `onConflict` to `backup-and-overwrite` for all entries
 - `--restore-target <captureId>=<targetInstanceId>` — repeatable explicit target selection for side-by-side generation-aware captures
-- No flag exists for `overwrite` without backup. Backup is always created when overwriting.
+- No flag exists for `overwrite` without backup. Backup is always created when overwriting, also for an entry without `backup: true`. When the target cannot be copied, the entry is `failed` and its target is unchanged. This includes a folder that contains the folder where Endstate keeps its state.
 
 ### Generation-Aware Staging and Config-Set Transactions
 
@@ -126,7 +208,7 @@ After staging succeeds, each config set commits transactionally:
 4. Validate the committed target generation.
 5. Atomically mark the intent `committed`.
 
-Staging validation uses `staging_validation_failed`; backup failure uses `backup_failed`; intent persistence failure occurs before mutation and uses `journal_intent_failed`. Commit, final target validation, or completion-record failure uses `commit_failed`, `target_validation_failed`, or `journal_completion_failed` respectively and triggers immediate rollback of that config set after mutation. A verified rollback allows safe non-overlapping sets to continue. Incomplete rollback stops all later config-set mutation. Before any future restore-capable mutation, pending intents are recovered idempotently; unrecoverable state fails the new run with `recovery_required` before new writes.
+Staging validation uses `staging_validation_failed`; backup failure uses `backup_failed`; a desktop backend that refuses a change, whether when targets are detected or when the set is prepared, is no backup failure, because nothing was written to any target, and the set reports `skipped` with `desktop_change_refused`, or `target_detection_failed` when the desktop could not be read, and the refusal as its cause; intent persistence failure occurs before mutation and uses `journal_intent_failed`. Commit, final target validation, or completion-record failure uses `commit_failed`, `target_validation_failed`, or `journal_completion_failed` respectively and triggers immediate rollback of that config set after mutation. A verified rollback allows safe non-overlapping sets to continue. Incomplete rollback stops all later config-set mutation. Before any future restore-capable mutation, pending intents are recovered idempotently; unrecoverable state fails the new run with `recovery_required` before new writes.
 
 If a generation requires its application closed, a running app produces `app_running`; the engine never stops or kills it.
 
@@ -145,7 +227,7 @@ Envelope status is independent from compatibility resolution and is exactly one 
 
 For failure statuses, `reason` retains the primary integrity, staging, backup, journal, commit, or validation failure. Rollback outcome is represented by `status`, not by replacing that cause.
 
-When restore-capable input contains config payloads, command data includes `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]`; every result's `targetCandidates[]`, `migrationPath[]`, and `resolvedTargets[]` is also present. These arrays serialize as `[]`, never `null`, when empty. Config-free input omits the config fields entirely. Rebuild's canonical config fields are top-level command data; its nested apply result may mirror them.
+When restore-capable input contains config payloads, command data includes `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]`; every result's `targetCandidates[]`, `migrationPath[]`, and `resolvedTargets[]` is also present. These arrays serialize as `[]`, never `null`, when empty. Config-free input omits the config fields, unless a restore entry of `apply` or `rebuild` failed. Rebuild's canonical config fields are top-level command data; its nested apply result may mirror them.
 
 ---
 
@@ -302,7 +384,7 @@ When global Advanced Mode is disabled:
 
 ### Revert
 
-Revert uses the journal-based revert system (see config-portability-contract.md). Generation-aware journals record concrete target actions and generation lineage; revert restores concrete pre-run state and never tries to reverse the migration graph. The GUI surfaces the engine-provided outcome prominently.
+Revert uses the journal-based revert system (see config-portability-contract.md). Generation-aware journals record concrete target actions and generation lineage; revert restores concrete pre-run state and never tries to reverse the migration graph. Before revert replaces or deletes a target, it copies the target as it is then into `state/backups/<revert-run>/`, so a revert never overwrites without a backup (INV-RESTORE-SAFETY-2); the CLI reports that folder as `backupLocation`. The GUI surfaces the engine-provided outcome prominently.
 
 Revert button available from:
 - Result screen (immediately after restore)

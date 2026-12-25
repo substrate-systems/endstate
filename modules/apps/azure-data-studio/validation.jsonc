@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.azure-data-studio",
-  "moduleRevision": "7bdd9627cbe78c74b59f47700582ed7ed00c994cdd6038dff0eb22e5b9659045",
+  "moduleRevision": "7a007633e5d717f9cd29cfbb61057f4dea556fa7695bac35dce2e6e7f9ed9123",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "reviewed-capture-v1",
+        "mode": "capture-contract",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/azure-data-studio/validation-fixtures/capture-contract-v1.jsonc",
+          "sha256": "635af5bf306392dbd85295af54bc19c197808b51cb6e2c368b3c6aaf32f95c67"
+        },
+        "review": {
+          "decision": "approved-one-way",
+          "reasonCode": "restore-would-replace-accounts",
+          "reviewer": "endstate-maintainers",
+          "reviewedOn": "2026-12-22",
+          "evidence": "Authored module notes: settings.json holds the saved connections, and their passwords are in the credential store of the system. Its restore would replace the connections of the target computer, so the file stays in the save. The shortcuts and the snippets are restored."
+        }
       }
     ]
   },

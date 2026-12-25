@@ -1,19 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.claude-code",
-  "moduleRevision": "27c8c44d949a32ace35ef5c5c372a8e210b99890f057cbb70909661349f12dc6",
+  "moduleRevision": "9804caeca715b48190036076c187cd35c9bfd3f5fc96e522bb0abfe165327d79",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "mixed-oauth-state",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures .claude.json for inventory while marking its OAuth material as never restorable; the mixed OAuth state keeps the entire module outside config-roundtrip proof."
-        }
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
       }
     ]
   },
