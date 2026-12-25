@@ -33,7 +33,7 @@ unset ENDSTATE_ROOT ENDSTATE_STATE_ROOT
 program=/usr/bin/endstate-engine
 catalogue=/usr/lib/Endstate/engine
 as_packaged="sudo env ENDSTATE_ROOT=$catalogue $program native"
-docker=moby-engine,docker-cli,containerd,docker-buildx,docker-compose
+docker=moby-engine,containerd,docker-buildx,docker-compose
 status=0
 
 # --- Writing down --------------------------------------------------------------
@@ -212,8 +212,8 @@ from_the_home_folder() {
   row look 'engine in the home folder: preview without sudo' "exit $status; $(words home-preview 300)"
   typed home-sudo "sudo ~/.local/bin/endstate native --ref docker-buildx --dry-run"
   held 'engine in the home folder: the administrator refuses its catalogue' "exit $status; $(words home-sudo 300)" test "$status" -ne 0
-  typed opt-unpack "curl -fL -o /tmp/endstate.tar.gz https://github.com/$GITHUB_REPOSITORY/releases/latest/download/endstate-linux-amd64.tar.gz && sudo mkdir -p /opt/endstate && sudo tar -xzf /tmp/endstate.tar.gz --no-same-owner -C /opt/endstate"
-  held 'a copy for the administrator in /opt/endstate' "exit $status; $(ls -ld /opt/endstate /opt/endstate/endstate 2>&1)" test "$status" -eq 0
+  typed opt-unpack "sudo install -d -m 755 /opt/endstate && curl -fL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/endstate-linux-amd64.tar.gz | sudo tar -xz --no-same-owner -C /opt/endstate && sudo env ENDSTATE_ROOT=/opt/endstate /opt/endstate/endstate native --ref docker-buildx --dry-run"
+  held 'one line makes a copy for the administrator in /opt/endstate and the preview' "exit $status; $(ls -ld /opt/endstate /opt/endstate/endstate 2>&1); $(words opt-unpack 300)" test "$status" -eq 0
   typed opt-preview "sudo /opt/endstate/endstate native --ref docker-buildx --dry-run"
   held 'the copy in /opt/endstate makes the preview' "exit $status; $(words opt-preview 300)" test "$status" -eq 0
   typed opt-again "sudo /opt/endstate/endstate native --ref docker-buildx --dry-run"
