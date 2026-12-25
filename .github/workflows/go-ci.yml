@@ -109,8 +109,8 @@ jobs:
         working-directory: go-engine
         # Both architectures check the modules' Nix installs and their nonfree consent.
         # The public-cache checks (a prebuilt copy of each free package, and no two
-        # packages that one profile cannot hold) cover x86_64, the architecture of the
-        # desktop release. The cache lists no files of a nonfree package, so those are
+        # packages that one profile cannot hold, but for the pairs of acceptedClashes)
+        # cover x86_64, the architecture of the desktop release. The cache lists no files of a nonfree package, so those are
         # named in the log and not compared.
         run: go run ./cmd/endstate-validation nix-mappings --repo "$GITHUB_WORKSPACE" --system '${{ matrix.system }}' ${{ matrix.system == 'x86_64-linux' && '--require-prebuilt' || '' }} > "$RUNNER_TEMP/nix-catalog.json"
       - name: Build every typed settings fixture through the runtime generator

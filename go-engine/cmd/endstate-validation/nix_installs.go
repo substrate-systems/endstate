@@ -376,6 +376,43 @@ func inPlaces(found map[string]map[string]bool, word string) []string {
 	return lines
 }
 
+// acceptedClash is a pair of attributes that no one profile can hold and that
+// stays advertised all the same, with the reason.
+type acceptedClash struct {
+	first, second, reason string // first sorts before second, as in a clash line
+}
+
+// acceptedClashes holds only clashes between files. The engine learns those from
+// Nix: it installs the package that a setup names first, leaves the other out and
+// tells the person which one already provides its files.
+var acceptedClashes = []acceptedClash{
+	{"jdk17", "temurin-jre-bin-8", "two versions of Java, and a person can want either"},
+}
+
+// judgeClashes splits the clashes into problems and those that a row accepts. A
+// row whose pair no longer clashes is a problem too, so the list cannot outlive
+// its reason.
+func judgeClashes(clashes []string, rows []acceptedClash) (problems, accepted []string) {
+	used := make([]bool, len(rows))
+	for _, clash := range clashes {
+		row := slices.IndexFunc(rows, func(row acceptedClash) bool {
+			return strings.HasPrefix(clash, row.first+" and "+row.second+" both bring ")
+		})
+		if row < 0 {
+			problems = append(problems, clash)
+			continue
+		}
+		used[row] = true
+		accepted = append(accepted, clash+" ("+rows[row].reason+")")
+	}
+	for i, row := range rows {
+		if !used[i] {
+			problems = append(problems, row.first+" and "+row.second+": listed in acceptedClashes, but no clash of theirs was found; remove the row")
+		}
+	}
+	return problems, accepted
+}
+
 // storeListAt returns the files of storePath from a binary cache's list, or
 // nothing when the cache has no list for it.
 func storeListAt(ctx context.Context, cache, storePath string, decompress func(encoding string, body []byte) ([]byte, error)) (*storeNode, error) {

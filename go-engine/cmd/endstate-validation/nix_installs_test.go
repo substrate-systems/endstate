@@ -265,6 +265,24 @@ func TestProfileClashesSaysWhatNixCannotPutInOneProfile(t *testing.T) {
 	}
 }
 
+func TestProfileClashesListAcceptsOnlyWhatStillClashes(t *testing.T) {
+	rows := []acceptedClash{{"jdk17", "jre8", "two versions"}, {"gone", "jre8", "was one"}}
+	problems, accepted := judgeClashes([]string{
+		"jdk17 and jre8 both bring bin/java and 2 more",
+		"jdk17 and jre80 both bring bin/java",
+	}, rows)
+	if want := []string{"jdk17 and jre8 both bring bin/java and 2 more (two versions)"}; !slices.Equal(accepted, want) {
+		t.Errorf("accepted %q, want %q", accepted, want)
+	}
+	want := []string{
+		"jdk17 and jre80 both bring bin/java",
+		"gone and jre8: listed in acceptedClashes, but no clash of theirs was found; remove the row",
+	}
+	if !slices.Equal(problems, want) {
+		t.Errorf("problems %q, want %q", problems, want)
+	}
+}
+
 func TestStoreListAtTellsAMissingListFromAFailedRequest(t *testing.T) {
 	const list = `{"version":1,"root":{"type":"directory","entries":{"bin":{"type":"directory","entries":{"tool":{"type":"regular"}}}}}}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

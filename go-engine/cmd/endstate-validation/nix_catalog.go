@@ -111,6 +111,10 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 		if len(unjudged) > 0 {
 			fmt.Fprintln(stderr, "links not judged, because no list covers their target: "+strings.Join(unjudged, ", "))
 		}
+		clashes, accepted := judgeClashes(clashes, acceptedClashes)
+		for _, clash := range accepted {
+			fmt.Fprintln(stderr, "accepted: "+clash)
+		}
 		problems = append(problems, prebuilt...)
 		problems = append(problems, clashes...)
 	}
