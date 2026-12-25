@@ -21,6 +21,10 @@ Every app runs twice, each time with an empty home folder:
     before    the files are there before the app starts for the first time
     after     the app has started once without them, then they are put there
 
+The files that this start without them makes in the same folders are the app's "own files".
+An app can replace a file that it makes itself, so an invented name does not show that it
+keeps a file of such a name. Put a file with this name into the row for that.
+
 Evidence:
 
     opened    inotify saw the file opened and its bytes read. Always recorded
@@ -229,6 +233,20 @@ def place(row, roots, support_only=False):
         target.write_bytes(data)
         put[name] = (target, data)
     return put
+
+
+def own_files(row, roots):
+    """The files in the folders of the row, and below them, that this check did not put there.
+
+    After a start without the files of the row, the app has made them.
+    """
+    found = set()
+    for folder in {name.rpartition("/")[0] for name, _ in settings_files(row)}:
+        root, _, rest = folder.partition("/")
+        for path in (roots[root] / rest).rglob("*"):
+            if path.is_symlink() or not path.is_dir():
+                found.add(f"{root}/{path.relative_to(roots[root])}")
+    return sorted(found - set(row.get("support", [])))
 
 
 def keeps_mark(path, mark):
@@ -549,6 +567,7 @@ def one_round(app, name, work, env):
 
 def start_and_judge(app, name, folder, home, env):
     roots = app.roots(home)
+    own = {}
     if name == "after":
         first = folder / "first-start"
         first.mkdir()
@@ -558,6 +577,7 @@ def start_and_judge(app, name, folder, home, env):
             f"{started.how}")
         if not started.started:
             return {"started": False, "end": started.how, "titles": started.titles, "files": {}}
+        own = {"own files": own_files(app.row, roots)}
     put = place(app.row, roots)
     watch = Watch({path.parent for path, _ in put.values()}, folder / "events.txt")
     start = Start(app, home, env, f"{app.row['id']}-{name}", folder, True).go()
@@ -572,7 +592,7 @@ def start_and_judge(app, name, folder, home, env):
     for number, answer in enumerate(start.answers.values()):
         (folder / f"answer-{number}.txt").write_text(answer)
     return {"started": start.started, "end": start.how, "titles": start.titles,
-            "files": judge(app.row, put, events, start, logs) if start.started else {}}
+            "files": judge(app.row, put, events, start, logs) if start.started else {}, **own}
 
 
 def summary(result):
@@ -585,11 +605,17 @@ def summary(result):
     return states[0] if len(set(states)) == 1 else ", ".join(parts)
 
 
+def own_line(result):
+    """What the app made itself at its first start. Without that start nothing is known."""
+    own = result["rounds"]["after"].get("own files")
+    return "not known" if own is None else ", ".join(own) or "none"
+
+
 def result_line(result):
     rounds = result["rounds"]
     return (f"RESULT {result['id']} {result['version']}: "
             f"files put before the first start: {summary(rounds['before'])}; "
-            f"after it: {summary(rounds['after'])}")
+            f"after it: {summary(rounds['after'])}; own files: {own_line(result)}")
 
 
 def screen(work, env):
@@ -632,6 +658,8 @@ def run_row(app, work, with_screen=True):
             say(f"== {app.row['id']}: {name} the first start")
             result["rounds"][name] = found = one_round(app, name, work, env)
             say(f"  {summary(found)}; end: {found['end']}; titles: {found['titles']}")
+            if name == "after":
+                say(f"  own files: {own_line(result)}")
             for file, state in found["files"].items():
                 say(f"  {state['verdict']:12} {file}: {'; '.join(state['proof']) or 'no evidence'}"
                     + (f" [not seen: {'; '.join(state['missing'])}]" if state["missing"] else ""))
@@ -659,6 +687,7 @@ def table(results):
         lines += ["", f"### {result['id']}", ""]
         if result["note"]:
             lines += [result["note"], ""]
+        lines += [f"Own files at the first start: {own_line(result)}", ""]
         lines += ["| File | Round | Verdict | Evidence | Not seen |", "|---|---|---|---|---|"]
         for name, found in result["rounds"].items():
             if not found["started"]:
@@ -670,15 +699,23 @@ def table(results):
 
 
 def control(work):
-    """This program has to tell a file that is read from one that is not, and see a change."""
+    """This program has to tell a file that is read from one that is not, and see a change.
+
+    It also has to list the file that the app makes, and not the one that helps it start.
+    """
     row = {"id": "control", "source": f"control:{HERE / 'control-app.sh'}", "window": False,
+           "support": ["config/control/support.txt"],
            "see": [{"file": "config/control/read.txt", "how": "log", "text": "invented-value"}]}
-    files = run_row(App(row), work, with_screen=False)["rounds"]["before"]["files"]
+    result = run_row(App(row), work, with_screen=False)
+    files = result["rounds"]["before"]["files"]
     want = {"config/control/read.txt": "read", "config/control/unread.txt": "not read",
             "config/control/replaced.txt": "overwritten", "config/control/kept.txt": "read"}
     found = {name: state["verdict"] for name, state in files.items()}
     if found != want:
         sys.exit(f"the control is wrong\n  want  {want}\n  found {found}")
+    want, found = ["config/control/made/own.txt"], result["rounds"]["after"].get("own files")
+    if found != want:
+        sys.exit(f"the control lists the wrong own files\n  want  {want}\n  found {found}")
     say("the control is right")
 
 

@@ -102,10 +102,11 @@ title = "Krita"
 settle = 60
 keys = ["key ctrl+shift+F9"]
 support = ["config/kritarc"]
-note = "The resource cache is a database that Krita fills from what it finds in its folders. The options in kritarc name the scheme in shortcuts/, as after a choice in its window."
+note = "The resource cache is a database that Krita fills from what it finds in its folders. The options in kritarc name the scheme in shortcuts/, as after a choice in its window. Krita makes a palette with the name default.gpl itself at its first start, so this file shows whether it keeps one that is there."
 see = [
   { file = "config/kritashortcutsrc", how = "ends" },
   { file = "data/krita/palettes/invented.gpl", how = "ask", ask = "sqlite3 $DATA/krita/resourcecache.sqlite \"select filename, name from resources\" | grep -i invented", text = "invented.gpl|Invented palette" },
+  { file = "data/krita/palettes/default.gpl", how = "ask", ask = "sqlite3 $DATA/krita/resourcecache.sqlite \"select filename, name from resources\" | grep -i invented", text = "default.gpl|Invented default palette" },
   { file = "data/krita/gradients/invented.ggr", how = "ask", ask = "sqlite3 $DATA/krita/resourcecache.sqlite \"select filename, name from resources\" | grep -i invented", text = "invented.ggr" },
 ]
 
