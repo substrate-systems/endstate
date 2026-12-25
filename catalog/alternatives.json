@@ -29,13 +29,13 @@
       "id": "mangohud", "name": "MangoHud", "platform": "linux",
       "from": ["winget:SpecialK.SpecialK", "winget:Guru3D.RTSS"],
       "install": {"ref": "mangohud"},
-      "note": "Performance overlay only. Configure each game separately. Game patches and graphics presets do not transfer."
+      "note": "Performance overlay only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. A launcher that is a Flatpak cannot reach it. Game patches and graphics presets do not transfer."
     },
     {
       "id": "gamescope", "name": "Gamescope", "platform": "linux",
       "from": ["winget:SpecialK.SpecialK"],
       "install": {"ref": "gamescope"},
-      "note": "Game scaling and presentation only. Set launch options separately for each game."
+      "note": "Game scaling and presentation only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. A launcher that is a Flatpak cannot reach it."
     },
     {
       "id": "bottles", "name": "Bottles", "platform": "linux",
@@ -47,7 +47,7 @@
       "id": "spectacle", "name": "Spectacle", "platform": "linux",
       "from": ["winget:ShareX.ShareX"],
       "install": {"driver": "packagekit", "ref": "spectacle"},
-      "note": "Screen capture uses desktop services. Upload workflows do not transfer."
+      "note": "On Wayland it takes screenshots only on the Plasma desktop. Upload workflows do not transfer."
     },
     {
       "id": "krunner", "name": "KRunner", "platform": "linux",
@@ -71,7 +71,7 @@
       "id": "minigalaxy", "name": "Minigalaxy", "platform": "linux",
       "from": ["winget:GOG.Galaxy"],
       "install": {"driver": "flatpak", "ref": "io.github.sharkwouter.Minigalaxy"},
-      "note": "This client focuses on the GOG library."
+      "note": "A version before 1.4.2 cannot show and install every GOG game, and Flathub may still have an older one."
     },
     {
       "id": "kate", "name": "Kate", "platform": "linux",
@@ -111,7 +111,7 @@
       "from": ["winget:JAMSoftware.TreeSize.Free"],
       "install": {"driver": "flatpak", "ref": "org.kde.filelight"},
       "equivalents": {"apt": ["filelight"], "dnf": ["filelight"], "pacman": ["filelight"], "zypper": ["filelight"]},
-      "note": "Disk usage depends on the folders the app can access."
+      "note": "This Flatpak has no permission for your folders, so it cannot measure them until you allow that yourself."
     },
     {
       "id": "mission-center", "name": "Mission Center", "platform": "linux",

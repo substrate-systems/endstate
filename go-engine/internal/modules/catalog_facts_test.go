@@ -227,6 +227,50 @@ func TestATextThatStartsAServiceSaysWhere(t *testing.T) {
 	}
 }
 
+// A counterpart reaches only what its package source allows, and a person reads that
+// before the choice. A program from Nix is not visible inside a Flatpak, where most
+// game launchers of the catalogue live, so a step that puts it in the start command of
+// a game says so. A note that names the package source names the one the row installs from.
+func TestATextAboutACounterpartFitsItsPackageSource(t *testing.T) {
+	root := productionRepoRoot()
+	catalog, err := GetCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := LoadPreferences(root, PlatformLinux, "", catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := map[string]string{"comes from Nix": "", "This Flatpak": "flatpak", "The distribution's own": NativeDriver}
+	drivers := map[string]string{}
+	for _, options := range prefs.Alternatives {
+		for _, option := range options {
+			if option.Install == nil {
+				continue
+			}
+			drivers[option.ID] = option.Install.Driver
+			for words, driver := range sources {
+				if strings.Contains(option.Note, words) && option.Install.Driver != driver {
+					t.Errorf("the note of %s says %q, but the row installs with driver %q: %s", option.ID, words, option.Install.Driver, option.Note)
+				}
+			}
+		}
+	}
+	checked := 0
+	for key, entry := range prefs.facts.suggestions {
+		driver, known := drivers[key[0]]
+		if !known || driver != "" || !strings.Contains(entry.Do, "start command") {
+			continue
+		}
+		if checked++; !strings.Contains(entry.Do, "Flatpak") {
+			t.Errorf("the step of %s%s does not say that a launcher from Flatpak cannot reach a program from Nix: %s", key[0], key[1], entry.Do)
+		}
+	}
+	if checked == 0 {
+		t.Error("no step adds a program from Nix to a start command")
+	}
+}
+
 // A row that installs something says what the person gets. The test asks for every
 // package that the catalogue knows, on every system, before and after each choice.
 func TestEveryInstallingRowOfTheCatalogueSaysWhatItGives(t *testing.T) {
