@@ -82,15 +82,17 @@ if pid == 0:
         os.dup2(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), stream)
     os.execvp("bash", ["bash", "-lic", line])
 seen = b""
-answered = 0
+answered = {out: 0, err: 0}
 while True:
     if not select.select([terminal], [], [], 1)[0]:
-        # DNF and APT ask on the standard output, which is a file here. The person agrees.
-        with open(out, "rb") as said:
-            text = said.read()
-        if len(text) > answered and re.search(rb"\[y/n\]:? *$", text, re.I):
-            os.write(terminal, b"y\n")
-            answered = len(text)
+        # APT asks on the standard output and DNF on the error output, which are files here.
+        # The person agrees.
+        for path in (out, err):
+            with open(path, "rb") as said:
+                text = said.read()
+            if len(text) > answered[path] and re.search(rb"\[y/n\]:? *$", text, re.I):
+                os.write(terminal, b"y\n")
+                answered[path] = len(text)
         continue
     try:
         data = os.read(terminal, 4096)
