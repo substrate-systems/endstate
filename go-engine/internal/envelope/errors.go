@@ -57,6 +57,18 @@ const (
 	// schema 1.x.
 	ErrConfirmationRequired ErrorCode = "CONFIRMATION_REQUIRED"
 
+	// Codes of a save that is locked with a password. Additive in schema 1.x.
+	ErrSaveLocked           ErrorCode = "SAVE_LOCKED"             // it is not damaged: unlock opens it
+	ErrSaveNotLocked        ErrorCode = "SAVE_NOT_LOCKED"         // unlock got an ordinary save
+	ErrSavePasswordWrong    ErrorCode = "SAVE_PASSWORD_WRONG"     // or the key part of the file is damaged
+	ErrSavePasswordTooShort ErrorCode = "SAVE_PASSWORD_TOO_SHORT" // lock wants 12 characters
+	ErrSavePasswordNotText  ErrorCode = "SAVE_PASSWORD_NOT_TEXT"  // it holds what no person types
+	ErrSaveOutputExists     ErrorCode = "SAVE_OUTPUT_EXISTS"      // lock and unlock replace no file
+	ErrSaveCostTooHigh      ErrorCode = "SAVE_COST_TOO_HIGH"      // refused before the memory is used
+	// ErrSaveReadableCopyLeft names in its detail where a readable copy can still be, and why
+	// unlock failed.
+	ErrSaveReadableCopyLeft ErrorCode = "SAVE_READABLE_COPY_LEFT"
+
 	// Schedule error codes. Additive in schema 1.x.
 	// ErrNotSupported reports unavailable platform operations or scheduler registration.
 	ErrNotSupported ErrorCode = "NOT_SUPPORTED"

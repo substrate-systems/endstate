@@ -113,7 +113,7 @@ func (o *output) end(cause error) error {
 		return cause
 	}
 	_ = o.file.Close() // Windows removes no open file
-	left := &LeftError{cause: cause}
+	left := &LeftError{Cause: cause}
 	for _, name := range o.names {
 		if err := removeFile(name); err != nil {
 			left.Paths, left.removal = append(left.Paths, name), errors.Join(left.removal, err)

@@ -1,0 +1,129 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
+)
+
+const inventedPassword = "Zwölf blue ladders 88"
+
+// typed gives the password as the app does: one line on a standard input that is no terminal.
+func typed(t *testing.T, password string, say io.Writer) lockedsave.Asker {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "input")
+	if err := os.WriteFile(path, []byte(password+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = in.Close() })
+	return lockedsave.AskAt(in, say)
+}
+
+func onlyInvented(content io.ReaderAt, size int64) error {
+	start := make([]byte, 8)
+	if _, err := content.ReadAt(start, 0); err != nil || string(start) != "invented" {
+		return errors.New("something else")
+	}
+	return nil
+}
+
+// Each answer is also searched for the password.
+func TestLockAndUnlockASave(t *testing.T) {
+	folder := t.TempDir()
+	path := func(name string) string { return filepath.Join(folder, name) }
+	saved := []byte("invented content of a save")
+	for name, content := range map[string][]byte{"save.endstate": saved, "other.endstate": []byte("a holiday photo")} {
+		if err := os.WriteFile(path(name), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var said bytes.Buffer
+	run := func(call func(from, out string, asker lockedsave.Asker, check saveCheck) (*LockedSaveResult, *envelope.Error), from, out, password string, want envelope.ErrorCode) *LockedSaveResult {
+		t.Helper()
+		result, envErr := call(path(from), path(out), typed(t, password, &said), onlyInvented)
+		var got envelope.ErrorCode
+		if envErr != nil {
+			got = envErr.Code
+		}
+		if got != want {
+			t.Fatalf("%s to %s: %+v, want %q", from, out, envErr, want)
+		}
+		answer, err := json.Marshal(map[string]any{"data": result, "error": envErr})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := string(answer) + said.String(); strings.Contains(text, "ladders") {
+			t.Fatalf("the answer holds the password: %s", text)
+		}
+		return result
+	}
+
+	run(runLock, "save.endstate", "short.endstate", "elevenchars", envelope.ErrSavePasswordTooShort)
+	run(runLock, "save.endstate", "mark.endstate", "\ufeff"+inventedPassword, envelope.ErrSavePasswordNotText)
+	run(runLock, "save.endstate", "locked.zip", inventedPassword, envelope.ErrManifestValidationError)
+	run(runLock, "missing.endstate", "locked.endstate", inventedPassword, envelope.ErrManifestNotFound)
+	run(runLock, "save.endstate", "no folder/locked.endstate", inventedPassword, envelope.ErrManifestWriteFailed)
+	run(runLock, "save.endstate", "save.endstate", inventedPassword, envelope.ErrSaveOutputExists)
+	run(runLock, "other.endstate", "photo.endstate", inventedPassword, envelope.ErrManifestParseError)
+	locked := run(runLock, "save.endstate", "locked.endstate", inventedPassword, "")
+	if locked.LockedSave != path("locked.endstate") || locked.ReadableCopy != path("save.endstate") || !strings.Contains(locked.Note, "older one") {
+		t.Errorf("lock says %+v", locked)
+	}
+	run(runLock, "locked.endstate", "twice.endstate", inventedPassword, envelope.ErrSaveLocked)
+
+	run(runUnlock, "save.endstate", "plain.endstate", inventedPassword, envelope.ErrSaveNotLocked)
+	run(runUnlock, "locked.endstate", "save.endstate", inventedPassword, envelope.ErrSaveOutputExists)
+	run(runUnlock, "locked.endstate", "plain.endstate", "Zwölf red ladders 88", envelope.ErrSavePasswordWrong)
+	// The other form of the accented letter, as another system types it.
+	unlocked := run(runUnlock, "locked.endstate", "plain.endstate", strings.Replace(inventedPassword, "ö", "o\u0308", 1), "")
+	if unlocked.LockedSave != path("locked.endstate") || unlocked.ReadableCopy != path("plain.endstate") {
+		t.Errorf("unlock says %+v", unlocked)
+	}
+	if got, err := os.ReadFile(path("plain.endstate")); err != nil || !bytes.Equal(got, saved) {
+		t.Errorf("unlocked: %q, %v", got, err)
+	}
+	entries, err := os.ReadDir(folder)
+	if err != nil || len(entries) != 4 {
+		t.Errorf("the folder holds %v, %v, want the two files, the locked and the unlocked one", entries, err)
+	}
+}
+
+func TestAReadableCopyThatStaysIsNamedWithTheReason(t *testing.T) {
+	left := &lockedsave.LeftError{Paths: []string{"/disk/plain.endstate"}, Cause: errors.New("the disk is full")}
+	envErr := lockedSaveError(fmt.Errorf("unlock: %w", left), "/disk/locked.endstate")
+	detail, ok := envErr.Detail.(readableCopyLeft)
+	if envErr.Code != envelope.ErrSaveReadableCopyLeft || !ok || len(detail.Paths) != 1 || detail.Reason.Code != envelope.ErrManifestWriteFailed {
+		t.Errorf("%+v", envErr)
+	}
+}
+
+func TestADiskErrorSaysNothingAboutTheContent(t *testing.T) {
+	gone := &os.PathError{Op: "read", Path: "/disk/save", Err: errors.New("input/output error")}
+	for want, err := range map[envelope.ErrorCode]error{
+		envelope.ErrInternalError:       fmt.Errorf("%w: %w", errNoSave, gone),
+		envelope.ErrPermissionDenied:    &os.PathError{Op: "open", Path: "/disk/save", Err: os.ErrPermission},
+		envelope.ErrManifestWriteFailed: &os.PathError{Op: "write", Path: "/disk/new", Err: errors.New("no space left on device")},
+		envelope.ErrSaveCostTooHigh:     lockedsave.ErrCostTooHigh,
+		envelope.ErrManifestParseError:  fmt.Errorf("%w: cut", lockedsave.ErrDamaged),
+	} {
+		if got := lockedSaveError(err, "/disk/save"); got.Code != want {
+			t.Errorf("%v: %+v, want %s", err, got, want)
+		}
+	}
+}

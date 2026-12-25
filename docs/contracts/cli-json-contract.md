@@ -109,6 +109,14 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `MANIFEST_CHANGED` | `apply --expect-manifest-hash` got another hash than that of the setup file, or the file changed while a command read it. Nothing was installed or restored. With another hash, nothing was looked up either. `detail` has `path`, `expected` and `actual`. Additive in schema 1.x. See *Manifest hash*. |
 | `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty. For [`saves`](#command-saves), a kept save could not be written |
 | `SAVE_NOT_NEWEST`, `SAVE_NOT_KEPT` | [`saves undo`](#command-saves) cannot take back or go back to this save |
+| `SAVE_LOCKED` | The save is locked with a password. It is not damaged. `endstate unlock` makes an ordinary save of it. `detail` has `path`. This and the other `SAVE_` codes are additive in schema 1.x. |
+| `SAVE_NOT_LOCKED` | `unlock` got a file that is not locked. It asked for no password. |
+| `SAVE_PASSWORD_WRONG` | The password does not open the locked save, or the key part of the file is damaged: the two look the same. Nothing was written, and another try can follow at once. |
+| `SAVE_PASSWORD_TOO_SHORT` | `lock` got a password with fewer than 12 characters. Nothing was written. |
+| `SAVE_PASSWORD_NOT_TEXT` | The password is not UTF-8 text, has more than 4,095 bytes, or, for `lock`, holds a control character or U+FEFF. Nothing was written. |
+| `SAVE_OUTPUT_EXISTS` | `--out` of `lock` or `unlock` names a file that exists. It was not changed. |
+| `SAVE_COST_TOO_HIGH` | The locked file asks for more than 1 GiB of memory to try a password. It was refused before the work. |
+| `SAVE_READABLE_COPY_LEFT` | `unlock` failed after it began to write, and its file could not be removed. `detail.paths` names each place where a readable copy of the save, or a part of one, can still be. `detail.reason` is the error that ended the run. |
 | `PLAN_NOT_FOUND` | Plan file does not exist |
 | `PLAN_PARSE_ERROR` | Plan file is invalid |
 | `CATALOG_PLAN_INVALID` | A tracked catalog bundle or its production module/validation catalog cannot be resolved; safe failure details identify affected module IDs and stable reasons without filesystem paths |

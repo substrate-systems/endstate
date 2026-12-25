@@ -27,7 +27,7 @@ One promise gets an exception: a setup that is saved together with files holds a
 
 ## Impact
 
-- **Engine:** two commands, six error codes, one result field, and new dependencies (`filippo.io/age` 1.4.0 or newer and what it needs).
+- **Engine:** two commands, eight error codes, one result field, and new dependencies (`filippo.io/age` 1.4.0 or newer and what it needs).
 - **App:** one choice when saving, one password question when opening.
 - **Depends on** three changes that are not released at the time of writing: the one that reads every save through one function with size limits, `update-apps-and-keep-the-save-current` (kept saves, `scan`), and `carry-files`.
 - **Size:** about 17 to 26 agent hours, see `tasks.md`.

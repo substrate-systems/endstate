@@ -10,11 +10,44 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
 	"filippo.io/age"
 )
+
+// CanLock says before the question for a password why Lock would refuse the files.
+func CanLock(from, out string) error {
+	if !strings.HasSuffix(out, Ending) {
+		return ErrOutputName
+	}
+	return canStart(from, out, false)
+}
+
+// CanUnlock is CanLock for Unlock.
+func CanUnlock(from, out string) error { return canStart(from, out, true) }
+
+func canStart(from, out string, wantLocked bool) error {
+	source, _, err := openFile(from)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+	locked, err := IsLocked(source)
+	switch {
+	case err != nil:
+		return err
+	case locked && !wantLocked:
+		return ErrLocked
+	case !locked && wantLocked:
+		return ErrNotLocked
+	}
+	if _, err := os.Stat(filepath.Dir(out)); err != nil {
+		return err
+	}
+	return exists(out)
+}
 
 // Lock writes a locked copy of the file at from to the new file out, and opens it again before it
 // gives it its name. check looks whether the content is a save; its error is returned as it is.
@@ -136,15 +169,16 @@ func openAgain(file *os.File, key age.Identity, size int64, sum []byte) (io.Read
 // file counts as left when its removal failed for any reason: a disk that went away answers "not
 // found" too.
 type LeftError struct {
-	Paths          []string
-	cause, removal error
+	Paths   []string
+	Cause   error // what ended the run
+	removal error
 }
 
 func (e *LeftError) Error() string {
-	return fmt.Sprintf("%v. A readable copy of the save, or a part of one, can still be at %s, because it could not be removed", e.cause, strings.Join(e.Paths, " and "))
+	return fmt.Sprintf("%v. A readable copy of the save, or a part of one, can still be at %s, because it could not be removed", e.Cause, strings.Join(e.Paths, " and "))
 }
 
-func (e *LeftError) Unwrap() []error { return []error{e.cause, e.removal} }
+func (e *LeftError) Unwrap() []error { return []error{e.Cause, e.removal} }
 
 // Unlock writes the content of the locked save at from to the new file out, which only this person
 // can read. check looks whether the content is a save; its error is returned as it is. Nothing is
