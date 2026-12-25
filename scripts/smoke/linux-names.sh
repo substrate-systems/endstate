@@ -82,11 +82,11 @@ packages() { echo "let pkgs = import (builtins.getFlake \"$flake\") { system = \
 facts='let p = pkgs.lib.attrByPath (pkgs.lib.splitString "." name) null pkgs;
   on = system: pkgs.lib.meta.availableOn (pkgs.lib.systems.elaborate system) p;
   in if p == null then { exists = false; } else {
-    exists = true; version = p.version or ""; unfree = p.meta.unfree or false; main = p.meta.mainProgram or "";
+    exists = true; version = p.version or ""; unfree = p.meta.unfree or false; main = p.meta.mainProgram or ""; outputs = p.outputs or [ "out" ];
     processors = builtins.filter on [ "x86_64-linux" "aarch64-linux" ]; made = p.drvPath; }'
 
 try_nixpkgs() { # <name>
-  local name="$1" about how installed=no bytes='' command='' desktop=no processors unfree removed='' remark='' unpacked link parts out="$work/result"
+  local name="$1" about how installed=no bytes='' command='' desktop=no processors unfree removed='' remark='' unpacked link parts output other out="$work/result"
   about="$(nix eval --impure --json --expr "$(packages) let name = \"$name\"; in $facts" 2> "$work/said/$name")"
   if [ "$(jq -r .exists <<< "$about" 2> /dev/null)" != true ]; then
     remark="$(grep -m 1 -A 3 'error:' "$work/said/$name" | tr '\n' ' ' | cut -c 1-300)"
@@ -113,7 +113,16 @@ try_nixpkgs() { # <name>
     if [ -z "$command" ] || [ -z "$(find -L "${parts[@]/%//bin/$command}" -maxdepth 0 -perm -u+x 2> /dev/null)" ]; then
       [ -z "$command" ] || remark="the package names the command $command, which is not there; "
       command="$(find -L "${parts[@]/%//bin}" -maxdepth 1 -type f -perm -u+x ! -name '.*' -printf '%f\n' 2> /dev/null | sort | head -4 | paste -sd ' ')"
-      [ -n "$command" ] || remark="${remark}it has no program in bin"
+      # The other parts stay out of a plain installation. A program there is a finding too.
+      if [ -z "$command" ]; then
+        remark="${remark}it has no program in bin"
+        for output in $(jq -r '.outputs[]' <<< "$about"); do
+          timeout 1200 nix build --impure --expr "$(packages) pkgs.$name.$output" --out-link "$work/output" >> "$work/said/$name" 2>&1 || continue
+          other="$(find -L "$work"/output*/bin -maxdepth 1 -type f -perm -u+x ! -name '.*' -printf '%f\n' 2> /dev/null | sort | head -4 | paste -sd ' ')"
+          [ -z "$other" ] || remark="$remark, but its output $output has $other"
+          rm -f "$work"/output*
+        done
+      fi
     fi
     [ -n "$(find -L "${parts[@]/%//share/applications}" -name '*.desktop' 2> /dev/null)" ] && desktop=yes
     rm -f "$out" "$out"-*
