@@ -25,6 +25,11 @@ import (
 
 func validationContext(t *testing.T, inventory validationmode.Inventory) *validationmode.Context {
 	t.Helper()
+	return validationContextFor(t, "apps.notepad-plus-plus", inventory)
+}
+
+func validationContextFor(t *testing.T, moduleID string, inventory validationmode.Inventory) *validationmode.Context {
+	t.Helper()
 	root, err := os.MkdirTemp(os.TempDir(), "endstate-validation-")
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +40,7 @@ func validationContext(t *testing.T, inventory validationmode.Inventory) *valida
 		SchemaVersion: 1,
 		ScenarioID:    "commands-validation",
 		Nonce:         nonce,
-		ModuleID:      "apps.notepad-plus-plus",
+		ModuleID:      moduleID,
 		Inventory:     inventory,
 	}
 	data, err := json.Marshal(descriptor)

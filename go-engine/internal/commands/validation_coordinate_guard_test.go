@@ -50,7 +50,7 @@ func TestValidationCoordinateInstancePreflightDetectsOriginalHostWrites(t *testi
 			}
 			context, session := validationPreflightSession(t)
 			detector := modules.InstanceDetectorDef{ID: "profiles", Type: "path", Glob: test.coordinate + "/Profiles/*"}
-			mod := &modules.Module{ID: "apps.notepad-plus-plus", Config: &modules.ConfigDef{InstanceDetectors: []modules.InstanceDetectorDef{detector}}}
+			mod := &modules.Module{ID: "apps." + validationSampleID, Config: &modules.ConfigDef{InstanceDetectors: []modules.InstanceDetectorDef{detector}}}
 			if test.coordinate != "%USERPROFILE%" {
 				mod.SourceSchemaVersion = 3
 				mod.Platform = "linux"

@@ -59,7 +59,7 @@ func TestPreflightValidationProductionModuleRequiresCatalogAuthority(t *testing.
 			if tt.mutate != nil {
 				tt.mutate(catalog, &candidate)
 			}
-			context, session := validationPreflightSession(t)
+			context, session := validationPreflightSessionFor(t, "notepad-plus-plus")
 			err = preflightValidationProductionModule(validationProductionModulePreflight{
 				Context: context, Session: session, Catalog: catalog, Modules: []*modules.Module{candidate},
 				Manifest: manifestForValidationModule(candidate), PortableRoot: context.Root(),
@@ -129,7 +129,7 @@ func TestPreflightValidationProductionModuleReprojectsPinnedSchemaV3Authority(t 
 }
 
 func TestPreflightValidationProductionModuleAcceptsEstablishedCaptureProjection(t *testing.T) {
-	mod := loadValidationProductionModule(t, "notepad-plus-plus")
+	mod := validationSampleModule(t)
 	for _, test := range []struct {
 		name         string
 		mixedV2      bool
@@ -141,7 +141,7 @@ func TestPreflightValidationProductionModuleAcceptsEstablishedCaptureProjection(
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			mf := manifestForValidationModule(mod)
-			layoutID := "notepad-plus-plus"
+			layoutID := validationSampleID
 			if test.mixedV2 {
 				mf.Version = 2
 				captureID := bundle.LegacyCaptureID(mod.ID)
@@ -161,7 +161,7 @@ func TestPreflightValidationProductionModuleAcceptsEstablishedCaptureProjection(
 					mf.Restore[index].LegacyCaptureID = bundle.LegacyCaptureID(mod.ID)
 				}
 			}
-			context, session := validationPreflightSessionFor(t, "notepad-plus-plus")
+			context, session := validationPreflightSessionFor(t, validationSampleID)
 			if err := preflightValidationProductionModule(validationProductionModulePreflight{
 				Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: mf, PortableRoot: context.Root(),
 			}); err != nil {
@@ -350,7 +350,7 @@ func TestPreflightValidationProductionModuleAcceptsVerifyOnlyModuleWithoutAPacka
 }
 
 func TestPreflightValidationProductionModuleRejectsInvalidLegacyLaneProvenance(t *testing.T) {
-	mod := loadValidationProductionModule(t, "notepad-plus-plus")
+	mod := validationSampleModule(t)
 	valid := validationMixedLegacyManifest(mod)
 	tests := []struct {
 		name, coordinate string
@@ -952,7 +952,7 @@ func (guard *recordingValidationFilesystemGuard) protectedPath(path string) bool
 }
 
 func TestPreflightValidationProductionModuleRequiresExactTargetAndManifestContracts(t *testing.T) {
-	mod := loadValidationProductionModule(t, "notepad-plus-plus")
+	mod := validationSampleModule(t)
 	beforeSnapshot := mod.CanonicalSnapshot()
 	beforeRevision := mod.Revision
 	mf := manifestForValidationModule(mod)
@@ -1036,7 +1036,7 @@ func TestPreflightValidationProductionModuleRejectsNonExactProvenance(t *testing
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mod := loadValidationProductionModule(t, "notepad-plus-plus")
+			mod := validationSampleModule(t)
 			context, session := validationPreflightSession(t)
 			input := validationProductionModulePreflight{
 				Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod},
@@ -1173,7 +1173,7 @@ func TestPreflightValidationProductionModuleRoutesEveryDeclarationField(t *testi
 
 func syntheticValidationModule(t *testing.T, schema int) *modules.Module {
 	mod := &modules.Module{
-		ID: "apps.notepad-plus-plus", DisplayName: "Synthetic", Matches: modules.MatchCriteria{
+		ID: "apps." + validationSampleID, DisplayName: "Synthetic", Matches: modules.MatchCriteria{
 			PathExists: []string{`%APPDATA%\Synthetic\settings.json`},
 		},
 		Capture: &modules.CaptureDef{
@@ -1241,6 +1241,30 @@ func loadValidationProductionModule(t *testing.T, shortID string) *modules.Modul
 	mod.FilePath = path
 	mod.ModuleDir = filepath.Dir(path)
 	return mod
+}
+
+// validationSampleID names the module that these tests define themselves. A shipped module
+// can lose its check, and a test that uses it as a sample then proves nothing about checks.
+const validationSampleID = "sample-editor"
+
+// validationSampleModule has five restore entries and one check, which fails on every
+// computer because no such command exists.
+func validationSampleModule(t *testing.T) *modules.Module {
+	t.Helper()
+	mod := &modules.Module{
+		ID: "apps." + validationSampleID, DisplayName: "Sample Editor", Sensitivity: "low",
+		Matches: modules.MatchCriteria{Winget: []string{"Example.SampleEditor"}},
+		Verify:  []modules.VerifyDef{{Type: "command-exists", Command: "endstate-sample-editor"}},
+		Capture: &modules.CaptureDef{},
+	}
+	for _, name := range []string{"shortcuts.xml", "langs.xml", "stylers.xml", "userDefineLangs", "contextMenu.xml"} {
+		target := `%APPDATA%\Sample Editor\` + name
+		mod.Restore = append(mod.Restore, modules.RestoreDef{
+			Type: "copy", Source: "./payload/apps/" + validationSampleID + "/" + name, Target: target, Backup: true, Optional: true,
+		})
+		mod.Capture.Files = append(mod.Capture.Files, modules.CaptureFile{Source: target, Dest: "apps/" + validationSampleID + "/" + name, Optional: true})
+	}
+	return repinValidationModule(t, mod)
 }
 
 func validationCatalog(mod *modules.Module) map[string]*modules.Module {
@@ -1367,7 +1391,7 @@ func projectedLegacySource(source, layoutID string) string {
 }
 
 func validationPreflightSession(t *testing.T) (*validationmode.Context, *ValidationModeSession) {
-	return validationPreflightSessionFor(t, "notepad-plus-plus")
+	return validationPreflightSessionFor(t, validationSampleID)
 }
 
 func validationPreflightSessionFor(t *testing.T, shortID string) (*validationmode.Context, *ValidationModeSession) {

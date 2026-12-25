@@ -19,8 +19,8 @@ import (
 )
 
 func TestValidationRunVerifyUsesMappedVerifierAndKeepsResultSemantic(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
-	originalModule := fixture.catalog["apps.notepad-plus-plus"]
+	fixture := commandPreflightFixture(t, validationSampleID)
+	originalModule := fixture.catalog["apps."+validationSampleID]
 	moduleCopy := *originalModule
 	moduleCopy.Verify = []modules.VerifyDef{{Type: "file-exists", Path: `%USERPROFILE%\.logseq\preferences.json`}}
 	activeModule := repinValidationModule(t, &moduleCopy)
@@ -79,7 +79,7 @@ func TestValidationRunVerifyUsesMappedVerifierAndKeepsResultSemantic(t *testing.
 }
 
 func TestValidationRunVerifyRecordsVerifierIsolationWithoutPublicCodeMapping(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	originalLoad := loadModuleCatalogFn
 	originalRun := runVerifierFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) { return fixture.catalog, nil }
@@ -136,7 +136,7 @@ func TestValidationManualVerifyPathUsesMappedStateAndRejectsOutsideBeforeStat(t 
 }
 
 func TestValidationRebuildReusesSessionAcrossNestedApplyAndFailedVerifierAssertion(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	originalLoad := loadModuleCatalogFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) { return fixture.catalog, nil }
 	t.Cleanup(func() { loadModuleCatalogFn = originalLoad })
@@ -156,7 +156,7 @@ func TestValidationRebuildReusesSessionAcrossNestedApplyAndFailedVerifierAsserti
 }
 
 func TestValidationDriverRebuildBindsManifestModuleWithoutPackageMatcher(t *testing.T) {
-	fixture := validationDriverCommandFixture(t, []string{"apps.notepad-plus-plus"})
+	fixture := validationDriverCommandFixture(t, []string{"apps." + validationSampleID})
 	installValidationDriverCommandCatalog(t, fixture)
 
 	raw, commandErr := RunRebuild(RebuildFlags{From: fixture.manifestPath, NoRestore: true})
@@ -165,7 +165,7 @@ func TestValidationDriverRebuildBindsManifestModuleWithoutPackageMatcher(t *test
 	}
 	result := raw.(*RebuildResult)
 	applyResult, ok := result.Apply.(*ApplyResult)
-	if !ok || applyResult.ConfigModuleMap["notepad-plus-plus"] != "apps.notepad-plus-plus" || len(applyResult.PackageModuleMap) != 0 {
+	if !ok || applyResult.ConfigModuleMap[validationSampleID] != "apps."+validationSampleID || len(applyResult.PackageModuleMap) != 0 {
 		t.Fatalf("nested apply ownership = %#v", result.Apply)
 	}
 	if _, ok := result.Verify.(*VerifyResult); !ok {
@@ -180,7 +180,7 @@ func TestValidationDriverVerifyRejectsNonExactConfigModuleAuthority(t *testing.T
 	for _, configModules := range [][]string{
 		nil,
 		{"apps.foreign"},
-		{"apps.notepad-plus-plus", "apps.foreign"},
+		{"apps." + validationSampleID, "apps.foreign"},
 	} {
 		t.Run(strings.Join(configModules, ","), func(t *testing.T) {
 			fixture := validationDriverCommandFixture(t, configModules)
@@ -217,9 +217,9 @@ func validationDriverCommandFixtureWithInventoryVersion(t *testing.T, configModu
 
 func validationDriverCommandFixtureWithOptions(t *testing.T, configModules []string, version string, pathExists bool) commandPreflightTestFixture {
 	t.Helper()
-	mod := loadValidationProductionModule(t, "notepad-plus-plus")
-	context := validationContext(t, validationmode.Inventory{
-		AppID: "notepad-plus-plus", Driver: "validation", Ref: "notepad-plus-plus",
+	mod := validationSampleModule(t)
+	context := validationContextFor(t, mod.ID, validationmode.Inventory{
+		AppID: validationSampleID, Driver: "validation", Ref: validationSampleID,
 		DisplayName: mod.DisplayName, Version: version, InitialState: "present",
 	})
 	restoreEnvironment, err := context.Activate()
@@ -252,8 +252,8 @@ func validationDriverCommandFixtureWithOptions(t *testing.T, configModules []str
 	mf := manifestForValidationModule(mod)
 	mf.ConfigModules = append([]string(nil), configModules...)
 	mf.Apps = []manifest.App{{
-		ID: "notepad-plus-plus", Driver: "validation", DisplayName: mod.DisplayName, Version: version,
-		Refs: map[string]string{"windows": "notepad-plus-plus"},
+		ID: validationSampleID, Driver: "validation", DisplayName: mod.DisplayName, Version: version,
+		Refs: map[string]string{"windows": validationSampleID},
 	}}
 	manifestPath := filepath.Join(context.Root(), "manifests", "validation-driver.jsonc")
 	if err := os.MkdirAll(filepath.Dir(manifestPath), 0o700); err != nil {
