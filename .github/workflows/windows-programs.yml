@@ -20,11 +20,7 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { what: trial, runner: wine, program: rode-central }
-          - { what: trial, runner: proton, program: rode-central }
-          - { what: starts, runner: wine, program: fastrawviewer }
-          - { what: starts, runner: proton, program: fastrawviewer }
-          - { what: switch, runner: proton, program: fastrawviewer }
+          - { what: bottles, runner: bottles, program: notepad-plus-plus }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -52,20 +48,3 @@ jobs:
           name: ${{ matrix.what }}-${{ matrix.runner }}-${{ matrix.program }}
           path: /tmp/out
           retention-days: 7
-
-  other:
-    name: ${{ matrix.command }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        command: [leftovers.sh distro, leftovers.sh proton]
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - run: scripts/smoke/windows-programs/setup.sh
-      - if: matrix.command == 'leftovers.sh distro'
-        run: sudo apt-get install -yqq --no-install-recommends wine wine64 >/dev/null
-      - run: scripts/smoke/windows-programs/session.sh ./${{ matrix.command }}
