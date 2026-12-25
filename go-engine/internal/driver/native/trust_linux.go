@@ -38,8 +38,12 @@ func trustedPath(path string, info os.FileInfo) error {
 }
 
 func OwnedByCurrentUser(info os.FileInfo) bool {
+	return ownedBy(info, os.Geteuid())
+}
+
+func ownedBy(info os.FileInfo, user int) bool {
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(stat.Uid) == os.Geteuid() && (!info.Mode().IsRegular() || stat.Nlink == 1)
+	return ok && int(stat.Uid) == user && (!info.Mode().IsRegular() || stat.Nlink == 1)
 }
 
 // CheckStateDir prevents a local user from supplying a removal receipt.
@@ -57,15 +61,16 @@ func CheckStateDir(dir string) error {
 }
 
 // CheckCatalog keeps administrator replay independent of user-writable mappings.
-// If the installed catalogue is untrusted, user plans remain available.
+// If the installed catalogue is untrusted, user plans remain available. The answer is the
+// same for each user, so a plan can say which catalogue the administrator would accept.
 func CheckCatalog(root string) error {
 	if !filepath.IsAbs(root) || filepath.Clean(root) != root {
-		return ErrUnavailable
+		return ErrCatalog
 	}
 	for _, name := range []string{"modules", "catalog"} {
 		base := filepath.Join(root, name)
 		err := filepath.Walk(base, func(path string, info os.FileInfo, err error) error {
-			if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) || !OwnedByCurrentUser(info) || info.Mode().Perm()&0022 != 0 {
+			if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) || !ownedBy(info, 0) || info.Mode().Perm()&0022 != 0 {
 				return ErrUnavailable
 			}
 			if path == base {
@@ -74,7 +79,7 @@ func CheckCatalog(root string) error {
 			return nil
 		})
 		if err != nil {
-			return errors.New("native replay needs an administrator-owned catalogue")
+			return ErrCatalog
 		}
 	}
 	return nil

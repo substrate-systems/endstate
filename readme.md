@@ -253,7 +253,7 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 |---------|-------------|
 | `bootstrap` | Install endstate command to user PATH for global access |
 | `capture` | Capture current machine state into a manifest |
-| `native` | Preview a DNF5 or APT transaction or undo its recorded additions. Changes require approval of the preview digest. APT needs the distribution's `python3-apt` package. |
+| `native` | Preview a DNF5 or APT transaction or undo its recorded additions. Changes require approval of the preview digest. Each answer ends with the whole line to type next, and `plan` and `apply` give the first one. APT needs the distribution's `python3-apt` package. |
 | `catalog-plan` | Resolve one tracked catalog bundle into read-only module actions (no package installation or manifest composition) |
 | `plan` | Generate execution plan from manifest without applying |
 | `apply` | Execute the plan (with optional `--dry-run`) |

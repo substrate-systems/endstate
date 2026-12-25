@@ -76,6 +76,26 @@ func TestCommitBindsTheRequestedPackagesAndTheirStagedPayloads(t *testing.T) {
 	}
 }
 
+// A person who types the first line again reads which packages are there.
+func TestPrepareSaysThatPackagesAreInstalled(t *testing.T) {
+	for want, tc := range map[string]struct {
+		store string
+		names []string
+	}{
+		"these packages are installed already": {"", []string{"editor"}},
+		"would not install viewer.":            {storedInstall, []string{"editor", "viewer"}},
+	} {
+		tx, err := prepare(t.Context(), tc.names, false, (&fixtureRunner{store: tc.store}).command)
+		if err == nil {
+			_ = tx.Close()
+			t.Fatal("a package that is there passed")
+		}
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q does not say %q", err, want)
+		}
+	}
+}
+
 func TestStoredPlansRejectEffectsOutsideTheirRequest(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -160,6 +180,9 @@ func (r *fixtureRunner) command(_ context.Context, dir string, args ...string) e
 		return errors.New("test runner permits only storing a transaction")
 	}
 	r.storeArgs = slices.Clone(args)
+	if r.store == "" { // DNF5 stores nothing when nothing is left to install
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Join(stored, "packages"), 0o700); err != nil {
 		return err
 	}

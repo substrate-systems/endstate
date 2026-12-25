@@ -1437,6 +1437,16 @@ func TestTextForPeopleHasNoControlCharacters(t *testing.T) {
 	}
 }
 
+// A person copies a line of an answer into a terminal.
+func TestTextForPeopleKeepsALineToType(t *testing.T) {
+	const line = "one > file && two | three"
+	var out bytes.Buffer
+	printData(&out, map[string]string{"message": line})
+	if !strings.Contains(out.String(), line) {
+		t.Errorf("output = %q", out.String())
+	}
+}
+
 // apply takes the hash of the file that was shown, also after an equals sign. No other
 // command takes it, and none ignores a hash that is not there.
 func TestApplyTakesTheHashOfTheShownFile(t *testing.T) {

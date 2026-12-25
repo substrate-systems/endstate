@@ -481,7 +481,8 @@ func TestPlanTargetPromisesNoNativePackage(t *testing.T) {
 	noQueries(t)
 	mf := writeTempManifest(t, `{"version":1,"name":"fixture","captureOs":"windows","apps":[{"id":"network","refs":{"windows":"Example.FixtureNetwork"}}]}`)
 	a := runTargetPlan(t, PlanFlags{Manifest: mf, Target: "linux"}).row("network")
-	if a.PlannedAction != "skip" || a.Reason != "native_preview_required" || a.DisplayName != "FixtureNetwork" || a.Mapping == nil || a.Mapping.Native != nil {
+	if a.PlannedAction != "skip" || a.Reason != "native_preview_required" || a.DisplayName != "FixtureNetwork" || a.Mapping == nil || a.Mapping.Native != nil ||
+		strings.Contains(a.Message, "sudo") || !strings.Contains(a.Message, "A plan that is made on that computer gives the line") {
 		t.Errorf("a native package: %+v, mapping %+v", a, a.Mapping)
 	}
 }
@@ -644,8 +645,8 @@ func comparisonFiles() map[string]string {
 }
 
 // plan --target says for a new computer what plan says on it, for every pair of
-// systems. Only the offer of the package manager, the names of the playback devices
-// and a default browser that is not there yet need that computer.
+// systems. Only the offer of the package manager, the line that the administrator types, the
+// names of the playback devices and a default browser that is not there yet need that computer.
 func TestPlanTargetAgreesWithPlanOnThatSystem(t *testing.T) {
 	root, err := filepath.Abs("../../..")
 	if err != nil {
@@ -673,6 +674,13 @@ func TestPlanTargetAgreesWithPlanOnThatSystem(t *testing.T) {
 				for i := range there.Actions {
 					if m := there.Actions[i].Mapping; m != nil {
 						m.Native = nil
+					}
+				}
+				for _, result := range []*PlanResult{here, there} {
+					for i := range result.Actions {
+						if a := &result.Actions[i]; a.Reason == "native_preview_required" {
+							a.Message = ""
+						}
 					}
 				}
 				for i := range there.Settings {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -209,6 +210,9 @@ func buildPlan(stored storedPlan, requests []string, remove bool) (plan, map[str
 		p.Packages = append(p.Packages, Package{NEVRA: entry.NEVRA, Action: entry.Action, Reason: entry.Reason, Repository: repo})
 	}
 	if len(remaining) != 0 {
+		if !remove {
+			return plan{}, nil, fmt.Errorf("DNF5 would not install %s. A package that is installed already must not be in the request", strings.Join(slices.Sorted(maps.Keys(remaining)), ", "))
+		}
 		return plan{}, nil, errors.New("DNF5 stored transaction omitted a requested package")
 	}
 	slices.SortFunc(p.Packages, func(a, b Package) int { return strings.Compare(a.NEVRA, b.NEVRA) })

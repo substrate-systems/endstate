@@ -73,6 +73,10 @@ type hostPlacement struct {
 	leftOut map[string]bool
 	// unmapped and dependencies are the source inventory packages without a row.
 	unmapped, dependencies []string
+	// nativeRefs are the catalogue refs that the administrator installs in one transaction.
+	nativeRefs []string
+	// nativeStep says how, with the line to type. Each of their rows has it.
+	nativeStep string
 }
 
 func (p *hostPlacement) leftOutModules() map[string]bool {
@@ -236,6 +240,7 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 		}
 	}
 	placement.skipped, placement.leftOut = resolved.Skipped, resolved.LeftOut
+	placement.planNativeStep(ask, catalog, prefs)
 	placement.unmapped, placement.dependencies = resolved.UnmappedInventory, resolved.Dependencies
 	// An app the person excluded takes its preferences with it; they are not a gap.
 	excluded := map[string]bool{}
@@ -323,14 +328,19 @@ func missingNative(s modules.AppResolution) bool {
 }
 
 func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
+	if r.Reason == "native_preview_required" {
+		// The line to type comes last, so nothing after it can end up in a copy.
+		if r.Note != "" {
+			return strings.TrimSuffix(r.Note, ".") + ". " + p.nativeMessage(r)
+		}
+		return p.nativeMessage(r)
+	}
 	var message string
 	switch r.Reason {
 	case "native_metadata_missing":
 		message = "No matching native package for this distribution and architecture"
-	case "native_preview_required":
-		message = "Use native --ref " + r.Ref + " --dry-run to check the separate administrator transaction"
 	case "native_approval_unavailable":
-		message = "Cannot commit the exact package preview; nothing changed. Preview again with native --ref " + r.Ref + " --dry-run"
+		message = "Endstate does not install system packages with the package manager of this distribution. Install " + r.Native.Package + " with it yourself"
 	case "native_missing":
 		message = "No matching package in the configured repositories"
 	case "native_ambiguous":

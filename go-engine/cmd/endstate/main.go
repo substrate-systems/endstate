@@ -666,7 +666,7 @@ func commandUsage(cmd string) string {
 	case "plan":
 		return "Usage: endstate plan --manifest <path> [--choices <path>] [--only <id[,id...]>] [--restore-filter <expr>] [--show-left-out] [--target <windows|linux|darwin>] [--json] [--events jsonl]\n\nGenerate execution plan. With --only, plan just the rows with these ids; they are the ids of the rows that plan lists without it, or of modules with settings in the setup, such as desktop.clock. With --restore-filter, say which restore entries apply would write with the same filter; it cannot be combined with --target. With --show-left-out, list also what these two leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --target, answer for a computer with that system, on which the installers work and no app of the setup is installed. The answer uses only the setup, the choices and the catalogue. It reads nothing else of this computer and changes nothing.\n"
 	case "native":
-		return "Usage: endstate native (--ref <catalogue-ref[,ref...]> | --run-id <native-run>) (--dry-run | --approve <digest>) [--json]\n\nPreview trusted packages on DNF5 or APT or undo a recorded installation. Approval requires existing administrator privileges and an unchanged preview. Never elevate a user apply.\n"
+		return "Usage: endstate native (--ref <catalogue-ref[,ref...]> | --run-id <native-run>) (--dry-run | --approve <digest>) [--json]\n\nPreview trusted packages on DNF5 or APT or undo a recorded installation. Approval requires existing administrator privileges and an unchanged preview. Each answer ends with the whole line for the next step: the approval, or the preview of the undo. Never elevate a user apply.\n"
 	case "catalog-plan":
 		return "Usage: endstate catalog-plan --bundle <tracked-bundle-path> [--json] [--events jsonl]\n\nResolve one tracked catalog bundle into ordered module actions without package installation or mutation.\n"
 	case "restore":
@@ -900,7 +900,9 @@ func renderCLIResult(p parsedArgs, data interface{}, cmdErr *envelope.Error, val
 		}
 		// For commands with non-JSON output, pretty-print data as indented JSON as a
 		// readable fallback until each command has a bespoke human formatter.
-		if data != nil {
+		if text, ok := data.(fmt.Stringer); ok {
+			fmt.Fprintln(stdout, terminal.Clean(text.String()))
+		} else if data != nil {
 			printData(stdout, data)
 		}
 	}
@@ -919,8 +921,12 @@ func printError(w io.Writer, err *envelope.Error) {
 }
 
 func printData(w io.Writer, data interface{}) {
-	b, _ := json.MarshalIndent(data, "", "  ")
-	fmt.Fprintln(w, terminal.Clean(string(b)))
+	var text strings.Builder
+	encoder := json.NewEncoder(&text)
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false) // a person can copy a line with &&
+	_ = encoder.Encode(data)
+	fmt.Fprint(w, terminal.Clean(text.String()))
 }
 
 func redactCLIError(value *envelope.Error, roots []string) *envelope.Error {

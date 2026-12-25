@@ -90,6 +90,9 @@ func prepare(ctx context.Context, names []string, remove bool, run runCommand) (
 	if err := run(ctx, dir, args...); err != nil {
 		return nil, fmt.Errorf("store DNF5 transaction: %w", err)
 	}
+	if _, missing := os.Lstat(store); !remove && errors.Is(missing, os.ErrNotExist) {
+		return nil, errors.New("these packages are installed already, so there is nothing to install")
+	}
 	plan, storeHash, err := readPlan(ctx, store, requests, remove)
 	if err != nil {
 		return nil, err

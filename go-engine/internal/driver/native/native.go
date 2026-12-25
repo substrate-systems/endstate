@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	ErrCatalog     = errors.New("native replay needs an administrator-owned catalogue")
 	ErrUnavailable = errors.New("trusted system package resources are unavailable")
 	ErrUncertain   = errors.New("native transaction outcome is uncertain")
 )

@@ -159,6 +159,37 @@ It SHALL keep the administrator transaction separate from ordinary user setup.
 - **WHEN** a different installation replaced a recorded package or another package would need removal
 - **THEN** undo SHALL leave the packages installed and report the conflict
 
+### Requirement: Each native step gives the whole line for the next one
+
+The engine SHALL print a line that a person can type as it is for each step: the preview, the approval and the preview of the undo.
+The line SHALL name the engine by its whole path, its catalogue and every package of the request.
+It SHALL name only an engine and a catalogue that belong to the administrator and that no other user can change.
+It SHALL NOT change what native checks before it changes packages.
+
+#### Scenario: A plan leaves several packages to the administrator
+- **WHEN** a plan skips two apps with reason `native_preview_required`
+- **THEN** the message of each row SHALL end with the same preview line, which names both packages
+- **AND** a package that native does not accept SHALL NOT be in the line, and its row SHALL say how to install it
+
+#### Scenario: The engine is only in a home folder
+- **WHEN** no engine and catalogue on the computer belong to the administrator
+- **THEN** the line SHALL first unpack the latest release in a folder of the administrator and SHALL use that copy
+- **AND** it SHALL NOT name the catalogue in the home folder
+
+#### Scenario: The administrator follows the lines
+- **WHEN** the administrator makes a preview
+- **THEN** the answer SHALL give the line that approves this preview
+- **AND** after the installation, the answer SHALL give the line that previews its undo
+
+#### Scenario: A new system has no signing key
+- **WHEN** the RPM database has no signing key at the preview of an installation
+- **THEN** the approval line SHALL first add the key that the distribution installed
+- **AND** the engine SHALL NOT add a key itself, and an approval without a key SHALL change no package
+
+#### Scenario: The plan is for another computer
+- **WHEN** a person plans with `--target linux`
+- **THEN** the message SHALL give no line and SHALL say that a plan on that computer gives it
+
 ### Requirement: A foreign capture transfers only supported preferences
 
 The engine SHALL ignore foreign paths, payloads, manual operations and executable checks.

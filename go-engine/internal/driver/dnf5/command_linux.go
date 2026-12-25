@@ -48,6 +48,23 @@ func systemCommand() (runCommand, error) {
 	}, nil
 }
 
+// HasKeys reports whether the RPM database has any signing key. A new system has none until
+// DNF itself installs a package, and a replay then refuses every package. An unknown answer
+// is true, because the replay still checks each signature.
+func HasKeys(ctx context.Context) bool {
+	const rpmkeys = "/usr/bin/rpmkeys"
+	if native.CheckExecutable(rpmkeys) != nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, rpmkeys, "--list")
+	cmd.Dir = "/"
+	cmd.Env = []string{"LANG=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
+	output, err := cmd.Output()
+	return err != nil || strings.TrimSpace(string(output)) != ""
+}
+
 // Verify compares the installed package database with every approved effect.
 func Verify(ctx context.Context, effects []Package) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

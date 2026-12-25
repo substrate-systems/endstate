@@ -38,23 +38,10 @@ type nativeResult struct {
 	Undo       bool              `json:"undo"`
 }
 
+// nativeRefs are the catalogue refs that native accepts on this distribution.
 // A host alias alone only proves presence. Installation requires the
 // catalogue ref itself or an explicit distribution variant.
-func nativeRequests(refs string, release distro.Release) ([]string, error) {
-	root := resolveRepoRootFn()
-	if os.Geteuid() == 0 {
-		if err := native.CheckCatalog(root); err != nil {
-			return nil, err
-		}
-	}
-	catalog, err := modules.GetCatalog(root)
-	if err != nil {
-		return nil, err
-	}
-	data, err := modules.LoadNative(root)
-	if err != nil {
-		return nil, err
-	}
+func nativeRefs(catalog map[string]*modules.Module, data modules.NativeCatalog, prefs modules.Preferences, release distro.Release) map[string]bool {
 	eligible := map[string]bool{}
 	for _, mod := range catalog {
 		p := mod.PlatformFor("linux")
@@ -71,10 +58,6 @@ func nativeRequests(refs string, release distro.Release) ([]string, error) {
 			}
 		}
 	}
-	prefs, err := modules.LoadPreferences(root, "linux", "", catalog)
-	if err != nil {
-		return nil, err
-	}
 	for _, options := range prefs.Alternatives {
 		for _, option := range options {
 			if i := option.Install; i != nil && i.Driver == modules.NativeDriver && !i.RequiresUnfree {
@@ -82,6 +65,32 @@ func nativeRequests(refs string, release distro.Release) ([]string, error) {
 			}
 		}
 	}
+	return eligible
+}
+
+func nativeRequests(refs string, release distro.Release) ([]string, error) {
+	root := resolveRepoRootFn()
+	if root == "" {
+		return nil, fmt.Errorf("this engine finds no catalogue: %w", native.ErrCatalog)
+	}
+	if os.Geteuid() == 0 {
+		if err := native.CheckCatalog(root); err != nil {
+			return nil, err
+		}
+	}
+	catalog, err := modules.GetCatalog(root)
+	if err != nil {
+		return nil, err
+	}
+	data, err := modules.LoadNative(root)
+	if err != nil {
+		return nil, err
+	}
+	prefs, err := modules.LoadPreferences(root, "linux", "", catalog)
+	if err != nil {
+		return nil, err
+	}
+	eligible := nativeRefs(catalog, data, prefs, release)
 	var requests []string
 	for _, ref := range strings.Split(refs, ",") {
 		t := data.Target(ref, release, runtime.GOARCH)
@@ -157,13 +166,18 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 		return nil, envelope.NewError(envelope.ErrConvergenceUnsupported, "Native changes need DNF5 or APT with python3-apt. No packages changed.")
 	}
 	undo := run != ""
+	request := []string{"--ref", refs}
+	if undo {
+		request = []string{"--run-id", run}
+	}
 	failure := envelope.ErrInstallFailed
 	if undo {
 		failure = envelope.ErrRollbackFailed
 	}
 	if !dry || undo {
 		if os.Geteuid() != 0 {
-			return nil, envelope.NewError(failure, "Native changes and their receipts require existing administrator privileges.")
+			return nil, envelope.NewError(failure, "Native changes and their receipts require existing administrator privileges.").
+				WithRemediation(nativeRemediation(request))
 		}
 		if err := native.CheckStateDir(nativeReceipts); err != nil {
 			return nil, envelope.NewError(failure, err.Error())
@@ -182,7 +196,11 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 		requests, err = nativeRequests(refs, release)
 	}
 	if err != nil {
-		return nil, envelope.NewError(failure, err.Error())
+		failed := envelope.NewError(failure, err.Error())
+		if errors.Is(err, native.ErrCatalog) {
+			failed = failed.WithRemediation(nativeRemediation(request))
+		}
+		return nil, failed
 	}
 	ctx := context.Background()
 	tx, err := prepareNative(ctx, release.Manager, requests, previous)
@@ -201,12 +219,21 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 	// Bind the receipt as well as the approved packages when undoing a run.
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(run+"\x00"+tx.Digest)))
 	result := nativeResult{StateRunID: run, Status: "preview", Undo: undo, Digest: digest, Effects: tx.Packages}
+	key := ""
+	if !undo {
+		key = missingKeyFn(ctx, release)
+	}
 	if dry {
-		return result, nil
+		return nativeAnswer{nativeResult: result, NextCommand: nativeApproval(request, digest, key), key: key}, nil
 	}
 	if approval != digest {
 		result.Status = "changed"
-		return result, envelope.NewError(failure, "The approved native transaction does not match. Preview it again.")
+		return result, envelope.NewError(failure, "The approved native transaction does not match. Preview it again.").
+			WithRemediation(nativeRemediation(request))
+	}
+	if key != "" {
+		return result, envelope.NewError(failure, "This system has no key of the distribution yet, so DNF5 would refuse the packages. No packages changed.").
+			WithRemediation("Add the key of " + release.ID + ", then install: " + nativeApproval(request, digest, key))
 	}
 	if !undo {
 		result.StateRunID = "native-" + envelope.RunStamp(time.Now())
@@ -244,5 +271,9 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 	if err = saveNativeReceipt(result); err != nil {
 		return result, envelope.NewError(failure, "Packages changed, but the native receipt could not be finalized. Check the system history.")
 	}
-	return result, nil
+	answer := nativeAnswer{nativeResult: result}
+	if !undo {
+		answer.NextCommand, _ = nativeLine("--run-id", result.StateRunID, "--dry-run")
+	}
+	return answer, nil
 }

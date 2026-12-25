@@ -2363,12 +2363,38 @@ PackageKit previews the selected available packages together. A shared `simulati
 All members report the same completion status. These estimates do not authorize a transaction.
 A failed inventory read leaves the package state unknown.
 
-1. Run `endstate native --ref <ref[,ref...]> --dry-run --json` on the target.
+1. Run `plan` or `apply` on the target. The `message` of each row with reason `native_preview_required` ends with one whole line to type.
+   The line names every package of the plan that waits for the administrator: `endstate native --ref <ref[,ref...]> --dry-run`.
 2. Inspect every effect, including dependencies, before authorizing an install.
 3. In a trusted administrator installation, repeat the request with `--approve <digest>` instead of `--dry-run`.
 4. Keep the returned `data.stateRunId` for undo.
-5. Preview removal with `endstate native --run-id <stateRunId> --dry-run --json`.
+5. Preview removal with `endstate native --run-id <stateRunId> --dry-run`.
 6. To approve removal, repeat that request with `--approve <digest>` from the removal preview.
+
+`data.nextCommand` is the whole line for the next step. A person can type it as it is.
+
+| Answer | `data.nextCommand` |
+|--------|--------------------|
+| The preview of an installation or of an undo, as the administrator | The same request with `--approve <digest>` |
+| The preview of an installation, as another user | The same preview as the administrator |
+| `status: "installed"` | The preview of the undo |
+| `status: "undone"` | Absent |
+
+A new DNF system has no signing key in its RPM database until DNF itself installs a package. A replay then refuses every package.
+The engine never adds a key. The approval line then starts with `sudo rpmkeys --import <file>`, which adds the distribution's own key, and an approval without that key stops before it changes a package.
+
+Without `--json`, `native` prints the packages and then this line. The receipt does not hold it.
+A refused approval, a missing administrator privilege and a catalogue that the administrator does not trust have a line for a new preview at the end of `error.remediation`.
+
+Each line starts with `sudo env ENDSTATE_ROOT=<folder>` and names the engine by its whole path. The engine takes the first of these that belongs to the administrator, with its catalogue, and that no other user can change:
+
+1. The engine that is running.
+2. The engine of the desktop package (rpm or deb): `/usr/bin/endstate-engine` with `/usr/lib/Endstate/engine`.
+3. A copy for the administrator in `/opt/endstate`.
+
+An engine in a home folder is never one of them. When there is no other, the line first unpacks the latest release in `/opt/endstate`.
+A row whose package `native` does not accept has no line. Its message names the package to install with the distribution's package manager.
+With `plan --target`, the message has no line, because the line depends on the other computer.
 
 The engine accepts new installations only. It uses configured repositories and each manager's trust policy.
 The approval covers package identities, actions, reasons, repositories and payload hashes. A changed preview needs a new decision.
