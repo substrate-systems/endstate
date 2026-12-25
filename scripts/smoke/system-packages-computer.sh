@@ -156,6 +156,20 @@ if [ "$system" = ubuntu ]; then
   run_leg ubuntu
   exit
 fi
+# An empty package with a name that the gcc of Fedora replaces.
+cat > "$machine/old-package.spec" << 'SPEC_END'
+Name: libatomic-static
+Version: 1
+Release: 1
+Summary: An older package
+License: Apache-2.0
+BuildArch: noarch
+%description
+An older package.
+%files
+SPEC_END
+rpmbuild --quiet -bb --define "_topdir $machine/rpm" "$machine/old-package.spec"
+scp -P 2222 "${reach[@]}" "$machine/rpm/RPMS/noarch/libatomic-static-1-1.noarch.rpm" person@127.0.0.1:old-package.rpm
 run_leg untouched
 restart # into the renewed system
 run_leg packages

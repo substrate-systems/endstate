@@ -36,7 +36,7 @@ jobs:
       - name: Install what starts a virtual computer
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils rpm
           df -h "$RUNNER_TEMP"
       - name: Install, use and undo the packages
         run: bash scripts/smoke/system-packages-computer.sh ${{ matrix.system }}

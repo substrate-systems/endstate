@@ -72,6 +72,7 @@ cat > "$work/terminal.py" << 'PYTHON_END'
 import os
 import pty
 import re
+import select
 import sys
 
 out, err, line = sys.argv[1:]
@@ -81,7 +82,16 @@ if pid == 0:
         os.dup2(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), stream)
     os.execvp("bash", ["bash", "-lic", line])
 seen = b""
+answered = 0
 while True:
+    if not select.select([terminal], [], [], 1)[0]:
+        # DNF and APT ask on the standard output, which is a file here. The person agrees.
+        with open(out, "rb") as said:
+            text = said.read()
+        if len(text) > answered and re.search(rb"\[y/n\]:? *$", text, re.I):
+            os.write(terminal, b"y\n")
+            answered = len(text)
+        continue
     try:
         data = os.read(terminal, 4096)
     except OSError:  # the program closed the terminal
@@ -207,6 +217,82 @@ with apt.Cache(memonly=True) as cache:
 PYTHON_END
 }
 
+# --- A package manager that fails, and a system that needs an update ---------------
+
+update_line() { sed -n 's/^Remediation: Update first, then make the preview again: //p' "$said/$1.err"; } # <name>
+says_why() { # <what> <name> <words of the package manager>
+  held "$1" "exit $status; $(tail -c 700 "$said/$2.err")" bash -c "[ '$status' -ne 0 ] && grep -q '\(DNF5\|APT\) says:' '$said/$2.err' && grep -qi -- '$3' '$said/$2.err'"
+}
+
+# would_remove <what> <refs>: the installation would take an installed package away
+would_remove() {
+  preview removal "$2"
+  held "$1: the preview refuses" "exit $status; $(words removal 700)" test "$status" -ne 0
+  held "$1: and gives no line to update first" "$(tail -c 500 "$said/removal.err")" bash -c "[ -s '$said/removal.err' ] && ! grep -qE 'pdate first|dnf upgrade|apt upgrade' '$said/removal.err'"
+}
+
+# update_and_install <refs>: every line as the one before printed it
+update_and_install() {
+  local run
+  keep_list old
+  preview update-needed "$1"
+  held 'not up to date: the preview gives a line that updates first' "exit $status; $(words update-needed 800)" test -n "$(update_line update-needed)"
+  unchanged 'not up to date: and it changed no package' old
+  typed update "$(update_line update-needed)"
+  held 'the update line updates and ends with the preview' "exit $status; $(tail -c 700 "$said/update.out") $(tail -c 200 "$said/update.err")" bash -c "[ '$status' -eq 0 ] && grep -q '^These packages would be installed' '$said/update.out'"
+  same_as old
+  row look 'packages that the update line changed' "$(grep -c '^<' changes.txt) new versions or new, $(grep -c '^>' changes.txt) gone"
+  keep_list updated
+  if [ "$leg" = ubuntu ]; then
+    printf 'Acquire::http::Proxy "http://127.0.0.1:9";\nAcquire::https::Proxy "http://127.0.0.1:9";\n' | as_admin_file /etc/apt/apt.conf.d/99-no-network
+    as_admin apt-get clean
+    typed no-network "$(last_line update)"
+    says_why 'an installation without a network says what APT said' no-network '127.0.0.1'
+    unchanged 'and no package changed' updated
+    as_admin rm /etc/apt/apt.conf.d/99-no-network
+  fi
+  typed update-install "$(last_line update)"
+  run="$(run_of update-install)"
+  held 'after the update, the line of the preview installs' "exit $status; $run; $(tail -c 300 "$said/update-install.err")" test -n "$run"
+  typed update-undo-preview "$(last_line update-install)"
+  typed update-undo "$(last_line update-undo-preview)"
+  unchanged 'the undo leaves the updated system' updated
+}
+as_admin_file() { # <path>: the standard input goes in a file of the administrator
+  cat > "$work/file"
+  as_admin install -m 644 "$work/file" "$1"
+}
+
+# old_package_deb <packages...>: an installed package that a package of this installation replaces
+old_package_deb() {
+  local name
+  name="$(python3 - "$@" << 'PYTHON_END'
+import sys
+import apt
+import apt_pkg
+apt_pkg.config.set("APT::Install-Recommends", "false")
+with apt.Cache(memonly=True) as cache:
+    for name in sys.argv[1:]:
+        cache[name].mark_install(auto_fix=False, auto_inst=True, from_user=True)
+    new = [p for p in cache.get_changes() if not p.is_installed]
+    names = {p.name for p in new}
+    for p in new:
+        for dependency in p.candidate.get_dependencies("Conflicts", "Breaks"):
+            for one in dependency:
+                there = one.name in cache and cache[one.name].is_installed
+                if one.relation in ("", "<", "<<", "<=") and one.name not in names and not there and not cache.is_virtual_package(one.name):
+                    print(one.name)
+                    sys.exit()
+PYTHON_END
+)"
+  mkdir -p old-package/DEBIAN
+  printf 'Package: %s\nVersion: 0\nArchitecture: all\nMaintainer: Example <example@example.invalid>\nDescription: An older package\n' "$name" > old-package/DEBIAN/control
+  dpkg-deb --build old-package old-package.deb > /dev/null
+  as_admin dpkg -i old-package.deb > "$said/old-package.out" 2>&1
+  row look 'an older package that this installation replaces' "$(dpkg-query -W "$name" 2>&1)"
+  old_name="$name"
+}
+
 # --- The legs ------------------------------------------------------------------
 
 # With an engine in a home folder only, the person reads where the steps are. These are the
@@ -272,6 +358,11 @@ untouched() {
   dnf_itself dnf-no-package no-such-package
   dnf_itself dnf-old-system 'moby-engine containerd docker-buildx docker-compose gcc-c++ gcc make'
   row look 'DNF itself on a system that is not up to date, the actions' "$(stored_actions dnf-old-system)"
+  printf '[main]\nproxy=http://127.0.0.1:9\nretries=1\n' | as_admin_file /etc/dnf/libdnf5.conf.d/90-no-network.conf
+  as_admin dnf5 clean all > "$said/clean.out" 2>&1
+  preview dnf-preview-fails docker-buildx
+  says_why 'a preview without a network says what DNF said' dnf-preview-fails '127.0.0.1'
+  as_admin rm /etc/dnf/libdnf5.conf.d/90-no-network.conf
   key_is_named 'a new system'
   # Another key of the same package, which signed nothing here.
   as_admin rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-x86_64
@@ -285,7 +376,27 @@ untouched() {
   unchanged 'after the undo the packages are the ones from before' "$leg-key"
   row look 'the keys after the undo' "$(rpmkeys --list 2>&1 | head -5)"
 
+  # A folder is where a file of the package goes, so RPM cannot write it.
+  as_admin mkdir -p /usr/libexec/docker/cli-plugins/docker-buildx/in-the-way
+  preview dnf-install docker-buildx
+  typed dnf-install-fails "$(last_line dnf-install)"
+  says_why 'an installation that RPM refuses says what DNF said' dnf-install-fails 'docker-buildx'
+  held 'and its outcome is uncertain' "exit $status" grep -q uncertain "$said/dnf-install-fails.err"
+  as_admin rm -r /usr/libexec/docker/cli-plugins/docker-buildx/in-the-way
+  as_admin rmdir /usr/libexec/docker/cli-plugins/docker-buildx
+  as_admin rpm -e docker-buildx > "$said/dnf-install-back.out" 2>&1
+  unchanged 'after the cleaning the packages are the ones from before' "$leg-key"
+
+  as_admin rpm -i --nosignature ~/old-package.rpm > "$said/old-package.out" 2>&1
+  row look 'an older package that gcc replaces' "$(rpm -q libatomic-static 2>&1)"
+  would_remove 'not up to date, and a package would go' build-essential
+  as_admin rpm -e libatomic-static
+  update_and_install moby-engine,containerd,docker-buildx,docker-compose,build-essential
+
   as_admin dnf -y upgrade --refresh > "$said/upgrade.out" 2>&1
+  as_admin rpm -i --nosignature ~/old-package.rpm >> "$said/old-package.out" 2>&1
+  would_remove 'up to date, and a package would go' build-essential
+  as_admin rpm -e libatomic-static
   row look 'the system is up to date' "$(tail -3 "$said/upgrade.out")"
   # A desktop has PackageKit, and the cloud image does not.
   as_admin dnf -y install PackageKit jq > "$said/packagekit.out" 2>&1
@@ -410,6 +521,14 @@ CHOICES_END
   typed old-preview "$(line_of plan-old gcc)"
   row look 'the preview when the system is not up to date' "exit $status; $(words old-preview 300)"
   row look 'APT itself on a system that is not up to date' "$(apt_itself containerd build-essential)"
+  echo 'deb nothing' | as_admin_file /etc/apt/sources.list.d/broken.list
+  preview apt-preview-fails containerd
+  says_why 'a preview with a broken list of sources says what APT said' apt-preview-fails 'broken.list'
+  as_admin rm /etc/apt/sources.list.d/broken.list
+  old_package_deb containerd build-essential
+  would_remove 'not up to date, and a package would go' containerd,build-essential
+  as_admin dpkg --purge "$old_name" > "$said/old-package-back.out" 2>&1
+  update_and_install containerd,build-essential
   as_admin env DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y -qq > "$said/apt-upgrade.out" 2>&1
   row look 'the system is up to date' "$(tail -2 "$said/apt-upgrade.out")"
   row look 'APT itself on a system that is up to date' "$(apt_itself containerd build-essential)"
@@ -420,6 +539,20 @@ CHOICES_END
     as_admin env DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq zlib1g-dev > "$said/headers-back.out" 2>&1
   }
   follow use_them
+
+  old_package_deb containerd build-essential
+  would_remove 'up to date, and a package would go' containerd,build-essential
+  as_admin dpkg --purge "$old_name" >> "$said/old-package-back.out" 2>&1
+  as_admin find /var/lib/apt/lists -type f -delete
+  preview no-list containerd
+  held 'without a list of packages, the line only reads it again' "exit $status; $(words no-list 600)" bash -c "[[ '$(update_line no-list)' = 'sudo apt update && sudo env '* ]]"
+  typed list "$(update_line no-list)"
+  held 'that line ends with the preview' "exit $status; $(tail -c 500 "$said/list.out")" test "$status" -eq 0
+  # A folder is where a file of the package goes, so dpkg cannot write it.
+  as_admin mkdir -p /usr/bin/containerd/in-the-way
+  typed apt-install-fails "$(last_line list)"
+  says_why 'an installation that dpkg refuses says what it said' apt-install-fails 'containerd'
+  held 'and its outcome is uncertain' "exit $status" grep -q uncertain "$said/apt-install-fails.err"
 }
 
 case "$leg" in
