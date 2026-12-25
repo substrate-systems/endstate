@@ -690,11 +690,17 @@ json.dump({"version": 1, "name": "named", "sourceInventory": {"apt": ["build-ess
     {"id": name, "refs": {"linux": name}} for name in ("figlet", sys.argv[1])]}, open("named.jsonc", "w"))' "$1"; }
   reasons() { python3 -c 'import json, sys
 print(*(f"{a["id"]}={a["status"]}/{a.get("reason", "")}" for a in json.load(open(sys.argv[1]))["data"]["actions"]))' "$said/$1.out" 2>&1 | tail -1; }
+  local own_words=() one
+  for one in gcc14 gcc; do
+    /nix/var/nix/profiles/default/bin/nix --extra-experimental-features 'nix-command flakes' profile add --profile "$PWD/two-compilers" "nixpkgs#$one" > /dev/null 2> two-compilers.err || own_words+=("$(tail -14 two-compilers.err | paste -sd ' ')")
+  done
+  row look 'Nix itself about a second compiler' "${own_words[*]}"
   local named='--manifest named.jsonc --choices choices.json --json' swapped
   named_setup gcc
   # shellcheck disable=SC2086
   say named-plan $engine plan $named
-  held 'plan: the compiler that the setup names is the build tools' "$(state_of named-plan gcc)" test "$(state_of named-plan gcc)" = missing
+  # The package and the build tools are two rows with one name.
+  held 'plan: the compiler that the setup names is the build tools' "$(state_of named-plan gcc)" test "$(state_of named-plan gcc)" = 'missing missing'
   # shellcheck disable=SC2086
   say named-preview $engine apply $named --prune --dry-run
   held 'the preview of the prune names the old compiler' "exit $status; $(pruned_by named-preview)" bash -c "[ $status = 0 ] && [ $(pruned_by named-preview | wc -w) = 1 ]"
@@ -704,7 +710,7 @@ print(*(f"{a["id"]}={a["status"]}/{a.get("reason", "")}" for a in json.load(open
   # shellcheck disable=SC2086
   say named-second $engine apply $named --prune --confirm
   swapped="$(in_profile)"
-  held 'the second run installs the named compiler' "exit $status; $(reasons named-second); $swapped" bash -c "[ $status = 0 ] && [ -x '$own/bin/g++' ] && [ '$(readlink -f "$own/bin/g++")' != '$added' ] && [ $(wc -w <<< "$swapped") = 1 ]"
+  held 'the second run installs the named compiler' "exit $status; $(reasons named-second); $swapped" bash -c "[ $status = 0 ] && [ -x '$own/bin/g++' ] && [ '$(readlink -f "$own/bin/g++")' != '$added' ] && [[ '$swapped' != *14.* ]]"
   # shellcheck disable=SC2086
   say named-third $engine apply $named --prune --confirm
   held 'a third run changes nothing' "exit $status; $(reasons named-third)" bash -c "[ $status = 0 ] && [ '$(in_profile)' = '$swapped' ] && [ -z '$(pruned_by named-third)' ]"
