@@ -334,6 +334,7 @@ just_added() {
   kill "$server"
   echo 'deb [trusted=yes] http://127.0.0.1:9/ ./' | as_admin_file "$list"
   preview silent netbird
+  held 'a repository that never answers: the preview names the package' "exit $status; $(words silent 500)" grep -q 'do not have netbird' "$said/silent.err"
   typed silent-update "$(update_line silent)"
   held 'a repository that never answers: the words of the update name it' "exit $status; $(words silent-update 700)" grep -q 'http://127.0.0.1:9' "$said/silent-update.out" "$said/silent-update.err"
   as_admin rm "$list"
@@ -644,6 +645,44 @@ sys.exit(not (data["apply"]["actions"] and found and os.path.exists(sys.argv[2])
   # shellcheck disable=SC2086
   say own-rollback $engine rollback --to 1 --confirm --json
   held 'a rollback of the prune brings back the first set' "exit $status; $(words own-rollback 400)" test -x "$own/bin/g++" -a -x "$own/bin/hello"
+
+  # Another package that has the compiler. Two compilers cannot be in one profile, so the first goes.
+  cat > without.jsonc << 'SAVE_END'
+{"version": 1, "name": "without", "apps": [{"id": "figlet", "refs": {"linux": "figlet"}}, {"id": "hello", "refs": {"linux": "hello"}}]}
+SAVE_END
+  cat > other.jsonc << 'SAVE_END'
+{"version": 1, "name": "other", "apps": [{"id": "gcc14", "refs": {"linux": "gcc14"}},
+ {"id": "figlet", "refs": {"linux": "figlet"}}, {"id": "hello", "refs": {"linux": "hello"}}]}
+SAVE_END
+  python3 -c 'import json
+setup = json.load(open("other.jsonc")); setup["sourceInventory"] = {"apt": ["build-essential"]}
+json.dump(setup, open("other-tools.jsonc", "w"))'
+  local other='--manifest other-tools.jsonc --choices choices.json --json' compilers added
+  in_profile() { python3 -c 'import json, sys
+print(*sorted(path.split("-", 1)[1] for e in json.load(open(sys.argv[1]))["elements"].values() for path in e["storePaths"] if "-gcc" in path))' "$own/manifest.json" 2>&1 | tail -1; }
+  say other-without $engine apply --manifest without.jsonc --prune --confirm --json
+  held 'without the build tools in the setup, a prune removes the compiler' "exit $status; $(in_profile)" test ! -e "$own/bin/g++" -a -x "$own/bin/hello"
+  say other-first $engine apply --manifest other.jsonc --json
+  compilers="$(in_profile)"
+  added="$(readlink -f "$own/bin/g++")"
+  held 'another version of the compiler is in the profile' "exit $status; $compilers; $("$own/bin/g++" --version 2>&1 | head -1)" bash -c "[ -x '$own/bin/g++' ] && [[ '$compilers' = *14.* ]]"
+  # shellcheck disable=SC2086
+  say other-plan $engine plan $other
+  held 'plan: the other version is the build tools' "$(state_of other-plan gcc) $(message_of other-plan gcc)" test "$(state_of other-plan gcc)" = present
+  # shellcheck disable=SC2086
+  say other-verify $engine verify $other
+  held 'verify: the other version passes' "exit $status; $(words other-verify 500)" python3 -c 'import json, sys
+sys.exit(not any(r.get("id") == "gcc" and r["status"] == "pass" for r in json.load(open(sys.argv[1]))["data"]["results"]))' "$said/other-verify.out"
+  # shellcheck disable=SC2086
+  say other-apply $engine apply $other
+  held 'apply: no second compiler' "exit $status; $(in_profile)" bash -c "[ $status = 0 ] && [ '$(in_profile)' = '$compilers' ] && [ '$(readlink -f "$own/bin/g++")' = '$added' ]"
+  # The second setup does not name this package, and it chooses the build tools.
+  # shellcheck disable=SC2086
+  say other-prune-preview $engine apply $second --prune --dry-run
+  held 'the preview of a prune leaves the other version out' "exit $status; $(pruned_by other-prune-preview)" bash -c "[ $status = 0 ] && [ $(pruned_by other-prune-preview | wc -w) = 1 ]"
+  # shellcheck disable=SC2086
+  say other-prune $engine apply $second --prune --confirm
+  held 'the prune keeps the other version' "exit $status; $(pruned_by other-prune); $(in_profile)" bash -c "[ ! -e '$own/bin/hello' ] && [ '$(in_profile)' = '$compilers' ] && [ '$(readlink -f "$own/bin/g++")' = '$added' ]"
 }
 
 with_apt() {
