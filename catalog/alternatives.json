@@ -29,13 +29,13 @@
       "id": "mangohud", "name": "MangoHud", "platform": "linux",
       "from": ["winget:SpecialK.SpecialK", "winget:Guru3D.RTSS"],
       "install": {"ref": "mangohud"},
-      "note": "Performance overlay only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. Endstate installs Steam, Heroic, Minigalaxy and Bottles as Flatpaks, and a launcher that is a Flatpak cannot reach it by itself. For those, Flathub has a separate add-on, org.freedesktop.Platform.VulkanLayer.MangoHud. Game patches and graphics presets do not transfer."
+      "note": "Performance overlay only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. A game launcher that is a Flatpak cannot reach it by itself. Game patches and graphics presets do not transfer."
     },
     {
       "id": "gamescope", "name": "Gamescope", "platform": "linux",
       "from": ["winget:SpecialK.SpecialK"],
       "install": {"ref": "gamescope"},
-      "note": "Game scaling and presentation only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. Endstate installs Steam, Heroic, Minigalaxy and Bottles as Flatpaks, and a launcher that is a Flatpak cannot reach it by itself. For those, Flathub has a separate add-on, org.freedesktop.Platform.VulkanLayer.gamescope."
+      "note": "Game scaling and presentation only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. A game launcher that is a Flatpak cannot reach it by itself."
     },
     {
       "id": "bottles", "name": "Bottles", "platform": "linux",
@@ -47,7 +47,7 @@
       "id": "spectacle", "name": "Spectacle", "platform": "linux",
       "from": ["winget:ShareX.ShareX"],
       "install": {"driver": "packagekit", "ref": "spectacle"},
-      "note": "On Wayland it takes screenshots only on the Plasma desktop. Upload workflows do not transfer."
+      "note": "On Wayland it takes screenshots only with KWin, the window manager of the Plasma desktop. Upload workflows do not transfer."
     },
     {
       "id": "krunner", "name": "KRunner", "platform": "linux",
@@ -71,7 +71,7 @@
       "id": "minigalaxy", "name": "Minigalaxy", "platform": "linux",
       "from": ["winget:GOG.Galaxy"],
       "install": {"driver": "flatpak", "ref": "io.github.sharkwouter.Minigalaxy"},
-      "note": "A version before 1.4.2 cannot show and install every GOG game, and Flathub may still have an older one."
+      "note": "A version before 1.4.2 cannot show and install every GOG game."
     },
     {
       "id": "kate", "name": "Kate", "platform": "linux",
@@ -111,7 +111,7 @@
       "from": ["winget:JAMSoftware.TreeSize.Free"],
       "install": {"driver": "flatpak", "ref": "org.kde.filelight"},
       "equivalents": {"apt": ["filelight"], "dnf": ["filelight"], "pacman": ["filelight"], "zypper": ["filelight"]},
-      "note": "As a Flatpak, it starts without access to your folders. Pick the folder to measure with its button Choose Folder."
+      "note": "As a Flatpak, it starts without access to your folders, so there you pick the folder to measure in the app."
     },
     {
       "id": "mission-center", "name": "Mission Center", "platform": "linux",
