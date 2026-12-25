@@ -295,10 +295,19 @@ all_here() {
   done
 }
 
+# The program getenforce is missing on some systems that have SELinux.
+selinux() {
+  case "$(cat /sys/fs/selinux/enforce 2> /dev/null)" in
+    1) echo Enforcing ;;
+    0) echo Permissive ;;
+    *) echo 'not there' ;;
+  esac
+}
+
 describe_system() {
   # shellcheck disable=SC1091
   row look 'the system' "$(. /etc/os-release && echo "$PRETTY_NAME ${VERSION_ID:-rolling}"); $(uname -sr)"
-  row look 'the C library and SELinux' "$(getconf GNU_LIBC_VERSION 2>&1); SELinux: $(getenforce 2> /dev/null || echo 'not there')"
+  row look 'the C library and SELinux' "$(getconf GNU_LIBC_VERSION 2>&1); SELinux: $(selinux)"
   row look 'the session' "bus: ${DBUS_SESSION_BUS_ADDRESS:-none}; runtime folder: ${XDG_RUNTIME_DIR:-none}; services: $(systemctl --user is-system-running 2>&1)"
   row look 'programs that the system comes with' "$(all_here)"
 }
@@ -607,7 +616,15 @@ second_linux() {
   what_no_run_shows
 }
 
-has_nix() { [ -x /nix/var/nix/profiles/default/bin/nix ] || command -v nix > /dev/null; }
+# A setup that stopped half way leaves the program there, so its service has to answer.
+has_nix() {
+  local nix
+  for nix in "$(command -v nix)" /nix/var/nix/profiles/default/bin/nix; do
+    [ -x "$nix" ] || continue
+    timeout 60 "$nix" --extra-experimental-features nix-command store info --store daemon > /dev/null 2>&1 && return
+  done
+  return 1
+}
 
 # When the setup of Nix failed, a person can still take the package of the system, if it has one.
 nix_of_the_system() {
@@ -727,7 +744,7 @@ undo() {
 
 # SELinux writes each refusal in the journal of the system.
 selinux_refusals() {
-  [ "$(getenforce 2> /dev/null)" = Enforcing ] || return
+  [ "$(selinux)" = Enforcing ] || return
   as_admin journalctl -b --no-pager -o cat > "$said/journal.out" 2>&1
   grep -E 'avc: +denied' "$said/journal.out" | sort -u > "$said/refusals.out"
   row look 'SELinux is on: what it refused since the start' "$(wc -l < "$said/refusals.out") kinds: $(grep -oE 'comm="[^"]*"' "$said/refusals.out" | sort | uniq -c | sort -rn | head -12)"
