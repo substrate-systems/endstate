@@ -82,7 +82,7 @@ def toolbar():
 
 
 def colour():
-    for name in writer().createInstance("com.sun.star.drawing.ColorTable").ElementNames:
+    for name in service("com.sun.star.drawing.ColorTable").ElementNames:
         if "nvented" in name:
             yield name
 

@@ -7,12 +7,17 @@
 #   args      what the program gets, optional
 #   window    false for a program without a window, which has to end by itself
 #   title     a regular expression for the window that shows that the app has started
+#   wake      a window that waits for an answer before the app starts: its title, the
+#             seconds to wait first, and keys as below
 #   settle    seconds from this window to the keys
-#   keys      arguments for xdotool, one call for each
+#   keys      arguments for xdotool, one call for each, or "shot NAME" for a picture. The
+#             screen has 1600 x 1000 points
 #   support   files that only help the app start and that nothing is claimed about
 #   beside    files that are put with the others and get no verdict
 #   marks     for one file, the text that shows that its values are still there after the
 #             end. Without it, that text is "invented"
+#   chosen    a file that the app reads only when a person chooses it, with the source
+#             that shows that the app offers it from its folder
 #   logs      log files that the app writes
 #   packages  more distribution packages for the questions
 #   see       the evidence for one file, beside the one that every file gets: how is
@@ -96,7 +101,8 @@ args = "--nosplash"
 title = "Krita"
 settle = 60
 keys = ["key ctrl+shift+F9"]
-note = "The resource cache is a database that Krita fills from what it finds in its folders."
+support = ["config/kritarc"]
+note = "The resource cache is a database that Krita fills from what it finds in its folders. The options in kritarc name the scheme in shortcuts/, as after a choice in its window."
 see = [
   { file = "config/kritashortcutsrc", how = "ends" },
   { file = "data/krita/palettes/invented.gpl", how = "ask", ask = "sqlite3 $DATA/krita/resourcecache.sqlite \"select filename, name from resources\" | grep -i invented", text = "invented.gpl|Invented palette" },
@@ -107,8 +113,10 @@ see = [
 id = "kdenlive"
 source = "flatpak:org.kde.kdenlive"
 args = "--no-welcome"
-title = "Kdenlive"
+title = "Untitled"
+wake = { title = "Splash Screen", after = 30, keys = ["mousemove 995 577", "click 1"] }
 settle = 30
+note = "This screen has no video driver. So Kdenlive reports an error for its preview, takes the next start for one after a crash, and asks whether to start normally. The check says yes."
 see = [
   { file = "data/kdenlive/effects/invented_effect.xml", how = "ask", ask = "$APP --setup-report $DATA/report.json; grep -i invented $DATA/report.json", text = "invented_effect", note = "in the list of effects that Kdenlive reports" },
 ]
@@ -119,10 +127,11 @@ source = "flatpak:org.shotcut.Shotcut"
 args = "--noupgrade @HOME@/invented.mlt"
 title = "Shotcut"
 settle = 25
-keys = ["key ctrl+6", "sleep 2", "key f", "sleep 2", "type --delay 100 brightness", "sleep 2", "key Down", "key Return", "sleep 5"]
+keys = ["mousemove 217 330", "click --repeat 2 --delay 100 1", "sleep 3", "shot clip", "mousemove 859 208", "click 1", "sleep 5"]
 support = ["home/invented.mlt", "config/Meltytech/Shotcut.conf"]
 logs = ["data/Meltytech/Shotcut/shotcut-log.txt"]
-note = "Shotcut opens a preset only when a person chooses it, so this run can show no more than that it looks into the folder of the filter."
+chosen = { "data/Meltytech/Shotcut/presets/brightness/invented" = "which gives the list of presets, and reads one when a person chooses it (mltframework/shotcut src/qmltypes/qmlfilter.cpp, loadPresets and preset)" }
+note = "The project has a clip with a brightness filter. The keys open the clip and its filters."
 see = [
   { file = "data/Meltytech/Shotcut/profiles/invented", how = "title", text = "1234x568" },
 ]
@@ -138,7 +147,7 @@ packages = ["python3-uno"]
 beside = ["config/libreoffice/4/user/basic/Standard/dialog.xlb"]
 note = "The questions go to the running app through its programming interface."
 see = [
-  { file = "config/libreoffice/4/user/autocorr/acor_en-US.dat", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "document: invented", note = "the typed word was corrected" },
+  { file = "config/libreoffice/4/user/autocorr/acor_en-US.dat", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "document: Invented", note = "the typed word invntd was corrected" },
   { file = "config/libreoffice/4/user/autotext/mytexts.bau", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "autotext: Invented text" },
   { file = "config/libreoffice/4/user/basic/Standard/Invented.xba", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "basic: invented macro ran" },
   { file = "config/libreoffice/4/user/Scripts/python/invented.py", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "python: invented script ran" },

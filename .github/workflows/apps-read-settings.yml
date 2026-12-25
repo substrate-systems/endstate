@@ -65,7 +65,7 @@ jobs:
       - name: Install the app
         run: python3 "$CHECK" install "$ROW"
       - name: Start the app and look at its files
-        run: dbus-run-session -- python3 "$CHECK" run "$ROW" --work "$HOME/proof/$ROW"
+        run: python3 "$CHECK" run "$ROW" --work "$HOME/proof/$ROW"
       - name: Show the result
         if: always()
         run: |

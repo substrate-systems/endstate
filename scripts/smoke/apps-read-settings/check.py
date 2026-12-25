@@ -30,6 +30,9 @@ Evidence:
     ask       a command prints the text, after the app has ended
     ask_running  the same, while the app runs
 
+A file that an app reads only when a person chooses it gets "offered" when the app looked
+into its folder. The row names the source that shows the rest.
+
 This program changes only folders that it makes below --work. Run it on a machine that
 exists for the test alone: it installs packages and takes the keyboard of its screen.
 
@@ -267,6 +270,27 @@ class Watch:
 # --- the screen ---------------------------------------------------------------
 
 
+class Bus:
+    """A session bus for one round.
+
+    The bus starts the services that an app asks for, and they get its environment. The
+    portal of Flatpak finds the app that asks by XDG_RUNTIME_DIR, and starts more parts
+    of it in HOME. So both have to be the ones of the round.
+    """
+
+    def __init__(self, env):
+        self.run = subprocess.Popen(
+            ["dbus-daemon", "--session", "--nofork", "--nopidfile", "--print-address"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
+        self.address = self.run.stdout.readline().strip()
+        if not self.address:
+            sys.exit("the session bus did not start")
+
+    def stop(self):
+        self.run.terminate()
+        self.run.wait()
+
+
 class Titles(threading.Thread):
     """Every window title that is on the screen at any time."""
 
@@ -387,10 +411,18 @@ class Start:
         titles.start()
         wanted = re.compile(self.row.get("title", "."))
         until = time.monotonic() + self.row.get("wait", 180)
+        wake = self.row.get("wake")
+        ask_again = time.monotonic() + (wake or {}).get("after", 0)
         while time.monotonic() < until and not self.started:
-            self.started = any(wanted.search(title) for title in windows(self.env).values())
+            shown = windows(self.env).values()
+            self.started = any(wanted.search(title) for title in shown)
             if not self.started and run.poll() is not None and not processes(self.tag):
                 break
+            if wake and not self.started and time.monotonic() > ask_again \
+                    and any(wake["title"] in title for title in shown):
+                self.shot("wake")
+                self.steps(wake["keys"])
+                ask_again = time.monotonic() + wake["after"]
             time.sleep(1)
         if self.started:
             time.sleep(self.row.get("settle", 15))
@@ -417,12 +449,19 @@ class Start:
                 output(["wmctrl", "-i", "-a", number], env=self.env, timeout=10)
                 break
         time.sleep(1)
-        for step in steps:
-            output(["xdotool", *shlex.split(step)], env=self.env, timeout=60)
-            time.sleep(1)
+        self.steps(steps)
         time.sleep(3)
         if any(item["how"] == "ends" for item in self.row.get("see", [])):
             self.by_itself = gone(self.tag, 25, self.env)
+
+    def steps(self, steps):
+        for step in steps:
+            word, *rest = shlex.split(step)
+            if word == "shot":
+                self.shot(rest[0])
+            else:
+                output(["xdotool", word, *rest], env=self.env, timeout=60)
+            time.sleep(1)
 
 
 # --- one round and its verdicts ---------------------------------------------------
@@ -473,9 +512,10 @@ def judge(row, put, events, start, logs):
         elif opened:
             verdict = "opened"
         else:
-            verdict = "not read"
+            chosen = row.get("chosen", {}).get(name)
+            verdict = "offered" if chosen and listed else "not read"
             if listed:
-                proof.append("the app looked into its folder")
+                proof.append("the app looked into its folder" + (f", {chosen}" if chosen else ""))
         if not path.is_file():
             proof.append("afterwards the file is gone")
         elif path.read_bytes() != data:
@@ -495,9 +535,15 @@ def one_round(app, name, work, env):
     folder = work / name
     home = folder / "home"
     home.mkdir(parents=True)
+    env = dict(env, HOME=str(home))
+    bus = Bus(env) if "DISPLAY" in env else None
+    if bus:
+        env["DBUS_SESSION_BUS_ADDRESS"] = bus.address
     try:
-        return start_and_judge(app, name, folder, home, dict(env, HOME=str(home)))
+        return start_and_judge(app, name, folder, home, env)
     finally:
+        if bus:
+            bus.stop()
         shutil.rmtree(home, ignore_errors=True)
 
 
@@ -534,7 +580,7 @@ def summary(result):
     if not result["started"]:
         return "did not start"
     states = [file["verdict"] for file in result["files"].values()]
-    parts = [f"{states.count(state)} {state}" for state in ("read", "opened", "overwritten", "not read")
+    parts = [f"{states.count(state)} {state}" for state in ("read", "opened", "offered", "overwritten", "not read")
              if state in states]
     return states[0] if len(set(states)) == 1 else ", ".join(parts)
 
@@ -567,8 +613,8 @@ def screen(work, env):
 
 def clean_env():
     """The environment of a new login, without the variables of the machine."""
-    env = {name: os.environ[name] for name in ("PATH", "USER", "LOGNAME", "DBUS_SESSION_BUS_ADDRESS",
-                                               "SHELL", "TMPDIR") if name in os.environ}
+    env = {name: os.environ[name] for name in ("PATH", "USER", "LOGNAME", "SHELL", "TMPDIR")
+           if name in os.environ}
     env["LANG"] = "C.UTF-8"
     return env
 

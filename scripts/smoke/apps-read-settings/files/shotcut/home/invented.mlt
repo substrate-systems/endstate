@@ -7,6 +7,11 @@
     <property name="mlt_service">color</property>
     <property name="mlt_image_format">rgb</property>
     <property name="shotcut:caption">invented colour</property>
+    <filter id="filter0" in="00:00:00.000" out="00:00:03.960">
+      <property name="mlt_service">brightness</property>
+      <property name="shotcut:filter">brightness</property>
+      <property name="level">1</property>
+    </filter>
   </producer>
   <playlist id="main_bin">
     <property name="xml_retain">1</property>
