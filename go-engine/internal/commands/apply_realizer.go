@@ -100,11 +100,13 @@ func itemFailureText(failure realizer.ItemFailure, own string, names map[string]
 }
 
 // leafAttr returns the trailing attribute of an installable ref (after the last
-// '#', then the last '.'), for matching against installed element names.
+// '#', then the last '.', without an output selector such as ^bin), for matching
+// against installed element names.
 func leafAttr(s string) string {
 	if i := strings.LastIndex(s, "#"); i >= 0 {
 		s = s[i+1:]
 	}
+	s, _, _ = strings.Cut(s, "^")
 	if i := strings.LastIndex(s, "."); i >= 0 {
 		s = s[i+1:]
 	}
@@ -122,11 +124,11 @@ func presentInSet(set realizer.Set, ref string) bool {
 	if leaf == "" {
 		return false
 	}
-	if _, ok := set.Elements[leaf]; ok {
+	if element, ok := set.Elements[leaf]; ok && realizer.HoldsSelectedOutputs(element, ref) {
 		return true
 	}
 	for _, e := range set.Elements {
-		if e.ID == "" && (e.Name == leaf || leafAttr(e.AttrPath) == leaf) {
+		if e.ID == "" && (e.Name == leaf || leafAttr(e.AttrPath) == leaf) && realizer.HoldsSelectedOutputs(e, ref) {
 			return true
 		}
 	}
@@ -136,7 +138,8 @@ func presentInSet(set realizer.Set, ref string) bool {
 // computeDrift returns the element names in the current set that match no desired
 // ref — the installed-but-undeclared packages to prune. It compares on leaf
 // attributes (the inverse of presentInSet) so e.g. "nixpkgs#ripgrep" matches an
-// element named "ripgrep".
+// element named "ripgrep". The outputs of an entry do not count here: a row that
+// names other outputs still names the package.
 func computeDrift(current realizer.Set, desired []realizer.Installable) []string {
 	var drift []string
 	for name, element := range current.Elements {
@@ -1055,7 +1058,7 @@ func installedElement(set realizer.Set, item realizer.Installable) (realizer.Ele
 		}
 	}
 	for key, element := range set.Elements {
-		if element.ID == "" && (key == leafAttr(item.Ref) || leafAttr(element.AttrPath) == leafAttr(item.Ref)) {
+		if element.ID == "" && (key == leafAttr(item.Ref) || leafAttr(element.AttrPath) == leafAttr(item.Ref)) && realizer.HoldsSelectedOutputs(element, item.Ref) {
 			return element, true
 		}
 	}

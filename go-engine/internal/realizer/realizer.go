@@ -14,6 +14,7 @@ package realizer
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 
@@ -108,6 +109,21 @@ func Matches(element Element, desired Installable) bool {
 	return false
 }
 
+// HoldsSelectedOutputs reports whether element holds the outputs that ref selects, as
+// in "tool^bin,man". It compares no names: a reference without a selector always holds.
+func HoldsSelectedOutputs(element Element, ref string) bool {
+	_, selected, found := strings.Cut(ref[strings.LastIndex(ref, "#")+1:], "^")
+	if !found || slices.Contains(element.Outputs, "*") {
+		return true
+	}
+	for _, output := range strings.Split(selected, ",") {
+		if !slices.Contains(element.Outputs, output) {
+			return false
+		}
+	}
+	return true
+}
+
 // ResolutionMatches requires both native identity and observed selected outputs.
 func ResolutionMatches(element Element, resolution *InputResolution) bool {
 	if resolution == nil || resolution.WrapperURL == "" || element.AttrPath != resolution.AttrPath {
@@ -150,6 +166,9 @@ type Element struct {
 	Name         string
 	AttrPath     string
 	StorePaths   []string
+	// Outputs are the outputs that the reference of this element selected, "*" for all.
+	// Empty means the package's default outputs, or that the profile does not say.
+	Outputs []string
 	// ObservedVersion retains a parsed Nix version when an inventory bridge
 	// carries portable references without machine-local store paths.
 	ObservedVersion string
