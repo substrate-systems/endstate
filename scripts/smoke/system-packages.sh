@@ -178,6 +178,16 @@ untouched() {
   typed first "$as_packaged --ref docker-buildx --approve $(digest_of first-preview)"
   held 'the first installation on a new system' "exit $status; $(words first 500)" rpm -q docker-buildx
   row look 'the packages after it' "$(same_as image; cat changes.txt)"
+  if ! rpm -q docker-buildx > /dev/null; then
+    # The same two steps with dnf itself, for the words that the engine leaves out.
+    typed first-dnf "sudo dnf -y --no-plugins '--setopt=*.gpgkey=' --setopt=pkg_gpgcheck=1 install --store=/root/stored docker-buildx > /dev/null 2>&1; sudo dnf -y --no-plugins --setopt=localpkg_gpgcheck=1 '--disable-repo=*' replay /root/stored"
+    row look 'what dnf says about it' "exit $status; $(tail -c 600 "$said/first-dnf.out" "$said/first-dnf.err")"
+    typed first-key "sudo rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-\$(rpm -E %fedora)-\$(uname -m)"
+    row look 'the keys after an import by hand' "exit $status; $(rpmkeys --list 2>&1 | head -5)"
+    preview first-again-preview docker-buildx
+    typed first-again "$as_packaged --ref docker-buildx --approve $(digest_of first-again-preview)"
+    held 'the first installation after the import' "exit $status; $(words first-again 500)" rpm -q docker-buildx
+  fi
   as_admin dnf -y remove docker-buildx > "$said/first-back.out" 2>&1
 
   as_admin dnf -y upgrade --refresh > "$said/upgrade.out" 2>&1
@@ -224,13 +234,14 @@ old_approval() {
   local digest
   preview old-preview "$docker"
   digest="$(value old-preview .digest)"
-  as_admin dnf -y install docker-cli > "$said/old-change.out" 2>&1 # the system changes after the preview
+  as_admin dnf -y install iptables-legacy > "$said/old-change.out" 2>&1 # the system changes after the preview
   keep_list old
   typed old-approve "$as_packaged --ref $docker --approve $digest"
   held 'the approval of an old preview is refused' "exit $status; $(words old-approve 400)" test "$status" -ne 0
   unchanged 'the refusal changed no package' old
-  as_admin dnf -y remove docker-cli > "$said/old-back.out" 2>&1
+  as_admin dnf -y history undo last > "$said/old-back.out" 2>&1
   same_as before || row look 'test: the packages after the test took its own change back' "$(cat changes.txt)"
+  keep_list before
 }
 
 offline_update() {
@@ -374,7 +385,7 @@ compiler() {
   local profile="$HOME/.local/state/endstate/nix-profile/bin" zlib
   echo '{"version": 1, "name": "example", "captureOs": "linux", "apps": [], "sourceInventory": {"apt": ["build-essential", "make"]}}' > gcc.jsonc
   echo '{"version": 1, "target": "linux", "apps": {"apt:build-essential": {"alternative": "gcc"}}}' > gcc-choices.json
-  typed gcc-install "ENDSTATE_ROOT=$catalogue endstate-engine apply --manifest gcc.jsonc --choices gcc-choices.json --bootstrap-backends"
+  typed gcc-install "~/.local/bin/endstate apply --manifest gcc.jsonc --choices gcc-choices.json --bootstrap-backends"
   row look 'Endstate installs GCC and make through Nix' "exit $status; $(value gcc-install '[.actions[]? | "\(.id): \(.status) \(.reason // "")"] | join("; ")') $(tail -c 300 "$said/gcc-install.err")"
   # shellcheck disable=SC2016
   typed gcc-found 'command -v gcc cc g++ make ld pkg-config; gcc --version'
@@ -397,7 +408,7 @@ compiler() {
   # A library from Nix.
   cd "$work" || return
   echo '{"version": 1, "name": "example", "apps": [{"id": "zlib", "refs": {"linux": "nixpkgs#zlib.dev"}}]}' > zlib.jsonc
-  typed zlib-install "ENDSTATE_ROOT=$catalogue endstate-engine apply --manifest zlib.jsonc --no-bootstrap"
+  typed zlib-install "~/.local/bin/endstate apply --manifest zlib.jsonc --no-bootstrap"
   row look 'Endstate installs the headers of zlib through Nix' "exit $status; $(value zlib-install '[.actions[]? | "\(.id): \(.status) \(.reason // "")"] | join("; ")') $(tail -c 300 "$said/zlib-install.err")"
   cd c || return
   say nix-library bash -c 'gcc -o z1 z.c -lz && ./z1'
