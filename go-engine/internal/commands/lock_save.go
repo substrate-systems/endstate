@@ -194,7 +194,7 @@ func lockedSaveError(err error, from string) *envelope.Error {
 		case reads && errors.Is(err, fs.ErrPermission):
 			return envelope.NewError(envelope.ErrPermissionDenied, "You are not allowed to read the file "+from+".").
 				WithDetail(detail).
-				WithRemediation("Copy the file to a folder of your own, and use the copy.")
+				WithRemediation("The owner of the file or an administrator must give you the right to read it.")
 		case errors.Is(err, fs.ErrPermission):
 			return envelope.NewError(envelope.ErrPermissionDenied, "You are not allowed to write into the folder of the new file.").
 				WithDetail(detail).

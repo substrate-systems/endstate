@@ -112,8 +112,12 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **THEN** the run does not pause, says so, throws that part away and asks again
 - **AND** nothing that the person types is ever visible
 
+#### Scenario: Correcting the password
+- **WHEN** a person presses Backspace or Ctrl-H while typing the password
+- **THEN** the last letter goes, also one with an accent, and the key itself is no part of the password
+
 #### Scenario: Paused by another program
-- **WHEN** another program pauses the run at the question, and the person goes on with `fg`
+- **WHEN** another program pauses the run at the question, alone or with the script around it, and the person goes on with `fg`
 - **THEN** the terminal shows nothing of what was typed before, and is hidden again
 - **AND** Endstate asks for the whole password again
 
@@ -186,7 +190,7 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **AND** the temporary file of an `unlock` that is still running stays
 
 ### Requirement: No end of a run leaves readable content unnoticed
-When a run of `lock` or `unlock` ends in a way that the engine can notice, it SHALL remove its unfinished file and fail with `SAVE_STOPPED`. A further signal SHALL NOT end the program before the removal is complete. For a killed run and a power cut, `unlock` SHALL let the system remove the file where the system can do that. Where the file can stay after either of them, `unlock` SHALL say its place before it writes the first byte, and SHALL write nothing when nobody can read that.
+When a run of `lock` or `unlock` ends in a way that the engine can notice, it SHALL remove its unfinished file and fail with `SAVE_STOPPED`. A further signal SHALL NOT end the program before the removal is complete. For a killed run and a power cut, `unlock` SHALL let the system remove the file where the system can do that. Where the file can stay after either of them, `unlock` SHALL say its place before it writes the first byte, and SHALL write nothing when that line cannot be written.
 
 #### Scenario: Ctrl-C or a closed window
 - **WHEN** a person presses Ctrl-C or closes the window while `unlock` writes

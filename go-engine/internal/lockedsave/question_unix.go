@@ -6,13 +6,16 @@
 package lockedsave
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
@@ -20,20 +23,24 @@ import (
 // noPause is said to a person who presses Ctrl-Z or another key for it.
 const noPause = "You cannot suspend Endstate at this question. Ctrl-C ends it. Type the whole password again."
 
-// hiddenTerminal shows nothing that a person types, and ends a line at the key that suspends a program,
-// normally Ctrl-Z. That key would give the terminal back to the shell, which shows again what is typed,
-// also for a moment after fg. No other program between here and the shell stops either.
+// hiddenTerminal shows nothing that a person types. It takes each key at once, so no half password waits
+// in the terminal, where a shell would read and show it when the program is stopped. The key that suspends
+// a program, normally Ctrl-Z, is one like the others. It would give the terminal back to the shell, which
+// shows again what is typed, also for a moment after fg.
+//
+// SIGTSTP from another program stops this one as usual. A handler for it would have to stop the program
+// itself, and that stop can come after fg, when no shell notices it.
 type hiddenTerminal struct {
 	fd             int
 	say            io.Writer
 	before, hidden unix.Termios
-	lock           sync.Mutex // held while the terminal changes
-	answered       bool       // shown has run
+	lock           sync.Mutex     // held while the terminal changes
+	goesOn         chan os.Signal // after a pause
 }
 
 // hideAt hides the terminal until shown runs. It is hidden between two questions too.
 func hideAt(fd int, say io.Writer) (read reader, shown func(), err error) {
-	h := &hiddenTerminal{fd: fd, say: say}
+	h := &hiddenTerminal{fd: fd, say: say, goesOn: make(chan os.Signal, 1)}
 	if err := h.waitForForeground(); err != nil { // before that, the terminal is as the shell needs it
 		return nil, nil, err
 	}
@@ -42,14 +49,12 @@ func hideAt(fd int, say io.Writer) (read reader, shown func(), err error) {
 		return nil, nil, err
 	}
 	h.before, h.hidden = *before, *before
-	h.hidden.Lflag &^= unix.ECHO
-	h.hidden.Lflag |= unix.ICANON | unix.ISIG | unix.IEXTEN
+	h.hidden.Lflag &^= unix.ECHO | unix.ICANON | unix.IEXTEN
+	h.hidden.Lflag |= unix.ISIG
 	h.hidden.Iflag |= unix.ICRNL
+	h.hidden.Cc[unix.VMIN], h.hidden.Cc[unix.VTIME] = 0, 0 // a read never waits
 	for _, key := range suspendKeys {
 		h.hidden.Cc[key] = noKey
-	}
-	if h.suspend() != noKey {
-		h.hidden.Cc[unix.VEOL2] = h.suspend()
 	}
 
 	released := holding(func(by os.Signal) {
@@ -57,13 +62,12 @@ func hideAt(fd int, say io.Writer) (read reader, shown func(), err error) {
 		h.show(setTerminalAndForget)
 		endBy(by) // nothing was written yet
 	})
-	asking.terminal.Store(h)
-	asking.watch.Do(watchPause)
+	signal.Notify(h.goesOn, unix.SIGCONT)
 	shown = func() {
 		h.lock.Lock()
 		h.show(setTerminal)
-		h.answered = true
 		h.lock.Unlock()
+		signal.Stop(h.goesOn)
 		released()
 	}
 	if err := unix.IoctlSetTermios(fd, setTerminalAndForget, &h.hidden); err != nil {
@@ -72,8 +76,6 @@ func hideAt(fd int, say io.Writer) (read reader, shown func(), err error) {
 	}
 	return h.read, shown, nil
 }
-
-func (h *hiddenTerminal) suspend() byte { return h.before.Cc[unix.VSUSP] }
 
 // show gives the terminal back as it was. In the background it belongs to the shell.
 func (h *hiddenTerminal) show(how uint) {
@@ -101,36 +103,6 @@ func (h *hiddenTerminal) waitForForeground() error {
 	return ErrNoPassword // no shell is there that could give the terminal
 }
 
-// asking is the terminal that is hidden, or was the last one.
-var asking struct {
-	watch    sync.Once
-	terminal atomic.Pointer[hiddenTerminal]
-}
-
-// watchPause is for a SIGTSTP that another program sends to stop this one. The shell would show the half
-// password that was typed until then, so it is forgotten first. The watch does not end with the question:
-// Go cannot give this signal back to the system, and Ctrl-Z would do nothing for the rest of the run.
-func watchPause() {
-	if signal.Ignored(unix.SIGTSTP) {
-		return
-	}
-	came := make(chan os.Signal, 1)
-	signal.Notify(came, unix.SIGTSTP)
-	go func() {
-		for range came {
-			h := asking.terminal.Load()
-			h.lock.Lock()
-			if !h.answered {
-				h.show(setTerminalAndForget)
-			}
-			// SIGTTIN stops as SIGTSTP does, and also not where no shell could let the program go on.
-			_ = unix.Kill(os.Getpid(), unix.SIGTTIN)
-			time.Sleep(20 * time.Millisecond) // the stop can come a moment later
-			h.lock.Unlock()                   // line hides the terminal again
-		}
-	}()
-}
-
 func (h *hiddenTerminal) read(question string) (string, error) {
 	password, err := h.line(question)
 	if err != nil {
@@ -144,7 +116,7 @@ func (h *hiddenTerminal) line(question string) (string, error) {
 		return "", err
 	}
 	var line []byte
-	for part := make([]byte, maxPasswordBytes); ; {
+	for nothing := 0; ; {
 		if err := h.waitForForeground(); err != nil {
 			return "", err
 		}
@@ -153,7 +125,7 @@ func (h *hiddenTerminal) line(question string) (string, error) {
 			return "", err
 		}
 		if again {
-			line = nil
+			line, nothing = nil, 0
 			if _, err := io.WriteString(h.say, "\n"+question); err != nil {
 				return "", err
 			}
@@ -167,44 +139,106 @@ func (h *hiddenTerminal) line(question string) (string, error) {
 		} else if err != nil {
 			return "", err
 		}
-		if shows, err := h.shows(); shows || err != nil || !h.inForeground() {
-			continue
-		}
-		n, err := unix.Read(h.fd, part)
-		if err == unix.EINTR {
-			continue
-		}
-		if err != nil || n == 0 {
-			if err == nil && len(line) > 0 {
-				return string(line), nil
-			}
+		key, came, err := h.key()
+		if err != nil {
 			return "", ErrNoPassword
 		}
-		line = append(line, part[:n]...)
-		switch last := line[len(line)-1]; {
-		case last == '\n':
-			return string(line[:len(line)-1]), nil
-		case last == h.suspend() && last != noKey:
+		if !came {
+			if nothing++; nothing > 50 {
+				return "", ErrNoPassword // a closed terminal is always ready and has no key
+			}
+			time.Sleep(20 * time.Millisecond)
+			continue
+		}
+		nothing = 0
+		switch {
+		case key == '\n':
+			if len(line) > maxPasswordBytes {
+				return "", ErrPasswordText
+			}
+			return string(line), nil
+		case h.means(key, unix.VEOF):
+			if len(line) == 0 {
+				return "", ErrNoPassword
+			}
+		case h.means(key, suspendKeys...):
 			line = nil
 			if _, err := fmt.Fprintf(h.say, "\n%s\n%s", noPause, question); err != nil {
 				return "", err
 			}
+		case key == '\b', key == 0x7f, h.means(key, unix.VERASE): // a terminal can send either for Backspace
+			line = withoutLastLetter(line)
+		case h.means(key, unix.VWERASE):
+			line = line[:bytes.LastIndexByte(bytes.TrimRight(line, " "), ' ')+1]
+		case h.means(key, unix.VKILL):
+			line = nil
+		case h.means(key, unix.VLNEXT): // Ctrl-V, which many press to paste
+		case len(line) <= maxPasswordBytes: // what is too long is still read, so that no shell gets it
+			line = append(line, key)
 		}
 	}
 }
 
-func (h *hiddenTerminal) shows() (bool, error) {
-	now, err := unix.IoctlGetTermios(h.fd, getTerminal)
-	return err == nil && now.Lflag&unix.ECHO != 0, err
+// key takes one key, unless the terminal is not hidden or not ours now.
+func (h *hiddenTerminal) key() (key byte, came bool, err error) {
+	if changed, err := h.changed(); changed || err != nil || !h.inForeground() {
+		return 0, false, err
+	}
+	var one [1]byte
+	n, err := unix.Read(h.fd, one[:])
+	if err == unix.EINTR {
+		return 0, false, nil
+	}
+	return one[0], n == 1, err
 }
 
-// hideAgain looks whether the terminal shows what is typed: a shell sets it so when the program was
-// stopped. What was typed since then is forgotten, because it stood on the screen.
+// means reports whether the person's terminal has key for one of these.
+func (h *hiddenTerminal) means(key byte, names ...int) bool {
+	return slices.ContainsFunc(names, func(name int) bool { return h.before.Cc[name] == key && key != noKey })
+}
+
+// withoutLastLetter takes the last letter away, with the accents that are characters of their own.
+func withoutLastLetter(line []byte) []byte {
+	for len(line) > 0 {
+		last, size := utf8.DecodeLastRune(line)
+		line = line[:len(line)-size]
+		if !unicode.Is(unicode.M, last) {
+			break
+		}
+	}
+	return line
+}
+
+// changed reports whether the terminal shows what is typed, or keeps it for another program.
+func (h *hiddenTerminal) changed() (bool, error) {
+	now, err := unix.IoctlGetTermios(h.fd, getTerminal)
+	return err == nil && now.Lflag&(unix.ECHO|unix.ICANON) != 0, err
+}
+
+// hideAgain reports whether the run was paused, or a shell changed the terminal. The person then types
+// the whole password again, and what the terminal has until now is forgotten, because it can have stood
+// on the screen.
 func (h *hiddenTerminal) hideAgain() (bool, error) {
+	paused := false
+	select {
+	case <-h.goesOn:
+		paused = true
+	default:
+	}
 	h.lock.Lock()
 	defer h.lock.Unlock()
-	if shows, err := h.shows(); err != nil || !shows {
+	changed, err := h.changed()
+	if err != nil || !changed && !paused {
 		return false, err
 	}
-	return true, unix.IoctlSetTermios(h.fd, setTerminalAndForget, &h.hidden)
+	if err := unix.IoctlSetTermios(h.fd, setTerminalAndForget, &h.hidden); err != nil {
+		return false, err
+	}
+	if !paused { // the signal of the same pause can come a moment later, and must not ask once more
+		select {
+		case <-h.goesOn:
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return true, nil
 }

@@ -125,14 +125,14 @@ func TestTheFilesAreLookedAtBeforeThePassword(t *testing.T) {
 	}
 }
 
-// Backspace can leave a part of a letter behind. The person types again and does not get a password that
+// A terminal without UTF-8 sends other bytes for a letter with an accent. The person types again and does not get a password that
 // nobody can repeat.
-func TestAHalfLetterIsAskedForAgain(t *testing.T) {
+func TestALetterThatIsNoTextIsAskedForAgain(t *testing.T) {
 	for name, ask := range map[string]func(Asker) (string, error){"new": Asker.New, "existing": Asker.Existing} {
 		var said bytes.Buffer
 		typed := []string{"four w\xc3rds of mine", "four words of mine", "four w\xc3rds of mine", "four words of mine"}
 		password, err := ask(Asker{say: &said, hide: typing(&said, &typed, new(int))})
-		if err != nil || password != "four words of mine" || !strings.Contains(said.String(), "Backspace") || strings.Contains(said.String(), "rds of") {
+		if err != nil || password != "four words of mine" || !strings.Contains(said.String(), "UTF-8") || strings.Contains(said.String(), "rds of") {
 			t.Errorf("%s: %q, %v, %s", name, password, err, said.String())
 		}
 	}

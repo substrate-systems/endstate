@@ -128,8 +128,8 @@ func (a Asker) ask(read reader, question string) (string, error) {
 	password, err := read(question)
 	fmt.Fprintln(a.say)
 	if err == nil && !utf8.ValidString(password) {
-		// Backspace can take only a part of such a letter away.
-		fmt.Fprintln(a.say, "Try again: do not use Backspace after a letter with an accent or of another alphabet. Type the whole password again.")
+		// Such a letter would be a password that no other computer can repeat.
+		fmt.Fprintln(a.say, "Try again: this terminal sends a letter in a way that Endstate cannot read. Use a terminal with UTF-8, or type only letters without an accent.")
 		return a.ask(read, question)
 	}
 	return password, err

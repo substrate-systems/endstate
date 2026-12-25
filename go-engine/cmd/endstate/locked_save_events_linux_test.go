@@ -151,8 +151,8 @@ func TestWhatHappensAtEachStep(t *testing.T) {
 				variants := []string{""}
 				if step.name == "question" {
 					switch name, _, _ := strings.Cut(event, " "); {
-					case name == "TSTP": // the key, and another program
-						variants = []string{"by key", "from outside"}
+					case name == "TSTP": // the key, and another program, also for a whole script
+						variants = []string{"by key", "from outside", "in a script"}
 					case eventSignals[name] != 0: // a shell shows what was typed and not read
 						variants = []string{"", "in a shell"}
 					}
@@ -222,7 +222,11 @@ func (r *eventRun) start() {
 		r.window.Type("stty -g >$SIDE/before\n")
 		r.exists("before")
 		r.window.WaitFor("> ", 2)
-		r.window.Type("$PROGRAM -test.run='^TestTheProgramItself$' >$SIDE/stdout\n")
+		line := "$PROGRAM -test.run='^TestTheProgramItself$' >$SIDE/stdout"
+		if r.variant == "in a script" {
+			line = `bash -c "` + line + `; exit \$?"`
+		}
+		r.window.Type(line + "\n")
 		r.printed = func() string { content, _ := os.ReadFile(filepath.Join(r.side, "stdout")); return string(content) }
 		r.exists("process")
 		number, err := strconv.Atoi(r.sideFile("process"))
@@ -378,6 +382,9 @@ func (r *eventRun) happen() {
 			r.pause()
 		}
 	case "output closed":
+		if r.step.name == "ending" && !until(func() bool { return strings.HasSuffix(r.printed(), "}\n") }) {
+			r.t.Fatalf("no answer: %s", r.printed())
+		}
 		r.closeOutput()
 	case "terminal closed":
 		r.window.Close()
@@ -401,13 +408,18 @@ func (r *eventRun) happen() {
 // pause is Ctrl-Z or a signal, and then fg.
 func (r *eventRun) pause() {
 	r.t.Helper()
-	if r.variant == "from outside" {
+	switch r.variant {
+	case "from outside":
 		must(r.process.Signal(unix.SIGTSTP))
-	} else {
+	case "in a script":
+		group, err := unix.Getpgid(r.process.Pid)
+		must(err)
+		must(unix.Kill(-group, unix.SIGTSTP))
+	default:
 		r.window.Type("\x1a")
 	}
 	if !within(time.Second, r.paused) {
-		if r.variant != "by key" {
+		if r.step.name != "question" || r.variant != "by key" {
 			r.t.Fatalf("the program does not pause: %s", r.window.Screen())
 		}
 		return // the key does nothing at the question
@@ -459,7 +471,7 @@ func (r *eventRun) goOn() {
 			if r.event == "output closed" { // nobody sees a question, and the half password still stands
 				r.window.Type(" ladders 88\n")
 			} else {
-				if r.variant == "from outside" {
+				if r.variant != "by key" {
 					r.window.Type("\x15") // clears the line, as a person does who starts again
 				}
 				r.window.Type(eventPassword + "\n")

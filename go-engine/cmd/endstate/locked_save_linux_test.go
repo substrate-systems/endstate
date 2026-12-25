@@ -15,6 +15,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/ptytest"
+	"golang.org/x/sys/unix"
 )
 
 // TestTheProgramItself is the program, for a test that needs it at a terminal.
@@ -42,7 +43,7 @@ func TestTheProgramItself(t *testing.T) {
 func theProgram(t *testing.T, args ...string) *exec.Cmd {
 	t.Helper()
 	command := exec.Command(os.Args[0], "-test.run=^TestTheProgramItself$")
-	command.Env = append(os.Environ(), "ENDSTATE_TEST_LINE="+strings.Join(args, "\n"), "ENDSTATE_STATE_ROOT="+t.TempDir())
+	command.Env = append(os.Environ(), "ENDSTATE_TEST_LINE="+strings.Join(args, "\n"), "ENDSTATE_STATE_ROOT="+t.TempDir(), "TMPDIR="+t.TempDir())
 	return command
 }
 
@@ -73,6 +74,65 @@ func TestAPersonAtATerminalLocksASave(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err != nil {
 		t.Error(err)
+	}
+}
+
+// Keys that change a line do so here too, and none becomes an invisible part of the password.
+func TestThePersonCorrectsThePassword(t *testing.T) {
+	const password = "Zwölf blue ladders 88"
+	for name, typed := range map[string]string{
+		"Backspace":              "Zwölf blue ladders 89\x7f8",
+		"Ctrl-H":                 "Zwölf blue ladders 89\b8",
+		"a letter of two bytes":  "Zwö\b\bwölf blue ladders 88",
+		"a letter of four bytes": "😀\b" + password,
+		"an accent of its own":   "Zwo\u0308\bölf blue ladders 88",
+		"more than there is":     "Zw\b\b\b\b" + password,
+		"the last word":          "Zwölf blue lamps  \x17ladders 88",
+		"the whole line":         "something else\x15" + password,
+		"Ctrl-V":                 "\x16" + password,
+		"Ctrl-D after a letter":  "Zwölf\x04 blue ladders 88",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			window := ptytest.Start(t, theProgram(t, "lock", "--from", inventedSave(t), "--out", filepath.Join(t.TempDir(), "locked.endstate")))
+			for i, line := range []string{password, typed} {
+				window.WaitFor([]string{"New password", "The same password again"}[i], 1)
+				window.WaitUntilHidden()
+				window.Type(line + "\n")
+			}
+			for !window.Ended() {
+				if strings.Contains(window.Screen(), "Try again") {
+					t.Fatalf("not the same password: %s", window.Screen())
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if err := window.Wait(); err != nil {
+				t.Fatalf("%v: %s", err, window.Screen())
+			}
+		})
+	}
+}
+
+// Some shells give a program its hidden terminal back, so nothing looks different after the pause.
+func TestAPausedRunAsksForTheWholePasswordAgain(t *testing.T) {
+	command := theProgram(t, "lock", "--from", inventedSave(t), "--out", filepath.Join(t.TempDir(), "locked.endstate"))
+	window := ptytest.Start(t, command)
+	window.WaitFor("New password", 1)
+	window.WaitUntilHidden()
+	window.Type("half a password ")
+	time.Sleep(50 * time.Millisecond) // the terminal takes keys a moment later
+	for _, signal := range []os.Signal{unix.SIGSTOP, unix.SIGCONT} {
+		if err := command.Process.Signal(signal); err != nil {
+			t.Fatal(err)
+		}
+	}
+	window.WaitFor("New password", 2)
+	for _, question := range []string{"New password", "The same password again"} {
+		window.WaitFor(question, 1)
+		window.Type("four words of mine\n")
+	}
+	if err := window.Wait(); err != nil || strings.Contains(window.Screen(), "Try again") {
+		t.Errorf("%v: %s", err, window.Screen())
 	}
 }
 
