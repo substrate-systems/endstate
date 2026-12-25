@@ -10,5 +10,16 @@
     {"ref":"kubectl","distribution":"fedora","release":"45","package":"kubernetes1.37-client"},
     {"ref":"ffmpeg","distribution":"fedora","release":"45","package":"ffmpeg","replaces":["ffmpeg-free"]},
     {"ref":"qdigidoc","distribution":"fedora","release":"45","package":"qdigidoc"}
+  ],
+  "groups": [
+    {
+      "ref": "build-essential", "program": "g++", "nix": "gcc",
+      "packages": {
+        "dnf": ["gcc-c++", "gcc", "make"],
+        "zypper": ["gcc-c++", "gcc", "make"],
+        "apt": ["build-essential"],
+        "pacman": ["gcc", "make"]
+      }
+    }
   ]
 }

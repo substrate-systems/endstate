@@ -6,6 +6,7 @@ package modules
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 )
@@ -20,6 +21,7 @@ type NativeReport struct {
 	Distribution    string         `json:"distribution"`
 	Release         string         `json:"release,omitempty"`
 	Package         string         `json:"package"`
+	Packages        []string       `json:"packages,omitempty"`
 	Architecture    string         `json:"architecture"`
 	Replaces        []string       `json:"replaces,omitempty"`
 	Status          string         `json:"status"`
@@ -43,10 +45,21 @@ type nativeVariant struct {
 	Replaces     []string `json:"replaces,omitempty"`
 }
 
+// NativeGroup is a ref whose packages have other names on each package manager.
+type NativeGroup struct {
+	Ref      string                      `json:"ref"`
+	Packages map[distro.Manager][]string `json:"packages"`
+	// Program is what the packages are for. A person who has it from Nix needs no other copy.
+	Program string `json:"program"`
+	// Nix is the package for a distribution whose manager has no entry in Packages.
+	Nix string `json:"nix"`
+}
+
 type NativeCatalog struct {
 	Version       int                                  `json:"version"`
 	Architectures map[distro.Manager]map[string]string `json:"architectures"`
 	Variants      []nativeVariant                      `json:"variants"`
+	Groups        []NativeGroup                        `json:"groups,omitempty"`
 }
 
 func LoadNative(root string) (NativeCatalog, error) {
@@ -68,7 +81,34 @@ func LoadNative(root string) (NativeCatalog, error) {
 		}
 		seen[key] = true
 	}
+	for i, g := range data.Groups {
+		if g.Ref == "" || g.Program == "" || g.Nix == "" || data.Group(g.Ref) != &data.Groups[i] {
+			return data, fmt.Errorf("invalid or duplicate native package group")
+		}
+		for manager, names := range g.Packages {
+			if data.Architectures[manager] == nil || len(names) == 0 || slices.Contains(names, "") {
+				return data, fmt.Errorf("invalid native package group %q", g.Ref)
+			}
+		}
+	}
 	return data, nil
+}
+
+// Group is the group with this ref, or nil.
+func (data NativeCatalog) Group(ref string) *NativeGroup {
+	i := slices.IndexFunc(data.Groups, func(g NativeGroup) bool { return g.Ref == ref })
+	if i < 0 {
+		return nil
+	}
+	return &data.Groups[i]
+}
+
+// Names are all packages of the target.
+func (t *NativeReport) Names() []string {
+	if len(t.Packages) > 0 {
+		return t.Packages
+	}
+	return []string{t.Package}
 }
 
 func (data NativeCatalog) Target(ref string, release distro.Release, arch string) *NativeReport {
@@ -77,6 +117,10 @@ func (data NativeCatalog) Target(ref string, release distro.Release, arch string
 		t.Transport = "dnf5"
 	} else if release.Manager == distro.APT {
 		t.Transport = "apt"
+	}
+	if g := data.Group(ref); g != nil && len(g.Packages[release.Manager]) > 0 {
+		t.Packages = g.Packages[release.Manager]
+		t.Package = t.Packages[0]
 	}
 	for _, v := range data.Variants {
 		if v.Ref == ref && v.Distribution == release.ID && v.Release == release.Version {

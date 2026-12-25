@@ -156,10 +156,10 @@
       "note": "Installs ansible-core together with the community collections, as Debian's ansible package does. The versions can differ."
     },
     {
-      "id": "gcc", "name": "GCC", "platform": "linux",
+      "id": "gcc", "name": "Build tools (GCC and make)", "platform": "linux",
       "from": ["apt:build-essential"],
-      "install": {"ref": "gcc"},
-      "note": "Installs the C and C++ compiler with the C library headers. make is mapped separately."
+      "install": {"driver": "packagekit", "ref": "build-essential"},
+      "note": "The distribution's own C and C++ compiler and make, which find the libraries of the distribution. It needs an administrator transaction. Where Endstate knows no such package, it installs only the compiler, through Nix."
     },
     {
       "id": "rustup", "name": "rustup", "platform": "linux",

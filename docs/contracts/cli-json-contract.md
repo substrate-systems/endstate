@@ -2379,12 +2379,14 @@ A failed inventory read leaves the package state unknown.
 | The preview of an installation, as another user | The same preview as the administrator |
 | `status: "installed"` | The preview of the undo |
 | `status: "undone"` | Absent |
+| No engine that belongs to the administrator, or a missing key that no package of the distribution brought | Absent |
 
-A new DNF system has no signing key in its RPM database until DNF itself installs a package. A replay then refuses every package.
-The engine never adds a key. The approval line then starts with `sudo rpmkeys --import <file>`, which adds the distribution's own key, and an approval without that key stops before it changes a package.
+A DNF system can lack the key that signed the packages. A new system has no key until DNF itself installs a package. A replay refuses such packages.
+The preview and the approval check the signature of each package first. `data.missingKeys` names the keys that the RPM database does not have, and an approval stops before it changes a package.
+The engine never adds a key. When the distribution's own key file has every missing key and an installed package brought that file, the approval line starts with `sudo rpmkeys --import <file>`. If not, there is no line, and the text says that the source of the packages describes how to add its key.
 
 Without `--json`, `native` prints the packages and then this line. The receipt does not hold it.
-A refused approval, a missing administrator privilege and a catalogue that the administrator does not trust have a line for a new preview at the end of `error.remediation`.
+A refused approval, a missing administrator privilege and a catalogue that the administrator does not trust have the next step in `error.remediation`: the line for a new preview at its end, or the link to the readme when no engine belongs to the administrator.
 
 Each line starts with `sudo env ENDSTATE_ROOT=<folder>` and names the engine by its whole path. The engine takes the first of these that belongs to the administrator, with its catalogue, and that no other user can change:
 
@@ -2392,9 +2394,13 @@ Each line starts with `sudo env ENDSTATE_ROOT=<folder>` and names the engine by 
 2. The engine of the desktop package (rpm or deb): `/usr/bin/endstate-engine` with `/usr/lib/Endstate/engine`.
 3. A copy for the administrator in `/opt/endstate`.
 
-An engine in a home folder is never one of them. When there is no other, the line first unpacks the latest release in `/opt/endstate`.
+An engine in a home folder is never one of them. When there is no other, there is no line. The message links to the section "System packages on Linux" of the readme, whose steps check the download before anything runs as the administrator. The engine never prints a download for the administrator.
 A row whose package `native` does not accept has no line. Its message names the package to install with the distribution's package manager.
 With `plan --target`, the message has no line, because the line depends on the other computer.
+
+A ref can stand for several packages. `build-essential` is `gcc-c++`, `gcc` and `make` on Fedora, and `build-essential` on Debian and Ubuntu. `mapping.native.packages` lists them, and `mapping.native.package` is the first one.
+`native` asks only for those that are not installed. When the person has the compiler from Nix, the row is `present` with driver `nix`, and no line names the ref.
+On openSUSE and Arch the message names the packages to install by hand. On a distribution without an entry in `catalog/native-packages.json`, the Nix package of the group installs in the ordinary apply.
 
 The engine accepts new installations only. It uses configured repositories and each manager's trust policy.
 The approval covers package identities, actions, reasons, repositories and payload hashes. A changed preview needs a new decision.

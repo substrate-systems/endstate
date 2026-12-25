@@ -477,9 +477,9 @@
       "sources": {"sameApp": "https://raw.githubusercontent.com/NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3/pkgs/development/python-modules/ansible/core.nix"}
     },
     {
-      "platform": "linux", "id": "gcc", "what": "C compiler",
-      "lose": "make is not part of it.",
-      "sources": {"lose": "https://raw.githubusercontent.com/NixOS/nixpkgs/21757821b3c182b13d9a7eea3d907e0e8b2a83c3/pkgs/build-support/cc-wrapper/default.nix"}
+      "platform": "linux", "id": "gcc", "what": "Compiler and make",
+      "sameApp": true,
+      "sources": {"sameApp": "https://src.fedoraproject.org/rpms/gcc/raw/f45/f/gcc.spec"}
     },
     {
       "platform": "linux", "id": "rustup", "what": "Rust installer",

@@ -127,7 +127,11 @@ func resolveLinuxSideLanes(apps, outside []manifest.App, catalog map[string]*mod
 		pending := rest[:0]
 		for _, app := range rest {
 			if app.Driver == modules.NativeDriver {
-				side.hostProvided = append(side.hostProvided, hostProvidedApp{app: app, via: modules.NativeDriver})
+				via := modules.NativeDriver
+				if app.Copy.Name != "" { // resolveNativeTargets found the person's own copy
+					via = "nix"
+				}
+				side.hostProvided = append(side.hostProvided, hostProvidedApp{app: app, via: via})
 			} else {
 				pending = append(pending, app)
 			}

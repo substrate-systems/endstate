@@ -48,21 +48,29 @@ func systemCommand() (runCommand, error) {
 	}, nil
 }
 
-// HasKeys reports whether the RPM database has any signing key. A new system has none until
-// DNF itself installs a package, and a replay then refuses every package. An unknown answer
-// is true, because the replay still checks each signature.
-func HasKeys(ctx context.Context) bool {
-	const rpmkeys = "/usr/bin/rpmkeys"
-	if native.CheckExecutable(rpmkeys) != nil {
-		return true
+// rpmkeys runs the distribution's own rpmkeys. Its answer is also valid with an error.
+var rpmkeys = func(ctx context.Context, args ...string) (string, error) {
+	const program = "/usr/bin/rpmkeys"
+	if err := native.CheckExecutable(program); err != nil {
+		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, rpmkeys, "--list")
+	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = "/"
 	cmd.Env = []string{"LANG=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
 	output, err := cmd.Output()
-	return err != nil || strings.TrimSpace(string(output)) != ""
+	return string(output), err
+}
+
+// FromPackage reports whether an installed package brought this file.
+func FromPackage(ctx context.Context, file string) bool {
+	const rpm = "/usr/bin/rpm"
+	if native.CheckExecutable(rpm) != nil {
+		return false
+	}
+	cmd := exec.CommandContext(ctx, rpm, "-qf", "--", file)
+	cmd.Dir = "/"
+	cmd.Env = []string{"LANG=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
+	return cmd.Run() == nil
 }
 
 // Verify compares the installed package database with every approved effect.

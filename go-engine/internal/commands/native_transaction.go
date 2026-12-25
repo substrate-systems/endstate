@@ -97,7 +97,19 @@ func nativeRequests(refs string, release distro.Release) ([]string, error) {
 		if !eligible[ref] || t.Architecture == "" {
 			return nil, fmt.Errorf("no native catalogue target for %q on this distribution", ref)
 		}
-		requests = append(requests, t.Package)
+		names := t.Names()
+		if data.Group(ref) != nil {
+			// A person who has a part of the group, such as only the compiler, needs the rest.
+			installed, err := newHostPackagesFn().Installed(release.Manager, names)
+			if err != nil {
+				return nil, fmt.Errorf("cannot read which packages of %q are installed: %w", ref, err)
+			}
+			names = slices.DeleteFunc(slices.Clone(names), func(name string) bool { _, there := installed[name]; return there })
+		}
+		requests = append(requests, names...)
+	}
+	if len(requests) == 0 {
+		return nil, errors.New("these packages are installed already, so there is nothing to install")
 	}
 	return requests, nil
 }
@@ -149,7 +161,7 @@ func prepareNative(ctx context.Context, manager distro.Manager, requests []strin
 		if err != nil {
 			return nil, err
 		}
-		return &native.Transaction{Packages: tx.Packages, Digest: tx.Digest, Commit: tx.Commit, Close: tx.Close, Verify: dnf5.Verify}, nil
+		return &native.Transaction{Packages: tx.Packages, Digest: tx.Digest, Commit: tx.Commit, Close: tx.Close, Verify: dnf5.Verify, MissingKeys: tx.MissingKeys}, nil
 	default:
 		return nil, native.ErrUnavailable
 	}
@@ -219,21 +231,24 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 	// Bind the receipt as well as the approved packages when undoing a run.
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(run+"\x00"+tx.Digest)))
 	result := nativeResult{StateRunID: run, Status: "preview", Undo: undo, Digest: digest, Effects: tx.Packages}
-	key := ""
-	if !undo {
-		key = missingKeyFn(ctx, release)
+	keys, err := findMissingKeys(ctx, tx, release)
+	if err != nil {
+		return nil, envelope.NewError(failure, err.Error()+". No packages changed.")
 	}
 	if dry {
-		return nativeAnswer{nativeResult: result, NextCommand: nativeApproval(request, digest, key), key: key}, nil
+		return nativeAnswer{nativeResult: result, NextCommand: nativeApproval(request, digest, keys), MissingKeys: keys.ids}, nil
 	}
 	if approval != digest {
 		result.Status = "changed"
 		return result, envelope.NewError(failure, "The approved native transaction does not match. Preview it again.").
 			WithRemediation(nativeRemediation(request))
 	}
-	if key != "" {
-		return result, envelope.NewError(failure, "This system has no key of the distribution yet, so DNF5 would refuse the packages. No packages changed.").
-			WithRemediation("Add the key of " + release.ID + ", then install: " + nativeApproval(request, digest, key))
+	if len(keys.ids) > 0 {
+		remediation := "Add this key as the source of the packages says, then make the preview again."
+		if line := nativeApproval(request, digest, keys); line != "" {
+			remediation = "Add the key that the distribution brought, then install: " + line
+		}
+		return result, envelope.NewError(failure, keys.String()+". No packages changed.").WithRemediation(remediation)
 	}
 	if !undo {
 		result.StateRunID = "native-" + envelope.RunStamp(time.Now())
@@ -273,7 +288,7 @@ func RunNative(refs, run, approval string, dry bool) (interface{}, *envelope.Err
 	}
 	answer := nativeAnswer{nativeResult: result}
 	if !undo {
-		answer.NextCommand, _ = nativeLine("--run-id", result.StateRunID, "--dry-run")
+		answer.NextCommand = nativeLine("--run-id", result.StateRunID, "--dry-run")
 	}
 	return answer, nil
 }

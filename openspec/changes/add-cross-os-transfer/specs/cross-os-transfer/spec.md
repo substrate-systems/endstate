@@ -173,22 +173,46 @@ It SHALL NOT change what native checks before it changes packages.
 
 #### Scenario: The engine is only in a home folder
 - **WHEN** no engine and catalogue on the computer belong to the administrator
-- **THEN** the line SHALL first unpack the latest release in a folder of the administrator and SHALL use that copy
-- **AND** it SHALL NOT name the catalogue in the home folder
+- **THEN** the engine SHALL give no line and SHALL link to the steps in the readme that install a copy for the administrator
+- **AND** those steps SHALL check the published checksum before anything runs as the administrator
+- **AND** the engine SHALL NOT print a download for the administrator
 
 #### Scenario: The administrator follows the lines
 - **WHEN** the administrator makes a preview
 - **THEN** the answer SHALL give the line that approves this preview
 - **AND** after the installation, the answer SHALL give the line that previews its undo
 
-#### Scenario: A new system has no signing key
-- **WHEN** the RPM database has no signing key at the preview of an installation
-- **THEN** the approval line SHALL first add the key that the distribution installed
-- **AND** the engine SHALL NOT add a key itself, and an approval without a key SHALL change no package
+#### Scenario: The system does not have the key of the packages
+- **WHEN** a package of an installation is signed with a key that the RPM database does not have, with or without other keys in it
+- **THEN** the preview SHALL name the missing key, and an approval SHALL name it and change no package
+- **AND** the approval line SHALL first add the key when a key file that a package of the distribution installed has it
+- **AND** without such a file the engine SHALL give no approval line
+- **AND** the engine SHALL NOT add a key itself
 
 #### Scenario: The plan is for another computer
 - **WHEN** a person plans with `--target linux`
 - **THEN** the message SHALL give no line and SHALL say that a plan on that computer gives it
+
+### Requirement: Build tools come from the distribution
+
+The counterpart of `apt:build-essential` SHALL be the distribution's own C and C++ compiler and make, as system packages.
+The engine SHALL install a compiler through Nix instead only on a distribution whose build tools the catalogue does not name.
+
+#### Scenario: The person chooses build tools and Docker on Fedora
+- **WHEN** a plan has both choices and neither is installed
+- **THEN** one line SHALL name both
+
+#### Scenario: A part of the build tools is installed
+- **WHEN** the compiler of the distribution is installed and make is not
+- **THEN** the administrator step SHALL install only the missing packages
+
+#### Scenario: The person has a compiler already
+- **WHEN** the distribution's build tools are installed, or a compiler from Nix is in the person's profile
+- **THEN** the plan SHALL report the build tools as present and SHALL NOT put them in the line
+
+#### Scenario: The engine installs no system packages on this distribution
+- **WHEN** the catalogue names the build tools of openSUSE or Arch
+- **THEN** the message SHALL name the packages to install by hand
 
 ### Requirement: A foreign capture transfers only supported preferences
 

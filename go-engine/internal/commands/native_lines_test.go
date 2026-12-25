@@ -44,10 +44,6 @@ func newLineComputer(t *testing.T) *lineComputer {
 	program(filepath.Join(folder, "archive", "endstate"), engine)
 	program(filepath.Join(folder, "packaged", "endstate-engine"), engine)
 	program(filepath.Join(folder, "it's a home", "endstate"), engine)
-	// The download is an archive with the same form as the release.
-	program(filepath.Join(folder, "bin", "curl"),
-		`[ "$*" = "-fL https://github.com/substrate-systems/endstate/releases/latest/download/endstate-linux-`+runtime.GOARCH+`.tar.gz" ] || exit 22
-tar -cz -C `+shellWord(filepath.Join(folder, "archive"))+` .`)
 	before, trusts := installedEngines, administratorTrusts
 	t.Cleanup(func() { installedEngines, administratorTrusts = before, trusts })
 	installedEngines = []administratorEngine{
@@ -76,39 +72,23 @@ func (c *lineComputer) run(t *testing.T, line string) (root, program string, wor
 }
 
 func TestNativeLineRunsForEachInstallation(t *testing.T) {
-	for name, tc := range map[string]struct {
-		trusted func(c *lineComputer, e administratorEngine) bool
-		want    func(c *lineComputer) administratorEngine
-		copies  bool
-	}{
-		"the rpm or the deb": {
-			func(_ *lineComputer, e administratorEngine) bool { return e == installedEngines[0] },
-			func(*lineComputer) administratorEngine { return installedEngines[0] }, false},
-		"a copy for the administrator": {
-			func(_ *lineComputer, e administratorEngine) bool { return e == installedEngines[1] },
-			func(*lineComputer) administratorEngine { return installedEngines[1] }, false},
-		"only a home folder": {
-			func(*lineComputer, administratorEngine) bool { return false },
-			func(*lineComputer) administratorEngine { return installedEngines[1] }, true},
-	} {
+	for name, trusted := range map[string]int{"the rpm or the deb": 0, "a copy for the administrator": 1} {
 		t.Run(name, func(t *testing.T) {
 			c := newLineComputer(t)
-			administratorTrusts = func(e administratorEngine) bool { return tc.trusted(c, e) }
-			if !tc.copies { // the engine of this installation is there already
-				if err := os.CopyFS(filepath.Join(c.folder, "opt"), os.DirFS(filepath.Join(c.folder, "archive"))); err != nil {
-					t.Fatal(err)
-				}
+			want := installedEngines[trusted]
+			administratorTrusts = func(e administratorEngine) bool { return e == want }
+			if err := os.CopyFS(filepath.Join(c.folder, "opt"), os.DirFS(filepath.Join(c.folder, "archive"))); err != nil {
+				t.Fatal(err)
 			}
 			for _, args := range [][]string{
 				{"--ref", "fixture-one,fixture-two", "--dry-run"},
 				{"--ref", "fixture-one,fixture-two", "--approve", "0a1b"},
 				{"--run-id", "native-20260102-030405-006-0a1b2c3d", "--dry-run"},
 			} {
-				line, copies := nativeLine(args...)
+				line := nativeLine(args...)
 				root, program, words := c.run(t, line)
-				want := tc.want(c)
-				if copies != tc.copies || root != want.root || program != want.program || !slices.Equal(words, append([]string{"native"}, args...)) {
-					t.Errorf("%s\ncopies %v, root %q, program %q, words %q", line, copies, root, program, words)
+				if root != want.root || program != want.program || !slices.Equal(words, append([]string{"native"}, args...)) {
+					t.Errorf("%s\nroot %q, program %q, words %q", line, root, program, words)
 				}
 				if strings.Contains(line, "\n") {
 					t.Errorf("more than one line: %q", line)
@@ -118,13 +98,38 @@ func TestNativeLineRunsForEachInstallation(t *testing.T) {
 	}
 }
 
+// With an engine in a home folder only, there is nothing safe to type as the administrator.
+// The person reads where the steps are, and no text has a download in it.
+func TestAHomeFolderGivesNoLineForTheAdministrator(t *testing.T) {
+	newLineComputer(t)
+	administratorTrusts = func(administratorEngine) bool { return false }
+	before := administratorFn
+	t.Cleanup(func() { administratorFn = before })
+	administratorFn = func() bool { return false }
+	request := []string{"--ref", "fixture", "--dry-run"}
+	next := nativeApproval(request[:2], "0a1b", missingKeys{})
+	if line := nativeLine(request...); line != "" || next != "" {
+		t.Errorf("a line that nobody can type: %q, %q", line, next)
+	}
+	preview := nativeAnswer{nativeResult: nativeResult{Status: "preview"}, NextCommand: next}
+	for _, text := range []string{nativeRemediation(request[:2]), preview.String()} {
+		if !strings.Contains(text, "#system-packages-on-linux") || strings.Contains(text, "sudo") || strings.Contains(text, "curl") {
+			t.Errorf("the text: %s", text)
+		}
+	}
+	readme, err := os.ReadFile(filepath.Join("..", "..", "..", "readme.md"))
+	if err != nil || !strings.Contains(strings.ReplaceAll(string(readme), "\r\n", "\n"), "\n### System packages on Linux\n") {
+		t.Errorf("the readme has no section for that link: %v", err)
+	}
+}
+
 // A person can unpack Endstate in any folder of the administrator.
 func TestNativeLineQuotesTheFolder(t *testing.T) {
 	c := newLineComputer(t)
 	home := administratorEngine{filepath.Join(c.folder, "it's a home", "endstate"), filepath.Join(c.folder, "it's a home")}
 	installedEngines = []administratorEngine{home}
 	administratorTrusts = func(e administratorEngine) bool { return e == home }
-	line, _ := nativeLine("--ref", "fixture", "--dry-run")
+	line := nativeLine("--ref", "fixture", "--dry-run")
 	if root, program, _ := c.run(t, line); root != home.root || program != home.program {
 		t.Errorf("%s\nroot %q, program %q", line, root, program)
 	}
@@ -177,9 +182,10 @@ func TestPlanGivesOneLineForAllSystemPackages(t *testing.T) {
 
 func TestNativeAnswerEndsWithTheNextLine(t *testing.T) {
 	c := newLineComputer(t)
+	administratorTrusts = func(e administratorEngine) bool { return e == installedEngines[0] }
 	install := native.Effect{NEVRA: "editor-2.1-3.x86_64", Action: "Install", Reason: "User", Repository: "main"}
 	library := native.Effect{NEVRA: "editor-lib-2.1-3.noarch", Action: "Install", Reason: "Dependency", Repository: "main"}
-	undo, _ := nativeLine("--run-id", "native-1", "--dry-run")
+	undo := nativeLine("--run-id", "native-1", "--dry-run")
 	installed := nativeAnswer{nativeResult: nativeResult{StateRunID: "native-1", Status: "installed", Effects: []native.Effect{install, library}}, NextCommand: undo}
 	text := installed.String()
 	if !strings.Contains(text, "Installed as native-1:\n  editor-2.1-3.x86_64, from main\n  editor-lib-2.1-3.noarch, which the others need, from main\n") {
@@ -205,6 +211,7 @@ func TestNativeAnswerEndsWithTheNextLine(t *testing.T) {
 // The administrator's preview gives the approval. An ordinary user's one gives that preview.
 func TestNativeApprovalLine(t *testing.T) {
 	c := newLineComputer(t)
+	administratorTrusts = func(e administratorEngine) bool { return e == installedEngines[0] }
 	before := administratorFn
 	t.Cleanup(func() { administratorFn = before })
 	key := filepath.Join(c.folder, "the key")
@@ -212,30 +219,38 @@ func TestNativeApprovalLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := []string{"--ref", "fixture-one,fixture-two"}
+	approve, preview := []string{"--approve", "0a1b"}, []string{"--dry-run"}
 	for name, tc := range map[string]struct {
 		administrator bool
-		key           string
-		want          []string
+		keys          missingKeys
+		want          []string // nil means no line
+		says          string
 	}{
-		"administrator":              {true, "", []string{"--approve", "0a1b"}},
-		"administrator, without key": {true, key, []string{"--approve", "0a1b"}},
-		"another user":               {false, key, []string{"--dry-run"}},
+		"administrator":                       {true, missingKeys{}, approve, "To install them, type:"},
+		"a key that the distribution brought": {true, missingKeys{[]string{"0123abcd"}, key}, approve, "does not have: 0123abcd.\n"},
+		"a key that nobody brought":           {true, missingKeys{[]string{"0123abcd"}, ""}, nil, "does not have: 0123abcd.\n"},
+		"another user":                        {false, missingKeys{[]string{"0123abcd"}, key}, preview, "make the preview as the administrator"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			administratorFn = func() bool { return tc.administrator }
 			_ = os.Remove(filepath.Join(c.folder, "imported"))
-			line := nativeApproval(request, "0a1b", tc.key)
+			line := nativeApproval(request, "0a1b", tc.keys)
+			answer := nativeAnswer{nativeResult: nativeResult{Status: "preview"}, NextCommand: line, MissingKeys: tc.keys.ids}
+			if text := answer.String(); !strings.Contains(text, tc.says) || line != "" && !strings.HasSuffix(text, "\n\n  "+line) {
+				t.Errorf("text: %s", text)
+			}
+			if tc.want == nil {
+				if line != "" {
+					t.Errorf("a line that DNF5 would refuse: %s", line)
+				}
+				return
+			}
 			if _, _, words := c.run(t, line); !slices.Equal(words, slices.Concat([]string{"native"}, request, tc.want)) {
 				t.Errorf("%s\nwords %q", line, words)
 			}
 			_, err := os.Stat(filepath.Join(c.folder, "imported"))
-			if imported := err == nil; imported != (tc.administrator && tc.key != "") {
+			if imported := err == nil; imported != (tc.administrator && tc.keys.file != "") {
 				t.Errorf("%s\nadded the key: %v", line, imported)
-			}
-			answer := nativeAnswer{nativeResult: nativeResult{Status: "preview"}, NextCommand: line, key: tc.key}
-			if text := answer.String(); !strings.HasSuffix(text, "\n\n  "+line) ||
-				strings.Contains(text, "has no key") != (tc.administrator && tc.key != "") {
-				t.Errorf("text: %s", text)
 			}
 		})
 	}
@@ -247,7 +262,7 @@ func TestNativeWithoutACatalogueSaysWhatToType(t *testing.T) {
 		t.Skip("native changes need dnf or apt")
 	}
 	c := newLineComputer(t)
-	ownPackageManagerLock(t)
+	administratorTrusts = func(e administratorEngine) bool { return e == installedEngines[0] }
 	before := resolveRepoRootFn
 	t.Cleanup(func() { resolveRepoRootFn = before })
 	resolveRepoRootFn = func() string { return "" }

@@ -1,0 +1,109 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
+)
+
+// The build tools of the real catalogue on each kind of distribution. Nobody gets a second
+// compiler, and the ones of the distribution come in the same line as every other package.
+func TestBuildToolsComeFromTheDistribution(t *testing.T) {
+	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		t.Skip("the catalogue has no packages for this processor")
+	}
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fedora := distro.Release{ID: "fedora", Version: "45", Manager: distro.DNF}
+	compiler, all := []string{"gcc", "gcc-c++"}, []string{"gcc", "gcc-c++", "make"}
+	for name, tc := range map[string]struct {
+		release   distro.Release
+		installed []string
+		nix       bool
+		reason    string
+		status    string // of a row that is not skipped
+		says      string
+		driver    string
+		requests  string // what native asks the package manager for, or empty
+	}{
+		"Fedora":                           {release: fedora, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "gcc-c++ gcc make moby-engine"},
+		"Fedora without make":              {release: fedora, installed: compiler, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "make moby-engine"},
+		"Fedora with all of them":          {release: fedora, installed: all, status: "present", driver: "packagekit", requests: "moby-engine"},
+		"Fedora with a compiler from Nix":  {release: fedora, nix: true, status: "present", driver: "nix", requests: "gcc-c++ gcc make moby-engine"},
+		"Ubuntu":                           {release: distro.Release{ID: "ubuntu", Version: "26.04", Manager: distro.APT}, reason: "native_preview_required", says: "--ref build-essential,moby-engine --dry-run", requests: "build-essential moby-engine"},
+		"openSUSE":                         {release: distro.Release{ID: "opensuse-tumbleweed", Version: "20261201", Manager: distro.Zypper}, reason: "native_approval_unavailable", says: "Install gcc-c++, gcc, make with it yourself"},
+		"Arch":                             {release: distro.Release{ID: "arch", Manager: distro.Pacman}, reason: "native_approval_unavailable", says: "Install gcc, make with it yourself"},
+		"a distribution without an answer": {status: "missing", driver: "nix"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			newComputer(t, "linux")
+			newLineComputer(t)
+			t.Setenv("ENDSTATE_ROOT", root)
+			administratorTrusts = func(e administratorEngine) bool { return e == installedEngines[0] }
+			host := fakeHostPackages{manager: tc.release.Manager, installed: map[string]bool{}}
+			for _, name := range tc.installed {
+				host.installed[name] = true
+			}
+			newHostPackagesFn = func() hostPackages { return host }
+			hostReleaseFn = func() (distro.Release, error) {
+				if tc.release.Manager == "" {
+					return tc.release, distro.ErrUnavailable
+				}
+				return tc.release, nil
+			}
+			packagekitResolveFn = func(_ context.Context, asked []packagekit.Request) (out []packagekit.Resolution, _ error) {
+				for _, r := range asked {
+					status := packagekit.Available
+					if host.installed[r.Name] {
+						status = packagekit.Installed
+					}
+					out = append(out, packagekit.Resolution{Request: r, Status: status})
+				}
+				return out, nil
+			}
+			if tc.nix {
+				home, _ := os.UserHomeDir()
+				writeRepoFile(t, home, ".nix-profile/bin/g++", "")
+			}
+			plan := runTargetPlan(t, PlanFlags{
+				Manifest: writeTempManifest(t, `{"version":1,"name":"fixture","apps":[],"sourceInventory":{"apt":["build-essential","docker-ce"]}}`),
+				Choices:  writeTempManifest(t, `{"version":1,"target":"linux","apps":{"apt:build-essential":{"alternative":"gcc"},"apt:docker-ce":{"alternative":"moby-engine"}}}`),
+			})
+			row := plan.row("gcc")
+			if row.Reason != tc.reason || !strings.Contains(row.Message, tc.says) || tc.status != "" && (row.CurrentStatus != tc.status || row.Driver != tc.driver) {
+				t.Errorf("%q, driver %q, reason %q, message %q", row.CurrentStatus, row.Driver, row.Reason, row.Message)
+			}
+			if tc.status == "missing" && row.Ref != "gcc" {
+				t.Errorf("the compiler from Nix: %+v", row)
+			}
+			if tc.status == "present" && strings.Contains(plan.row("moby-engine").Message, "build-essential") {
+				t.Errorf("a line with a second compiler: %q", plan.row("moby-engine").Message)
+			}
+			if tc.requests == "" {
+				return
+			}
+			requests, err := nativeRequests("build-essential,moby-engine", tc.release)
+			if err != nil || !slices.Equal(requests, strings.Fields(tc.requests)) {
+				t.Errorf("requests %q, %v", requests, err)
+			}
+			for _, name := range append(slices.Clone(all), "build-essential") {
+				host.installed[name] = true
+			}
+			if requests, err := nativeRequests("build-essential", tc.release); err == nil || !strings.Contains(err.Error(), "installed already") {
+				t.Errorf("nothing is left to install: %q, %v", requests, err)
+			}
+		})
+	}
+}

@@ -5,7 +5,6 @@ package commands
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,7 +22,7 @@ import (
 type administratorEngine struct{ program, root string }
 
 // installedEngines are the copies that belong to the administrator: the one of the rpm and
-// the deb of the desktop app, and the last one, which copyForAdministrator makes.
+// the deb of the desktop app, and the one that the readme says how to make.
 var installedEngines = []administratorEngine{
 	{"/usr/bin/endstate-engine", "/usr/lib/Endstate/engine"},
 	{"/opt/endstate/endstate", "/opt/endstate"},
@@ -37,6 +36,11 @@ var administratorTrusts = func(e administratorEngine) bool {
 // administratorFn decides only which line comes next, never what native may do.
 var administratorFn = func() bool { return os.Geteuid() == 0 }
 
+// administratorCopy is what a person needs before there is any line to type. The engine prints
+// no download for the administrator: the readme has the steps, which check the archive first.
+const administratorCopy = "That needs a copy of Endstate that belongs to the administrator and that no other user can change. " +
+	"How to install one: https://github.com/substrate-systems/endstate#system-packages-on-linux"
+
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9@%+=:,./_~-]+$`)
 
 func shellWord(word string) string {
@@ -47,27 +51,21 @@ func shellWord(word string) string {
 }
 
 // nativeLine is the whole line that a person types to run native with args as the
-// administrator. copies says that no engine on this computer belongs to the administrator,
-// so the line first unpacks the latest release for the administrator. It never takes the
-// catalogue of a home folder: any program of that person could have changed it.
-func nativeLine(args ...string) (line string, copies bool) {
-	engine := installedEngines[len(installedEngines)-1]
-	copies = true
-	for _, candidate := range append([]administratorEngine{runningEngine()}, installedEngines...) {
-		if candidate.root != "" && administratorTrusts(candidate) {
-			engine, copies = candidate, false
-			break
+// administrator. It is empty when no engine on this computer belongs to the administrator. It
+// never takes the catalogue of a home folder: any program of that person could have changed it.
+func nativeLine(args ...string) string {
+	for _, engine := range append([]administratorEngine{runningEngine()}, installedEngines...) {
+		if engine.root == "" || !administratorTrusts(engine) {
+			continue
 		}
+		// sudo keeps no ENDSTATE_ROOT, and may refuse one that is not behind env.
+		words := append([]string{"sudo", "env", "ENDSTATE_ROOT=" + engine.root, engine.program, "native"}, args...)
+		for i, word := range words {
+			words[i] = shellWord(word)
+		}
+		return strings.Join(words, " ")
 	}
-	if copies {
-		line = copyForAdministrator(engine.root) + " && "
-	}
-	// sudo keeps no ENDSTATE_ROOT, and may refuse one that is not behind env.
-	words := append([]string{"sudo", "env", "ENDSTATE_ROOT=" + engine.root, engine.program, "native"}, args...)
-	for i, word := range words {
-		words[i] = shellWord(word)
-	}
-	return line + strings.Join(words, " "), copies
+	return ""
 }
 
 func runningEngine() administratorEngine {
@@ -81,50 +79,63 @@ func runningEngine() administratorEngine {
 	return administratorEngine{program, resolveRepoRootFn()}
 }
 
-func copyForAdministrator(folder string) string {
-	folder = shellWord(folder)
-	return fmt.Sprintf("sudo install -d -m 755 %s && curl -fL https://github.com/substrate-systems/endstate/releases/latest/download/endstate-linux-%s.tar.gz | sudo tar -xz --no-same-owner -C %s",
-		folder, runtime.GOARCH, folder)
-}
-
 // nativeRemediation says what to type when this call of native cannot go on.
 func nativeRemediation(request []string) string {
-	line, copies := nativeLine(append(request, "--dry-run")...)
-	if copies {
-		return "The administrator needs an engine and a catalogue that no other user can change. This line unpacks the latest release in " +
-			installedEngines[len(installedEngines)-1].root + " and makes the preview: " + line
+	if line := nativeLine(append(request, "--dry-run")...); line != "" {
+		return "Make the preview as the administrator: " + line
 	}
-	return "Make the preview as the administrator: " + line
+	return administratorCopy
+}
+
+// missingKeys are the signing keys that the packages need and that the RPM database does not
+// have. file is the distribution's own key file, when it has all of them.
+type missingKeys struct {
+	ids  []string
+	file string
+}
+
+func (k missingKeys) String() string {
+	return "The packages are signed with a key that this system does not have: " + strings.Join(k.ids, ", ")
 }
 
 // nativeApproval is the line after a preview. An approval is for the administrator's own
-// preview, so an ordinary user gets the line for that one first. key is what missingKeyFn gives.
-func nativeApproval(request []string, digest, key string) string {
+// preview, so an ordinary user gets the line for that one first. Without a file for a missing
+// key there is no line, because DNF5 would refuse the packages.
+func nativeApproval(request []string, digest string, keys missingKeys) string {
 	if !administratorFn() {
-		line, _ := nativeLine(append(request, "--dry-run")...)
+		return nativeLine(append(request, "--dry-run")...)
+	}
+	line := nativeLine(append(request, "--approve", digest)...)
+	if line == "" || len(keys.ids) == 0 {
 		return line
 	}
-	line, _ := nativeLine(append(request, "--approve", digest)...)
-	if key != "" {
-		line = "sudo rpmkeys --import " + shellWord(key) + " && " + line
-	}
-	return line
-}
-
-// missingKeyFn is the file with the distribution's own key when the RPM database has no key at
-// all. DNF adds that key by itself. The engine does not: the person's line does.
-var missingKeyFn = func(ctx context.Context, release distro.Release) string {
-	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
-	if release.Manager != distro.DNF || arch == "" || dnf5.HasKeys(ctx) {
+	if keys.file == "" {
 		return ""
 	}
+	return "sudo rpmkeys --import " + shellWord(keys.file) + " && " + line
+}
+
+// distributionKeysFn are the files with the distribution's own key. DNF adds that key by
+// itself. The engine does not: the person's line does, and only from a file that a package of
+// the system brought.
+var distributionKeysFn = func(ctx context.Context, release distro.Release) []string {
+	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+	var files []string
 	for _, folder := range []string{"/usr/share/pki/rpm-gpg", "/etc/pki/rpm-gpg"} {
 		file := filepath.Join(folder, "RPM-GPG-KEY-"+release.ID+"-"+release.Version+"-"+arch)
-		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
-			return file
+		if dnf5.FromPackage(ctx, file) {
+			files = append(files, file)
 		}
 	}
-	return ""
+	return files
+}
+
+func findMissingKeys(ctx context.Context, tx *native.Transaction, release distro.Release) (keys missingKeys, err error) {
+	if tx.MissingKeys == nil {
+		return keys, nil
+	}
+	keys.ids, keys.file, err = tx.MissingKeys(ctx, distributionKeysFn(ctx, release))
+	return keys, err
 }
 
 // planNativeStep puts each package that waits for the administrator in one line. A ref that
@@ -153,15 +164,12 @@ func (p *hostPlacement) planNativeStep(ask bool, catalog map[string]*modules.Mod
 	if len(p.nativeRefs) == 0 {
 		return
 	}
-	line, copies := nativeLine("--ref", strings.Join(p.nativeRefs, ","), "--dry-run")
-	p.nativeStep = "The administrator installs this system package. "
-	if copies {
-		p.nativeStep += "That needs an Endstate that no other user can change, so this line first unpacks the latest release in " +
-			installedEngines[len(installedEngines)-1].root + ". It then"
-	} else {
-		p.nativeStep += "This line"
+	line := nativeLine("--ref", strings.Join(p.nativeRefs, ","), "--dry-run")
+	if line == "" {
+		p.nativeStep = "The administrator installs this system package. " + administratorCopy + " Then make this plan again. It gives the line to type"
+		return
 	}
-	p.nativeStep += " shows what would be installed and gives the line that installs it: " + line
+	p.nativeStep = "The administrator installs this system package. This line shows what would be installed and gives the line that installs it: " + line
 }
 
 func (p *hostPlacement) nativeMessage(r modules.AppResolution) string {
@@ -170,7 +178,7 @@ func (p *hostPlacement) nativeMessage(r modules.AppResolution) string {
 	}
 	name := r.Ref
 	if r.Native != nil {
-		name = r.Native.Package
+		name = strings.Join(r.Native.Names(), ", ")
 	}
 	return "Endstate cannot install this system package. Install " + name + " with the package manager of the distribution"
 }
@@ -180,7 +188,8 @@ type nativeAnswer struct {
 	nativeResult
 	// NextCommand is the whole line for the next step: the approval, or the preview of the undo.
 	NextCommand string `json:"nextCommand,omitempty"`
-	key         string
+	// MissingKeys are the signing keys that the system needs before this installation.
+	MissingKeys []string `json:"missingKeys,omitempty"`
 }
 
 // String is the answer for a person, who ends with the line to copy.
@@ -199,11 +208,19 @@ func (a nativeAnswer) String() string {
 	default:
 		b.WriteString("These packages would be installed. No package has changed yet:\n")
 		next = "To install them, type:"
-		if a.key != "" {
-			next = "This system has no key of the distribution yet. To add it and to install the packages, type:"
+		if len(a.MissingKeys) > 0 {
+			next = missingKeys{ids: a.MissingKeys}.String() + ".\n"
+			if a.NextCommand != "" {
+				next += "To add the key that the distribution brought and to install the packages, type:"
+			} else {
+				next += "No package of the distribution brought it. Add it as the source of the packages says, then make this preview again."
+			}
 		}
 		if !administratorFn() {
 			next = "To go on, make the preview as the administrator. It gives the line that installs:"
+			if a.NextCommand == "" {
+				next = "To go on, the administrator makes this preview. " + administratorCopy
+			}
 		}
 	}
 	for _, effect := range a.Effects {
@@ -218,6 +235,8 @@ func (a nativeAnswer) String() string {
 	}
 	if a.NextCommand != "" {
 		b.WriteString("\n" + next + "\n\n  " + a.NextCommand + "\n")
+	} else if a.Status == "preview" {
+		b.WriteString("\n" + next + "\n")
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }

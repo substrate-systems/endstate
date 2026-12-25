@@ -32,4 +32,6 @@ type Transaction struct {
 	Commit   func(ctx context.Context, digest string) error
 	Verify   func(ctx context.Context, effects []Effect) (map[string]string, error)
 	Close    func() error
+	// MissingKeys is set by a manager that adds no signing key. file, one of keyFiles, has them all.
+	MissingKeys func(ctx context.Context, keyFiles []string) (missing []string, file string, err error)
 }

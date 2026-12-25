@@ -340,13 +340,13 @@ func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
 	case "native_metadata_missing":
 		message = "No matching native package for this distribution and architecture"
 	case "native_approval_unavailable":
-		message = "Endstate does not install system packages with the package manager of this distribution. Install " + r.Native.Package + " with it yourself"
+		message = "Endstate does not install system packages with the package manager of this distribution. Install " + strings.Join(r.Native.Names(), ", ") + " with it yourself"
 	case "native_missing":
 		message = "No matching package in the configured repositories"
 	case "native_ambiguous":
 		message = "Several repository packages match this target"
 	case "native_unknown":
-		message = "PackageKit could not establish the package state"
+		message = "PackageKit could not establish the package state. If it is missing, install " + strings.Join(r.Native.Names(), ", ") + " with the package manager of the distribution"
 	case modules.ReasonExcluded:
 		message = "Excluded by the destination profile"
 	case modules.ReasonConflictingChoices:

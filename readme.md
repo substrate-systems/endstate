@@ -140,6 +140,19 @@ tar xzf endstate-linux-amd64.tar.gz
 
 `bootstrap` copies Endstate to `~/.local/share/endstate` and links the command as `~/.local/bin/endstate`. If the terminal does not find `endstate`, sign out and in again, or add `~/.local/bin` to your `PATH`. You can delete `endstate-download` afterwards. To update, repeat these steps.
 
+### System packages on Linux
+
+Docker, an SSH server and the compiler of your distribution are system packages. The administrator installs them with `endstate native`, and Endstate prints the line to type. The rpm and the deb of the desktop app are ready for that. A copy in your home folder is not, because other programs of yours can change it. Add a copy for the administrator from the same download:
+
+```bash
+cd endstate-download
+echo "$(cat endstate-linux-amd64.tar.gz.sha256)  endstate-linux-amd64.tar.gz" | sha256sum -c &&
+  sudo install -d -m 755 /opt/endstate &&
+  sudo tar -xzf endstate-linux-amd64.tar.gz --no-same-owner -C /opt/endstate
+```
+
+Nothing runs as the administrator unless the check prints "OK". Then make your plan again. It gives the line. To update this copy, do the download and these steps again.
+
 ### Build from source
 
 ```bash

@@ -37,6 +37,10 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 	for i := range resolved.Mapped {
 		r := &resolved.Mapped[i]
 		if r.Driver == modules.NativeDriver {
+			if g := data.Group(r.Ref); g != nil && len(g.Packages[release.Manager]) == 0 {
+				installWithNix(resolved, r, g.Nix)
+				continue
+			}
 			rows = append(rows, r)
 			continue
 		}
@@ -72,7 +76,9 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 		return nil
 	}
 	var req []packagekit.Request
-	var targets []*modules.AppResolution
+	// asked holds the row of each request. A row can have several packages.
+	var asked, targets []*modules.AppResolution
+	copies := map[string]string{}
 	for _, r := range rows {
 		t := data.Target(r.Ref, release, runtime.GOARCH)
 		r.Native = t
@@ -80,8 +86,18 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 			r.Reason = "native_metadata_missing"
 			continue
 		}
+		if g := data.Group(r.Ref); g != nil {
+			if own := unmanagedCopy(&modules.OtherCopies{Nix: g.Program}); own != "" {
+				copies[r.AppID] = own
+				t.Status, r.Reason = string(packagekit.Installed), ReasonHostProvided
+				continue
+			}
+		}
 		r.Reason = "native_unknown"
-		req = append(req, packagekit.Request{Name: t.Package, Architecture: t.Architecture})
+		for _, name := range t.Names() {
+			req = append(req, packagekit.Request{Name: name, Architecture: t.Architecture})
+			asked = append(asked, r)
+		}
 		targets = append(targets, r)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -89,10 +105,14 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 	answers, err := packagekitResolveFn(ctx, req)
 	var packages []packagekit.Package
 	var reports []*modules.NativeReport
-	if err == nil && len(answers) == len(targets) {
+	if err == nil && len(answers) == len(asked) {
+		perRow := map[*modules.AppResolution][]packagekit.Resolution{}
 		for i, answer := range answers {
-			r := targets[i]
+			perRow[asked[i]] = append(perRow[asked[i]], answer)
+		}
+		for _, r := range targets {
 			t := r.Native
+			answer := joinAnswers(perRow[r])
 			t.Status = string(answer.Status)
 			for _, pkg := range answer.Candidates {
 				t.Candidates = append(t.Candidates, pkg.ID)
@@ -108,8 +128,8 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 				// The PackageKit API does not bind commit to simulation. Never
 				// turn this read-only preview into an unbounded host change.
 				r.Reason = "native_approval_unavailable"
-				if preview && len(answer.Candidates) == 1 {
-					packages = append(packages, answer.Candidates[0])
+				if preview && len(answer.Candidates) > 0 {
+					packages = append(packages, answer.Candidates...)
 					reports = append(reports, t)
 				}
 			}
@@ -141,15 +161,16 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 	var unresolved []string
 	for _, r := range targets {
 		if r.Reason == "native_unknown" {
-			unresolved = append(unresolved, r.Native.Package)
+			unresolved = append(unresolved, r.Native.Names()...)
 		}
 	}
 	if len(unresolved) > 0 {
 		installed, err := newHostPackagesFn().Installed(release.Manager, unresolved)
 		for _, r := range targets {
-			if _, present := installed[r.Native.Package]; r.Reason != "native_unknown" {
+			absent := func(name string) bool { _, present := installed[name]; return !present }
+			if r.Reason != "native_unknown" {
 				continue
-			} else if present {
+			} else if !slices.ContainsFunc(r.Native.Names(), absent) {
 				r.Native.Status = string(packagekit.Installed)
 				r.Reason = ReasonHostProvided
 			} else {
@@ -186,11 +207,41 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 				continue
 			}
 			app.Refs["linux"] = t.Package
+			app.Copy.Name = copies[app.ID]
 		}
 		apps = append(apps, app)
 	}
 	resolved.Apps = apps
 	return queryErr
+}
+
+// joinAnswers is the state of a target with several packages. It is available when it can be
+// completed, so the candidates are those of the packages that are not there yet.
+func joinAnswers(answers []packagekit.Resolution) packagekit.Resolution {
+	joined := packagekit.Resolution{Status: packagekit.Installed}
+	for _, answer := range answers {
+		if answer.Status == packagekit.Installed {
+			if len(answers) == 1 {
+				return answer
+			}
+			continue
+		}
+		if joined.Status == packagekit.Installed || joined.Status == packagekit.Available {
+			joined.Status = answer.Status
+		}
+		joined.Candidates = append(joined.Candidates, answer.Candidates...)
+	}
+	return joined
+}
+
+// installWithNix gives a row, and its app, the Nix package instead of one of the distribution.
+func installWithNix(resolved *modules.HostApps, r *modules.AppResolution, ref string) {
+	for i := range resolved.Apps {
+		if app := &resolved.Apps[i]; app.ID == r.AppID && app.Driver == modules.NativeDriver {
+			app.Driver, app.Refs["linux"] = "", ref
+		}
+	}
+	r.Driver, r.Ref = "", ref
 }
 
 // skipNativeTargets is resolveNativeTargets for another computer: it asks nobody
