@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
@@ -24,6 +25,9 @@ type output struct {
 	file        *os.File
 	// names are the names that the file has while it is not complete.
 	names []string
+	// unsure is the destination when the disk gave no clear answer about the last name: a network
+	// disk can give it and go away before it says so.
+	unsure string
 }
 
 // The calls to the disk that a test lets fail.
@@ -99,6 +103,9 @@ func (o *output) publish() error {
 		return ErrOutputExists
 	}
 	if err != nil {
+		if !slices.Contains(o.names, o.destination) {
+			o.unsure = o.destination
+		}
 		return err
 	}
 	o.names = nil
@@ -121,6 +128,9 @@ func (o *output) end(cause error) error {
 	}
 	if !o.private || len(left.Paths) == 0 {
 		return cause
+	}
+	if o.unsure != "" { // it is not removed: it can be the file of another program
+		left.Paths = append(left.Paths, o.unsure)
 	}
 	return left
 }

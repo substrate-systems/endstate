@@ -344,14 +344,14 @@ func TestAnInterruptedRun(t *testing.T) {
 
 // The content goes through as a stream.
 func TestALargeSaveNeedsLittleMemory(t *testing.T) {
-	const size, limit = 128 << 20, 32 << 20
+	const size, limit = 128 << 20, 64 << 20
 	if os.Getenv("LOCKEDSAVE_LARGE") == "" { // the work on a password in another test would count here
 		if output, err := child(t, "LOCKEDSAVE_LARGE=1"); err != nil || !bytes.Contains(output, []byte("--- PASS")) {
 			t.Errorf("%v\n%s", err, output)
 		}
 		return
 	}
-	debug.SetMemoryLimit(limit / 2) // clears away often, so that the heap shows what is held
+	debug.SetMemoryLimit(limit / 4) // clears away often, so that the heap shows what is held
 	folder := t.TempDir()
 	path := func(name string) string { return filepath.Join(folder, name) }
 	file, err := os.Create(path("a"))

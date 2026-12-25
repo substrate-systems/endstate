@@ -61,7 +61,27 @@ func TestADiskThatGoesAwayKeepsAReadableCopy(t *testing.T) {
 	if len(left) != 1 || string(read(t, filepath.Join(away, left[0]))) != "content" {
 		t.Fatalf("this test shows nothing: %v", left)
 	}
-	tellsWhatIsLeft(t, err, filepath.Join(folder, left[0]))
+	// The disk can also have given the last name before it went away.
+	tellsWhatIsLeft(t, err, filepath.Join(folder, left[0]), filepath.Join(folder, "out.endstate"))
+}
+
+// A network disk gives the file its second name, and says that the name is taken.
+func TestANameThatTheDiskGaveWithoutSayingSo(t *testing.T) {
+	noRenameWithoutReplace(t, true)
+	link := linkFile
+	linkFile = func(from, to string) error {
+		if err := link(from, to); err != nil {
+			return err
+		}
+		return link(from, to)
+	}
+	folder := t.TempDir()
+	if err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave); err != nil {
+		t.Fatal(err)
+	}
+	if left := names(t, folder); !slices.Equal(left, []string{"out.endstate"}) {
+		t.Errorf("%v", left)
+	}
 }
 
 // noRenameWithoutReplace makes the disk one that has no such rename, and no second name for a file

@@ -94,6 +94,10 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **WHEN** a person adds `--password` with a value
 - **THEN** the command fails and does not repeat the value
 
+#### Scenario: Password beside the options
+- **WHEN** a person adds a word that is no option to `lock` or `unlock`
+- **THEN** the command fails before it reads any file, and does not repeat the word
+
 #### Scenario: Short password
 - **WHEN** `lock` gets a password with 11 characters
 - **THEN** it fails with `SAVE_PASSWORD_TOO_SHORT` and writes nothing
@@ -118,6 +122,14 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **WHEN** the password is right and the content is not a save
 - **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR` and writes nothing
 
+#### Scenario: Locking something else
+- **WHEN** `lock` gets a file that is no save
+- **THEN** it fails with `MANIFEST_PARSE_ERROR` and leaves no file
+
+#### Scenario: A save of a newer Endstate
+- **WHEN** the content is a save within the limits, and this engine cannot use its manifest
+- **THEN** `unlock` still gives the same bytes back, and the command that reads the save says what is wrong
+
 #### Scenario: The file is not locked
 - **WHEN** `unlock` gets an ordinary save
 - **THEN** it fails with `SAVE_NOT_LOCKED` before it asks for a password
@@ -129,8 +141,12 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **WHEN** `unlock` has written a save into a folder that other accounts can read
 - **THEN** another account without administrator rights cannot read the save
 
+#### Scenario: A folder that passes on rights
+- **WHEN** the folder on macOS or Windows gives each new file entries for other accounts
+- **THEN** the file of `unlock` has none of them before its first byte is written
+
 #### Scenario: Power cut while writing
-- **WHEN** an `unlock` was interrupted and another one runs into the same folder
+- **WHEN** an `unlock` was interrupted and another one runs into the same folder of a disk that knows file locks
 - **THEN** the temporary file of the first is gone
 - **AND** the temporary file of an `unlock` that is still running stays
 
@@ -144,6 +160,11 @@ When `unlock` fails after it began to write and cannot remove its file, the erro
 #### Scenario: The last flush fails
 - **WHEN** the file has its final name, the flush fails, and the file cannot be removed
 - **THEN** the error names the final place
+
+#### Scenario: The disk goes away during the rename
+- **WHEN** the disk gives no answer to the rename, and the unfinished file cannot be removed
+- **THEN** the error names both the unfinished file and the final place
+- **AND** the file at the final place is not touched, because it can belong to another program
 
 ### Requirement: A wrong password has its own error
 `unlock` SHALL report `SAVE_PASSWORD_WRONG` when the password does not open the key of the file. Its text SHALL also name damage as a possible cause. Nothing SHALL be written.

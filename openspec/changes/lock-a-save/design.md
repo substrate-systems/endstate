@@ -60,11 +60,18 @@ The screen says: "The password does not protect the documents on this disk. Anyb
 
 `unlock` first reads the whole file, checks every part and the end, and checks that the content is a save within the size limits. Only then does it write, to a temporary file that gets its name at the end. After a power cut that file can remain, unencrypted. The next `unlock` into the same folder removes it.
 
-**The unfinished file cannot be removed:** a stick or a network folder goes away during the writing, or its rights change. Then a part of the save, or all of it, can stay there unencrypted. `unlock` fails with the reason and names each place where a readable copy can still be. Any removal that failed counts, also with "not found", because a disk that went away answers that. The app shows the place and says: "Connect the disk again and delete this file."
+**The unfinished file cannot be removed:** a stick or a network folder goes away during the writing, or its rights change. Then a part of the save, or all of it, can stay there unencrypted. `unlock` fails with the reason and names each place where a readable copy can still be. Any removal that failed counts, also with "not found", because a disk that went away answers that. A network disk can also give the last name and go away before it says so, so that name is then told too. The app shows the place and says: "Connect the disk again and delete this file."
 
 `lock` opens its result again and checks that the content is a save before it reports success. An unfinished file of `lock` is locked, so it needs no such message.
 
 Neither command replaces an existing file. The disk itself refuses a taken name, in a rename or when the file gets a second name. A disk that can do neither leaves a very short moment between the look at the name and the rename, in which another program could take it.
+
+**Two exceptions, both without a silent copy in the ordinary case:**
+
+- Windows moves no file that a program holds. For a moment between closing and naming, a second `unlock` into the same folder can take the unfinished file of the first for a leftover and remove it. The first one then fails and names the place.
+- A disk without file locks cannot say whether a run still uses an unfinished file. There `unlock` removes no leftover of an interrupted run, on Linux and macOS.
+
+**macOS:** a folder can pass on entries of its access list, which the mode 0600 does not stop. `unlock` takes them away while the file is empty, and stops when they stay.
 
 ## 8. What stays readable, and what is not protected
 

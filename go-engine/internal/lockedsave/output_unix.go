@@ -32,6 +32,13 @@ func createHeld(path string, private bool) (*os.File, error) {
 		return nil, err
 	}
 	checkpoint.Reached("created", path)
+	if private {
+		if err := dropAccessList(path); err != nil {
+			_ = file.Close()
+			_ = os.Remove(path)
+			return nil, err
+		}
+	}
 	// Another run can look at the file before the lock is there, take the lock and remove the file.
 	// A disk that knows no locks is no reason to stop: there nobody gets a lock, and nothing is removed.
 	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); errors.Is(err, unix.EWOULDBLOCK) || !hasName(file, path) {
@@ -68,7 +75,9 @@ func (o *output) giveName() error {
 	err := renameNew(path, o.destination)
 	if noSuchCall(err) {
 		// This disk cannot refuse a taken name in a rename. It can when the file gets a second name.
-		if err = linkFile(path, o.destination); err == nil {
+		// A network disk can say "taken" about the name that it has just given itself.
+		if err = linkFile(path, o.destination); err == nil || hasName(o.file, o.destination) {
+			err = nil
 			o.names = append(o.names, o.destination)
 			if err := removeFile(path); err != nil {
 				return err
