@@ -23,6 +23,14 @@ var (
 	dropAccess   = dropAccessList
 )
 
+// canMakeFile says before the question for a password why no file can come into folder.
+func canMakeFile(folder string) error {
+	if err := unix.Access(folder, unix.W_OK|unix.X_OK); err != nil {
+		return &os.PathError{Op: "write", Path: folder, Err: err}
+	}
+	return nil
+}
+
 // createHeld makes a new file: without a name when mayVanish and the disk can do that, else at path with
 // a lock on it until it is closed. A private one is then in a folder of its own at path. Nobody else
 // ever gets into that folder, also not when the folder around it passes on rights to new files.

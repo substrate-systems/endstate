@@ -21,6 +21,9 @@ func endBy(os.Signal) {
 	os.Exit(int(code))
 }
 
+// surviveClosedOutput has nothing to do: here such a write only fails.
+func surviveClosedOutput(bool) {}
+
 // pipeName gives the name of a pipe, and "" for anything else.
 func pipeName(file *os.File) string {
 	handle := windows.Handle(file.Fd())

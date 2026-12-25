@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"math"
@@ -37,19 +38,21 @@ type output struct {
 	destination string
 	prefix      string
 	private     bool
-	tell        func(path string) // hears where a private file can stay after a sudden end
-	named       bool              // the disk gives no name to a nameless file
+	tell        func(path string) error // hears where a private file can stay after a sudden end
+	named       bool                    // the disk gives no name to a nameless file
 
-	stopWatching func()
-	held                    // only the run itself changes this and what follows, and only with lock
-	lock         sync.Mutex // taken by a signal too
+	release func()     // see holding
+	held               // only the run itself changes this and what follows, and only with lock
+	lock    sync.Mutex // taken by a signal too
 	// names are the names that the file has while it is not complete, and that only a removal ends.
 	names []string
 	// unsure is the destination when the disk gave no clear answer about the last name: a network
 	// disk can give it and go away before it says so.
 	unsure   string
-	stopped  bool
-	finished bool
+	heard    bool // a signal
+	stopped  bool // by a signal
+	finished bool // the file is complete and has its name
+	ended    bool // the run goes no further, and nothing more is removed
 }
 
 // The calls to the disk that a test lets fail.
@@ -65,11 +68,11 @@ const unfinished = "unfinished-copy"
 
 // newOutput refuses a name that is taken, and removes what an interrupted run of the same kind left
 // in the folder.
-func newOutput(destination, kind string, private bool, tell func(path string)) (*output, error) {
+func newOutput(destination, kind string, private bool, tell func(path string) error) (*output, error) {
 	if err := exists(destination); err != nil {
 		return nil, err
 	}
-	o := &output{destination: destination, prefix: ".endstate-" + kind + "-", private: private, tell: tell, stopWatching: func() {}}
+	o := &output{destination: destination, prefix: ".endstate-" + kind + "-", private: private, tell: tell, release: func() {}}
 	return o, o.removeLeftovers()
 }
 
@@ -105,7 +108,7 @@ func (o *output) open() error {
 		return nil
 	}
 	if !o.named {
-		o.stopWatching = watchStop(o.stop)
+		o.release = holding(o.stop)
 	}
 	for attempt := 0; ; attempt++ {
 		random := make([]byte, 16)
@@ -131,7 +134,9 @@ func (o *output) open() error {
 			return ErrStopped
 		}
 		if o.private && !o.nameless && o.tell != nil {
-			o.tell(o.path)
+			if err := o.tell(o.path); err != nil {
+				return fmt.Errorf("%w: %w", ErrNotTold, err)
+			}
 		}
 		checkpoint.Reached("opened", o.path)
 		return nil
@@ -201,15 +206,25 @@ func (o *output) copyToNamed() error {
 }
 
 // stop is what a signal does: the file goes at once, and the run ends with ErrStopped at its next
-// step. A file that is complete by then stays.
+// step. A file that is complete by then stays. The next signal ends a run that hangs before that step.
+// While a removal hangs, for example on a network disk that does not answer, no signal does anything.
 func (o *output) stop(by os.Signal) {
 	o.lock.Lock()
 	defer o.lock.Unlock()
+	if !o.finished && !o.stopped {
+		stoppedBy.Store(&by)
+	}
+	if o.ended {
+		return // the answer comes now
+	}
 	if !o.finished {
 		o.stopped = true
-		stoppedBy.Store(&by)
 		_, _ = o.discard()
 	}
+	if o.heard {
+		endBy(by)
+	}
+	o.heard = true
 }
 
 // discard closes the file and removes it. It returns the places where it can still be.
@@ -217,7 +232,9 @@ func (o *output) discard() (left []string, failed error) {
 	if o.file == nil {
 		return nil, nil
 	}
+	checkpoint.Reached("closing", o.path)
 	_ = o.file.Close() // Windows removes no open file
+	checkpoint.Reached("removing", o.path)
 	for _, name := range o.names {
 		if err := removeFile(name); err != nil {
 			left, failed = append(left, name), errors.Join(failed, err)
@@ -249,9 +266,10 @@ func absent(path string) bool {
 // end closes the file, and removes it when it is not complete. It returns cause, the error that ended
 // the run, and adds the place of a private file that it could not remove.
 func (o *output) end(cause error) error {
-	o.stopWatching()
+	defer o.release() // last: a signal must not end the program before the removal is done
 	o.lock.Lock()
 	defer o.lock.Unlock()
+	o.ended = true
 	if o.finished {
 		_ = o.file.Close()
 		o.removeFolder()

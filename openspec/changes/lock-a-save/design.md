@@ -26,8 +26,9 @@ The password is one line of UTF-8 on standard input. At a terminal the engine as
 ## 3. What a person sees
 
 - **Before locking:** "Nobody can open this file without the password. Endstate cannot reset it or look it up. Write it down." The button stays off until the password is typed twice.
-- **After locking:** "The other computer needs Endstate X or newer. Update it first. An older one says that the file is damaged." The result of `lock` says the same.
+- **After locking:** "The other computer needs Endstate X or newer. Update it first. An older one cannot read the file." The result of `lock` says the same.
 - **Wrong password:** "This password does not open the save. Check capital letters and the keyboard language. If you are sure, copy the file again: it may be damaged." A changed key part looks the same. No limit on attempts.
+- **No password:** an empty line or an empty standard input is no wrong password: "No password came in."
 - **Forgotten:** "Without the password this file cannot be opened. If the old computer still works, make a new save there, or use one that Endstate kept there. If you use Endstate Cloud, open the save from there."
 
 `lock` writes only names that end in `.endstate`, so a double click still opens Endstate. The app suggests `<name> (locked).endstate`. A locked file is recognised by its first line, whatever its name.
@@ -74,7 +75,51 @@ The screen says: "The password does not protect the documents on this disk. Anyb
 - **macOS and other disks:** an ordinary file, below a folder of its own that only the person can enter. **Best alternative:** a second program that watches the first and cleans up after a kill. It does not help after a power cut, and it can be killed too.
 - **A place in another folder:** `unlock` removes a leftover only in the folder of its new file. To find others it would need a record of where each run wrote, and such a record says where readable copies are. The texts name the place instead.
 
-**What a script sees:** after the clean-up and the answer, the program ends by the same signal. A shell stops a script or loop only when it sees that, and the next line can be the one that deletes the readable save. SIGQUIT and SIGABRT are the exception: there the system would write the memory to the disk, and the password can be in it. These two end with the usual exit code instead. **Best alternative:** exit code 130 for Ctrl-C. A shell takes it for an ordinary failure and goes on.
+**What a script sees:** after the clean-up and the answer, the program ends by the same signal. A shell stops a script or loop only when it sees that, and the next line can be the one that deletes the readable save. SIGQUIT and SIGABRT are the exception. For them Go prints a long trace of the program, and only with `GOTRACEBACK=crash` the system also writes the memory to the disk, with the password in it. Both are watched from before the question on, and end with the code that a shell shows for them, without a trace. **Best alternative:** exit code 130 for Ctrl-C. A shell takes it for an ordinary failure and goes on.
+
+### What a signal does at each step
+
+One watch hears the signals from before the question until the program ends. It handles one signal after the other, so a signal never comes between two parts of a clean-up. What it does depends only on what the run holds at that moment: a hidden terminal, an unfinished file, or nothing.
+
+From the first signal to the end:
+
+| Step | What it does | A second signal |
+|---|---|---|
+| Hear | The first signal decides how the program ends. | waits |
+| Close | The unfinished file is closed, because Windows removes no open file. | waits |
+| Remove | The file and its folder go. What cannot be removed is remembered. | waits, and has its answer with the first one: a closed window sends two |
+| Answer | `SAVE_STOPPED`, or `SAVE_READABLE_COPY_LEFT` with the places. | ends the program at once: nothing is left to remove, and the place of a file that stays was told before the first byte |
+| End | The program ends by the first signal. | ends it at once |
+
+A run can hang between the removal and the answer, for example in a write to a disk that does not answer. The second signal ends it there. When the removal itself hangs, only a kill ends the program.
+
+Every step and every event, for `lock` and `unlock`. In each cell no readable content stays without its place being told, the password is never visible, the terminal is as before, and the caller learns the truth.
+
+| Step | INT, TERM, HUP, QUIT, ABRT | A second one | TSTP, then CONT | Output closed | Terminal closed | Input at its end |
+|---|---|---|---|---|---|---|
+| Before the question | ends at once by the signal, no answer | the run is over | pauses, goes on | ends by SIGPIPE: nobody sees the question | as HUP | `SAVE_PASSWORD_MISSING` |
+| At the question | shows the terminal again, forgets the half password, ends at once | the run is over | see below | goes on hidden, then as below | as HUP | `SAVE_PASSWORD_MISSING` |
+| After the password | ends at once by the signal, no answer | the run is over | pauses, goes on | the file is complete, ends by SIGPIPE. Where the place must be told, nothing is written | as HUP | no effect: the line was read |
+| Password work | the same | the run is over | the same | the same | as HUP | no effect |
+| Writing | removes the file, `SAVE_STOPPED`, ends by the signal | ends at once after the removal, also without an answer | pauses, goes on | the file is complete, ends by SIGPIPE | as HUP | no effect |
+| Closing, removing, after a failure | the removal goes on, the answer names the failure, ends by the signal | waits like the first | pauses, goes on | the removal goes on, ends by SIGPIPE | as HUP | no effect |
+| Closing, removing, after a signal | this is the second one: the removal goes on, `SAVE_STOPPED`, ends by the first signal | waits like it | the same | the removal goes on, ends by the first signal | as HUP | no effect |
+| Answering | the file is complete and stays, ends at once by the signal, no answer | the run is over | pauses, goes on | the file is complete, ends by SIGPIPE | as HUP | no effect |
+| Ending | the file is complete, the answer is out, ends by the signal | the run is over | pauses, goes on | the answer is out, ends as usual | as HUP | no effect |
+
+QUIT and ABRT end with 131 and 134. A signal that comes during the last look at a failed run can end the program before the answer. The program still ends by the signal then, and nothing is left.
+
+**Ctrl-Z at the question:** the key does nothing there. Endstate says so, throws away what was typed and asks again. A pause would give the terminal to the shell, which shows again what is typed, and after `fg` the first keys can come before Endstate has hidden them again. With the key off there is no such moment, and no other program of a script stops either. The key comes back with the visible letters, by the same single call, on every way out. **Best alternative:** let the key pause and hide the terminal again after `fg`. That stays as the second net for a SIGTSTP from another program: Endstate looks at the terminal fifty times a second, and throws away and asks again when it finds it visible.
+
+**A pipe:** in `endstate unlock … | cat` the same Ctrl-C ends the other program too, and the answer finds no reader. While Endstate holds a file, and after a stop, such a write fails and does not end the program. So the clean-up is complete, and the shell still sees the end by the signal.
+
+**The test** `TestWhatHappensAtEachStep` runs the program at a real terminal and holds it at each step. It covers each of the nine steps with each of fifteen events: the six signals, two of each, and the three closed ends. It runs `lock`, `unlock`, and `unlock` on a disk that needs a name for the file. It does not cover:
+
+- **The time inside a step.** The run is held at its beginning, for example before the work on the password and not in it.
+- **SIGKILL and SIGSTOP at the question.** No program hears them. What was typed until then can come to the shell and be visible there. After SIGSTOP and `fg`, Endstate hides the terminal again and asks again.
+- **A removal that never ends.** Only a kill helps there.
+- **macOS.** The test needs a terminal of Linux. The code is the same, with other calls for the terminal, and needs a look by hand: Ctrl-C, Ctrl-Z and Ctrl-Y at the question, and a closed window.
+- **Windows.** It has no TSTP, QUIT, ABRT or SIGPIPE. Ctrl-C at the question, Ctrl-Break and a closed window need a run there. Windows itself ends a program a few seconds after its window is closed, also during a removal that is slower.
 
 An unfinished file of `lock` is locked. It goes in the same ways, but nobody is told of one.
 

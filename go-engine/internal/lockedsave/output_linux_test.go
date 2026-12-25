@@ -22,10 +22,13 @@ func TestTheUnfinishedFileIsInNoFolder(t *testing.T) {
 		if left := names(t, folder); step != "named" && len(left) != 0 {
 			t.Errorf("%s: %v", step, left)
 		}
-		looks++
+		if step != "work" {
+			looks++
+		}
 	})()
-	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, func(path string) {
+	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, func(path string) error {
 		t.Errorf("the person is told of %s, and nothing can stay", path)
+		return nil
 	})
 	if err != nil || looks != 4 {
 		t.Errorf("%v after %d looks", err, looks)
@@ -61,7 +64,7 @@ func TestADiskThatGivesANamelessFileNoName(t *testing.T) {
 				write(t, out, []byte(late))
 			}
 		})
-		err := Unlock(locked, out, password, anySave, func(path string) { told = append(told, path) })
+		err := Unlock(locked, out, password, anySave, func(path string) error { told = append(told, path); return nil })
 		stop()
 		syncFile = flush
 		if late == "" && filepath.Base(flushed) != unfinished {

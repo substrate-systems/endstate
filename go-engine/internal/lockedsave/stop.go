@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"sync"
 	"sync/atomic"
 )
 
@@ -21,24 +22,49 @@ func EndAsStopped() {
 	}
 }
 
-// watchStop calls stop for the first signal that would end the program, until the returned function
-// runs. A second one ends the program at once, but only when stop has returned: a removal that hangs,
-// for example on a network disk that does not answer, holds the program until then. SIGHUP and SIGINT
-// stay ignored when the program was started so, as with nohup.
-func watchStop(stop func(os.Signal)) (end func()) {
-	came, done := make(chan os.Signal, 1), make(chan struct{})
-	watched := slices.DeleteFunc(slices.Clone(stopSignals), signal.Ignored)
-	if len(watched) == 0 { // Notify would take each signal then
-		return func() {}
-	}
-	signal.Notify(came, watched...)
+// signals answers every signal that would end the program, one after the other. The table "What a
+// signal does at each step" in the design of the change lock-a-save says what holds when.
+var signals struct {
+	start sync.Once
+	lock  sync.Mutex      // held while a signal is answered, and while onEnd changes
+	onEnd func(os.Signal) // nil while a run holds nothing: the program ends at once
+}
+
+// Watch hears the signals until the program ends. It starts before the question, because a password is
+// in the memory from there on, and SIGQUIT and SIGABRT can let the system write the memory to the disk.
+// SIGHUP and SIGINT stay ignored when the program was started so, as with nohup.
+func Watch() { signals.start.Do(answerSignals) }
+
+func answerSignals() {
+	came := make(chan os.Signal, 16)
+	signal.Notify(came, slices.DeleteFunc(slices.Clone(stopSignals), signal.Ignored)...)
 	go func() {
-		select {
-		case by := <-came:
-			stop(by)
-			signal.Stop(came)
-		case <-done:
+		for by := range came {
+			signals.lock.Lock()
+			if signals.onEnd == nil {
+				endBy(by)
+			}
+			signals.onEnd(by)
+			// A second one during the clean-up has its answer with the first: a closed window sends two.
+			for len(came) > 0 {
+				<-came
+			}
+			signals.lock.Unlock()
 		}
 	}()
-	return func() { signal.Stop(came); close(done) }
+}
+
+// holding lets onEnd answer the signals until released runs. A write to an output that nobody reads
+// fails in that time, and after a stop. Else it would end the program before the clean-up or before
+// EndAsStopped. released waits for a signal that is being answered, so do not hold a lock that onEnd takes.
+func holding(onEnd func(os.Signal)) (released func()) {
+	Watch()
+	set := func(onEnd func(os.Signal)) {
+		signals.lock.Lock()
+		defer signals.lock.Unlock()
+		signals.onEnd = onEnd
+		surviveClosedOutput(onEnd != nil || stoppedBy.Load() != nil)
+	}
+	set(onEnd)
+	return func() { set(nil) }
 }

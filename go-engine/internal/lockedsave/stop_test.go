@@ -47,7 +47,10 @@ func TestARunThatIsEnded(t *testing.T) {
 	if os.Getenv("LOCKEDSAVE_KIND") == "lock" {
 		err = lock(from, out, password, lowCost, anySave)
 	} else {
-		err = Unlock(from, out, password, anySave, func(path string) { fmt.Println("\ncan stay at " + path) })
+		err = Unlock(from, out, password, anySave, func(path string) error {
+			_, err := fmt.Println("\ncan stay at " + path)
+			return err
+		})
 	}
 	fmt.Printf("\nended with %v\n", err)
 	EndAsStopped()

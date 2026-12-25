@@ -44,9 +44,11 @@ func TestARunWithoutEnoughMemoryLeavesNoFile(t *testing.T) {
 	}
 	plain := filepath.Join(t.TempDir(), "a.endstate")
 	write(t, plain, []byte("content"))
+	// 192 MiB are not enough for one work, and leave room for the 64 MiB that Go takes at once for
+	// anything small. Else the run can end before the work.
 	for kind, from := range map[string]string{"lock": plain, "unlock": filepath.Join("testdata", "rage-0.13.0.age")} {
 		folder := t.TempDir()
-		output, err := child(t, "LOCKEDSAVE_MORE=64", "LOCKEDSAVE_KIND="+kind, "LOCKEDSAVE_FROM="+from, "LOCKEDSAVE_OUT="+filepath.Join(folder, "out.endstate"))
+		output, err := child(t, "LOCKEDSAVE_MORE=192", "LOCKEDSAVE_KIND="+kind, "LOCKEDSAVE_FROM="+from, "LOCKEDSAVE_OUT="+filepath.Join(folder, "out.endstate"))
 		if err == nil || !bytes.Contains(output, []byte("out of memory")) || !bytes.Contains(output, []byte("scrypt.Key(")) {
 			t.Errorf("%s: %v\n%.600s", kind, err, output)
 		}

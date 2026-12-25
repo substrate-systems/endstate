@@ -80,6 +80,9 @@ func TestAClosedOutputDoesNotEndTheProcess(t *testing.T) {
 // are, because some tests build the engine.
 func runWithOwnHome(m *testing.M) int {
 	for _, name := range []string{"GOCACHE", "GOMODCACHE"} {
+		if os.Getenv(name) != "" {
+			continue // also in a process that a test starts
+		}
 		value, err := exec.Command("go", "env", name).Output()
 		if err != nil {
 			panic(err)

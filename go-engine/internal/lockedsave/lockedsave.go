@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"filippo.io/age"
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -25,20 +26,24 @@ const (
 	MinPasswordLength = 12
 
 	firstLine = "age-encryption.org/v1\n"
-	writeCost = 18 // 2^18, which takes 256 MiB of memory
 	maxCost   = 20 // 2^20, which takes 1 GiB
 )
+
+// writeCost is 2^18, which takes 256 MiB of memory. Only a test changes it.
+var writeCost = 18
 
 var (
 	ErrLocked           = errors.New("the save is locked with a password")
 	ErrNotLocked        = errors.New("the file is not a locked save")
 	ErrPasswordWrong    = errors.New("the password does not open the save, or the file is damaged")
 	ErrPasswordTooShort = errors.New("the password has fewer than 12 characters")
+	ErrNoPassword       = errors.New("no password came in")
 	ErrPasswordText     = errors.New("the password holds characters that are not text")
 	ErrOutputExists     = errors.New("a file with this name exists already")
 	ErrOutputName       = errors.New("the name of a locked save ends in " + Ending)
 	ErrPlainName        = errors.New("the name of an ordinary save ends in " + Ending + " or .zip")
 	ErrStopped          = errors.New("the run was stopped before the new file was complete")
+	ErrNotTold          = errors.New("nobody can be told where a readable copy can stay")
 	ErrCostTooHigh      = errors.New("the file asks for more work on the password than is allowed")
 	// ErrDamaged also stands for a file of the format that no password opens.
 	ErrDamaged = errors.New("the locked save is damaged or incomplete")
@@ -127,6 +132,7 @@ func (password passwordIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
 	if password == "" {
 		return nil, ErrPasswordWrong // the format knows no empty password
 	}
+	checkpoint.Reached("work", "")
 	identity, err := age.NewScryptIdentity(string(password))
 	if err != nil {
 		return nil, err

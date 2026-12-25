@@ -375,8 +375,8 @@ Only `lock` and `unlock` of the engine work with the password (see *Command: `lo
 - MUST say before the locking that nobody can open the file without the password, and that Endstate cannot reset it. A password is always the choice of the person.
 - MUST say that a password on a save does not protect photos and documents beside it.
 - MUST show each place of `detail.paths` of `SAVE_READABLE_COPY_LEFT`: a readable copy of the save can still be there.
-- MUST treat an end without an answer as a lack of memory, and not as a wrong password.
-- MUST end a running `lock` or `unlock` with SIGTERM or a console event where the system has one, so that the engine can remove its unfinished file. After a kill, run `unlock` into the same folder again, or show the place that the engine said on stderr.
+- MUST treat an end without an answer as a lack of memory, and not as a wrong password, unless the app ended the run. In that case the new file is there only when it is complete.
+- MUST end a running `lock` or `unlock` with SIGTERM or a console event where the system has one, so that the engine can remove its unfinished file. After a kill, show the place that the engine said on stderr. Another `unlock` into the same folder removes that file only where the disk has file locks.
 
 ### Backend Bootstrap Consent
 

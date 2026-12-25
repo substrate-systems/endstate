@@ -54,7 +54,7 @@ func canStart(from, out string, wantLocked bool) error {
 	case !locked && wantLocked:
 		return ErrNotLocked
 	}
-	if _, err := os.Stat(filepath.Dir(out)); err != nil {
+	if err := canMakeFile(filepath.Dir(out)); err != nil {
 		return err
 	}
 	return exists(out)
@@ -195,8 +195,8 @@ func (e *LeftError) Unwrap() []error { return []error{e.Cause, e.removal} }
 // can read. check looks whether the content is a save; its error is returned as it is. Nothing is
 // written before the whole file and check have passed. An error after that is a *LeftError when the
 // unfinished file could not be removed. tell hears before the first byte where a readable copy can stay
-// after an end that no program notices. It hears nothing when none can stay.
-func Unlock(from, out, password string, check func(content io.ReaderAt, size int64) error, tell func(path string)) (err error) {
+// after an end that no program notices. It hears nothing when none can stay. Its error ends the run.
+func Unlock(from, out, password string, check func(content io.ReaderAt, size int64) error, tell func(path string) error) (err error) {
 	if !ordinaryName(out) {
 		return ErrPlainName
 	}

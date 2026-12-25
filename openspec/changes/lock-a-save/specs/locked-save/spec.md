@@ -107,6 +107,24 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **THEN** no file was written and the terminal shows again what the person types
 - **AND** a shell script or loop around the command ends too
 
+#### Scenario: Ctrl-Z at the question
+- **WHEN** a person presses Ctrl-Z after a part of the password
+- **THEN** the run does not pause, says so, throws that part away and asks again
+- **AND** nothing that the person types is ever visible
+
+#### Scenario: Paused by another program
+- **WHEN** another program pauses the run at the question, and the person goes on with `fg`
+- **THEN** the terminal shows nothing of what was typed before, and is hidden again
+- **AND** Endstate asks for the whole password again
+
+#### Scenario: No password
+- **WHEN** standard input ends without a line, or the line of `unlock` is empty
+- **THEN** the command fails with `SAVE_PASSWORD_MISSING`, and does not call the password wrong
+
+#### Scenario: A folder that takes no new file
+- **WHEN** the person may not write into the folder of `--out`
+- **THEN** the command fails before it asks for a password, and names another folder as the way out
+
 #### Scenario: Password given as an option
 - **WHEN** a person adds `--password` with a value
 - **THEN** the command fails and does not repeat the value, also not with `--debug-cli`
@@ -152,7 +170,7 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **THEN** it fails with `SAVE_NOT_LOCKED` before it asks for a password
 
 ### Requirement: The unlocked file belongs to the person alone
-On a file system that knows permissions, only the person, and on Windows also the system and its administrators, SHALL be able to read the file that `unlock` writes and its temporary file. The next `unlock` into the same folder SHALL remove a temporary file that an interrupted one left, and no other file.
+On a file system that knows permissions, only the person, and on Windows also the system and its administrators, SHALL be able to read the file that `unlock` writes and its temporary file. On Linux and macOS a disk without file locks cannot say whether a run still uses a temporary file. Everywhere else the next `unlock` into the same folder SHALL remove a temporary file that an interrupted one left, and no other file.
 
 #### Scenario: Another account on the computer
 - **WHEN** `unlock` has written a save into a folder that other accounts can read
@@ -168,7 +186,7 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **AND** the temporary file of an `unlock` that is still running stays
 
 ### Requirement: No end of a run leaves readable content unnoticed
-When a run of `lock` or `unlock` ends in a way that the engine can notice, it SHALL remove its unfinished file and fail with `SAVE_STOPPED`. For a killed run and a power cut, `unlock` SHALL let the system remove the file where the system can do that. Where the file can stay after either of them, `unlock` SHALL say its place before it writes the first byte.
+When a run of `lock` or `unlock` ends in a way that the engine can notice, it SHALL remove its unfinished file and fail with `SAVE_STOPPED`. A further signal SHALL NOT end the program before the removal is complete. For a killed run and a power cut, `unlock` SHALL let the system remove the file where the system can do that. Where the file can stay after either of them, `unlock` SHALL say its place before it writes the first byte, and SHALL write nothing when nobody can read that.
 
 #### Scenario: Ctrl-C or a closed window
 - **WHEN** a person presses Ctrl-C or closes the window while `unlock` writes
@@ -180,13 +198,23 @@ When a run of `lock` or `unlock` ends in a way that the engine can notice, it SH
 - **THEN** `lock` gives its answer, also with `--json`
 - **AND** the shell sees a program that the signal ended, and runs none of the other commands
 
+#### Scenario: A second signal during the removal
+- **WHEN** the removal of the unfinished file is slow and a second signal comes
+- **THEN** no file is left
+- **AND** the run ends by the first signal
+
+#### Scenario: Ctrl-C in a pipe
+- **WHEN** a person presses Ctrl-C in a loop around `endstate unlock … | cat`, and the other program ends first
+- **THEN** no file is left, and the loop ends
+
 #### Scenario: The closed window of a run that ignores it
 - **WHEN** `unlock` was started to ignore the closed window, as with `nohup`, and the window is closed
 - **THEN** the run goes on
 
 #### Scenario: Stopped after the last step
 - **WHEN** the signal comes when the new file has its name
-- **THEN** the run ends with success and the file stays
+- **THEN** the file stays
+- **AND** the run ends with success, or by the signal when that comes after the last look at the file
 
 #### Scenario: Killed on Linux
 - **WHEN** `unlock` is killed while it writes to a disk that knows files without a name
@@ -199,7 +227,7 @@ When a run of `lock` or `unlock` ends in a way that the engine can notice, it SH
 #### Scenario: Killed elsewhere
 - **WHEN** `unlock` is killed while it writes to another disk
 - **THEN** the person has read the place of the unfinished file before
-- **AND** the next `unlock` into the same folder removes it
+- **AND** the next `unlock` into the same folder removes it where the disk knows file locks
 
 ### Requirement: A readable copy that stays is named
 When `unlock` fails after it began to write and cannot remove its file, the error SHALL name each place where a readable copy can still be, beside the reason of the failure. A removal that failed for any reason SHALL count, also when the file was not found.
@@ -266,7 +294,7 @@ Every command that reads the content of a save, except `unlock` and `files`, SHA
 - **AND** the result says that the setup holds no record of the documents
 
 ### Requirement: The person learns the consequences
-Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. At a terminal, `lock` SHALL say the same before it asks. After locking, the app and the result of `lock` SHALL say that the other computer needs an Endstate with the command `unlock`, and that an older one calls the file damaged. The app MAY name the oldest version that has it.
+Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. At a terminal, `lock` SHALL say the same before it asks. After locking, the app and the result of `lock` SHALL say that the other computer needs an Endstate with the command `unlock`, and that an older one cannot read the file. The app MAY name the oldest version that has it.
 
 #### Scenario: Before the password
 - **WHEN** a person chooses to lock a save

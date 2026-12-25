@@ -23,6 +23,9 @@ func onlyThePersonReads(t *testing.T) {
 	defer unix.Umask(unix.Umask(0)) // the system takes no rights away by itself
 	looks := 0
 	defer checkpoint.Observe(func(step, path string) {
+		if step == "work" {
+			return // there is no file yet
+		}
 		looks++
 		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v, %v", step, info, err)
@@ -207,5 +210,21 @@ func TestAFileThatAnotherRunHoldsIsNotUsed(t *testing.T) {
 		if err != nil || len(made) != 3 || made[0] == made[1] || made[1] != made[2] || string(read(t, out)) != "content" {
 			t.Errorf("%s: %v, %v", name, err, made)
 		}
+	}
+}
+
+// The person does not type a password for nothing.
+func TestAFolderThatTakesNoFileIsSeenBeforeThePassword(t *testing.T) {
+	folder := t.TempDir()
+	if err := os.Chmod(folder, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	want := os.ErrPermission
+	if os.Geteuid() == 0 {
+		want = nil // such an account can write everywhere
+	}
+	if err := CanUnlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate")); !errors.Is(err, want) {
+		t.Errorf("%v, want %v", err, want)
 	}
 }

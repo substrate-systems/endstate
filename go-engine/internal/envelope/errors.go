@@ -63,6 +63,7 @@ const (
 	ErrSavePasswordWrong     ErrorCode = "SAVE_PASSWORD_WRONG"      // or the key part of the file is damaged
 	ErrSavePasswordTooShort  ErrorCode = "SAVE_PASSWORD_TOO_SHORT"  // lock wants 12 characters
 	ErrSavePasswordNotText   ErrorCode = "SAVE_PASSWORD_NOT_TEXT"   // it holds what no person types
+	ErrSavePasswordMissing   ErrorCode = "SAVE_PASSWORD_MISSING"    // standard input ended, or the line is empty
 	ErrSavePasswordNotHidden ErrorCode = "SAVE_PASSWORD_NOT_HIDDEN" // the terminal would show it: nothing was asked
 	ErrSaveOutputExists      ErrorCode = "SAVE_OUTPUT_EXISTS"       // lock and unlock replace no file
 	ErrSaveCostTooHigh       ErrorCode = "SAVE_COST_TOO_HIGH"       // refused before the memory is used

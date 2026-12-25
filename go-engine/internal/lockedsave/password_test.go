@@ -21,7 +21,6 @@ func TestThePasswordIsOneLineOfStandardInput(t *testing.T) {
 		" spaces count \n":               " spaces count ",
 		"first line\nsecond line\n":      "first line",
 		"only one return goes\r\r\n":     "only one return goes\r",
-		"":                               "",
 		strings.Repeat("a", 4095) + "\n": strings.Repeat("a", 4095),
 	} {
 		asker := Asker{in: strings.NewReader(in), say: io.Discard}
@@ -31,6 +30,13 @@ func TestThePasswordIsOneLineOfStandardInput(t *testing.T) {
 		asker.in = strings.NewReader(in)
 		if got, err := asker.New(); err != nil || got != want {
 			t.Errorf("new of %.40q: %.40q, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "\n", "\r\n"} {
+		for name, ask := range map[string]func(Asker) (string, error){"new": Asker.New, "existing": Asker.Existing} {
+			if password, err := ask(Asker{in: strings.NewReader(in), say: io.Discard}); password != "" || !errors.Is(err, ErrNoPassword) {
+				t.Errorf("%s of %q: %q, %v", name, in, password, err)
+			}
 		}
 	}
 	if _, err := readLine(strings.NewReader(strings.Repeat("a", 5000))); !errors.Is(err, ErrPasswordText) {
@@ -48,19 +54,28 @@ func TestThePasswordDoesNotWaitForTheEndOfTheInput(t *testing.T) {
 	}
 }
 
+// typing is a terminal at which a person types each of these lines, and then closes it.
+func typing(said *bytes.Buffer, typed *[]string, shown *int) func() (reader, func(), error) {
+	return func() (reader, func(), error) {
+		return func(question string) (string, error) {
+			said.WriteString(question)
+			if len(*typed) == 0 {
+				return "", ErrNoPassword
+			}
+			next := (*typed)[0]
+			*typed = (*typed)[1:]
+			return next, nil
+		}, func() { *shown++ }, nil
+	}
+}
+
 func TestAPersonIsWarnedAndTypesANewPasswordTwice(t *testing.T) {
 	var said bytes.Buffer
 	typed := []string{"short", "four words of mine", "four words of mind", "four words of mine", "four words of mine"}
-	asker := Asker{say: &said, hidden: func() (string, error) {
-		if len(typed) == 0 {
-			return "", io.EOF
-		}
-		next := typed[0]
-		typed = typed[1:]
-		return next, nil
-	}}
+	shown := 0
+	asker := Asker{say: &said, hide: typing(&said, &typed, &shown)}
 	password, err := asker.New()
-	if err != nil || password != "four words of mine" || len(typed) != 0 {
+	if err != nil || password != "four words of mine" || len(typed) != 0 || shown != 1 {
 		t.Fatalf("%q, %v, not asked for: %q", password, err, typed)
 	}
 	text := said.String()
@@ -70,8 +85,12 @@ func TestAPersonIsWarnedAndTypesANewPasswordTwice(t *testing.T) {
 	if strings.Contains(text, "four words of mi") {
 		t.Errorf("the screen shows the password: %q", text)
 	}
-	if _, err := asker.New(); !errors.Is(err, io.EOF) {
-		t.Errorf("a closed terminal: %v", err)
+	if _, err := asker.New(); !errors.Is(err, ErrNoPassword) || shown != 2 {
+		t.Errorf("a closed terminal: %v, and shown %d times", err, shown)
+	}
+	typed = []string{""}
+	if _, err := asker.Existing(); !errors.Is(err, ErrNoPassword) {
+		t.Errorf("only Enter: %v", err)
 	}
 }
 
@@ -101,6 +120,9 @@ func TestTheFilesAreLookedAtBeforeThePassword(t *testing.T) {
 			t.Errorf("%v, want %v", c.got, c.what)
 		}
 	}
+	if left := names(t, folder); len(left) != 3 {
+		t.Errorf("the look leaves %v", left)
+	}
 }
 
 // Backspace can leave a part of a letter behind. The person types again and does not get a password that
@@ -109,11 +131,7 @@ func TestAHalfLetterIsAskedForAgain(t *testing.T) {
 	for name, ask := range map[string]func(Asker) (string, error){"new": Asker.New, "existing": Asker.Existing} {
 		var said bytes.Buffer
 		typed := []string{"four w\xc3rds of mine", "four words of mine", "four w\xc3rds of mine", "four words of mine"}
-		password, err := ask(Asker{say: &said, hidden: func() (string, error) {
-			next := typed[0]
-			typed = typed[1:]
-			return next, nil
-		}})
+		password, err := ask(Asker{say: &said, hide: typing(&said, &typed, new(int))})
 		if err != nil || password != "four words of mine" || !strings.Contains(said.String(), "Backspace") || strings.Contains(said.String(), "rds of") {
 			t.Errorf("%s: %q, %v, %s", name, password, err, said.String())
 		}

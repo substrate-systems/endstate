@@ -32,6 +32,16 @@ func giveNameless(file *os.File, name string) error {
 	return unix.Linkat(unix.AT_FDCWD, pathOf(file), unix.AT_FDCWD, name, unix.AT_SYMLINK_FOLLOW)
 }
 
+// The calls that hideAt needs. noKey stands for a key that does nothing.
+const (
+	getTerminal          = unix.TCGETS
+	setTerminal          = unix.TCSETS
+	setTerminalAndForget = unix.TCSETSF
+	noKey                = 0
+)
+
+var suspendKeys = []int{unix.VSUSP}
+
 // dropAccessList has nothing to do: the mode of a new file limits what its folder passes on.
 func dropAccessList(string) error { return nil }
 

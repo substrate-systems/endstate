@@ -74,6 +74,7 @@ func TestLockAndUnlockASave(t *testing.T) {
 		return result
 	}
 
+	run(runLock, "save.endstate", "none.endstate", "", envelope.ErrSavePasswordMissing)
 	run(runLock, "save.endstate", "short.endstate", "elevenchars", envelope.ErrSavePasswordTooShort)
 	run(runLock, "save.endstate", "mark.endstate", "\ufeff"+inventedPassword, envelope.ErrSavePasswordNotText)
 	run(runLock, "save.endstate", "locked.zip", inventedPassword, envelope.ErrManifestValidationError)
@@ -93,6 +94,7 @@ func TestLockAndUnlockASave(t *testing.T) {
 	run(unlock, "save.endstate", "plain.endstate", inventedPassword, envelope.ErrSaveNotLocked)
 	run(unlock, "locked.endstate", "plain", inventedPassword, envelope.ErrManifestValidationError)
 	run(unlock, "locked.endstate", "save.endstate", inventedPassword, envelope.ErrSaveOutputExists)
+	run(unlock, "locked.endstate", "plain.endstate", "", envelope.ErrSavePasswordMissing)
 	run(unlock, "locked.endstate", "plain.endstate", "Zwölf red ladders 88", envelope.ErrSavePasswordWrong)
 	// The other form of the accented letter, as another system types it.
 	unlocked := run(unlock, "locked.endstate", "plain.endstate", strings.Replace(inventedPassword, "ö", "o\u0308", 1), "")
@@ -154,6 +156,60 @@ func TestADiskErrorSaysNothingAboutTheContent(t *testing.T) {
 		}
 	}
 }
+
+// A person reads what happened and what to do. The words of the system and of the library stand only in the
+// detail.
+func TestAPersonReadsPlainWords(t *testing.T) {
+	technical := errors.New("chacha20poly1305: message authentication failed")
+	refused := &os.PathError{Op: "mkdir", Path: "/disk/.endstate-unlock-0.tmp", Err: os.ErrPermission}
+	for want, err := range map[string]error{
+		"damaged or incomplete": fmt.Errorf("%w: %w", lockedsave.ErrDamaged, technical),
+		"holds no save":         fmt.Errorf("%w: %w", errNoSave, technical),
+		"not allowed to write":  refused,
+		"not allowed to read":   &os.PathError{Op: "open", Path: "/disk/save", Err: os.ErrPermission},
+		"could not be read":     &os.PathError{Op: "read", Path: "/disk/save", Err: technical},
+		"could not be written":  &os.LinkError{Op: "link", Old: "/disk/a", New: "/disk/b", Err: technical},
+		"not allowed to write into the folder of the new file. A readable copy": &lockedsave.LeftError{Paths: []string{"/disk/a"}, Cause: refused},
+	} {
+		got := lockedSaveError(err, "/disk/save")
+		detail, jsonErr := json.Marshal(got.Detail)
+		if jsonErr != nil {
+			t.Fatal(jsonErr)
+		}
+		if text := got.Message + got.Remediation; !strings.Contains(text, want) || strings.Contains(text, "chacha") || strings.Contains(text, "mkdir") || strings.Contains(text, "denied") || got.Remediation == "" {
+			t.Errorf("%v: %q, %q", err, got.Message, got.Remediation)
+		}
+		if !strings.Contains(string(detail), "chacha") && !strings.Contains(string(detail), "permission denied") {
+			t.Errorf("%v: the detail %s holds no reason", err, detail)
+		}
+	}
+	if got := passwordInputError(technical); strings.Contains(got.Message, "chacha") || got.Remediation == "" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestNoPasswordIsNoWrongOne(t *testing.T) {
+	if got := passwordInputError(lockedsave.ErrNoPassword); got.Code != envelope.ErrSavePasswordMissing || !strings.Contains(got.Message, "No password came in") {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestThePlaceOfAReadableCopyIsCleanText(t *testing.T) {
+	var said bytes.Buffer
+	if err := tellAt(&said)("/disk/a\x1b]0;b\x07\nc.tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if text := said.String(); strings.ContainsAny(text, "\x1b\x07") || strings.Count(text, "\n") != 1 || !strings.Contains(text, "/disk/a") {
+		t.Errorf("%q", text)
+	}
+	if err := tellAt(noReader{})("/disk/a"); err == nil {
+		t.Error("nobody reads the place, and that is no error")
+	}
+}
+
+type noReader struct{}
+
+func (noReader) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
 func TestATerminalThatShowsThePasswordGetsAnAdvice(t *testing.T) {
 	if got := passwordInputError(lockedsave.ErrPasswordShown); got.Code != envelope.ErrSavePasswordNotHidden || !strings.Contains(got.Message, "would show") || !strings.Contains(got.Remediation, "winpty") {

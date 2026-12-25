@@ -10,7 +10,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -32,18 +34,28 @@ func (r *LockedSaveResult) String() string {
 
 // RunLock makes a locked copy of the save at from.
 func RunLock(from, out string) (interface{}, *envelope.Error) {
+	lockedsave.Watch()
 	return lockAnswer(runLock(from, out, lockedsave.AskAt(os.Stdin, os.Stderr), manifest.CheckBundle))
 }
 
 // RunUnlock makes an ordinary save of the locked one at from.
 func RunUnlock(from, out string) (interface{}, *envelope.Error) {
-	return lockAnswer(runUnlock(from, out, lockedsave.AskAt(os.Stdin, os.Stderr), manifest.CheckBundle, func(path string) {
-		fmt.Fprintf(os.Stderr, "If this run or the computer is cut off now, a readable copy of the save can stay at %s. Delete it then.\n", path)
-	}))
+	lockedsave.Watch()
+	return lockAnswer(runUnlock(from, out, lockedsave.AskAt(os.Stdin, os.Stderr), manifest.CheckBundle, tellAt(os.Stderr)))
+}
+
+// tellAt says before the first byte, in one line, where a readable copy can stay.
+func tellAt(say io.Writer) func(path string) error {
+	return func(path string) error {
+		path = strings.ReplaceAll(terminal.Clean(path), "\n", "\uFFFD")
+		_, err := fmt.Fprintf(say, "If this run or the computer is cut off now, a readable copy of the save can stay at %s. Delete it then.\n", path)
+		return err
+	}
 }
 
 // lockAnswer gives no data at all beside an error, and not a nil pointer that looks like data.
 func lockAnswer(result *LockedSaveResult, envErr *envelope.Error) (interface{}, *envelope.Error) {
+	checkpoint.Reached("answering", "")
 	if envErr != nil {
 		return nil, envErr
 	}
@@ -84,17 +96,18 @@ func runLock(from, out string, asker lockedsave.Asker, check saveCheck) (*Locked
 	if err != nil {
 		return nil, passwordInputError(err)
 	}
+	checkpoint.Reached("asked", "")
 	if err := lockedsave.Lock(from, out, password, check.marked); err != nil {
 		return nil, lockedSaveError(err, from)
 	}
 	return &LockedSaveResult{
 		LockedSave:   out,
 		ReadableCopy: from,
-		Note:         "Nobody can open the locked save without the password. Endstate cannot reset it or look it up. It protects only this file, and not photos and documents beside it. The readable copy still opens without a password. The other computer needs an Endstate that has the command unlock. Update it first: an older one says that the locked file is damaged.",
+		Note:         "Nobody can open the locked save without the password. Endstate cannot reset it or look it up. It protects only this file, and not photos and documents beside it. The readable copy still opens without a password. The other computer needs an Endstate that has the command unlock. Update it first: an older one cannot read the file.",
 	}, nil
 }
 
-func runUnlock(from, out string, asker lockedsave.Asker, check saveCheck, tell func(path string)) (*LockedSaveResult, *envelope.Error) {
+func runUnlock(from, out string, asker lockedsave.Asker, check saveCheck, tell func(path string) error) (*LockedSaveResult, *envelope.Error) {
 	from, out, envErr := lockPaths("unlock", from, out)
 	if envErr != nil {
 		return nil, envErr
@@ -106,6 +119,7 @@ func runUnlock(from, out string, asker lockedsave.Asker, check saveCheck, tell f
 	if err != nil {
 		return nil, passwordInputError(err)
 	}
+	checkpoint.Reached("asked", "")
 	if err := lockedsave.Unlock(from, out, password, check.marked, tell); err != nil {
 		return nil, lockedSaveError(err, from)
 	}
@@ -136,11 +150,16 @@ func passwordInputError(err error) *envelope.Error {
 	if errors.Is(err, lockedsave.ErrPasswordText) {
 		return lockedSaveError(err, "")
 	}
+	if errors.Is(err, lockedsave.ErrNoPassword) {
+		return envelope.NewError(envelope.ErrSavePasswordMissing, "No password came in.").
+			WithRemediation("Type the password at a terminal, or give it as one line on standard input.")
+	}
 	if errors.Is(err, lockedsave.ErrPasswordShown) {
 		return envelope.NewError(envelope.ErrSavePasswordNotHidden, "This terminal would show the password while you type it.").
 			WithRemediation("Write winpty before the command, or use PowerShell or Windows Terminal.")
 	}
-	return envelope.NewError(envelope.ErrInternalError, "cannot read the password: "+err.Error()).
+	return envelope.NewError(envelope.ErrInternalError, "The password could not be read.").
+		WithDetail(map[string]string{"error": err.Error()}).
 		WithRemediation("Type the password at a terminal, or give it as one line on standard input.")
 }
 
@@ -161,21 +180,31 @@ type readableCopyLeft struct {
 func lockedSaveError(err error, from string) *envelope.Error {
 	var left *lockedsave.LeftError
 	if errors.As(err, &left) {
-		return envelope.NewError(envelope.ErrSaveReadableCopyLeft, err.Error()).
-			WithDetail(readableCopyLeft{Paths: left.Paths, Reason: lockedSaveError(left.Cause, from)}).
+		reason := lockedSaveError(left.Cause, from)
+		return envelope.NewError(envelope.ErrSaveReadableCopyLeft, reason.Message+" A readable copy of the save, or a part of one, can still be at "+strings.Join(left.Paths, " and ")+", because it could not be removed.").
+			WithDetail(readableCopyLeft{Paths: left.Paths, Reason: reason}).
 			WithRemediation("Connect the disk again and delete this file.")
 	}
 	// An error of the disk comes first: it says nothing about the password or the content.
 	var disk *fs.PathError
 	if errors.As(err, &disk) {
 		reads := disk.Path == from
+		detail := map[string]string{"path": disk.Path, "error": err.Error()}
 		switch {
+		case reads && errors.Is(err, fs.ErrPermission):
+			return envelope.NewError(envelope.ErrPermissionDenied, "You are not allowed to read the file "+from+".").
+				WithDetail(detail).
+				WithRemediation("Copy the file to a folder of your own, and use the copy.")
 		case errors.Is(err, fs.ErrPermission):
-			return envelope.NewError(envelope.ErrPermissionDenied, err.Error())
+			return envelope.NewError(envelope.ErrPermissionDenied, "You are not allowed to write into the folder of the new file.").
+				WithDetail(detail).
+				WithRemediation("Choose another folder for --out.")
 		case reads && errors.Is(err, fs.ErrNotExist):
 			return envelope.NewError(envelope.ErrManifestNotFound, "The file does not exist: "+from)
 		case reads:
-			return envelope.NewError(envelope.ErrInternalError, "The file cannot be read: "+err.Error())
+			return envelope.NewError(envelope.ErrInternalError, "The file "+from+" could not be read.").
+				WithDetail(detail).
+				WithRemediation("Check that its disk is connected, and try again.")
 		}
 	}
 	switch {
@@ -184,7 +213,8 @@ func lockedSaveError(err error, from string) *envelope.Error {
 			WithDetail(map[string]string{"path": from, "error": err.Error()}).
 			WithRemediation("Choose a file that endstate capture wrote.")
 	case errors.Is(err, lockedsave.ErrDamaged):
-		return envelope.NewError(envelope.ErrManifestParseError, err.Error()).
+		return envelope.NewError(envelope.ErrManifestParseError, "The locked save is damaged or incomplete.").
+			WithDetail(map[string]string{"path": from, "error": err.Error()}).
 			WithRemediation("Copy the file again from where it came.")
 	case errors.Is(err, lockedsave.ErrLocked):
 		return saveLockedError(from)
@@ -208,6 +238,9 @@ func lockedSaveError(err error, from string) *envelope.Error {
 	case errors.Is(err, lockedsave.ErrPlainName):
 		return envelope.NewError(envelope.ErrManifestValidationError, "The name of an ordinary save ends in "+lockedsave.Ending+" or .zip. Endstate would not read it under another one.").
 			WithRemediation("Add the ending, for example --out my-computer" + lockedsave.Ending)
+	case errors.Is(err, lockedsave.ErrNotTold):
+		return envelope.NewError(envelope.ErrManifestWriteFailed, "Nothing was written, because nobody reads the messages of this run. One of them says where a readable copy can stay.").
+			WithRemediation("Start the command so that its standard error is read.")
 	case errors.Is(err, lockedsave.ErrStopped):
 		return envelope.NewError(envelope.ErrSaveStopped, "This run was stopped before the new file was complete.").
 			WithRemediation("Start it again when you want the file.")
@@ -215,5 +248,7 @@ func lockedSaveError(err error, from string) *envelope.Error {
 		return envelope.NewError(envelope.ErrSaveCostTooHigh, "The file asks for more memory than Endstate allows for a password.").
 			WithRemediation("Use this file only if you know who made it, and open it with the program that made it.")
 	}
-	return envelope.NewError(envelope.ErrManifestWriteFailed, "The new file could not be written: "+err.Error())
+	return envelope.NewError(envelope.ErrManifestWriteFailed, "The new file could not be written.").
+		WithDetail(map[string]string{"error": err.Error()}).
+		WithRemediation("Check that the folder exists and that its disk is connected and has room, or choose another folder for --out.")
 }

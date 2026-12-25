@@ -311,15 +311,15 @@ endstate lock --from my-computer.endstate --out my-computer-locked.endstate
 endstate unlock --from my-computer-locked.endstate --out my-computer.endstate
 ```
 
-Endstate asks for the password and shows nothing while you type. It has at least 12 characters. Take four words that have nothing to do with each other.
+Endstate asks for the password and shows nothing while you type. Ctrl-Z does nothing at this question, and Ctrl-C ends it. It has at least 12 characters. Take four words that have nothing to do with each other.
 
 **Nobody can open the locked file without the password. Endstate cannot reset it or look it up.** Write it down. If you forget it and the old computer still works, make a new save there.
 
 - `lock` leaves your save as it is, and `unlock` the locked file. Delete the readable copy yourself when you no longer need it. Neither command replaces a file that exists.
 - The password protects only the save. Photos and documents beside it on a disk stay readable for anybody who has the disk.
 - `plan`, `apply` and all other commands need the ordinary save, so unlock it first. For a locked one they say `SAVE_LOCKED` and change nothing. `backup push` uploads it as it is.
-- The other computer needs an Endstate that has `unlock`. An older one says that the file is damaged.
-- Ctrl-C or a closed window removes the unfinished file, and Ctrl-C also ends a script around the command. When a run is killed or the power goes during `unlock`, a readable copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. `unlock` tells you the place before it writes, wherever that can happen. Delete that copy, or run `unlock` into the same folder again: that removes it.
+- The other computer needs an Endstate that has `unlock`. An older one cannot read the file.
+- Ctrl-C or a closed window removes the unfinished file, and Ctrl-C also ends a script around the command. When a run is killed or the power goes during `unlock`, a readable copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. `unlock` tells you the place before it writes, wherever that can happen. Delete that copy. Another `unlock` into the same folder also removes it, but not on a disk without file locks, for example some network folders.
 - A script gives the password as one line on standard input. There is no option and no environment variable for it. A pipe in Windows PowerShell 5.1 turns letters outside ASCII into `?`, so use PowerShell 7 or type the password.
 - The terminal of Git Bash cannot hide what you type, so Endstate asks for no password there. Write `winpty` before the command, or use PowerShell.
 - The locked file is an [`age`](https://age-encryption.org/v1) file, so other `age` programs open it with the password too.

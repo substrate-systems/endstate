@@ -12,6 +12,17 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// The calls that hideAt needs. noKey stands for a key that does nothing.
+const (
+	getTerminal          = unix.TIOCGETA
+	setTerminal          = unix.TIOCSETA
+	setTerminalAndForget = unix.TIOCSETAF
+	noKey                = 0xff
+)
+
+// suspendKeys are Ctrl-Z and Ctrl-Y, which stops at the next read.
+var suspendKeys = []int{unix.VSUSP, unix.VDSUSP}
+
 var errAccessList = errors.New("other accounts can read new files in this folder")
 
 // dropAccessList takes away the entries that a new, empty folder got from the one around it. The mode

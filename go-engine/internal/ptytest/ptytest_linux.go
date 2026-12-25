@@ -25,12 +25,13 @@ type Terminal struct {
 	window *os.File
 	ended  chan struct{}
 	err    error
+	before string
 
 	lock   sync.Mutex
 	screen bytes.Buffer
 }
 
-// Start runs command with a new terminal as its input, and as its output where command has none.
+// Start runs command at a new terminal, which is its input and its output where command has none.
 func Start(t *testing.T, command *exec.Cmd) *Terminal {
 	t.Helper()
 	window, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
@@ -50,18 +51,22 @@ func Start(t *testing.T, command *exec.Cmd) *Terminal {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command.Stdin = inside
+	if command.Stdin == nil {
+		command.Stdin = inside
+	}
 	if command.Stdout == nil {
 		command.Stdout = inside
 	}
 	if command.Stderr == nil {
 		command.Stderr = inside
 	}
-	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 3}
+	command.ExtraFiles = []*os.File{inside}
+	terminal := &Terminal{t: t, window: window, ended: make(chan struct{})}
+	terminal.before = terminal.State()
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
-	terminal := &Terminal{t: t, window: window, ended: make(chan struct{})}
 	go terminal.read()
 	go func() {
 		terminal.err = command.Wait()
@@ -121,7 +126,13 @@ func (w *Terminal) WaitFor(text string, times int) {
 // WaitUntilHidden waits until the terminal shows nothing that is typed.
 func (w *Terminal) WaitUntilHidden() {
 	w.t.Helper()
-	for end := time.Now().Add(time.Minute); w.Shows(); time.Sleep(5 * time.Millisecond) {
+	w.WaitUntilHiddenOr(func() bool { return false })
+}
+
+// WaitUntilHiddenOr waits for that or for something else.
+func (w *Terminal) WaitUntilHiddenOr(other func() bool) {
+	w.t.Helper()
+	for end := time.Now().Add(time.Minute); w.Shows() && !other(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			w.t.Fatalf("the terminal still shows what is typed: %s", w.Screen())
 		}
@@ -139,15 +150,37 @@ func (w *Terminal) Type(keys string) {
 // Shows reports whether the terminal shows what a person types.
 func (w *Terminal) Shows() bool {
 	w.t.Helper()
-	shows := false
-	if err := with(w.window, func(fd int) error {
-		state, err := unix.IoctlGetTermios(fd, unix.TCGETS)
-		shows = err == nil && state.Lflag&unix.ECHO != 0
+	return w.state().Lflag&unix.ECHO != 0
+}
+
+// Before is its state before the program started.
+func (w *Terminal) Before() string { return w.before }
+
+// State is the whole state of the terminal, for a comparison.
+func (w *Terminal) State() string {
+	w.t.Helper()
+	return fmt.Sprintf("%+v", *w.state())
+}
+
+func (w *Terminal) state() (state *unix.Termios) {
+	w.t.Helper()
+	if err := with(w.window, func(fd int) (err error) {
+		state, err = unix.IoctlGetTermios(fd, unix.TCGETS)
 		return err
 	}); err != nil {
 		w.t.Fatal(err)
 	}
-	return shows
+	return state
+}
+
+// Ended reports whether the program ended.
+func (w *Terminal) Ended() bool {
+	select {
+	case <-w.ended:
+		return true
+	default:
+		return false
+	}
 }
 
 // Close closes the window while the program runs.

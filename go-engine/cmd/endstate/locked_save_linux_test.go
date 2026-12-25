@@ -20,7 +20,8 @@ import (
 // TestTheProgramItself is the program, for a test that needs it at a terminal.
 func TestTheProgramItself(t *testing.T) {
 	if line := os.Getenv("ENDSTATE_TEST_LINE"); line != "" {
-		if os.Getenv("ENDSTATE_TEST_HOLD") != "" {
+		holdAtSteps()
+		if os.Getenv("ENDSTATE_TEST_UNTIL_GONE") != "" {
 			checkpoint.Observe(func(step, path string) {
 				if step != "written" {
 					return
@@ -92,21 +93,28 @@ func TestAPersonLeavesTheQuestionForThePassword(t *testing.T) {
 	}
 }
 
-// A shell goes on after a program that ends with a code of its own, whatever the code is.
+// A shell goes on after a program that ends with a code of its own, whatever the code is. In a pipe the
+// other program ends by the same Ctrl-C, and nobody reads the answer.
 func TestCtrlCEndsTheScriptToo(t *testing.T) {
 	const password = "Zwölf blue ladders 88"
 	from := inventedSave(t)
 	for name, script := range map[string]string{
 		"the next command": `"$@"; echo goes on`,
 		"a loop":           `for each in 1 2 3; do "$@"; echo goes on; done`,
+		"a pipe":           `for each in 1 2 3; do "$@" | cat; echo goes on; done`,
+		"a log":            `for each in 1 2 3; do "$@" 2>&1 | tee "$0.log"; echo goes on; done`,
+		"a pipe that ends": `set -o pipefail; for each in 1 2 3; do "$@" | cat || exit 7; echo goes on; done`,
 	} {
 		for _, at := range []string{"question", "writing"} {
 			folder := t.TempDir()
 			program := theProgram(t, "lock", "--from", from, "--out", filepath.Join(folder, "locked.endstate"), "--json")
-			command := exec.Command("bash", append([]string{"-c", script, "bash"}, program.Args...)...)
-			command.Env = append(program.Env, "ENDSTATE_TEST_HOLD=1")
+			command := exec.Command("bash", append([]string{"-c", script, filepath.Join(t.TempDir(), "bash")}, program.Args...)...)
+			command.Env = append(program.Env, "ENDSTATE_TEST_UNTIL_GONE=1")
 			var stdout bytes.Buffer
-			command.Stdout = &stdout
+			piped := strings.Contains(script, "|")
+			if !piped {
+				command.Stdout = &stdout
+			}
 			window := ptytest.Start(t, command)
 			window.WaitFor("New password", 1)
 			window.WaitUntilHidden()
@@ -118,12 +126,15 @@ func TestCtrlCEndsTheScriptToo(t *testing.T) {
 				window.WaitFor("holding", 1)
 			}
 			window.Type("\x03")
-			if err := window.Wait(); err == nil || err.Error() != "signal: interrupt" || strings.Contains(stdout.String(), "goes on") {
-				t.Errorf("%s, %s: the shell ends with %v and says %s", name, at, err, stdout.String())
+			if err := window.Wait(); err == nil || err.Error() != "signal: interrupt" || strings.Contains(stdout.String()+window.Screen(), "goes on") {
+				t.Errorf("%s, %s: the shell ends with %v and says %s%s", name, at, err, stdout.String(), window.Screen())
 			}
 			var answer struct{ Error struct{ Code string } }
-			if at == "writing" && (json.Unmarshal(stdout.Bytes(), &answer) != nil || answer.Error.Code != "SAVE_STOPPED") {
+			if at == "writing" && !piped && (json.Unmarshal(stdout.Bytes(), &answer) != nil || answer.Error.Code != "SAVE_STOPPED") {
 				t.Errorf("%s: no answer before the end: %s", name, stdout.String())
+			}
+			if !window.Shows() {
+				t.Errorf("%s, %s: the terminal hides what the person types next", name, at)
 			}
 			if left, err := os.ReadDir(folder); err != nil || len(left) != 0 {
 				t.Errorf("%s, %s: left %v, %v", name, at, left, err)

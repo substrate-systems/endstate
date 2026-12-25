@@ -4,7 +4,6 @@
 package lockedsave
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"errors"
 	"io"
@@ -13,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -248,7 +246,7 @@ func TestContentThatIsNoSave(t *testing.T) {
 func TestThePlaceIsToldBeforeTheContent(t *testing.T) {
 	onADiskThatKeepsNames(t)
 	folder, told := t.TempDir(), 0
-	err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave, func(path string) {
+	err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave, func(path string) error {
 		told++
 		if !strings.HasPrefix(path, filepath.Join(folder, ".endstate-unlock-")) {
 			t.Errorf("told of %s", path)
@@ -256,9 +254,15 @@ func TestThePlaceIsToldBeforeTheContent(t *testing.T) {
 		if info, err := os.Stat(path); err != nil || info.Size() != 0 {
 			t.Errorf("%v, %v", info, err)
 		}
+		return nil
 	})
 	if err != nil || told != 1 {
 		t.Errorf("%v, told %d times", err, told)
+	}
+	folder = t.TempDir()
+	err = Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave, func(string) error { return io.ErrClosedPipe })
+	if left := names(t, folder); !errors.Is(err, ErrNotTold) || len(left) != 0 {
+		t.Errorf("nobody hears of the place: %v, left %v", err, left)
 	}
 }
 
@@ -399,16 +403,32 @@ func anInterruptedRun(t *testing.T) {
 	}
 }
 
-// The content goes through as a stream.
+// The content goes through as a stream. What is held is counted while the content is checked, and before
+// and after it is written, each time without what is no longer in use. So the count does not depend on
+// how fast the computer is.
 func TestALargeSaveNeedsLittleMemory(t *testing.T) {
-	const size, limit = 128 << 20, 64 << 20
-	if os.Getenv("LOCKEDSAVE_LARGE") == "" { // the work on a password in another test would count here
-		if output, err := child(t, "LOCKEDSAVE_LARGE=1"); err != nil || !bytes.Contains(output, []byte("--- PASS")) {
-			t.Errorf("%v\n%s", err, output)
+	const size, limit = 128 << 20, 8 << 20
+	var before, now runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	looks := 0
+	look := func(when string) {
+		looks++
+		runtime.GC()
+		if runtime.ReadMemStats(&now); now.HeapAlloc > before.HeapAlloc+limit {
+			t.Errorf("%s: %d more bytes are held", when, now.HeapAlloc-before.HeapAlloc)
 		}
-		return
 	}
-	debug.SetMemoryLimit(limit / 4) // clears away often, so that the heap shows what is held
+	checked := func(content io.ReaderAt, _ int64) error {
+		look("in the check")
+		runtime.KeepAlive(content)
+		return nil
+	}
+	defer checkpoint.Observe(func(step, _ string) {
+		if step == "opened" || step == "written" {
+			look(step)
+		}
+	})()
 	folder := t.TempDir()
 	path := func(name string) string { return filepath.Join(folder, name) }
 	file, err := os.Create(path("a"))
@@ -418,17 +438,16 @@ func TestALargeSaveNeedsLittleMemory(t *testing.T) {
 	if err := errors.Join(file.Truncate(size), file.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if err := lock(path("a"), path("b.endstate"), password, lowCost, anySave); err != nil {
+	if err := lock(path("a"), path("b.endstate"), password, lowCost, checked); err != nil {
 		t.Fatal(err)
 	}
-	if err := Unlock(path("b.endstate"), path("c.endstate"), password, anySave, nil); err != nil {
+	if err := Unlock(path("b.endstate"), path("c.endstate"), password, checked, nil); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(path("c.endstate")); err != nil || info.Size() != size {
 		t.Errorf("%v, %v", info, err)
 	}
-	var memory runtime.MemStats
-	if runtime.ReadMemStats(&memory); memory.HeapSys > limit {
-		t.Errorf("the heap grew to %d bytes", memory.HeapSys)
+	if looks < 6 {
+		t.Errorf("only %d looks", looks)
 	}
 }

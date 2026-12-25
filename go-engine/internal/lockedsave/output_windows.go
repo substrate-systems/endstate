@@ -4,13 +4,30 @@
 package lockedsave
 
 import (
+	"crypto/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"golang.org/x/sys/windows"
 )
+
+// canMakeFile says before the question for a password why no file can come into folder. Only a try
+// tells. The file is empty, and Windows removes it when it is closed.
+func canMakeFile(folder string) error {
+	path := filepath.Join(folder, ".endstate-try-"+strings.ToLower(rand.Text())+".tmp")
+	made, err := createHeld(path, false, true)
+	if err != nil {
+		return err
+	}
+	err = made.file.Close()
+	if !made.dies {
+		err = os.Remove(path)
+	}
+	return err
+}
 
 // createHeld makes a new file that nobody else can open or remove until it is closed. A private one
 // takes no rights from its folder: only this person, the system and the administrators have any. A

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/commands"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -864,6 +865,7 @@ func main() {
 		}
 	}
 	code := runCLI(os.Args[1:], os.Stdout, os.Stderr)
+	checkpoint.Reached("ending", "")
 	lockedsave.EndAsStopped()
 	os.Exit(code)
 }

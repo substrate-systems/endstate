@@ -17,8 +17,9 @@ import (
 // window is closed. SIGUSR1 and others that end most programs do nothing to one of Go.
 var stopSignals = []os.Signal{unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGQUIT, unix.SIGABRT}
 
-// endBy lets the system end the program with the signal. For SIGQUIT and SIGABRT that is a copy of the
-// memory on the disk, and the password can be in it. So these two end with the code that a shell shows.
+// endBy lets the system end the program with the signal. SIGQUIT and SIGABRT make Go print a long trace,
+// and with GOTRACEBACK=crash the system also writes the memory to the disk, with the password in it. So
+// these two end with the code that a shell shows for them.
 func endBy(by os.Signal) {
 	number := by.(unix.Signal)
 	if number != unix.SIGQUIT && number != unix.SIGABRT {
@@ -27,6 +28,18 @@ func endBy(by os.Signal) {
 		time.Sleep(time.Second) // the signal can come to another thread, a moment later
 	}
 	os.Exit(128 + int(number))
+}
+
+var closedOutput = make(chan os.Signal, 1)
+
+// surviveClosedOutput says whether a write to a pipe without a reader fails, or ends the program with
+// SIGPIPE as usual.
+func surviveClosedOutput(survive bool) {
+	if survive {
+		signal.Notify(closedOutput, unix.SIGPIPE)
+	} else {
+		signal.Reset(unix.SIGPIPE)
+	}
 }
 
 // pipeName matters only on Windows.

@@ -88,13 +88,17 @@ func TestAStopWhileTheFileIsMade(t *testing.T) { onEachDisk(t, aStopWhileTheFile
 
 func aStopWhileTheFileIsMade(t *testing.T) {
 	folder := t.TempDir()
-	target, err := newOutput(filepath.Join(folder, "out.endstate"), "unlock", true, func(path string) {
+	target, err := newOutput(filepath.Join(folder, "out.endstate"), "unlock", true, func(path string) error {
 		t.Errorf("the run goes on and tells of %s", path)
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer checkpoint.Observe(func(step, _ string) {
+		if step == "closing" || step == "removing" {
+			return
+		}
 		if step != "created" {
 			t.Errorf("the run goes on to %q", step)
 		}
