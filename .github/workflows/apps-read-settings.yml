@@ -1,0 +1,94 @@
+name: Apps read their settings files
+
+# Starts real apps on Linux and shows whether they read an invented settings file.
+# See scripts/smoke/apps-read-settings/check.py. It is no required check.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Rows to run, with commas (empty: all)'
+        default: ''
+  push:
+    branches: [test/apps-read-their-settings]
+
+permissions:
+  contents: read
+
+env:
+  CHECK: scripts/smoke/apps-read-settings/check.py
+
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      rows: ${{ steps.rows.outputs.rows }}
+    steps:
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Check the check
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends inotify-tools
+          python3 "$CHECK" control --work "$HOME/proof/control"
+      - id: rows
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          rows="$(python3 "$CHECK" matrix "$ONLY")"
+          echo "rows=$rows" >> "$GITHUB_OUTPUT"
+
+  app:
+    needs: rows
+    name: ${{ matrix.row.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        row: ${{ fromJSON(needs.rows.outputs.rows) }}
+    env:
+      ROW: ${{ matrix.row.id }}
+    steps:
+      - *checkout
+      - name: Install the tools of the check
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends $(python3 "$CHECK" packages "$ROW")
+          # The browser engines in some apps need user namespaces for their own sandbox.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Nix
+        if: matrix.row.nix
+        uses: DeterminateSystems/nix-installer-action@main
+      - name: Install the app
+        run: python3 "$CHECK" install "$ROW"
+      - name: Start the app and look at its files
+        run: dbus-run-session -- python3 "$CHECK" run "$ROW" --work "$HOME/proof/$ROW"
+      - name: Show the result
+        if: always()
+        run: |
+          rm -rf "$HOME/proof/$ROW/runtime"
+          if [ -f "$HOME/proof/$ROW/result.md" ]; then
+            cat "$HOME/proof/$ROW/result.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: result-${{ matrix.row.id }}
+          path: ~/proof/${{ matrix.row.id }}
+          retention-days: 7
+
+  table:
+    needs: app
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: result-*
+          path: results
+      - run: python3 "$CHECK" table results | tee -a "$GITHUB_STEP_SUMMARY"

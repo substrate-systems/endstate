@@ -1,0 +1,148 @@
+# One row for each app. check.py explains the words and runs the rows.
+#
+#   id        the folder below files/ with the invented files
+#   source    flatpak:<app> from Flathub, or nix:<attribute> from the nixpkgs pin of the
+#             engine. nix-unfree:<attribute> allows nonfree software for this app
+#   command   for a Nix package, the program to start
+#   args      what the program gets, optional
+#   window    false for a program without a window, which has to end by itself
+#   title     a regular expression for the window that shows that the app has started
+#   settle    seconds from this window to the keys
+#   keys      arguments for xdotool, one call for each
+#   support   files that only help the app start and that nothing is claimed about
+#   beside    files that are put with the others and get no verdict
+#   marks     for one file, the text that shows that its values are still there after the
+#             end. Without it, that text is "invented"
+#   logs      log files that the app writes
+#   packages  more distribution packages for the questions
+#   see       the evidence for one file, beside the one that every file gets: how is
+#             title, log, ends, ask or ask_running
+
+[[app]]
+id = "bat"
+source = "nix:bat"
+command = "bat"
+args = "--paging=never --color=always @HOME@/sample.txt"
+window = false
+support = ["home/sample.txt"]
+note = "bat reads themes and syntaxes only when somebody runs `bat cache --build`."
+see = [
+  { file = "config/bat/config", how = "log", text = "Unknown theme 'invented'" },
+  { file = "config/bat/themes/invented.tmTheme", how = "ask", ask = "$APP cache --build; $APP --list-themes --color=never", text = "invented", note = "after bat cache --build" },
+  { file = "config/bat/syntaxes/invented.sublime-syntax", how = "ask", ask = "$APP --list-languages", text = "Invented language", note = "after bat cache --build" },
+]
+
+[[app]]
+id = "vscode"
+source = "flatpak:com.visualstudio.code"
+args = "--password-store=basic --disable-gpu"
+title = "Visual Studio Code|invented-title"
+settle = 25
+keys = ["key F7", "sleep 2", "key F8", "sleep 2", "key F9", "sleep 6"]
+see = [
+  { file = "config/Code/User/settings.json", how = "title", text = "invented-title" },
+  { file = "config/Code/User/keybindings.json", how = "title", text = "invented-title Untitled" },
+  { file = "config/Code/User/snippets/plaintext.json", how = "title", text = "invented-snippet" },
+  { file = "config/Code/User/tasks.json", how = "ask", ask = "ls $HOME", text = "invented-task-ran" },
+]
+
+[[app]]
+id = "vscodium"
+source = "flatpak:com.vscodium.codium"
+args = "--password-store=basic --disable-gpu"
+title = "VSCodium|invented-title"
+settle = 25
+keys = ["key F7", "sleep 2", "key F8", "sleep 2", "key F9", "sleep 6"]
+see = [
+  { file = "config/VSCodium/User/settings.json", how = "title", text = "invented-title" },
+  { file = "config/VSCodium/User/keybindings.json", how = "title", text = "invented-title Untitled" },
+  { file = "config/VSCodium/User/snippets/plaintext.json", how = "title", text = "invented-snippet" },
+  { file = "config/VSCodium/User/tasks.json", how = "ask", ask = "ls $HOME", text = "invented-task-ran" },
+]
+
+[[app]]
+id = "cursor"
+source = "nix-unfree:code-cursor"
+command = "cursor"
+args = "--password-store=basic --disable-gpu"
+title = "Cursor|invented-title"
+settle = 30
+keys = ["key F7", "sleep 2", "key F8", "sleep 4"]
+note = "Cursor asks for an account at its first start, and can hold back the keys until then."
+see = [
+  { file = "config/Cursor/User/settings.json", how = "title", text = "invented-title" },
+  { file = "config/Cursor/User/keybindings.json", how = "title", text = "invented-title Untitled" },
+  { file = "config/Cursor/User/snippets/plaintext.json", how = "title", text = "invented-snippet" },
+]
+
+[[app]]
+id = "joplin"
+source = "flatpak:net.cozic.joplin_desktop"
+title = "Joplin"
+settle = 25
+keys = ["key ctrl+shift+F9"]
+logs = ["home/.config/joplin-desktop/log.txt"]
+marks = { "home/.config/joplin-desktop/keymap-desktop.json" = "Ctrl+Shift+F9" }
+see = [
+  { file = "home/.config/joplin-desktop/keymap-desktop.json", how = "log", text = "Loading keymap from file" },
+  { file = "home/.config/joplin-desktop/keymap-desktop.json", how = "ends" },
+  { file = "home/.config/joplin-desktop/plugins/org.example.invented.js", how = "log", text = "org.example.invented" },
+]
+
+[[app]]
+id = "krita"
+source = "flatpak:org.kde.krita"
+args = "--nosplash"
+title = "Krita"
+settle = 60
+keys = ["key ctrl+shift+F9"]
+note = "The resource cache is a database that Krita fills from what it finds in its folders."
+see = [
+  { file = "config/kritashortcutsrc", how = "ends" },
+  { file = "data/krita/palettes/invented.gpl", how = "ask", ask = "sqlite3 $DATA/krita/resourcecache.sqlite \"select filename, name from resources\" | grep -i invented", text = "invented.gpl|Invented palette" },
+  { file = "data/krita/gradients/invented.ggr", how = "ask", ask = "sqlite3 $DATA/krita/resourcecache.sqlite \"select filename, name from resources\" | grep -i invented", text = "invented.ggr" },
+]
+
+[[app]]
+id = "kdenlive"
+source = "flatpak:org.kde.kdenlive"
+args = "--no-welcome"
+title = "Kdenlive"
+settle = 30
+see = [
+  { file = "data/kdenlive/effects/invented_effect.xml", how = "ask", ask = "$APP --setup-report $DATA/report.json; grep -i invented $DATA/report.json", text = "invented_effect", note = "in the list of effects that Kdenlive reports" },
+]
+
+[[app]]
+id = "shotcut"
+source = "flatpak:org.shotcut.Shotcut"
+args = "--noupgrade @HOME@/invented.mlt"
+title = "Shotcut"
+settle = 25
+keys = ["key ctrl+6", "sleep 2", "key f", "sleep 2", "type --delay 100 brightness", "sleep 2", "key Down", "key Return", "sleep 5"]
+support = ["home/invented.mlt", "config/Meltytech/Shotcut.conf"]
+logs = ["data/Meltytech/Shotcut/shotcut-log.txt"]
+note = "Shotcut opens a preset only when a person chooses it, so this run can show no more than that it looks into the folder of the filter."
+see = [
+  { file = "data/Meltytech/Shotcut/profiles/invented", how = "title", text = "1234x568" },
+]
+
+[[app]]
+id = "libreoffice"
+source = "flatpak:org.libreoffice.LibreOffice"
+args = "--writer --norestore --nologo --accept=socket,host=127.0.0.1,port=2002;urp;"
+title = "LibreOffice Writer"
+settle = 20
+keys = ["key Escape", "sleep 1", "key Escape", "sleep 1", "type --delay 150 'invntd '", "sleep 2"]
+packages = ["python3-uno"]
+beside = ["config/libreoffice/4/user/basic/Standard/dialog.xlb"]
+note = "The questions go to the running app through its programming interface."
+see = [
+  { file = "config/libreoffice/4/user/autocorr/acor_en-US.dat", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "document: invented", note = "the typed word was corrected" },
+  { file = "config/libreoffice/4/user/autotext/mytexts.bau", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "autotext: Invented text" },
+  { file = "config/libreoffice/4/user/basic/Standard/Invented.xba", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "basic: invented macro ran" },
+  { file = "config/libreoffice/4/user/Scripts/python/invented.py", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "python: invented script ran" },
+  { file = "config/libreoffice/4/user/config/soffice.cfg/modules/swriter/toolbar/custom_toolbar_invented.xml", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "toolbar: Invented bar" },
+  { file = "config/libreoffice/4/user/config/standard.soc", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "colour: Invented colour" },
+  { file = "config/libreoffice/4/user/wordbook/invented.dic", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "dictionary: invented.dic inventedword" },
+]

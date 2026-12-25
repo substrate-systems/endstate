@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="http://openoffice.org/2000/office" xmlns:text="http://openoffice.org/2000/text" office:version="1.0">
+ <office:body>
+  <text:p>an invented text</text:p>
+ </office:body>
+</office:document-content>

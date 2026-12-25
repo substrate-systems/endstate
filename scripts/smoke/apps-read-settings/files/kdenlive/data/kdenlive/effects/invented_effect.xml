@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<effect tag="brightness" id="invented_effect" type="customVideo">
+  <name>Invented effect</name>
+  <description>An invented effect that changes the brightness</description>
+  <author>nobody</author>
+  <parameter type="animated" name="level" default="1.2" min="0" max="15000" factor="1000">
+    <name>Intensity</name>
+  </parameter>
+</effect>

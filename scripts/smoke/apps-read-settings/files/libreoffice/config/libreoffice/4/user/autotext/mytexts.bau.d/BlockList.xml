@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<block-list:block-list xmlns:block-list="http://openoffice.org/2001/block-list" block-list:list-name="My AutoText">
+ <block-list:block block-list:abbreviated-name="inv" block-list:package-name="inv" block-list:unformatted-text="true" block-list:name="Invented text"/>
+</block-list:block-list>

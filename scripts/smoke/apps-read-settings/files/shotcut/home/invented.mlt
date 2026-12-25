@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mlt LC_NUMERIC="C" producer="main_bin">
+  <producer id="colour0" in="00:00:00.000" out="00:00:03.960">
+    <property name="length">00:00:04.000</property>
+    <property name="eof">pause</property>
+    <property name="resource">#ff12ab56</property>
+    <property name="mlt_service">color</property>
+    <property name="mlt_image_format">rgb</property>
+    <property name="shotcut:caption">invented colour</property>
+  </producer>
+  <playlist id="main_bin">
+    <property name="xml_retain">1</property>
+    <entry producer="colour0" in="00:00:00.000" out="00:00:03.960"/>
+  </playlist>
+</mlt>

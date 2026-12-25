@@ -1,0 +1,10 @@
+%YAML 1.2
+---
+name: Invented language
+file_extensions:
+  - invented
+scope: source.invented
+contexts:
+  main:
+    - match: '#.*$'
+      scope: comment.line.invented

@@ -1,0 +1,11 @@
+{
+  // An invented settings file
+  "window.title": "invented-title ${activeEditorShort}",
+  "workbench.startupEditor": "none",
+  "workbench.tips.enabled": false,
+  "security.workspace.trust.enabled": false,
+  "telemetry.telemetryLevel": "off",
+  "extensions.autoCheckUpdates": false,
+  "chat.disableAIFeatures": true,
+  "update.mode": "none"
+}
