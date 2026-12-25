@@ -1,0 +1,22 @@
+{
+  "wine": {
+    "name": "wine", "version": "11.0",
+    "url": "https://github.com/Kron4ek/Wine-Builds/releases/download/11.0/wine-11.0-amd64-wow64.tar.xz",
+    "sha256": "39574efa1132c3ca0d5c77dd2eddbe4a49cca0d6cc2c290ff4924493a1c40314"
+  },
+  "wine-other": {
+    "name": "wine", "version": "11.23",
+    "url": "https://github.com/Kron4ek/Wine-Builds/releases/download/11.23/wine-11.23-amd64-wow64.tar.xz",
+    "sha256": "9f5cda8a0f5f8ca0e08337fd133952ae49f0eddf9f63a6879ccec47cdfcc294d"
+  },
+  "proton": {
+    "name": "proton", "version": "GE-Proton11-19",
+    "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-19/GE-Proton11-19-x86_64.tar.gz",
+    "sha256": "84f8a906b3bf0597489050ddc709f205ba13668debeb412e26c921675b877f9f"
+  },
+  "proton-other": {
+    "name": "proton", "version": "GE-Proton11-18",
+    "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-18/GE-Proton11-18-x86_64.tar.gz",
+    "sha256": "126ce7ac065fed9a239e1190e518d065db92ddd62ef37adbb07d4c4f77a221ce"
+  }
+}

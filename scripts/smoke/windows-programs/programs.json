@@ -1,0 +1,44 @@
+{
+  "notepad-plus-plus": {
+    "program": "Notepad++", "version": "8.9.9.1",
+    "installer": {
+      "url": "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe",
+      "sha256": "ce3267f5c4e7e42f847e00f4b20234da6150647203033cdde34a69593efc3152",
+      "args": ["/S"]
+    },
+    "folder": "Program Files/Notepad++", "start": "notepad++.exe", "listed": "^Notepad\\+\\+",
+    "older": {
+      "version": "8.9.9",
+      "url": "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9/npp.8.9.9.Installer.x64.exe",
+      "sha256": "a18cfb33d616c8eecda0059604d40bdb9d607fbc4ede857c8be6e41986464367"
+    }
+  },
+  "jpegview": {
+    "program": "JPEGView", "version": "1.3.46",
+    "installer": {
+      "url": "https://github.com/sylikc/jpegview/releases/download/v1.3.46/JPEGView64_en-us_1.3.46.msi",
+      "sha256": "3108a85b5d408fa17027b25454f0ee7e7b450e680dbc1dab68d26d9099e18bf2",
+      "args": ["/qn"]
+    },
+    "folder": "Program Files/JPEGView", "start": "JPEGView.exe", "listed": "^JPEGView",
+    "older": {
+      "version": "1.2.45",
+      "url": "https://github.com/sylikc/jpegview/releases/download/v1.2.45/JPEGView64_en-us_1.2.45.msi",
+      "sha256": "f4da7ec7d82e4f29400a86b60f8330e6cd56654274a6e8bff63e5167c84b4f3e"
+    }
+  },
+  "foobar2000": {
+    "program": "foobar2000", "version": "2.26.5",
+    "installer": {
+      "url": "https://www.foobar2000.org/files/foobar2000-x64_v2.26.5.exe",
+      "sha256": "96a88d75997dc5649e5396d14c314c2462d9df518c00334ba8b39aaaf2bd7d7d",
+      "args": ["/S"]
+    },
+    "folder": "Program Files/foobar2000", "start": "foobar2000.exe", "listed": "^foobar2000",
+    "older": {
+      "version": "2.26.4",
+      "url": "https://www.foobar2000.org/files/foobar2000-x64_v2.26.4.exe",
+      "sha256": "457347f6124a759208e3a24425351c864072be8394b0c8ea55b1efa7b8730d12"
+    }
+  }
+}

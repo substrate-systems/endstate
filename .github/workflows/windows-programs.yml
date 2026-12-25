@@ -1,0 +1,55 @@
+name: Windows programs on Linux
+# A trial by hand on its own branch. It is not part of the checks of the engine.
+on:
+  push:
+    branches: [test/windows-programs-on-linux]
+
+permissions:
+  contents: read
+
+env:
+  TOOLS: /home/runner/tools
+
+jobs:
+  licence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Read the licence before anything is started
+        run: |
+          mkdir -p /tmp/l && cd /tmp/l
+          curl -sSfL -o setup.exe https://updates.fastrawviewer.com/data/FastRawViewer-2.0.11.2088-x64-Setup.exe
+          curl -sSfL -o mac.dmg https://updates.fastrawviewer.com/data/FastRawViewer-2.0.11.2088.dmg
+          sha256sum setup.exe mac.dmg; ls -l; file setup.exe
+          sudo apt-get update -qq
+          sudo apt-get install -yqq p7zip-full innoextract >/dev/null
+          innoextract --list setup.exe | head -5 || true
+          7z x -y -omac mac.dmg >/dev/null || true
+          find mac -iname '*EULA*' -print -exec cat {} \;
+
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [wine, proton]
+        program: [notepad-plus-plus, jpegview, foobar2000]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: scripts/smoke/windows-programs/setup.sh
+      - run: scripts/smoke/windows-programs/session.sh python3 trial.py ${{ matrix.runner }} ${{ matrix.program }} /tmp/out
+      - if: always()
+        run: |
+          rm -f /tmp/out/broken*.exe /tmp/out/broken*.msi
+          { echo '```'; cat /tmp/out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          tail -c 300000 /tmp/out/programs.log > /tmp/out/programs.txt || true
+          rm -f /tmp/out/programs.log
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.runner }}-${{ matrix.program }}
+          path: /tmp/out
+          retention-days: 7
