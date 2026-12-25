@@ -19,9 +19,9 @@
     "uninstallDisplayName": ["^Notepad\\+\\+"]
   },
   
-  "verify": [
-    { "type": "command-exists", "command": "notepad++" }
-  ],
+  // The installer does not put notepad++ on PATH, and every settings file is
+  // optional. The package check of the engine tells whether the app is there.
+  "verify": [],
   
   "restore": [
     {

@@ -87,7 +87,7 @@ func TestInspectLiveCaptureArtifactRejectsHostileSchemaV1Bundles(t *testing.T) {
 		{"verify", func(entries map[string][]byte, _ *liveCaptureArtifactClaims) {
 			var value map[string]any
 			mustJSONUnmarshal(t, entries["manifest.jsonc"], &value)
-			value["verify"].([]any)[0].(map[string]any)["command"] = "foreign"
+			value["verify"] = []any{map[string]any{"type": "command-exists", "command": "foreign"}}
 			entries["manifest.jsonc"] = mustJSON(t, value)
 		}},
 		{"manual app", func(entries map[string][]byte, _ *liveCaptureArtifactClaims) {

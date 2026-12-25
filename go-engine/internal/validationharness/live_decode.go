@@ -210,12 +210,14 @@ func validateLiveVerifyData(raw json.RawMessage, definition LiveDefinition, _ in
 	if err != nil || len(results) != summary.Total {
 		return liveDecodeFailure("verify", "results")
 	}
-	item, err := liveObjectAllowed(results[0], []string{"type", "status"}, []string{"type", "status", "reason", "message"})
+	item, err := liveObjectAllowed(results[0], []string{"type", "id", "ref", "driver", "status"}, []string{"type", "id", "ref", "driver", "name", "status", "version"})
 	if err != nil {
 		return liveDecodeFailure("verify", "results")
 	}
-	var kind, status, reason string
-	if liveString(item["type"], &kind) != nil || liveString(item["status"], &status) != nil || liveOptionalMapString(item, "reason", &reason) != nil || kind != "command-exists" || status != "pass" || reason != "" {
+	var kind, id, ref, driver, status, name, version string
+	if liveString(item["type"], &kind) != nil || liveString(item["id"], &id) != nil || liveString(item["ref"], &ref) != nil || liveString(item["driver"], &driver) != nil || liveString(item["status"], &status) != nil ||
+		liveOptionalMapString(item, "name", &name) != nil || liveOptionalMapString(item, "version", &version) != nil ||
+		kind != "app" || id != liveManifestAppID(definition.WingetRef) || ref != definition.WingetRef || !strings.EqualFold(driver, "winget") || status != "pass" {
 		return liveDecodeFailure("verify", "results")
 	}
 	return nil

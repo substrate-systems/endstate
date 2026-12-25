@@ -96,7 +96,7 @@ func TestLiveDecoderAcceptsProductionCommandEncoders(t *testing.T) {
 	verify, err := envelope.Marshal(envelope.NewSuccess("verify", "verify-production", "1.0", "0.1.0", commands.VerifyResult{
 		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured", Hash: "sha256:fixture"},
 		Summary:  commands.VerifySummary{Total: 1, Pass: 1},
-		Results:  []commands.VerifyItem{{Type: "command-exists", Status: "pass"}},
+		Results:  []commands.VerifyItem{{Type: "app", ID: "notepad++-notepad++", Ref: ref, Driver: "winget", Name: "Notepad++", Status: "pass", Version: "8.7.1"}},
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestLiveDecoderAcceptsProductionRebuildEncoder(t *testing.T) {
 	verify := &commands.VerifyResult{
 		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured", Hash: "sha256:fixture"},
 		Summary:  commands.VerifySummary{Total: 1, Pass: 1},
-		Results:  []commands.VerifyItem{{Type: "command-exists", Status: "pass"}},
+		Results:  []commands.VerifyItem{{Type: "app", ID: "notepad++-notepad++", Ref: ref, Driver: "winget", Name: "Notepad++", Status: "pass", Version: "8.7.1"}},
 	}
 	encoded, err := envelope.Marshal(envelope.NewSuccess("rebuild", "rebuild-production", "1.0", "0.1.0", &commands.RebuildResult{
 		From:               "$ENDSTATE_ROOT/manifests/captured.zip",
@@ -224,7 +224,7 @@ func TestLiveDecoderAcceptsProductionConvergedRebuildEncoder(t *testing.T) {
 	verify := &commands.VerifyResult{
 		Manifest: commands.VerifyManifestRef{Path: "$ENDSTATE_ROOT/manifests/captured.jsonc", Name: "captured", Hash: "sha256:fixture"},
 		Summary:  commands.VerifySummary{Total: 1, Pass: 1},
-		Results:  []commands.VerifyItem{{Type: "command-exists", Status: "pass"}},
+		Results:  []commands.VerifyItem{{Type: "app", ID: "notepad++-notepad++", Ref: ref, Driver: "winget", Name: "Notepad++", Status: "pass", Version: "8.7.1"}},
 	}
 	encoded, err := envelope.Marshal(envelope.NewSuccess("rebuild", "rebuild-production-converged", "1.0", "0.1.0", &commands.RebuildResult{
 		From:               "$ENDSTATE_ROOT/manifests/captured.zip",
@@ -297,8 +297,14 @@ func TestDecodeLiveJourneyFailsClosedOnForgedOrIncompleteLiveProof(t *testing.T)
 		{"already present initial install", func(value *liveJourneyOutputs) {
 			value.InitialApply.Stdout = []byte(strings.Replace(string(value.InitialApply.Stdout), `"success":1,"skipped":0`, `"success":0,"skipped":1`, 1))
 		}},
-		{"verify lacks settings", func(value *liveJourneyOutputs) {
-			value.Verify.Stdout = liveTestEnvelope("verify", "verify-initial", `{"summary":{"total":1,"pass":1,"fail":0,"skipped":0},"results":[{"type":"app","id":"notepad-plus-plus","ref":"Notepad++.Notepad++","driver":"winget","status":"pass","reason":""}]}`)
+		{"verify names another package", func(value *liveJourneyOutputs) {
+			value.Verify.Stdout = []byte(strings.Replace(string(value.Verify.Stdout), `"ref":"Notepad++.Notepad++"`, `"ref":"Foreign.App"`, 1))
+		}},
+		{"verify names another app", func(value *liveJourneyOutputs) {
+			value.Verify.Stdout = []byte(strings.Replace(string(value.Verify.Stdout), `"id":"notepad++-notepad++"`, `"id":"notepad-plus-plus"`, 1))
+		}},
+		{"verify lacks the package check", func(value *liveJourneyOutputs) {
+			value.Verify.Stdout = []byte(strings.Replace(string(value.Verify.Stdout), `{"type":"app","id":"notepad++-notepad++","ref":"Notepad++.Notepad++","driver":"winget","name":"Notepad++","status":"pass","version":"8.7.1"}`, `{"type":"command-exists","status":"pass"}`, 1))
 		}},
 		{"capture has foreign mapping", func(value *liveJourneyOutputs) {
 			value.Capture.Stdout = []byte(strings.Replace(string(value.Capture.Stdout), "shortcuts.xml", "foreign.xml", 1))
@@ -375,7 +381,7 @@ func liveEvents(command, runID string) []byte {
 }
 
 func liveVerifyData() string {
-	return `{"manifest":{"path":"$ENDSTATE_ROOT/manifests/captured.jsonc","name":"captured","hash":"sha256:fixture"},"summary":{"total":1,"pass":1,"fail":0,"skipped":0},"results":[{"type":"command-exists","status":"pass"}]}`
+	return `{"manifest":{"path":"$ENDSTATE_ROOT/manifests/captured.jsonc","name":"captured","hash":"sha256:fixture"},"summary":{"total":1,"pass":1,"fail":0,"skipped":0},"results":[{"type":"app","id":"notepad++-notepad++","ref":"Notepad++.Notepad++","driver":"winget","name":"Notepad++","status":"pass","version":"8.7.1"}]}`
 }
 
 func liveCaptureData() string {

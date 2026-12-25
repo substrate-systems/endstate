@@ -227,7 +227,7 @@ func liveSnapshotSet(definition LiveDefinition, snapshots []liveTargetSnapshot) 
 }
 
 func validateLiveArtifactProjection(definition LiveDefinition, claims liveCaptureArtifactClaims) *Failure {
-	if definition.ModuleID != "apps.notepad-plus-plus" || len(claims.RestoreProjection) != len(definition.Comparator.Mappings)+1 || len(claims.VerifyProjection) != 1 {
+	if definition.ModuleID != "apps.notepad-plus-plus" || len(claims.RestoreProjection) != len(definition.Comparator.Mappings)+1 || len(claims.VerifyProjection) != 0 {
 		return fail(CodeArtifactContract, "capture", "claims", "production schema-v1 projection is incomplete")
 	}
 	remaining := make(map[string]modules.RestoreDef, len(claims.RestoreProjection))
@@ -251,10 +251,6 @@ func validateLiveArtifactProjection(definition LiveDefinition, claims liveCaptur
 	directory, ok := remaining["apps/notepad-plus-plus/userDefineLangs"]
 	if !ok || directory.Target != `%APPDATA%\Notepad++\userDefineLangs` || len(remaining) != 1 {
 		return fail(CodeArtifactContract, "capture", "claims", "Notepad++ directory restore projection differs from production")
-	}
-	verify := claims.VerifyProjection[0]
-	if verify.Type != "command-exists" || verify.Command != "notepad++" || verify.Path != "" || verify.ValueName != "" || verify.ValueType != "" || verify.Data != "" {
-		return fail(CodeArtifactContract, "capture", "claims", "Notepad++ verifier projection differs from production")
 	}
 	return nil
 }
@@ -333,7 +329,7 @@ func validateLiveArtifactManifest(raw []byte, definition LiveDefinition, claims 
 	if err != nil {
 		return fail(CodeArtifactContract, "capture", "manifest", "capture manifest is malformed")
 	}
-	if !liveExactKeySet(fields, "version", "apps", "configModules", "restore", "verify") {
+	if !liveExactKeySet(fields, "version", "apps", "configModules", "restore") {
 		return fail(CodeArtifactContract, "capture", "manifest", "capture manifest has a non-production schema-v1 shape")
 	}
 	var captured manifest.Manifest
@@ -391,26 +387,6 @@ func validateLiveArtifactManifest(raw []byte, definition LiveDefinition, claims 
 			return fail(CodeArtifactContract, "capture", "manifest.restore", "capture restore projection differs from the production definition")
 		}
 		used[matched] = true
-	}
-	rawVerifies, err := liveArray(fields["verify"])
-	if err != nil || len(rawVerifies) != len(claims.VerifyProjection) {
-		return fail(CodeArtifactContract, "capture", "manifest.verify", "capture verifier shape differs from production")
-	}
-	for _, rawVerify := range rawVerifies {
-		if _, err := liveObject(rawVerify, "type", "command"); err != nil {
-			return fail(CodeArtifactContract, "capture", "manifest.verify", "capture verifier shape differs from production")
-		}
-	}
-	for _, expected := range claims.VerifyProjection {
-		matched := 0
-		for _, actual := range captured.Verify {
-			if exactVerifyProjection(actual, expected) {
-				matched++
-			}
-		}
-		if matched != 1 {
-			return fail(CodeArtifactContract, "capture", "manifest.verify", "capture verifier projection differs from the production definition")
-		}
 	}
 	return nil
 }
