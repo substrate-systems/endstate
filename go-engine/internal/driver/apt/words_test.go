@@ -131,16 +131,16 @@ func TestAPTSaysWhyItFailed(t *testing.T) {
 func TestAPTNeedsAnUpdateFirst(t *testing.T) {
 	for name, want := range map[string]error{
 		"update":                 &native.UpdateFirst{Packages: []string{"library"}},
-		"no list":                &native.UpdateFirst{NoList: true},
-		"no candidate, no list":  &native.UpdateFirst{NoList: true},
+		"no list":                &native.UpdateFirst{Missing: []string{"editor", "viewer"}},
+		"no candidate, no list":  &native.UpdateFirst{Missing: []string{"editor", "viewer"}},
 		"no list, no repository": &native.NotFound{Packages: []string{"editor", "viewer"}},
 		"not found":              &native.NotFound{Packages: []string{"editor", "viewer"}},
 		"no candidate":           &native.NotFound{Packages: []string{"editor", "viewer"}},
 		// Each repository has its own list, and the package can be in the one that is not read yet.
-		"vendor not read":                 &native.UpdateFirst{NoList: true},
-		"vendor not read, two more read":  &native.UpdateFirst{NoList: true},
-		"no candidate, vendor not read":   &native.UpdateFirst{NoList: true},
-		"older name, its updates are not": &native.UpdateFirst{NoList: true},
+		"vendor not read":                 &native.UpdateFirst{Missing: []string{"editor", "viewer"}},
+		"vendor not read, two more read":  &native.UpdateFirst{Missing: []string{"editor", "viewer"}},
+		"no candidate, vendor not read":   &native.UpdateFirst{Missing: []string{"editor", "viewer"}},
+		"older name, its updates are not": &native.UpdateFirst{Missing: []string{"editor", "viewer"}},
 		"two more read":                   &native.NotFound{Packages: []string{"editor", "viewer"}},
 		// A package of another architecture keeps it in its name, because it is another package.
 		"update of another architecture": &native.UpdateFirst{Packages: []string{"library:i386"}},
@@ -150,14 +150,15 @@ func TestAPTNeedsAnUpdateFirst(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			names := []string{"editor"}
-			if _, missing := want.(*native.NotFound); missing {
+			update, _ := want.(*native.UpdateFirst)
+			if _, missing := want.(*native.NotFound); missing || update != nil && update.Missing != nil {
 				names = append(names, "viewer")
 			}
 			_, err := ask(t, name, request{Names: names})
 			if err == nil {
 				t.Fatal("native accepted an effect other than a new installation")
 			}
-			var update *native.UpdateFirst
+			update = nil
 			var missing *native.NotFound
 			if isTyped := errors.As(err, &update) || errors.As(err, &missing); isTyped != (want != nil) || want != nil && !reflect.DeepEqual(err, want) {
 				t.Errorf("error: %#v", err)

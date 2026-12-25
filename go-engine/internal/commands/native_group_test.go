@@ -95,7 +95,7 @@ func TestBuildToolsComeFromTheDistribution(t *testing.T) {
 				t.Setenv("ENDSTATE_NIX_PROFILE", "")
 				writeRepoFile(t, home, tc.nix+"/bin/g++", "")
 				if tc.nix == ".local/state/endstate/nix-profile" {
-					installed := &profileRealizer{generations: []map[string]realizer.Element{{"gcc": {Name: "gcc"}}}}
+					installed := &profileRealizer{generations: []map[string]realizer.Element{{"gcc": {Name: "gcc", AttrPath: "gcc"}}}}
 					newRealizerFn = func() (realizer.Realizer, error) { return installed, nil }
 				}
 			}

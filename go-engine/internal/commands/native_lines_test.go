@@ -301,7 +301,7 @@ func TestNativeSaysToUpdateFirst(t *testing.T) {
 		"dnf": {distro.DNF, older, "dnf upgrade --refresh\n"},
 		// apt upgrade holds back what a distribution gives out in steps, so it could not help.
 		"apt":          {distro.APT, older, "apt update\napt install --only-upgrade library libstdc++6\n"},
-		"apt, no list": {distro.APT, &native.UpdateFirst{NoList: true}, "apt update\n"},
+		"apt, no list": {distro.APT, &native.UpdateFirst{Missing: []string{"netbird"}}, "apt update\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			administratorTrusts = func(administratorEngine) bool { return false }

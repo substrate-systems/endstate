@@ -106,7 +106,7 @@ def plan(cache, names, undo):
         if missing:
             # The package can be in a repository whose list APT has not read yet.
             if not all(has_list(repository) for repository in cache._list.list):
-                answer(updateFirst={"noList": True})
+                answer(updateFirst={"missing": missing})
             answer(notFound={"packages": missing})
     for key in names:
         name = package_name(key) if undo else key

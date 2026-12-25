@@ -122,6 +122,7 @@ func TestParseReleaseFindsTheBaseOfARelative(t *testing.T) {
 		"ID=debian\nVERSION_CODENAME=forky":                                                   {Base: "debian"},
 		"ID=ubuntu\nVERSION_ID=26.04\nUBUNTU_CODENAME=any":                                    {Base: "ubuntu", BaseVersion: "26.04"},
 		"ID=example\nID_LIKE=\"ubuntu debian\"\nVERSION_ID=22.3\nUBUNTU_CODENAME=noble":       {Base: "ubuntu"},
+		"ID=example\nID_LIKE=debian\nVERSION_ID=22.3\nUBUNTU_CODENAME=noble":                  {Base: "ubuntu"},
 		"ID=example\nID_LIKE=debian\nVERSION_ID=6\nDEBIAN_CODENAME=bookworm":                  {Base: "debian", BaseVersion: "12"},
 		"ID=example\nID_LIKE=debian\nVERSION_ID=13\nVERSION_CODENAME=trixie":                  {Base: "debian", BaseVersion: "13"},
 		"ID=example\nID_LIKE=debian\nVERSION_ID=6\nVERSION_CODENAME=own-name":                 {Base: "debian"},

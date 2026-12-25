@@ -199,10 +199,10 @@ It SHALL NOT change what native checks before it changes packages.
 - **WHEN** an installation would also move an installed package to a newer version, and removes, replaces and downgrades nothing
 - **THEN** the engine SHALL change no package and SHALL give one line that updates with the package manager and makes the preview again
 - **AND** the APT line SHALL name the packages to update, so that an update given out in steps is not held back
-- **AND** the line SHALL only read the lists of packages when APT does not know a package and has not read the list of every repository
+- **AND** the line SHALL only read the lists of packages when APT does not know a package and has read no list of one of its repositories, and the error SHALL name the missing packages
 
 #### Scenario: No repository has a package
-- **WHEN** the package manager has the list of every repository in its settings and a requested package is in none of them
+- **WHEN** the package manager has read a list of every repository in its settings and a requested package is in none of them
 - **THEN** the engine SHALL name the package and its ref, and SHALL NOT ask for the same preview again
 - **AND** it SHALL give the preview line of the other refs, when there are any
 
@@ -230,6 +230,10 @@ The engine SHALL install a compiler through Nix instead only on a distribution w
 #### Scenario: The person has a compiler already
 - **WHEN** the distribution's build tools are installed, or a compiler from Nix is in the profile of the person or of Endstate
 - **THEN** the plan SHALL report the build tools as present and SHALL NOT put them in the line
+
+#### Scenario: Another package of Endstate's profile has the compiler
+- **WHEN** a package in the profile of Endstate has the compiler, whatever its name or version is
+- **THEN** no run SHALL install a second one, and a prune SHALL keep that package
 
 #### Scenario: Endstate installed a program that something else provides now
 - **WHEN** the setup names a program that is in the profile of Endstate, and the distribution or the person's own profile has it too

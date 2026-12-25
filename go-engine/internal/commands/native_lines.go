@@ -94,7 +94,7 @@ func nativeUpdateFirst(manager distro.Manager, needs *native.UpdateFirst, reques
 	line := "sudo dnf upgrade --refresh"
 	if manager == distro.APT {
 		line = "sudo apt update"
-		if !needs.NoList {
+		if needs.Missing == nil {
 			// "apt upgrade" holds back packages, for example while Ubuntu gives out an update in
 			// steps. Then the same preview would ask for the same update again.
 			line += " && sudo apt install --only-upgrade"

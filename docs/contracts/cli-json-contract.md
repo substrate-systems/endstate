@@ -2397,12 +2397,13 @@ Some installations need an update of the system first. Then `native` stops befor
 |-------|-------------------------|
 | DNF5 would also move an installed package to a newer version | `sudo dnf upgrade --refresh` |
 | APT would also move an installed package to a newer version | `sudo apt update && sudo apt install --only-upgrade <packages>` |
-| APT does not know a package, and has not read the list of every repository yet | `sudo apt update` |
+| APT does not know a package, and has read no list of one of its repositories | `sudo apt update` |
 
 Without an engine that belongs to the administrator, the text has the update and the link to the readme. When the package manager would also remove, replace or downgrade a package, an update does not help, and there is no line.
 The APT line names the packages, because `apt upgrade` can hold one back, for example while Ubuntu gives out an update in steps. APT then counts them as installed by hand, so `apt autoremove` does not remove them later. When the administrator holds one of them, the preview fails and there is no line.
 
-A package that no repository of the system has is a final answer. `error.message` names it with its ref, and `error.remediation` has the preview of the other refs, when there are any. APT gives it only when it has read the list of each repository in its settings, so a repository that was just added asks for `sudo apt update`. A repository that never answers keeps this answer, and the words of the update name it. The lists can be old: they can lack a package that is new in a repository, and then the administrator updates them.
+A package that no repository of the system has is a final answer. `error.message` names it with its ref, and `error.remediation` has the preview of the other refs, when there are any. APT gives it only when it has read a list of each repository in its settings, so a repository that was just added asks for `sudo apt update`. That answer names the missing packages too. A repository that never answers keeps it, and the words of the update name the repository.
+APT does not say that a list lacks something newer. A package that is new in a repository, or a component that was just switched on in a repository that APT knows (for example `universe`), gets the final answer until the administrator runs `sudo apt update`.
 
 Each line starts with `sudo env ENDSTATE_ROOT=<folder>` and names the engine by its whole path. The engine takes the first of these that belongs to the administrator, with its catalogue, and that no other user can change:
 
@@ -2416,7 +2417,7 @@ With `plan --target`, the message has no line, because the line depends on the o
 
 A ref can stand for several packages. `build-essential` is `gcc-c++`, `gcc` and `make` on Fedora, and `build-essential` on Debian and Ubuntu. A package can also have another name there: `moby-engine` is `docker.io` on Ubuntu and Debian 12, and `docker.io` with `docker-cli` on a later Debian. `mapping.native.packages` lists them, and `mapping.native.package` is the first one.
 A relative of Debian or Ubuntu gets the names of the release that it is built on, when its `os-release` has `UBUNTU_CODENAME`, `DEBIAN_CODENAME`, or the name of a Debian release as `VERSION_CODENAME`. Without one of these it gets the names of the newest Debian, or of Ubuntu when `ID_LIKE` has it. These can be wrong on an older relative, and `native` then says which package no repository has.
-`native` asks only for those that are not installed. When the person has the compiler from Nix, installed by Endstate or not, the row is `present` with driver `nix`, and no line names the ref. One that Endstate installed keeps its Nix reference as `ref`, whatever the distribution offers or has.
+`native` asks only for those that are not installed. When the person has the compiler from Nix, installed by Endstate or not, the row is `present` with driver `nix`, and no line names the ref. A package in Endstate's own profile that has the compiler keeps its Nix reference as `ref`, whatever the distribution offers or has. It can be another one than the group's, for example `gcc13`. Nothing installs a second compiler, and a prune keeps this one.
 `native` needs DNF5. A relative of RHEL that has only DNF 4 gets no line, and the Nix package of the group installs in the ordinary apply.
 On openSUSE and Arch the message names the packages to install by hand. On a distribution without an entry in `catalog/native-packages.json`, the Nix package of the group installs in the ordinary apply.
 

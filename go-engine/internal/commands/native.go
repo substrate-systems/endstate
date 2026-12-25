@@ -4,11 +4,14 @@
 package commands
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -34,11 +37,44 @@ var hasDNF5 = func() bool {
 // canReplay reports whether native has a line for this distribution, or none by design.
 func canReplay(release distro.Release) bool { return release.Manager != distro.DNF || hasDNF5() }
 
-// inOwnProfile reports whether the program is in the Nix profile of Endstate. An earlier
-// version installed the compiler there for the build tools of a distribution.
-func inOwnProfile(program string) bool {
-	_, err := os.Stat(filepath.Join(nix.DefaultProfile(), "bin", program))
-	return err == nil
+// ownProvider is the ref of a package in the Nix profile of Endstate that has the program of
+// this group, or empty without one. It is the group's own package (an earlier version installed
+// that one for the build tools of a distribution), or for example another version of it.
+func ownProvider(g *modules.NativeGroup) string {
+	if _, err := os.Stat(filepath.Join(nix.DefaultProfile(), "bin", g.Program)); err != nil {
+		return ""
+	}
+	rz, err := newRealizerFn()
+	if err != nil {
+		return g.Nix
+	}
+	set, err := rz.Current()
+	if err != nil || presentInSet(set, g.Nix) {
+		return g.Nix // the run itself reports a profile that nobody can read
+	}
+	for _, name := range slices.Sorted(maps.Keys(set.Elements)) {
+		if element := set.Elements[name]; hasProgram(element.StorePaths, g.Program) {
+			return cmp.Or(element.RequestedRef, element.DefaultRef, leafAttr(element.AttrPath), name)
+		}
+	}
+	return ""
+}
+
+// hasProgram follows the packages that a package brings into a profile with it, as Nix does.
+func hasProgram(storePaths []string, program string) bool {
+	queue := slices.Clone(storePaths)
+	for i := 0; i < len(queue); i++ {
+		if _, err := os.Stat(filepath.Join(queue[i], "bin", program)); err == nil {
+			return true
+		}
+		more, _ := os.ReadFile(filepath.Join(queue[i], "nix-support", "propagated-user-env-packages"))
+		for _, path := range strings.Fields(string(more)) {
+			if !slices.Contains(queue, path) {
+				queue = append(queue, path)
+			}
+		}
+	}
+	return false
 }
 
 // Resolve native targets together. A slow package service must not prevent
@@ -57,10 +93,16 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 		r := &resolved.Mapped[i]
 		if r.Driver == modules.NativeDriver {
 			// Without a line for the distribution's tools, the ordinary apply installs the program.
-			// One that Endstate installed already stays wanted, or a prune would take it away.
-			if g := data.Group(r.Ref); g != nil && (len(g.Packages[release.Manager]) == 0 || !canReplay(release) || inOwnProfile(g.Program)) {
-				installWithNix(resolved, r, g.Nix)
-				continue
+			// One that is in the profile of Endstate stays wanted, or a prune would take it away.
+			if g := data.Group(r.Ref); g != nil {
+				ref := ownProvider(g)
+				if ref == "" && (len(g.Packages[release.Manager]) == 0 || !canReplay(release)) {
+					ref = g.Nix
+				}
+				if ref != "" {
+					installWithNix(resolved, r, ref)
+					continue
+				}
 			}
 			rows = append(rows, r)
 			continue

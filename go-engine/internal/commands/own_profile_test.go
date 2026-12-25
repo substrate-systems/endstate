@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -23,6 +24,7 @@ import (
 // profileRealizer keeps a Nix profile with its generations, and the programs of it as files.
 type profileRealizer struct {
 	*fakeRealizer
+	store       string // has a folder for each package
 	generations []map[string]realizer.Element
 	active      int
 	removed     []string
@@ -52,9 +54,11 @@ func (p *profileRealizer) activate(generation int) {
 	p.active = generation
 	program := filepath.Join(nix.DefaultProfile(), "bin", "g++")
 	_ = os.Remove(program)
-	if _, ok := p.generations[generation]["gcc"]; ok {
-		_ = os.MkdirAll(filepath.Dir(program), 0o755)
-		_ = os.WriteFile(program, nil, 0o755)
+	for name := range p.generations[generation] {
+		if strings.HasPrefix(name, "gcc") {
+			_ = os.MkdirAll(filepath.Dir(program), 0o755)
+			_ = os.WriteFile(program, nil, 0o755)
+		}
 	}
 }
 
@@ -70,7 +74,19 @@ func (p *profileRealizer) change(edit func(map[string]realizer.Element)) realize
 func (p *profileRealizer) Realize(wanted []realizer.Installable) (realizer.Result, error) {
 	return p.change(func(set map[string]realizer.Element) {
 		for _, one := range wanted {
-			set[leafAttr(one.Ref)] = realizer.Element{Name: leafAttr(one.Ref), AttrPath: leafAttr(one.Ref)}
+			name := leafAttr(one.Ref)
+			folder := filepath.Join(p.store, "example-"+name)
+			if strings.HasPrefix(name, "gcc") {
+				has := folder
+				if name == "gcc-set" { // Nix also puts the packages into a profile that this file names
+					has = filepath.Join(p.store, "example-inner")
+					_ = os.MkdirAll(filepath.Join(folder, "nix-support"), 0o755)
+					_ = os.WriteFile(filepath.Join(folder, "nix-support", "propagated-user-env-packages"), []byte(has+" "+folder+"\n"), 0o644)
+				}
+				_ = os.MkdirAll(filepath.Join(has, "bin"), 0o755)
+				_ = os.WriteFile(filepath.Join(has, "bin", "g++"), nil, 0o755)
+			}
+			set[name] = realizer.Element{Name: name, AttrPath: name, StorePaths: []string{folder}}
 		}
 	}), nil
 }
@@ -92,12 +108,46 @@ func (p *profileRealizer) Rollback(to int) error {
 	return nil
 }
 
-// What Endstate put into its own profile stays wanted, whatever else provides the program now.
-// The compiler came from Nix, and later the distribution, or the person's own profile, has one.
-func TestTheOwnProfileStaysWanted(t *testing.T) {
+// newProfileComputer is a computer with DNF, the real catalogue and an empty profile of Endstate.
+func newProfileComputer(t *testing.T) (*profileRealizer, *fakeHostPackages) {
+	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("the packages of a Linux distribution")
 	}
+	source, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newComputer(t, "linux")
+	root := t.TempDir()
+	for _, folder := range []string{"catalog", "modules"} {
+		if err := os.Symlink(filepath.Join(source, folder), filepath.Join(root, folder)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("ENDSTATE_ROOT", root)
+	t.Setenv("ENDSTATE_NIX_PROFILE", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	profile := &profileRealizer{fakeRealizer: &fakeRealizer{}, store: t.TempDir(), generations: []map[string]realizer.Element{{}}}
+	newRealizerFn = func() (realizer.Realizer, error) { return profile, nil }
+	host := &fakeHostPackages{manager: distro.DNF, installed: map[string]bool{}}
+	newHostPackagesFn = func() hostPackages { return *host }
+	packagekitResolveFn = func(_ context.Context, asked []packagekit.Request) (out []packagekit.Resolution, _ error) {
+		for _, r := range asked {
+			status := packagekit.Available
+			if host.installed[r.Name] {
+				status = packagekit.Installed
+			}
+			out = append(out, packagekit.Resolution{Request: r, Status: status})
+		}
+		return out, nil
+	}
+	return profile, host
+}
+
+// What Endstate put into its own profile stays wanted, whatever else provides the program now.
+// The compiler came from Nix, and later the distribution, or the person's own profile, has one.
+func TestTheOwnProfileStaysWanted(t *testing.T) {
 	type run struct {
 		profile  *profileRealizer
 		manifest string
@@ -216,37 +266,10 @@ func TestTheOwnProfileStaysWanted(t *testing.T) {
 			writeRepoFile(t, home, ".nix-profile/bin/g++", "")
 		},
 	}
-	source, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
 	for answer, change := range answers {
 		for path, check := range paths {
 			t.Run(answer+"/"+path, func(t *testing.T) {
-				newComputer(t, "linux")
-				root := t.TempDir()
-				for _, folder := range []string{"catalog", "modules"} {
-					if err := os.Symlink(filepath.Join(source, folder), filepath.Join(root, folder)); err != nil {
-						t.Fatal(err)
-					}
-				}
-				t.Setenv("ENDSTATE_ROOT", root)
-				t.Setenv("ENDSTATE_NIX_PROFILE", "")
-				t.Setenv("XDG_STATE_HOME", "")
-				profile := &profileRealizer{fakeRealizer: &fakeRealizer{}, generations: []map[string]realizer.Element{{}}}
-				newRealizerFn = func() (realizer.Realizer, error) { return profile, nil }
-				host := &fakeHostPackages{manager: distro.DNF, installed: map[string]bool{}}
-				newHostPackagesFn = func() hostPackages { return *host }
-				packagekitResolveFn = func(_ context.Context, asked []packagekit.Request) (out []packagekit.Resolution, _ error) {
-					for _, r := range asked {
-						status := packagekit.Available
-						if host.installed[r.Name] {
-							status = packagekit.Installed
-						}
-						out = append(out, packagekit.Resolution{Request: r, Status: status})
-					}
-					return out, nil
-				}
+				profile, host := newProfileComputer(t)
 				known := hostReleaseFn
 				hostReleaseFn = func() (distro.Release, error) { return distro.Release{}, distro.ErrUnavailable }
 				apply(t, run{profile: profile, manifest: writeTempManifest(t, `{"version":1,"name":"first","apps":[
@@ -265,5 +288,96 @@ func TestTheOwnProfileStaysWanted(t *testing.T) {
 				kept(t, r)
 			})
 		}
+	}
+}
+
+// A package of the own profile that has the compiler is the build tools, whatever its name is.
+// Nobody gets a second one, and a prune keeps the one that is there.
+func TestAnyCompilerOfTheOwnProfileIsTheBuildTools(t *testing.T) {
+	for name, tc := range map[string]struct {
+		first, declared string // the packages of the first setup, and of the one that chooses the build tools
+		compiler        string
+	}{
+		"the same package":               {"jq gcc ripgrep", "jq", "gcc"},
+		"another package":                {"jq gcc13 ripgrep", "jq gcc13", "gcc13"},
+		"another package, not named now": {"jq gcc13 ripgrep", "jq", "gcc13"},
+		"a package that brings it":       {"jq gcc-set ripgrep", "jq", "gcc-set"},
+		"none":                           {"jq ripgrep", "jq", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			profile, _ := newProfileComputer(t)
+			setup := func(names, more string) string {
+				var apps []string
+				for _, name := range strings.Fields(names) {
+					apps = append(apps, `{"id":"`+name+`","refs":{"linux":"`+name+`"}}`)
+				}
+				return writeTempManifest(t, `{"version":1,"name":"fixture","apps":[`+strings.Join(apps, ",")+`]`+more+`}`)
+			}
+			if _, err := RunApply(ApplyFlags{Manifest: setup(tc.first, "")}); err != nil {
+				t.Fatal(err)
+			}
+			manifest := setup(tc.declared, `,"sourceInventory":{"apt":["build-essential"]}`)
+			choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{"apt:build-essential":{"alternative":"gcc"}}}`)
+			want := map[bool]string{true: "present", false: "skipped"}[tc.compiler != ""]
+			if row := runTargetPlan(t, PlanFlags{Manifest: manifest, Choices: choices}).row("gcc"); row.CurrentStatus != want || tc.compiler != "" && (row.Ref != tc.compiler || row.Driver != "nix") {
+				t.Errorf("plan: %+v", row)
+			}
+			raw, err := RunVerify(VerifyFlags{Manifest: manifest, Choices: choices})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range raw.(*VerifyResult).Results {
+				if item.ID == "gcc" && (item.Status == "pass") != (tc.compiler != "") {
+					t.Errorf("verify: %+v", item)
+				}
+			}
+			for _, step := range []struct {
+				flags ApplyFlags
+				left  string // of the first setup
+			}{
+				{ApplyFlags{}, tc.first},
+				{ApplyFlags{Prune: true, DryRun: true}, tc.first},
+				{ApplyFlags{Prune: true, Confirm: true}, strings.TrimSuffix(tc.first, " ripgrep")},
+			} {
+				step.flags.Manifest, step.flags.Choices = manifest, choices
+				raw, err := RunApply(step.flags)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if step.flags.Prune && !slices.Equal(raw.(*ApplyResult).Pruned, []string{"ripgrep"}) {
+					t.Errorf("%+v: pruned %q", step.flags, raw.(*ApplyResult).Pruned)
+				}
+				set, _ := profile.Current()
+				left := strings.Fields(step.left)
+				slices.Sort(left)
+				if got := slices.Sorted(maps.Keys(set.Elements)); !slices.Equal(got, left) {
+					t.Errorf("%+v: the profile has %q, want %q", step.flags, got, left)
+				}
+			}
+		})
+	}
+}
+
+// The name of an app of another package manager says nothing about the profile of Endstate.
+func TestAPruneIgnoresTheNamesOfOtherPackageManagers(t *testing.T) {
+	_, host := newProfileComputer(t)
+	host.installed["ripgrep"] = true
+	first := writeTempManifest(t, `{"version":1,"name":"first","apps":[{"id":"jq","refs":{"linux":"jq"}},{"id":"old","refs":{"linux":"ripgrep"}}]}`)
+	hostReleaseFn = func() (distro.Release, error) { return distro.Release{}, distro.ErrUnavailable }
+	if _, err := RunApply(ApplyFlags{Manifest: first}); err != nil {
+		t.Fatal(err)
+	}
+	second := writeTempManifest(t, `{"version":1,"name":"second","apps":[{"id":"jq","refs":{"linux":"jq"}},
+		{"id":"search","driver":"flatpak","refs":{"linux":"org.example.ripgrep"},"equivalents":{"dnf":["ripgrep"]}}]}`)
+	raw, err := RunApply(ApplyFlags{Manifest: second, Prune: true, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := raw.(*ApplyResult)
+	if len(result.Actions) != 2 || !slices.ContainsFunc(result.Actions, func(a ApplyAction) bool { return a.ID == "search" && a.Reason == ReasonHostProvided }) {
+		t.Fatalf("the distribution provides the app: %+v", result.Actions)
+	}
+	if !slices.Equal(result.Pruned, []string{"ripgrep"}) {
+		t.Errorf("pruned %q", result.Pruned)
 	}
 }

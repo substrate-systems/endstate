@@ -70,13 +70,15 @@ func Said(manager string, err error, printed []byte) error {
 type UpdateFirst struct {
 	// Packages are on the system and would get a newer version. Native only installs new ones.
 	Packages []string `json:"packages,omitempty"`
-	// NoList means that a package is missing and the list of a repository is not read yet.
-	NoList bool `json:"noList,omitempty"`
+	// Missing are in no list that the package manager has, and it has not read the list of
+	// every repository yet.
+	Missing []string `json:"missing,omitempty"`
 }
 
 func (u *UpdateFirst) Error() string {
-	if u.NoList {
-		return "The package manager has not read the list of every repository yet. " +
+	if u.Missing != nil {
+		return "The lists that the package manager has read do not have " + strings.Join(u.Missing, ", ") +
+			". It has not read the list of every repository yet. " +
 			"When an update does not change that, its words name the repository that does not answer"
 	}
 	return "This installation would also change packages that the system has to a newer version: " +

@@ -66,3 +66,11 @@ func TestSaidKeepsTheEndAndNoSignIn(t *testing.T) {
 		})
 	}
 }
+
+// Without the list of every repository, the person still reads which package is missing.
+func TestAnUpdateFirstNamesTheMissingPackages(t *testing.T) {
+	text := (&UpdateFirst{Missing: []string{"editor", "viewer"}}).Error()
+	if !strings.Contains(text, "editor, viewer") || !strings.Contains(text, "the repository that does not answer") {
+		t.Error(text)
+	}
+}
