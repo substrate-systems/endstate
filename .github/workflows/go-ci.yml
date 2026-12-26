@@ -113,7 +113,7 @@ jobs:
         run: go run ./cmd/endstate-hm-registry --render-typed --registry "$GITHUB_WORKSPACE/catalog/home-manager/registry.jsonc" --probe-timeout 6m
       - name: Upload mapping evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nix-catalog-${{ matrix.system }}
           path: ${{ runner.temp }}/nix-catalog.json
@@ -147,7 +147,7 @@ jobs:
           bash scripts/smoke/linux-distribution.sh "$binary.tar.gz"
       - name: Upload capture evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-no-nix-capture-${{ matrix.runner }}
           path: ${{ runner.temp }}/no-nix-capture.json
@@ -173,7 +173,7 @@ jobs:
           go build -o endstate.exe ./cmd/endstate
           go build -o endstate-validation.exe ./cmd/endstate-validation
       - name: Upload built binaries
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: endstate-windows-binaries
           path: |
@@ -231,7 +231,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Upload shard evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: synthetic-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/endstate-validation-results/shard-${{ matrix.shard }}.json
@@ -266,7 +266,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Upload catalog evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: catalog-matrix
           path: ${{ runner.temp }}/endstate-validation-results/catalog.json
@@ -301,7 +301,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Upload synthetic canary evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notepad-engine-contract
           path: ${{ runner.temp }}/endstate-validation-results/canary.json
@@ -450,7 +450,7 @@ jobs:
           }
       - name: Upload compact aggregate evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-module-matrix-aggregate
           path: ${{ runner.temp }}/endstate-validation-results/aggregate.json
