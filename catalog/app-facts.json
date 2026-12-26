@@ -359,13 +359,13 @@
     },
     {
       "platform": "linux", "id": "mangohud", "what": "Performance overlay",
-      "do": "Add mangohud to the start command of each game.",
+      "do": "Outside Flatpaks, add mangohud to a game's start command. If it fails, undo it.",
       "sources": {"do": "https://raw.githubusercontent.com/flightlessmango/MangoHud/v0.8.4/README.md"}
     },
     {
       "platform": "linux", "id": "mangohud", "from": ["winget:SpecialK.SpecialK"], "what": "Performance overlay",
       "lose": "The HDR tools of Special K stay behind.",
-      "do": "Add mangohud to the start command of each game.",
+      "do": "Outside Flatpaks, add mangohud to a game's start command. If it fails, undo it.",
       "sources": {
         "lose": "https://www.special-k.info/",
         "do": "https://raw.githubusercontent.com/flightlessmango/MangoHud/v0.8.4/README.md"
@@ -374,7 +374,7 @@
     {
       "platform": "linux", "id": "gamescope", "what": "Game display tool",
       "need": "With an NVIDIA card it needs driver 515 or newer.",
-      "do": "Add gamescope to the start command of each game.",
+      "do": "Outside Flatpaks, add gamescope to a game's start command. If it fails, undo it.",
       "sources": {
         "need": "https://raw.githubusercontent.com/ValveSoftware/gamescope/3.17.0/README.md",
         "do": "https://raw.githubusercontent.com/ValveSoftware/gamescope/3.17.0/README.md"
@@ -416,7 +416,7 @@
     {
       "platform": "linux", "id": "minigalaxy", "what": "GOG client",
       "lose": "It shows only your GOG games, not those of other stores.",
-      "do": "Log in again with your GOG account.",
+      "do": "If its version is below 1.4.2, use Heroic instead. Else log in to GOG again.",
       "sources": {
         "lose": "https://www.gog.com/galaxy",
         "do": "https://raw.githubusercontent.com/sharkwouter/minigalaxy/1.4.2/README.md"
@@ -465,7 +465,7 @@
     {
       "platform": "linux", "id": "rclone", "what": "Cloud file tool",
       "need": "You use it by typing commands in a terminal.",
-      "do": "Connect your Google account with rclone config.",
+      "do": "Make your own Google client ID (rclone.org/drive), then run rclone config.",
       "sources": {
         "need": "https://raw.githubusercontent.com/rclone/rclone/v1.76.0/README.md",
         "do": "https://raw.githubusercontent.com/rclone/rclone/v1.76.0/docs/content/drive.md"

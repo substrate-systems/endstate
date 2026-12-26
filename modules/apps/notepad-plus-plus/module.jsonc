@@ -19,9 +19,9 @@
     "uninstallDisplayName": ["^Notepad\\+\\+"]
   },
   
-  "verify": [
-    { "type": "command-exists", "command": "notepad++" }
-  ],
+  // The installer does not put notepad++ on PATH, and every settings file is
+  // optional. The package check of the engine tells whether the app is there.
+  "verify": [],
   
   "restore": [
     {
@@ -90,7 +90,7 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the shortcuts with the macros and the run commands (shortcuts.xml), the languages (langs.xml, userDefineLangs), the colours and fonts (stylers.xml) and the context menu (contextMenu.xml) of Notepad++ from %APPDATA%\\Notepad++. The preferences (config.xml) are not captured, because Notepad++ keeps the searches, the replacements and the folders that a person typed in the same file (FindHistory). Set them again on a new PC, or copy config.xml yourself while Notepad++ is closed. The files exist only after a person changed a setting, so each one is optional. The program folder holds only the defaults and is not captured. The open files (session.xml) and the backups are not captured. A login that you type into a macro or a run command (shortcuts.xml) is saved as it is. Confidence: high - Notepad++ source (Parameters.cpp) and the manual.",
+  "notes": "Captures the shortcuts with the macros and the run commands (shortcuts.xml), the languages (langs.xml, userDefineLangs), the colours and fonts (stylers.xml) and the context menu (contextMenu.xml) of Notepad++ from %APPDATA%\\Notepad++. The preferences (config.xml) are not captured, because Notepad++ keeps the searches, the replacements and the folders that a person typed in the same file (FindHistory). Set them again on a new PC, or copy config.xml yourself while Notepad++ is closed. The files exist only after a person changed a setting, so each one is optional. The program folder holds only the defaults and is not captured. The open files (session.xml) and the backups are not captured. A login that you type into a macro or a run command (shortcuts.xml) is saved as it is. A save made with an earlier version of Endstate still checks for the command notepad++, which the installer does not put on PATH, so verify of that save fails with \"Command not found: notepad++\" until you save again. Confidence: high - Notepad++ source (Parameters.cpp) and the manual.",
   
   "curation": {
     "seed": {

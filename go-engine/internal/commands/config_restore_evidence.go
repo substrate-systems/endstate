@@ -417,11 +417,11 @@ func newNixConfigRestoreEvidenceSource(
 
 func realizerElementForRef(set realizer.Set, ref string) (realizer.Element, bool) {
 	leaf := leafAttr(ref)
-	if element, ok := set.Elements[leaf]; ok {
+	if element, ok := set.Elements[leaf]; ok && realizer.HoldsSelectedOutputs(element, ref) {
 		return element, true
 	}
 	for _, element := range set.Elements {
-		if element.Name == leaf || leafAttr(element.AttrPath) == leaf {
+		if (element.Name == leaf || leafAttr(element.AttrPath) == leaf) && realizer.HoldsSelectedOutputs(element, ref) {
 			return element, true
 		}
 	}

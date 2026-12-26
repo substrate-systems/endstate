@@ -114,8 +114,8 @@ func resolutionPresentation(resolution ConfigResolution) (string, *string) {
 		return "These settings cannot be restored to the selected target.",
 			presentationRemediation("Choose a compatible target version or restore without these settings.")
 	case ResolutionLegacyUnverified:
-		return "These settings predate compatibility checks, so compatibility could not be verified.",
-			presentationRemediation("Review the legacy settings and enable restore only if you trust this backup.")
+		return "The compatibility of these settings could not be verified.",
+			presentationRemediation("Review these settings and enable restore only if you trust this backup.")
 	case ResolutionUnknown:
 		return "Settings compatibility could not be verified.",
 			presentationRemediation("Review the compatibility details or choose another detected target.")

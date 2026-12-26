@@ -44,7 +44,7 @@ func TestRunCaptureValidationPreflightPrecedesIntermediateWriteAndBundleMutation
 }
 
 func TestFinalizeCaptureConfigValidationPreflightPrecedesBundleCallback(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	originalCreate := createCaptureBundleFn
 	createCaptureBundleFn = func(bundle.CaptureBundleRequest) (*bundle.CaptureBundleResult, error) {
 		panic("capture bundle callback reached")
@@ -53,7 +53,7 @@ func TestFinalizeCaptureConfigValidationPreflightPrecedesBundleCallback(t *testi
 
 	_, err := finalizeCaptureConfig(captureConfigFinalizeRequest{
 		Flags: CaptureFlags{}, ManifestPath: fixture.manifestPath,
-		Apps: []manifest.App{{ID: "notepad-plus-plus-validation", Driver: "winget", Source: "winget", Refs: map[string]string{"windows": fixture.catalog["apps.notepad-plus-plus"].Matches.Winget[0]}}},
+		Apps: []manifest.App{{ID: validationSampleID + "-validation", Driver: "winget", Source: "winget", Refs: map[string]string{"windows": fixture.catalog["apps."+validationSampleID].Matches.Winget[0]}}},
 		Prepared: &captureConfigPreparation{
 			Catalog: fixture.catalog, Planning: captureConfigPlanning{Modules: []*modules.Module{}},
 			OutputPath: filepath.Join(fixture.context.Root(), "manifests", "capture.zip"),
@@ -69,10 +69,10 @@ func TestFinalizeCaptureConfigValidationPreflightPrecedesBundleCallback(t *testi
 }
 
 func TestFinalizeCaptureConfigThreadsValidationContextToBundleRequest(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
-	mod := fixture.catalog["apps.notepad-plus-plus"]
+	fixture := commandPreflightFixture(t, validationSampleID)
+	mod := fixture.catalog["apps."+validationSampleID]
 	apps := []manifest.App{{
-		ID: "notepad-plus-plus-validation", Driver: "winget", Source: "winget", Installed: true,
+		ID: validationSampleID + "-validation", Driver: "winget", Source: "winget", Installed: true,
 		Refs: map[string]string{"windows": mod.Matches.Winget[0]},
 	}}
 	prepared := &captureConfigPreparation{
@@ -102,10 +102,10 @@ func TestFinalizeCaptureConfigThreadsValidationContextToBundleRequest(t *testing
 }
 
 func TestFinalizeCaptureConfigRecordsBundleIsolationInSharedSession(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
-	mod := fixture.catalog["apps.notepad-plus-plus"]
+	fixture := commandPreflightFixture(t, validationSampleID)
+	mod := fixture.catalog["apps."+validationSampleID]
 	apps := []manifest.App{{
-		ID: "notepad-plus-plus-validation", Driver: "winget", Source: "winget", Installed: true,
+		ID: validationSampleID + "-validation", Driver: "winget", Source: "winget", Installed: true,
 		Refs: map[string]string{"windows": mod.Matches.Winget[0]},
 	}}
 	prepared := &captureConfigPreparation{
@@ -135,7 +135,7 @@ func TestFinalizeCaptureConfigRecordsBundleIsolationInSharedSession(t *testing.T
 func TestRunCaptureValidationRejectsEscapedDurablePathsBeforeWriting(t *testing.T) {
 	for _, coordinate := range []string{"output", "update"} {
 		t.Run(coordinate, func(t *testing.T) {
-			fixture := commandPreflightFixture(t, "notepad-plus-plus")
+			fixture := commandPreflightFixture(t, validationSampleID)
 			escaped := filepath.Join(filepath.Dir(fixture.context.Root()), filepath.Base(fixture.context.Root())+"-escaped.jsonc")
 			t.Cleanup(func() { _ = os.Remove(escaped) })
 			flags := CaptureFlags{Out: filepath.Join(fixture.context.Root(), "manifests", "safe.jsonc")}
@@ -158,7 +158,7 @@ func TestRunCaptureValidationRejectsEscapedDurablePathsBeforeWriting(t *testing.
 }
 
 func TestRunCaptureSanitizeValidationGatePrecedesManifestWrite(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	_ = fixture.session.recordIsolationFinding("test.coordinate", "test-target", isolationReasonUnsafePath)
 	output := filepath.Join(fixture.context.Root(), "manifests", "sanitized.jsonc")
 
@@ -181,7 +181,7 @@ func TestRunApplyValidationPreflightPrecedesRealizerAndDriverResolution(t *testi
 }
 
 func TestRunApplyValidationAllowsExactMatchedProductionModule(t *testing.T) {
-	fixture := commandPreflightFixtureWithState(t, "notepad-plus-plus", "absent")
+	fixture := commandPreflightFixtureWithState(t, validationSampleID, "absent")
 	originalLoad := loadModuleCatalogFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) { return fixture.catalog, nil }
 	t.Cleanup(func() { loadModuleCatalogFn = originalLoad })
@@ -193,7 +193,7 @@ func TestRunApplyValidationAllowsExactMatchedProductionModule(t *testing.T) {
 }
 
 func TestRunApplyValidationRejectsEscapedExportBeforeMutation(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	originalLoad, originalRealizer := loadModuleCatalogFn, newRealizerFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) { return fixture.catalog, nil }
 	newRealizerFn = func() (realizer.Realizer, error) { panic("apply realizer reached") }
@@ -219,7 +219,7 @@ func TestRunRebuildValidationPreflightPrecedesNestedMutation(t *testing.T) {
 }
 
 func TestRunRebuildValidationRejectsEscapedInputBeforeOpening(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	escaped := filepath.Join(filepath.Dir(fixture.context.Root()), filepath.Base(fixture.context.Root())+"-missing.jsonc")
 
 	_, commandErr := RunRebuild(RebuildFlags{From: escaped, NoRestore: true})
@@ -227,7 +227,7 @@ func TestRunRebuildValidationRejectsEscapedInputBeforeOpening(t *testing.T) {
 }
 
 func TestRunRebuildValidationUsesOwnedBundleExtractionAdapter(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	originalExtract := extractRebuildBundleFn
 	originalValidationExtract := extractRebuildBundleWithValidationFn
 	originalRemove := removeRebuildBundleWithValidationFn
@@ -266,7 +266,7 @@ func TestRunRebuildValidationUsesOwnedBundleExtractionAdapter(t *testing.T) {
 }
 
 func TestRunRebuildValidationMapsExtractionBudgetToIsolation(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	originalValidationExtract := extractRebuildBundleWithValidationFn
 	extractRebuildBundleWithValidationFn = func(string, *validationmode.Context) (string, error) {
 		return "", fmt.Errorf("%w: expanded bundle limit", validationmode.ErrGuardBudget)
@@ -287,7 +287,7 @@ func TestRunRebuildValidationMapsExtractionBudgetToIsolation(t *testing.T) {
 }
 
 func TestRunRebuildValidationKeepsMissingBundleAsOrdinaryNotFound(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	bundlePath := filepath.Join(fixture.context.Root(), "manifests", "missing.zip")
 
 	_, commandErr := RunRebuild(RebuildFlags{From: bundlePath, NoRestore: true})
@@ -300,7 +300,7 @@ func TestRunRebuildValidationKeepsMissingBundleAsOrdinaryNotFound(t *testing.T) 
 }
 
 func TestRunRebuildValidationKeepsLiveBundleConfirmationGateBeforeRefusal(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	originalExtract := extractRebuildBundleFn
 	originalValidationExtract := extractRebuildBundleWithValidationFn
 	extractRebuildBundleFn = func(string) (string, error) { panic("bundle extraction reached") }
@@ -324,8 +324,8 @@ func TestRunRebuildValidationKeepsLiveBundleConfirmationGateBeforeRefusal(t *tes
 }
 
 func TestRunRebuildValidationRepreflightsReloadedModuleBeforeVerify(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
-	unsafeModule := validationUnsafeModuleClone(t, fixture.catalog["apps.notepad-plus-plus"])
+	fixture := commandPreflightFixture(t, validationSampleID)
+	unsafeModule := validationUnsafeModuleClone(t, fixture.catalog["apps."+validationSampleID])
 	originalLoad, originalRealizer := loadModuleCatalogFn, newRealizerFn
 	catalogLoads := 0
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) {
@@ -364,7 +364,7 @@ func TestRunVerifyValidationPreflightPrecedesRealizerAndVerifier(t *testing.T) {
 }
 
 func TestRunVerifyValidationPreflightsExactMatchedProductionModuleAndKeepsAssertionFailureOrdinary(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
+	fixture := commandPreflightFixture(t, validationSampleID)
 	originalLoad := loadModuleCatalogFn
 	loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) { return fixture.catalog, nil }
 	t.Cleanup(func() { loadModuleCatalogFn = originalLoad })
@@ -372,6 +372,9 @@ func TestRunVerifyValidationPreflightsExactMatchedProductionModuleAndKeepsAssert
 	data, commandErr := RunVerify(VerifyFlags{Manifest: fixture.manifestPath})
 	if commandErr != nil || data == nil {
 		t.Fatalf("valid production-module verify = (%T, %v)", data, commandErr)
+	}
+	if summary := data.(*VerifyResult).Summary; summary.Fail != 1 {
+		t.Fatalf("summary = %+v, want the check of the module to fail", summary)
 	}
 	if isolationErr := fixture.session.IsolationError(); isolationErr != nil {
 		t.Fatalf("ordinary failed assertion was mislabeled as isolation: %v", isolationErr)
@@ -404,8 +407,8 @@ func commandPreflightFixture(t *testing.T, shortID string) commandPreflightTestF
 }
 
 func TestValidationDriverModuleOwnershipDoesNotOverridePackageDriver(t *testing.T) {
-	fixture := commandPreflightFixture(t, "notepad-plus-plus")
-	mod := fixture.catalog["apps.notepad-plus-plus"]
+	fixture := commandPreflightFixture(t, validationSampleID)
+	mod := fixture.catalog["apps."+validationSampleID]
 	if matched, configMap, packageMap, applicable := validationDriverModuleOwnership(fixture.catalog, manifestForValidationModule(mod)); applicable || matched != nil || configMap != nil || packageMap != nil {
 		t.Fatalf("package-backed ownership = applicable=%v modules=%+v config=%+v package=%+v", applicable, matched, configMap, packageMap)
 	}
@@ -419,18 +422,18 @@ func TestValidationDriverModuleOwnershipRequiresExactAuthority(t *testing.T) {
 		legacyConfigLanes []manifest.LegacyConfigLane
 		matched           bool
 	}{
-		{name: "exact legacy", configModules: []string{"apps.notepad-plus-plus"}, matched: true},
-		{name: "exact pure v2", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus"}}, matched: true},
-		{name: "multiple pure v2 captures", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus"}, {ModuleID: "apps.notepad-plus-plus"}}, matched: true},
-		{name: "migration-shaped pure v2", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus", ConfigSetID: "settings", SourceGeneration: "g1"}}, matched: true},
+		{name: "exact legacy", configModules: []string{"apps." + validationSampleID}, matched: true},
+		{name: "exact pure v2", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID}}, matched: true},
+		{name: "multiple pure v2 captures", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID}, {ModuleID: "apps." + validationSampleID}}, matched: true},
+		{name: "migration-shaped pure v2", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID, ConfigSetID: "settings", SourceGeneration: "g1"}}, matched: true},
 		{name: "neither"},
 		{name: "foreign legacy", configModules: []string{"apps.foreign"}},
-		{name: "extra legacy", configModules: []string{"apps.notepad-plus-plus", "apps.foreign"}},
-		{name: "both provenance families", configModules: []string{"apps.notepad-plus-plus"}, configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus"}}},
-		{name: "pure v2 with legacy lane", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus"}}, legacyConfigLanes: []manifest.LegacyConfigLane{{ModuleID: "apps.notepad-plus-plus"}}},
+		{name: "extra legacy", configModules: []string{"apps." + validationSampleID, "apps.foreign"}},
+		{name: "both provenance families", configModules: []string{"apps." + validationSampleID}, configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID}}},
+		{name: "pure v2 with legacy lane", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID}}, legacyConfigLanes: []manifest.LegacyConfigLane{{ModuleID: "apps." + validationSampleID}}},
 		{name: "pure v2 empty module", configCaptures: []manifest.ConfigCapture{{}}},
 		{name: "pure v2 foreign module", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.foreign"}}},
-		{name: "pure v2 mixed modules", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus"}, {ModuleID: "apps.foreign"}}},
+		{name: "pure v2 mixed modules", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID}, {ModuleID: "apps.foreign"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -447,7 +450,7 @@ func TestValidationDriverModuleOwnershipRequiresExactAuthority(t *testing.T) {
 				t.Fatal("validation driver did not claim manifest authority")
 			}
 			if tc.matched {
-				if len(matched) != 1 || matched[0].ID != "apps.notepad-plus-plus" || configMap["notepad-plus-plus"] != "apps.notepad-plus-plus" || len(packageMap) != 0 {
+				if len(matched) != 1 || matched[0].ID != "apps."+validationSampleID || configMap[validationSampleID] != "apps."+validationSampleID || len(packageMap) != 0 {
 					t.Fatalf("exact authority ownership = modules=%+v config=%+v package=%+v", matched, configMap, packageMap)
 				}
 				return
@@ -467,20 +470,20 @@ func TestValidationDriverModuleOwnershipBindsVersionByProvenanceFamily(t *testin
 		appVersion     string
 		matched        bool
 	}{
-		{name: "legacy exact version", configModules: []string{"apps.notepad-plus-plus"}, appVersion: "7", matched: true},
-		{name: "legacy unpinned version", configModules: []string{"apps.notepad-plus-plus"}},
-		{name: "pure v2 unpinned version", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus"}}, matched: true},
-		{name: "pure v2 pinned descriptor version", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus"}}, appVersion: "7"},
-		{name: "pure v2 foreign version", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps.notepad-plus-plus"}}, appVersion: "8"},
+		{name: "legacy exact version", configModules: []string{"apps." + validationSampleID}, appVersion: "7", matched: true},
+		{name: "legacy unpinned version", configModules: []string{"apps." + validationSampleID}},
+		{name: "pure v2 unpinned version", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID}}, matched: true},
+		{name: "pure v2 pinned descriptor version", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID}}, appVersion: "7"},
+		{name: "pure v2 foreign version", configCaptures: []manifest.ConfigCapture{{ModuleID: "apps." + validationSampleID}}, appVersion: "8"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := validationDriverCommandFixtureWithInventoryVersion(t, tc.configModules, "7")
-			mod := fixture.catalog["apps.notepad-plus-plus"]
+			mod := fixture.catalog["apps."+validationSampleID]
 			mf := manifestForValidationModule(mod)
 			mf.Apps = []manifest.App{{
-				ID: "notepad-plus-plus", Driver: "validation", DisplayName: mod.DisplayName,
-				Version: tc.appVersion, Refs: map[string]string{"windows": "notepad-plus-plus"},
+				ID: validationSampleID, Driver: "validation", DisplayName: mod.DisplayName,
+				Version: tc.appVersion, Refs: map[string]string{"windows": validationSampleID},
 			}}
 			mf.ConfigModules = append([]string(nil), tc.configModules...)
 			mf.ConfigCaptures = append([]manifest.ConfigCapture(nil), tc.configCaptures...)
@@ -498,12 +501,16 @@ func TestValidationDriverModuleOwnershipBindsVersionByProvenanceFamily(t *testin
 
 func commandPreflightFixtureWithState(t *testing.T, shortID, initialState string) commandPreflightTestFixture {
 	t.Helper()
-	mod := loadValidationProductionModule(t, shortID)
+	mod := validationSampleModule(t)
+	if shortID != validationSampleID {
+		mod = loadValidationProductionModule(t, shortID)
+	}
 	if len(mod.Matches.Winget) == 0 {
 		t.Fatalf("production module %s has no winget identity", mod.ID)
 	}
 	appID := shortID + "-validation"
-	context := validationContext(t, validationmode.Inventory{
+	// The sample is always the active module, so a run with a shipped one is refused.
+	context := validationContextFor(t, "apps."+validationSampleID, validationmode.Inventory{
 		AppID: appID, Driver: "winget", Ref: mod.Matches.Winget[0], Source: "winget",
 		DisplayName: mod.DisplayName, InitialState: initialState,
 	})

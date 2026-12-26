@@ -324,11 +324,11 @@ func isPresent(set realizer.Set, ref string) bool {
 	if leaf == "" {
 		return false
 	}
-	if element, ok := set.Elements[leaf]; ok && element.ID == "" {
+	if element, ok := set.Elements[leaf]; ok && element.ID == "" && realizer.HoldsSelectedOutputs(element, ref) {
 		return true
 	}
 	for _, e := range set.Elements {
-		if e.ID == "" && (e.Name == leaf || attrLeaf(e.AttrPath) == leaf) {
+		if e.ID == "" && (e.Name == leaf || attrLeaf(e.AttrPath) == leaf) && realizer.HoldsSelectedOutputs(e, ref) {
 			return true
 		}
 	}

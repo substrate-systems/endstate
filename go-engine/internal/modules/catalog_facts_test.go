@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -224,6 +225,93 @@ func TestATextThatStartsAServiceSaysWhere(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Error("no text starts a service")
+	}
+}
+
+var (
+	leavesOut  = regexp.MustCompile(`(?i)\b(outside|except|not|without)\b[^.]*\bFlatpak`)
+	outOfReach = regexp.MustCompile(`(?i)\bFlatpak[^.]*\bcannot\b[^.]*\bby (itself|themselves)\b`)
+	useInstead = regexp.MustCompile(`\buse ([^.,]+) instead\b`)
+)
+
+// textFault says where the note or the step of a counterpart does not agree with the
+// catalogue. A note names a package source only when the row installs from it, and as
+// the only one when no other copy can stand for the row. A Flatpak reaches a program outside
+// it by itself neither from Nix nor from the distribution, so a step for the start command
+// of a game leaves Flatpaks out and the note says why. A step that sends a person to
+// another program names one that the same app is offered.
+func textFault(option Alternative, do string, offered []Alternative) string {
+	if option.Install == nil {
+		return ""
+	}
+	note, driver, only := strings.ToLower(option.Note), option.Install.Driver, len(option.Equivalents) == 0
+	switch {
+	case strings.Contains(note, "comes from nix") && (driver != "" || !only),
+		strings.Contains(note, "this flatpak") && (driver != "flatpak" || !only),
+		strings.Contains(note, "as a flatpak") && driver != "flatpak",
+		strings.Contains(note, "the distribution's own") && driver != NativeDriver:
+		return "the note names a package source that is not the one of every copy"
+	case driver != "flatpak" && strings.Contains(do, "start command") && !leavesOut.MatchString(do):
+		return "the step does not leave Flatpaks out"
+	case driver != "flatpak" && strings.Contains(do, "start command") && !outOfReach.MatchString(option.Note):
+		return "the note does not say that a Flatpak cannot reach it by itself"
+	}
+	if other := useInstead.FindStringSubmatch(do); other != nil && !slices.ContainsFunc(offered, func(o Alternative) bool {
+		return o.ID != option.ID && strings.HasPrefix(o.Name, other[1])
+	}) {
+		return "the step sends a person to a program that the app is not offered"
+	}
+	return ""
+}
+
+func TestTheTextsOfACounterpartAgreeWithTheCatalogue(t *testing.T) {
+	root := productionRepoRoot()
+	catalog, err := GetCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := LoadPreferences(root, PlatformLinux, "", catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for source, options := range prefs.Alternatives {
+		for _, option := range options {
+			entry, own := prefs.facts.suggestions[[2]string{option.ID, source}]
+			if !own {
+				entry = prefs.facts.suggestions[[2]string{option.ID, ""}]
+			}
+			if fault := textFault(option, entry.Do, options); fault != "" {
+				t.Errorf("%s for %s: %s: %q, %q", option.ID, source, fault, option.Note, entry.Do)
+			}
+		}
+	}
+
+	const step, reach = "Outside Flatpaks, add tool to a game's start command.", " A launcher that is a Flatpak cannot reach it by itself."
+	nix, system, flatpak := &PlatformInstall{Ref: "tool"}, &PlatformInstall{Driver: NativeDriver, Ref: "tool"}, &PlatformInstall{Driver: "flatpak", Ref: "org.example.Tool"}
+	packages := map[string][]string{"dnf": {"tool"}}
+	other := []Alternative{{ID: "other", Name: "Other Launcher"}}
+	for name, tc := range map[string]struct {
+		option  Alternative
+		do      string
+		offered []Alternative
+		faulty  bool
+	}{
+		"from Nix":                       {Alternative{Install: nix, Note: "It comes from Nix." + reach}, step, nil, false},
+		"from the distribution":          {Alternative{Install: system, Equivalents: packages, Note: reach}, step, nil, false},
+		"the limit in other words":       {Alternative{Install: nix, Note: "Launchers that are Flatpaks cannot reach it by themselves."}, "Add tool to a game's start command, except in a Flatpak.", nil, false},
+		"a Flatpak or a package":         {Alternative{Install: flatpak, Equivalents: packages, Note: "As a Flatpak, it sees no folder."}, "", nil, false},
+		"another program that is there":  {Alternative{Install: flatpak}, "If it is old, use Other instead.", other, false},
+		"a step for each game":           {Alternative{Install: nix, Note: reach}, "Add tool to the start command of each game.", nil, true},
+		"a step also for Flatpaks":       {Alternative{Install: nix, Note: reach}, "Add tool to the start command of each game, also in a Flatpak.", nil, true},
+		"a note without the limit":       {Alternative{Install: nix, Note: "It comes from Nix."}, step, nil, true},
+		"Nix, but from the distribution": {Alternative{Install: system, Note: "It comes from Nix." + reach}, step, nil, true},
+		"Nix, but a package also counts": {Alternative{Install: nix, Equivalents: packages, Note: "It comes from Nix." + reach}, step, nil, true},
+		"this Flatpak, but from Nix":     {Alternative{Install: nix, Note: "This Flatpak sees no folder."}, "", nil, true},
+		"another program that is gone":   {Alternative{Install: flatpak}, "If it is old, use Other instead.", nil, true},
+	} {
+		if fault := textFault(tc.option, tc.do, tc.offered); (fault != "") != tc.faulty {
+			t.Errorf("%s: fault = %q, want one: %v", name, fault, tc.faulty)
+		}
 	}
 }
 

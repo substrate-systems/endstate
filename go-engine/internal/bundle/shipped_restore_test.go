@@ -186,8 +186,6 @@ var programOfDefaultInstall = map[string]string{
 var checksKeptForEarlierSaves = map[string]string{
 	"darktable": "darktable",
 	"dbeaver":   "dbeaver",
-	// The live proof of this module names its check exactly (internal/validationharness)
-	"notepad-plus-plus": "notepad++",
 }
 
 // fileThatTheAppWrites names the check of an app for a file that the app writes

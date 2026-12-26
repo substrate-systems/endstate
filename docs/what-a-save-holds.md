@@ -14,6 +14,11 @@ When you put a link into a settings folder yourself, a save takes the file behin
 
 An app that no list here names has its settings saved and restored as its module describes.
 
+## Environment variables
+
+A save does not hold the environment variables of the system, `PATH` included: on Windows neither your own nor those of the whole computer, and on Linux and macOS none that you set outside the files and settings that a save holds.
+Only a variable that stands inside something that a save holds travels with it, such as one in a saved PowerShell profile, or one in the Home Manager settings that you applied with Endstate on Linux or macOS.
+
 ## Before you wipe a computer
 
 1. Update Endstate on the old computer, and make a new save.
@@ -62,6 +67,8 @@ A restore leaves these alone. The files are in the save, so you can copy them yo
 Set up again what stays behind, or export it in the app.
 
 A save of an earlier version also brings back what a new save leaves out. A few settings are an exception when you choose single apps for a restore (`--restore-filter` or `--only`), because they would do harm on the new computer. The restore leaves them alone, names them and gives the reason. A restore of the whole save can write them.
+
+A save of an earlier version that holds the settings of Notepad++ also checks for the command `notepad++`, which the installer does not put on `PATH`. A verify of that save then reports "Command not found: notepad++" although the app is installed. Make a new save to end this.
 
 ### The main options or accounts stay behind
 

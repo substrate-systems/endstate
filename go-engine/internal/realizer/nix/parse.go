@@ -131,6 +131,16 @@ type profileElement struct {
 	OriginalURL string   `json:"originalUrl"`
 	URL         string   `json:"url"`
 	Active      *bool    `json:"active,omitempty"`
+	// Outputs stays raw, so that a shape from another Nix cannot fail the whole list.
+	Outputs json.RawMessage `json:"outputs"`
+}
+
+func (e profileElement) selectedOutputs() []string {
+	var outputs []string
+	if json.Unmarshal(e.Outputs, &outputs) != nil {
+		return nil
+	}
+	return outputs
 }
 
 // ParseProfileList exposes the bounded structural parser to read-only discovery
@@ -167,7 +177,7 @@ func parseProfileList(data []byte) (realizer.Set, error) {
 			if e.Active != nil && !*e.Active {
 				continue
 			}
-			set.Elements[name] = realizer.Element{Name: name, AttrPath: e.AttrPath, StorePaths: e.StorePaths, OriginalURL: e.OriginalURL, URL: e.URL}
+			set.Elements[name] = realizer.Element{Name: name, AttrPath: e.AttrPath, StorePaths: e.StorePaths, Outputs: e.selectedOutputs(), OriginalURL: e.OriginalURL, URL: e.URL}
 		}
 	case '[': // legacy array
 		var arr []profileElement
@@ -188,18 +198,20 @@ func parseProfileList(data []byte) (realizer.Set, error) {
 			if name == "" {
 				continue
 			}
-			set.Elements[name] = realizer.Element{Name: name, AttrPath: e.AttrPath, StorePaths: e.StorePaths, OriginalURL: e.OriginalURL, URL: e.URL}
+			set.Elements[name] = realizer.Element{Name: name, AttrPath: e.AttrPath, StorePaths: e.StorePaths, Outputs: e.selectedOutputs(), OriginalURL: e.OriginalURL, URL: e.URL}
 		}
 	}
 	return set, nil
 }
 
 // attrLeaf returns the trailing attribute of an installable/attrPath: the part
-// after the last '#', else after the last '.', else the input unchanged.
+// after the last '#', else after the last '.', else the input unchanged. An output
+// selector such as ^bin belongs to no attribute.
 func attrLeaf(s string) string {
 	if i := strings.LastIndex(s, "#"); i >= 0 {
 		s = s[i+1:]
 	}
+	s, _, _ = strings.Cut(s, "^")
 	if i := strings.LastIndex(s, "."); i >= 0 {
 		s = s[i+1:]
 	}
