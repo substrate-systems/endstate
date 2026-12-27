@@ -13,6 +13,30 @@ import (
 	"testing"
 )
 
+func TestProfileLauncherAcceptsTranslatedLabelsAndRejectsAmbiguousCommands(t *testing.T) {
+	// Launch keys from the exported Flatpak desktop entry for GIMP 3.2.
+	const command = "/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=gimp-3.2 --file-forwarding org.gimp.GIMP @@u %U @@"
+	const stock = "[Desktop Entry]\nType=Application\nGenericName[de]=Bildeditor\nExec=" + command + "\n"
+	for _, tt := range []struct {
+		name, entry string
+		want        bool
+	}{
+		{name: "standard translations", entry: stock, want: true},
+		{name: "duplicate command", entry: stock + "Exec=flatpak run --env=PROFILE=other org.example.Paint\n"},
+		{name: "duplicate group", entry: stock + "[Desktop Entry]\nExec=other\n"},
+		{name: "localized command", entry: stock + "Exec[de]=other\n"},
+		{name: "D-Bus activation", entry: stock + "DBusActivatable=true\n"},
+		{name: "extra launch action", entry: stock + "Actions=OpenOtherProfile;\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, usable, err := parseProfileLauncher([]byte(tt.entry))
+			if usable != tt.want || tt.want && (got != command || err != nil) {
+				t.Fatalf("launcher command = %q, usable = %v, error = %v", got, usable, err)
+			}
+		})
+	}
+}
+
 func TestDesktopAdapterHonorsPrecedenceVisibilityAndDesktopIDs(t *testing.T) {
 	root := t.TempDir()
 	user := filepath.Join(root, "user", "applications")

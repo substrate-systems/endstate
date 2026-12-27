@@ -11,7 +11,7 @@ import (
 )
 
 // removeRunner scripts a `profile remove` result and captures its args. `list`
-// returns an empty set so Remove's post-op Current() read stays hermetic.
+// returns an empty set, which Remove(nil) reads.
 func removeRunner(stderr []byte, exit int, runErr error, captured *[]string) Runner {
 	return func(args ...string) ([]byte, []byte, int, error) {
 		sub := ""
@@ -36,10 +36,11 @@ func removeRunner(stderr []byte, exit int, runErr error, captured *[]string) Run
 
 func TestRemove_EmitsProfileRemoveAndAdvances(t *testing.T) {
 	var got []string
-	gen := 0
+	gen, commands := 0, 0
+	run := removeRunner(nil, 0, nil, &got)
 	b := &Backend{
 		Profile: "/tmp/endstate-nix-test-nonexistent",
-		Run:     removeRunner(nil, 0, nil, &got),
+		Run:     func(args ...string) ([]byte, []byte, int, error) { commands++; return run(args...) },
 		genFn:   func() int { v := gen; gen++; return v }, // 0 (before) -> 1 (after) = advanced
 	}
 	res, err := b.Remove([]string{"ripgrep", "jq"})
@@ -58,6 +59,9 @@ func TestRemove_EmitsProfileRemoveAndAdvances(t *testing.T) {
 	}
 	if got[4] != "ripgrep" || got[5] != "jq" {
 		t.Fatalf("expected element names after the profile path, got: %v", got)
+	}
+	if commands != 1 {
+		t.Errorf("%d commands, want only the switch: whatever ends the engine after it leaves no record", commands)
 	}
 }
 

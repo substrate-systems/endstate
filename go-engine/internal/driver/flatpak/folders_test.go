@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 )
 
 func makeFolder(t *testing.T, parts ...string) string {
@@ -80,5 +81,73 @@ func TestInstallations(t *testing.T) {
 	}
 	if got := installations(); !slices.Equal(got, want) {
 		t.Errorf("installations = %q, want %q", got, want)
+	}
+}
+
+func TestAppBirthTimeReadsTheFolderThatSurvivesAnUpdate(t *testing.T) {
+	const ref = "org.example.Reader"
+	user := t.TempDir()
+	app := makeFolder(t, user, "app", ref)
+	branch := makeFolder(t, app, "x86_64", "stable")
+	old := makeFolder(t, branch, "previous-commit")
+	makeFolder(t, app, "x86_64", "empty-branch")
+	created := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	read := func(path string) time.Time {
+		if path != branch {
+			t.Errorf("reading creation time of %q, want %q", path, branch)
+		}
+		return created
+	}
+	if got, absent := appBirthTime(user, ref, read); absent || !got.Equal(created) {
+		t.Errorf("initial copy = %v, absent %v", got, absent)
+	}
+	makeFolder(t, branch, "next-commit")
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	if got, absent := appBirthTime(user, ref, read); absent || !got.Equal(created) {
+		t.Errorf("updated copy = %v, absent %v", got, absent)
+	}
+	if got, absent := appBirthTime(user, ref, func(string) time.Time { return time.Time{} }); absent || !got.IsZero() {
+		t.Errorf("copy with no birth time = %v, absent %v", got, absent)
+	}
+	makeFolder(t, app, "aarch64", "stable", "another-commit")
+	if got, absent := appBirthTime(user, ref, read); absent || !got.IsZero() {
+		t.Errorf("two deployments = %v, absent %v", got, absent)
+	}
+}
+
+// The app ID folder is as old as the setup here, and the copy in it is the person's own.
+func TestAppBirthTimeReadsTheBranchThatIsThereNow(t *testing.T) {
+	const ref = "org.example.Reader"
+	user := t.TempDir()
+	stable := makeFolder(t, user, "app", ref, "x86_64", "stable")
+	makeFolder(t, stable, "commit")
+	beta := makeFolder(t, user, "app", ref, "x86_64", "beta")
+	makeFolder(t, beta, "commit")
+	if err := os.RemoveAll(stable); err != nil {
+		t.Fatal(err)
+	}
+	created := time.Date(2025, 1, 2, 12, 0, 0, 0, time.UTC)
+	got, absent := appBirthTime(user, ref, func(path string) time.Time {
+		if path != beta {
+			t.Errorf("reading creation time of %q, want %q", path, beta)
+		}
+		return created
+	})
+	if absent || !got.Equal(created) {
+		t.Errorf("the other branch = %v, absent %v", got, absent)
+	}
+}
+
+func TestAppBirthTimeDoesNotCallARuntimeAbsent(t *testing.T) {
+	const ref = "org.example.Platform"
+	user := t.TempDir()
+	if _, absent := appBirthTime(user, ref, folderBirthTime); !absent {
+		t.Error("nothing is there, and it does not count as absent")
+	}
+	makeFolder(t, user, "runtime", ref, "x86_64", "1", "commit")
+	if got, absent := appBirthTime(user, ref, folderBirthTime); absent || !got.IsZero() {
+		t.Errorf("runtime = %v, absent %v, want uncertain", got, absent)
 	}
 }

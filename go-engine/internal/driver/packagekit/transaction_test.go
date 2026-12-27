@@ -74,6 +74,36 @@ func TestFailedResolveDoesNotPresentAPartialReadAsPresenceOrAbsence(t *testing.T
 	}
 }
 
+func TestRefreshReturnsTransactionError(t *testing.T) {
+	original := refreshCacheTransaction
+	t.Cleanup(func() { refreshCacheTransaction = original })
+	for name, want := range map[string]error{
+		"finished": nil, "refused or failed": ErrPartial, "unsupported": ErrUnsupported,
+	} {
+		t.Run(name, func(t *testing.T) {
+			called := false
+			refreshCacheTransaction = func(_ context.Context, method string, args ...any) (transactionReport, error) {
+				called = true
+				if method != "RefreshCache" || !slices.Equal(args, []any{false}) {
+					t.Errorf("transaction %q with arguments %v, want RefreshCache(false)", method, args)
+				}
+				if want == nil {
+					return collectSignals(t, transactionSignal("Finished", uint32(1), uint32(0)))
+				}
+				code := uint32(2)
+				if want == ErrUnsupported {
+					code = notSupported
+				}
+				return collectSignals(t, transactionSignal("ErrorCode", code, "refresh failed"),
+					transactionSignal("Finished", uint32(2), uint32(0)))
+			}
+			if err := Refresh(t.Context()); !errors.Is(err, want) || !called {
+				t.Errorf("refresh called = %t, error = %v, want a call and %v", called, err, want)
+			}
+		})
+	}
+}
+
 func TestSimulationReportsDependencyRemovalAndRestart(t *testing.T) {
 	const target = "editor;2;arch64;main"
 	report, err := collectSignals(t,

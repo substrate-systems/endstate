@@ -148,3 +148,21 @@ func BenchmarkMatch(b *testing.B) {
 		Match(known, list)
 	}
 }
+
+func TestProgramName(t *testing.T) {
+	for name, want := range map[string]string{
+		"Example 6":                    "Example",
+		"Example 7.0.0-beta.80+abc":    "Example",
+		"Example 1.4-nightly (64-bit)": "Example",
+		"Example (x64 en-US)":          "Example",
+		"Example (x64) version 1.29.2": "Example",
+		"Example 17 Player":            "Example Player",
+		"Example (Preview) 0.90.1 x64": "Example (Preview)",
+		"Example 3D":                   "Example 3D",
+		"7-Example 23.01 (x64)":        "7-Example",
+	} {
+		if got := ProgramName(name); got != want {
+			t.Errorf("%q is %q, want %q", name, got, want)
+		}
+	}
+}
