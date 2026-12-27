@@ -6,6 +6,7 @@
 package applinks
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -96,9 +97,15 @@ func TestTheListsOfRevokedCertificates(t *testing.T) {
 				t.Errorf("a look at what Windows knows asked %q", now)
 			}
 			for at, one := range chainOf(data.StateData, ofTheProgram) {
-				if one.element != nil {
-					t.Logf("  look %d, only what Windows knows %v, answer %v: certificate %d has the status %x", looks, onlyKnown, answer, at, one.element.TrustStatus.ErrorStatus)
+				if one.element == nil {
+					continue
 				}
+				lists := "is empty"
+				if info := one.element.RevocationInfo; info != nil {
+					lists = fmt.Sprintf("has the result %x, an age %v, a list %v", info.RevocationResult, info.HasFreshnessTime != 0, info.CrlInfo != nil)
+				}
+				t.Logf("  look %d, only what Windows knows %v, answer %v: certificate %d, self-signed %v, has the status %x, and its RevocationInfo %s",
+					looks, onlyKnown, answer, at, one.selfSigned != 0, one.element.TrustStatus.ErrorStatus, lists)
 			}
 		}
 		return answer
