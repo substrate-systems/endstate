@@ -325,7 +325,8 @@ func validateV1RebuildEvents(events []map[string]any, runtime *scenarioRuntime, 
 	}
 	segment = slices.DeleteFunc(segment, func(event map[string]any) bool {
 		return event["status"] == "restoring" && slices.ContainsFunc(runtime.Plan.Withheld, func(file FixtureTarget) bool {
-			return strings.EqualFold(file.Authored, restoreEventString(event["target"]))
+			return strings.EqualFold(file.Authored, restoreEventString(event["target"])) &&
+				(!file.Unseeded || filepath.ToSlash(restoreEventString(event["source"])) == v1RestoreSource(runtime.Module.ID, file.Destination))
 		})
 	})
 	expected := make(map[string]FixtureRestoreTarget, runtime.Plan.OperationCount())

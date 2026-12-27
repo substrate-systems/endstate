@@ -220,7 +220,7 @@ var checksKeptForEarlierSaves = map[string]string{
 // person or of all, so no path of the program is sure.
 var fileThatTheAppWrites = map[string]string{
 	"okular":             `%LOCALAPPDATA%\okularrc`,
-	"ghidra":             `%APPDATA%\ghidra`,
+	"ghidra":             `%USERPROFILE%\ghidra_scripts`,
 	"freefilesync":       `%APPDATA%\FreeFileSync\GlobalSettings.xml`,
 	"marktext":           `%APPDATA%\marktext\preferences.json`,
 	"sigma-file-manager": `%APPDATA%\com.sigma-file-manager.app\user-data\user-settings.json`,

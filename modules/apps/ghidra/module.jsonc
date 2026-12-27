@@ -17,7 +17,7 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\ghidra" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\ghidra_scripts" }
   ],
 
   "platforms": {

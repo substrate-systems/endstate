@@ -356,6 +356,7 @@ func restoreContractKey(mod *modules.Module, entry manifest.RestoreEntry) (strin
 	if bound {
 		entry.ValueType, entry.Data = "", ""
 	}
+	entry, _ = bundle.WithoutKeptOnly(entry, mod) // a setup adds these excludes to every entry of the module
 	return semanticKey(entry), bound
 }
 

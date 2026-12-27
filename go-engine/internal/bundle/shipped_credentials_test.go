@@ -746,14 +746,12 @@ var shippedCredentialRows = []shippedCredentialRow{
 		portableValues: []portableValue{
 			{registryValue{`HKCU\Software\EqualizerAPO\Configuration Editor`, "language"}, "Equalizer APO Editor/MainWindow.cpp:805: the language"},
 			{registryValue{`HKCU\Software\EqualizerAPO\Configuration Editor`, "instantMode"}, "Equalizer APO Editor/MainWindow.cpp:1061: save each change at once"},
-			{registryValue{`HKCU\Software\EqualizerAPO\Configuration Editor\analysis`, "startFrom"}, "Equalizer APO Editor/MainWindow.cpp:1067: where the analysis starts"},
-			{registryValue{`HKCU\Software\EqualizerAPO\Configuration Editor\analysis`, "resolution"}, "Equalizer APO Editor/MainWindow.cpp:1069: the resolution of the analysis"},
 		},
 		namedFolders: []string{
 			`%ProgramFiles%\EqualizerAPO`,
 			`%ProgramFiles%\EqualizerAPO\config`,
 		},
-		namedKeys: []string{`HKCU\Software\EqualizerAPO\Configuration Editor`, `HKCU\Software\EqualizerAPO\Configuration Editor\analysis`},
+		namedKeys: []string{`HKCU\Software\EqualizerAPO\Configuration Editor`},
 	},
 	{
 		module: "espanso",

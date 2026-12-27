@@ -39,9 +39,7 @@
       "optional": true
     },
     { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "language", "reason": "Language of the Configuration Editor" },
-    { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "instantMode", "reason": "Save each change at once" },
-    { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis", "valueName": "startFrom", "reason": "File from which the analysis starts" },
-    { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis", "valueName": "resolution", "reason": "Resolution of the analysis" }
+    { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "instantMode", "reason": "Save each change at once" }
   ],
 
   "capture": {
@@ -52,11 +50,9 @@
     "registryValues": [
       // The same key holds the window, the open files, the recent files and the sound device, which stay behind
       { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "language", "optional": true },
-      { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "instantMode", "optional": true },
-      { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis", "valueName": "startFrom", "optional": true },
-      { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis", "valueName": "resolution", "optional": true }
+      { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "instantMode", "optional": true }
     ]
   },
 
-  "notes": "Captures the text files with the filters, the impulse responses (.wav, .flac, .ogg) and the frequency responses (.csv) from %ProgramFiles%\\EqualizerAPO\\config, and four options of the Configuration Editor: language, instant mode, and the start file and resolution of the analysis. Open the Device Selector once on a new PC, tick your sound device and restart. The save cannot do this, because the choice belongs to the sound devices of one computer. The files travel as they are: a line that begins with Device: names the sound device of the old PC, and a file that you included from another folder does not come with them. VST plug-ins do not travel either: install them again. The window, the open and recent files, the chosen device and everything in HKEY_LOCAL_MACHINE stay behind, and so do the copies that the program makes of the driver settings (backup_*.reg). Confidence: high - source of Equalizer APO."
+  "notes": "Captures the text files with the filters, the impulse responses (.wav, .flac, .ogg) and the frequency responses (.csv) from %ProgramFiles%\\EqualizerAPO\\config, and two options of the Configuration Editor: language and instant mode. Open the Device Selector once on a new PC, tick your sound device and restart. The save cannot do this, because the choice belongs to the sound devices of one computer. The files travel as they are: a line that begins with Device: names the sound device of the old PC, and a file that you included from another folder does not come with them. VST plug-ins do not travel either: install them again. The window, the open and recent files, the chosen device and everything in HKEY_LOCAL_MACHINE stay behind, and so do the copies that the program makes of the driver settings (backup_*.reg). Confidence: high - source of Equalizer APO."
 }

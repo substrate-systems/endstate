@@ -30,7 +30,7 @@ type FixturePlan struct {
 	context           *validationmode.Context
 	registryFixture   registryFixture
 	Targets           []FixtureTarget
-	Withheld          []FixtureTarget // files that the secrets of the module keep out of a save
+	Withheld          []FixtureTarget // what the setup names and the save does not have: a named secret, or an entry of a shared folder
 	RegistryTargets   []RegistryFixtureTarget
 	RegistryValueKeys []RegistryValueFixtureKey
 }
@@ -54,6 +54,7 @@ type FixtureTarget struct {
 	Restored                    string
 	Directory                   bool
 	Optional                    bool
+	Unseeded                    bool // an entry of a shared folder, of which the fixture has no files
 	CaptureExcluded             []FixtureExcluded
 	RestoreExcluded             []FixtureExcluded
 	OverlappingExcluded         []FixtureExcluded
@@ -180,6 +181,13 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 		resolved, err := context.ResolveHostPath(definition.Target, validationmode.HostPathPolicy{})
 		if err != nil {
 			return nil, fail(CodeUnsupportedFixture, "fixture", definition.Coordinate, "target cannot be resolved through validation mode")
+		}
+		if slices.ContainsFunc(saved.Entries, definition.sharesFolder) {
+			plan.Withheld = append(plan.Withheld, FixtureTarget{
+				Coordinate: definition.Coordinate, Authored: definition.Target, Resolved: resolved, Destination: definition.Destination,
+				Directory: true, Optional: definition.Optional, Strategy: definition.Strategy, Unseeded: true,
+			})
+			continue
 		}
 		for _, existing := range plan.files() {
 			if fixtureTargetRootsOverlap(existing.Resolved, resolved) {
@@ -803,7 +811,18 @@ func excludedFixtureRelatives(patterns []string) ([]string, bool) {
 
 // files gives every file of the fixture. A withheld one has no part in the save, and a restore leaves it as it is.
 func (plan *FixturePlan) files() []FixtureTarget {
-	return slices.Concat(plan.Targets, plan.Withheld)
+	return slices.DeleteFunc(slices.Concat(plan.Targets, plan.Withheld), func(target FixtureTarget) bool { return target.Unseeded })
+}
+
+// sharesFolder reports that both entries read the same folder for other files, such as the scripts that go to every
+// system and the plug-ins of one. The fixture gives the folder the files of the first entry only.
+func (definition fixtureDefinition) sharesFolder(first fixtureDefinition) bool {
+	return definition.Kind == fixtureKindDirectory && first.Kind == fixtureKindDirectory &&
+		strings.EqualFold(catalogPath(definition.Target), catalogPath(first.Target)) &&
+		len(definition.Include) > 0 && len(first.Include) > 0 &&
+		!slices.ContainsFunc(definition.Include, func(glob string) bool {
+			return slices.ContainsFunc(first.Include, func(other string) bool { return strings.EqualFold(glob, other) })
+		})
 }
 
 // withoutWithheld gives rows without those of the withheld files. The setup still names each of these files, so
@@ -816,12 +835,9 @@ func withoutWithheld[T any](plan *FixturePlan, rows []T, target func(T) string, 
 	var rest []T
 	for _, row := range rows {
 		key := strings.ToLower(target(row))
-		if !left[key] {
+		if !left[key] || !idle(row) { // a row that is not idle leaves its file in left, or belongs to an entry that shares the folder
 			rest = append(rest, row)
 			continue
-		}
-		if !idle(row) {
-			return nil, false
 		}
 		delete(left, key)
 	}
