@@ -1,0 +1,35 @@
+name: Go Lint Report
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'go-engine/**'
+      - '.github/workflows/go-lint.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  changed-lines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: go-engine
+    steps:
+      - name: Checkout the pull request merge commit
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+      - name: Report lint on the changed lines
+        # GitHub builds this merge commit against its first parent.
+        run: golangci-lint run --new-from-rev=HEAD^1 --issues-exit-code=0 ./...
