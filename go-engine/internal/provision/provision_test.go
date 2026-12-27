@@ -8,9 +8,11 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
@@ -46,6 +48,27 @@ func TestWriteTo_AssignsMonotonicNumbersAndDefaultsSchema(t *testing.T) {
 		if strings.HasSuffix(e.Name(), ".tmp") {
 			t.Fatalf("leftover temp file: %s", e.Name())
 		}
+	}
+}
+
+// A power cut can take back a rename until the disk has the folder too, so each write ends with that.
+func TestWriteTo_BringsTheFolderToTheDiskAfterEachRename(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "generations")
+	var steps []string
+	defer checkpoint.Observe(func(step, path string) {
+		if step != "temporary" {
+			steps = append(steps, step+" "+filepath.Base(path))
+		}
+	})()
+	g := &Generation{RunID: "apply-1", Backend: "winget", Partial: true}
+	for range 2 { // a new record, and the same one again
+		if err := WriteTo(dir, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"written 000001.json", "synced generations", "written 000001.json", "synced generations"}
+	if !slices.Equal(steps, want) {
+		t.Errorf("steps = %q, want %q", steps, want)
 	}
 }
 

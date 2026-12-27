@@ -230,3 +230,31 @@ func writeValidationFile(t *testing.T, root, relative, content string) {
 		t.Fatal(err)
 	}
 }
+
+func TestDirectoryValidationChecksTheTransferredKind(t *testing.T) {
+	root := t.TempDir()
+	folder := filepath.Join(root, "palettes")
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "other"), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path string
+		want Code
+	}{
+		{path: "palettes"},
+		{path: "other", want: CodeUnsupportedFileType},
+		{path: "missing", want: CodePathNotFound},
+	} {
+		definition := modules.ValidationDef{Type: "directory-exists", Path: tc.path}
+		if err := ValidateStaging(root, []modules.ValidationDef{definition}); CodeOf(err) != tc.want {
+			t.Errorf("staging %q: %v, want %s", tc.path, err, tc.want)
+		}
+		resolved := ResolvedValidation{Definition: definition, HostPath: filepath.Join(root, tc.path)}
+		if err := ValidateResolved([]ResolvedValidation{resolved}); CodeOf(err) != tc.want {
+			t.Errorf("target %q: %v, want %s", tc.path, err, tc.want)
+		}
+	}
+}

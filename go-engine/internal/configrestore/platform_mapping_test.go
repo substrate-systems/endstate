@@ -21,8 +21,8 @@ import (
 
 func TestMappedMaterializationChecksOnlyTransferredTargetMembers(t *testing.T) {
 	for _, test := range []struct {
-		name, secret, exclude, member, check, targetRoot, rootExclude string
-		want                                                          Code
+		name, secret, exclude, member, check, targetRoot, rootExclude, rootInclude string
+		want                                                                       Code
 	}{
 		{name: "combined recursive and filename wildcard", secret: "${instance.root}/app/**/token*.json", member: "nested/token1.json", check: "nested/token1.json", want: CodeUnsafePath},
 		{name: "literal secret directory", secret: "${instance.root}/app/nested", member: "nested/settings.json", check: "nested/settings.json", want: CodeUnsafePath},
@@ -34,6 +34,8 @@ func TestMappedMaterializationChecksOnlyTransferredTargetMembers(t *testing.T) {
 		{name: "capture root exclusion covers descendants", targetRoot: "app", rootExclude: "app", member: "nested/settings.json", check: "nested/settings.json", want: CodeUnsafePath},
 		{name: "capture root exclusion keeps sibling", targetRoot: "sibling", rootExclude: "sibling", member: "settings.json", check: "settings.json"},
 		{name: "capture relative exclusion", targetRoot: "app", rootExclude: "**/token*.json", member: "nested/token1.json", check: "nested/token1.json", want: CodeUnsafePath},
+		{name: "capture allowlist accepts matching member", targetRoot: "app", rootInclude: "*.json", member: "nested/extra.json", check: "settings.json"},
+		{name: "capture allowlist rejects other member", targetRoot: "app", rootInclude: "*.json", member: "nested/extra.txt", check: "settings.json", want: CodeUnsafePath},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			stage, host := t.TempDir(), t.TempDir()
@@ -46,6 +48,9 @@ func TestMappedMaterializationChecksOnlyTransferredTargetMembers(t *testing.T) {
 			}
 			if test.targetRoot != "" {
 				generation.Capture = &modules.CaptureDef{Files: []modules.CaptureFile{{Source: instancePath(test.targetRoot), Dest: "payload"}}, ExcludeGlobs: []string{test.rootExclude}}
+				if test.rootInclude != "" {
+					generation.Capture.Files[0].IncludeGlobs = []string{test.rootInclude}
+				}
 			}
 			plan := testPlan(host, generation)
 			plan.Mapping = &modules.PlatformMappingDef{ID: "bridge", Validate: []modules.ValidationDef{{Type: "json-parse", Path: "payload/" + test.check}}}
@@ -286,5 +291,44 @@ func TestMappedRegistryValuePolicySurvivesCatalogAndPlanMutation(t *testing.T) {
 	copied.Sets[0].TargetSecrets.RegistryValues[0].ValueName = "Caller"
 	if _, err := Materialize(context.Background(), Request{Stage: &migration.StageResult{Root: stage, TargetGeneration: "g1"}, Plan: plan}); CodeOf(err) != CodeUnsafePath {
 		t.Fatalf("mutation allowed mapped secret registry write: %v", err)
+	}
+}
+
+func TestMappedCopyRejectsAnExistingFileDirectoryCollision(t *testing.T) {
+	for _, test := range []struct {
+		name, source, prior string
+	}{
+		{name: "incoming directory", source: "nested/allowed.json", prior: "nested"},
+		{name: "incoming file", source: "nested", prior: "nested/own.json"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			stage, host := t.TempDir(), t.TempDir()
+			writeTestFile(t, filepath.Join(stage, "payload", filepath.FromSlash(test.source)), "{}")
+			prior := filepath.Join(host, "app", filepath.FromSlash(test.prior))
+			generation := modules.GenerationDef{ID: "g1", Restore: []modules.RestoreDef{{Type: "copy", Source: "payload", Target: instancePath("app")}}}
+			plan := testPlan(host, generation)
+			plan.Mapping = &modules.PlatformMappingDef{ID: "bridge", Validate: []modules.ValidationDef{{Type: "directory-exists", Path: "payload"}}}
+			plan.Resolution.SourcePlatform = "linux"
+			plan.Resolution.TargetPlatform = "darwin"
+			request := Request{Stage: &migration.StageResult{Root: stage, TargetGeneration: "g1"}, Plan: plan}
+
+			empty, err := Materialize(ctx, request)
+			if err != nil {
+				t.Fatalf("materialize before target appeared: %v", err)
+			}
+			writeTestFile(t, prior, "keep my existing settings")
+			if _, err := Materialize(ctx, request); CodeOf(err) != CodeUnsafePath {
+				t.Errorf("materialize conflict = %v, want unsafe path", err)
+			}
+			root := t.TempDir()
+			if prepared, err := PrepareSnapshots(ctx, SnapshotRequest{Set: empty, TransactionRoot: root}); err == nil {
+				t.Errorf("snapshot prepared %v for a newly conflicting target", prepared != nil)
+			}
+			if _, err := os.Lstat(filepath.Join(root, "snapshots")); !os.IsNotExist(err) {
+				t.Errorf("snapshots were published for a conflicting target: %v", err)
+			}
+			assertTestFile(t, prior, "keep my existing settings")
+		})
 	}
 }
