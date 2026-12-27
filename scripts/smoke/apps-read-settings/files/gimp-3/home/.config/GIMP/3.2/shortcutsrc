@@ -1,2 +1,2 @@
 (file-version 1)
-(action "file-new" "<Primary><Shift>F9")
+(action "image-new" "<Primary><Shift>F9")

@@ -946,11 +946,12 @@ note = "HeidiSQL lists the snippets only in the window of a connection, so the r
 [[app]]
 id = "gimp-3"
 source = "flatpak:org.gimp.GIMP"
-args = '''--no-splash --batch-interpreter python-fu-eval -b "exec(open('@HOME@/check-resources.py').read())"'''
-title = "(?i)gimp|create a new image"
+args = '''--no-splash --console-messages --system-gimprc=@HOME@/smoke-system-gimprc --batch-interpreter python-fu-eval -b "exec(open('@HOME@/check-resources.py').read())"'''
+title = "(?i)^(?!welcome).*gimp|create a new image"
 settle = 30
 keys = ["key ctrl+shift+F9"]
-support = ["home/check-resources.py"]
+support = ["home/check-resources.py", "home/smoke-system-gimprc"]
+marks = { "home/.config/GIMP/3.2/brushes/endstate-example.vbr" = "Endstate Example Brush", "home/.config/GIMP/3.2/palettes/endstate-example.gpl" = "Endstate Example Palette", "home/.config/GIMP/3.2/shortcutsrc" = "<Primary><Shift>F9" }
 note = "GIMP 3.2 uses the host config folder. The first run without settings must create its 3.2 profile. The batch verifies named resources through GIMP's own registry and the keyboard check opens the New Image dialog."
 see = [
   { file = "home/.config/GIMP/3.2/brushes/endstate-example.vbr", how = "log", text = "found example GIMP brush" },
