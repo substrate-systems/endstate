@@ -97,7 +97,7 @@ func (runtime *scenarioRuntime) forbiddenOutputValues() []string {
 		add(guard.Content)
 	}
 	if runtime.Plan != nil {
-		for _, target := range runtime.Plan.Targets {
+		for _, target := range runtime.Plan.files() {
 			for _, value := range []string{target.Resolved, target.PayloadPath, target.Captured, target.Mutated, target.Restored} {
 				add(value)
 			}

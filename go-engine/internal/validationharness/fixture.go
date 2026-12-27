@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ type FixturePlan struct {
 	context           *validationmode.Context
 	registryFixture   registryFixture
 	Targets           []FixtureTarget
+	Withheld          []FixtureTarget // files that the secrets of the module keep out of a save
 	RegistryTargets   []RegistryFixtureTarget
 	RegistryValueKeys []RegistryValueFixtureKey
 }
@@ -173,13 +175,13 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 			return nil, fail(CodeUnsupportedFixture, "fixture", "capture.excludeGlobs", "every authored exclude glob requires one deterministic directory witness")
 		}
 	}
-	plan := &FixturePlan{context: context}
+	plan, saved := &FixturePlan{context: context}, fixtureDefinitions{}
 	for definitionIndex, definition := range definitions.Entries {
 		resolved, err := context.ResolveHostPath(definition.Target, validationmode.HostPathPolicy{})
 		if err != nil {
 			return nil, fail(CodeUnsupportedFixture, "fixture", definition.Coordinate, "target cannot be resolved through validation mode")
 		}
-		for _, existing := range plan.Targets {
+		for _, existing := range plan.files() {
 			if fixtureTargetRootsOverlap(existing.Resolved, resolved) {
 				return nil, fail(CodeUnsupportedFixture, "fixture", definition.Coordinate, "capture target overlaps another resolved fixture target")
 			}
@@ -262,12 +264,17 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 		} else if len(definition.TargetExclude) != 0 {
 			return nil, fail(CodeUnsupportedFixture, "fixture", definition.Coordinate, "target-specific exclude glob requires a directory capture")
 		}
-		plan.Targets = append(plan.Targets, target)
+		if !directory && mod.Secrets != nil && bundle.CapturePathMatchesSecrets(definition.Source, mod.Secrets.Files) {
+			target.Restored = target.Mutated
+			plan.Withheld = append(plan.Withheld, target)
+			continue
+		}
+		plan.Targets, saved.Entries = append(plan.Targets, target), append(saved.Entries, definition)
 	}
 	if !allowEmpty && len(plan.Targets) == 0 {
 		return nil, fail(CodeUnsupportedFixture, "fixture", "operations", "fixture plan is empty")
 	}
-	if failure := plan.bindNestedFileVerifierPayloads(mod, definitions); failure != nil {
+	if failure := plan.bindNestedFileVerifierPayloads(mod, saved); failure != nil {
 		return nil, failure
 	}
 	return plan, nil
@@ -781,9 +788,14 @@ func excludedFixtureRelatives(patterns []string) ([]string, bool) {
 	return result, true
 }
 
+// files gives every file of the fixture. A withheld one has no part in the save, and a restore leaves it as it is.
+func (plan *FixturePlan) files() []FixtureTarget {
+	return slices.Concat(plan.Targets, plan.Withheld)
+}
+
 func (plan *FixturePlan) MaterializeCaptured() *Failure {
-	for index := range plan.Targets {
-		if failure := plan.materialize(&plan.Targets[index], plan.Targets[index].Captured, true); failure != nil {
+	for _, target := range plan.files() {
+		if failure := plan.materialize(&target, target.Captured, true); failure != nil {
 			return failure
 		}
 	}
@@ -801,11 +813,11 @@ func (plan *FixturePlan) MaterializeCaptured() *Failure {
 }
 
 func (plan *FixturePlan) MaterializeRestored() *Failure {
-	for index := range plan.Targets {
-		if failure := plan.materialize(&plan.Targets[index], plan.Targets[index].Restored, false); failure != nil {
+	for _, target := range plan.files() {
+		if failure := plan.materialize(&target, target.Restored, false); failure != nil {
 			return failure
 		}
-		if failure := plan.materializeRetainedCaptureAncestorDirs(&plan.Targets[index]); failure != nil {
+		if failure := plan.materializeRetainedCaptureAncestorDirs(&target); failure != nil {
 			return failure
 		}
 	}
@@ -848,9 +860,9 @@ func (plan *FixturePlan) HasOptionalTargets() bool {
 }
 
 func (plan *FixturePlan) MaterializeOptionalAbsent() *Failure {
-	for index := range plan.Targets {
-		if plan.Targets[index].Optional {
-			if failure := plan.removeTarget(&plan.Targets[index]); failure != nil {
+	for _, target := range plan.files() {
+		if target.Optional {
+			if failure := plan.removeTarget(&target); failure != nil {
 				return failure
 			}
 		}
@@ -876,8 +888,8 @@ func (plan *FixturePlan) Mutate() *Failure {
 	if failure := plan.materializeFirstStart(); failure != nil {
 		return failure
 	}
-	for index := range plan.Targets {
-		if failure := plan.materialize(&plan.Targets[index], plan.Targets[index].Mutated, false); failure != nil {
+	for _, target := range plan.files() {
+		if failure := plan.materialize(&target, target.Mutated, false); failure != nil {
 			return failure
 		}
 	}
@@ -1042,7 +1054,7 @@ func (plan *FixturePlan) CompareOptionalAbsent() *Failure {
 	if plan == nil || plan.context == nil {
 		return fail(CodeIsolationFailure, "fixture", "optional", "fixture authority is absent")
 	}
-	for _, target := range plan.Targets {
+	for _, target := range plan.files() {
 		if target.Optional {
 			if err := plan.context.ValidateSandboxPath(target.Resolved); err != nil {
 				return fail(CodeIsolationFailure, "fixture", target.Coordinate, "optional fixture target left validation authority")
@@ -1076,6 +1088,7 @@ func (plan *FixturePlan) CompareOptionalAbsent() *Failure {
 			retained.Targets = append(retained.Targets, target)
 		}
 	}
+	retained.Withheld = slices.DeleteFunc(slices.Clone(plan.Withheld), func(target FixtureTarget) bool { return target.Optional })
 	retained.RegistryTargets = make([]RegistryFixtureTarget, 0, len(plan.RegistryTargets))
 	for _, target := range plan.RegistryTargets {
 		if !target.Optional {
@@ -1154,7 +1167,7 @@ type expectedFixtureEntry struct {
 }
 
 func (plan *FixturePlan) compare(state string, includeExcluded bool) *Failure {
-	for _, target := range plan.Targets {
+	for _, target := range plan.files() {
 		if err := plan.context.ValidateSandboxPath(target.Resolved); err != nil {
 			return fail(CodeIsolationFailure, "fixture", target.Coordinate, "fixture target left validation authority before comparison")
 		}

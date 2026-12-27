@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -179,33 +180,75 @@ func validateV2Metadata(raw []byte, captureID string) *Failure {
 	return nil
 }
 
+type v2CapturedSet struct {
+	CaptureID                   string  `json:"captureId"`
+	ModuleID                    string  `json:"moduleId"`
+	ConfigSetID                 string  `json:"configSetId"`
+	SourcePlatform              string  `json:"sourcePlatform,omitempty"`
+	SourceGeneration            string  `json:"sourceGeneration"`
+	SourceGenerationFingerprint string  `json:"sourceGenerationFingerprint"`
+	CaptureModuleRevision       string  `json:"captureModuleRevision"`
+	FilesCaptured               int     `json:"filesCaptured"`
+	Status                      string  `json:"status"`
+	Reason                      *string `json:"reason"`
+}
+
+type v2CaptureDiagnostic struct {
+	CaptureID   string `json:"captureId"`
+	ModuleID    string `json:"moduleId"`
+	ConfigSetID string `json:"configSetId"`
+	Status      string `json:"status"`
+	Code        string `json:"code"`
+}
+
+// v2SetOfPlan gives the one row of the set of the plan, and the number of the others. The fixture has files
+// of the set of the plan alone, so each other row is another set of the module that found nothing to save,
+// and it has the one diagnostic that says so.
+func v2SetOfPlan(rows []v2CapturedSet, diagnostics []v2CaptureDiagnostic, runtime *scenarioRuntime) (row v2CapturedSet, others int, exact bool) {
+	const empty = "CONFIG_CAPTURE_EMPTY"
+	seen, said := map[string]bool{}, map[v2CaptureDiagnostic]bool{}
+	for _, diagnostic := range diagnostics {
+		said[diagnostic] = true
+	}
+	for _, one := range rows {
+		if seen[one.ConfigSetID] {
+			return row, others, false
+		}
+		seen[one.ConfigSetID] = true
+		if one.ConfigSetID == runtime.V2Plan.Compiled.Set.ID {
+			row = one
+			continue
+		}
+		others++
+		if runtime.Module.Config == nil || !slices.ContainsFunc(runtime.Module.Config.Sets, func(set modules.ConfigSetDef) bool { return set.ID == one.ConfigSetID }) ||
+			one.ModuleID != runtime.Module.ID || one.CaptureModuleRevision != runtime.captureModule().Revision || one.FilesCaptured != 0 ||
+			one.Status != "skipped" || one.Reason == nil || *one.Reason != empty ||
+			!said[v2CaptureDiagnostic{one.CaptureID, one.ModuleID, one.ConfigSetID, one.Status, empty}] {
+			return row, others, false
+		}
+	}
+	return row, others, seen[runtime.V2Plan.Compiled.Set.ID] && len(diagnostics) == others
+}
+
 func validateV2CaptureEnvelope(raw []byte, runtime *scenarioRuntime, capture manifest.ConfigCapture) *Failure {
 	var data struct {
 		OutputFormat        string `json:"outputFormat"`
 		BundleSchemaVersion string `json:"bundleSchemaVersion"`
 		ManifestVersion     int    `json:"manifestVersion"`
 		ConfigCapture       struct {
-			ConfigSets []struct {
-				CaptureID                   string  `json:"captureId"`
-				ModuleID                    string  `json:"moduleId"`
-				ConfigSetID                 string  `json:"configSetId"`
-				SourcePlatform              string  `json:"sourcePlatform,omitempty"`
-				SourceGeneration            string  `json:"sourceGeneration"`
-				SourceGenerationFingerprint string  `json:"sourceGenerationFingerprint"`
-				CaptureModuleRevision       string  `json:"captureModuleRevision"`
-				FilesCaptured               int     `json:"filesCaptured"`
-				Status                      string  `json:"status"`
-				Reason                      *string `json:"reason"`
-			} `json:"configSets"`
+			ConfigSets  []v2CapturedSet                                `json:"configSets"`
 			Counts      struct{ Total, Captured, Skipped, Failed int } `json:"counts"`
-			Diagnostics []any                                          `json:"diagnostics"`
+			Diagnostics []v2CaptureDiagnostic                          `json:"diagnostics"`
 		} `json:"configCapture"`
 	}
-	if json.Unmarshal(raw, &data) != nil || data.OutputFormat != "zip" || data.BundleSchemaVersion != "2.0" || data.ManifestVersion != 2 || len(data.ConfigCapture.ConfigSets) != 1 {
+	if json.Unmarshal(raw, &data) != nil || data.OutputFormat != "zip" || data.BundleSchemaVersion != "2.0" || data.ManifestVersion != 2 {
 		return fail(CodeEnvelopeContract, "capture", "data.configCapture", "capture envelope lacks one exact schema-v2 result")
 	}
-	row := data.ConfigCapture.ConfigSets[0]
-	if row.SourcePlatform != capture.SourcePlatform || row.CaptureID != capture.CaptureID || row.ModuleID != runtime.Module.ID || row.ConfigSetID != runtime.V2Plan.Compiled.Set.ID || row.SourceGeneration != runtime.V2Plan.Compiled.Generation.ID || row.SourceGenerationFingerprint != runtime.V2Plan.Compiled.Generation.Fingerprint || row.CaptureModuleRevision != runtime.captureModule().Revision || row.FilesCaptured != len(capture.PayloadManifest) || row.Status != "captured" || row.Reason != nil || data.ConfigCapture.Counts.Total != 1 || data.ConfigCapture.Counts.Captured != 1 || data.ConfigCapture.Counts.Skipped != 0 || data.ConfigCapture.Counts.Failed != 0 || len(data.ConfigCapture.Diagnostics) != 0 {
+	row, others, exact := v2SetOfPlan(data.ConfigCapture.ConfigSets, data.ConfigCapture.Diagnostics, runtime)
+	if !exact {
+		return fail(CodeEnvelopeContract, "capture", "data.configCapture", "capture envelope lacks one exact schema-v2 result")
+	}
+	if row.SourcePlatform != capture.SourcePlatform || row.CaptureID != capture.CaptureID || row.ModuleID != runtime.Module.ID || row.ConfigSetID != runtime.V2Plan.Compiled.Set.ID || row.SourceGeneration != runtime.V2Plan.Compiled.Generation.ID || row.SourceGenerationFingerprint != runtime.V2Plan.Compiled.Generation.Fingerprint || row.CaptureModuleRevision != runtime.captureModule().Revision || row.FilesCaptured != len(capture.PayloadManifest) || row.Status != "captured" || row.Reason != nil || data.ConfigCapture.Counts.Total != 1+others || data.ConfigCapture.Counts.Captured != 1 || data.ConfigCapture.Counts.Skipped != others || data.ConfigCapture.Counts.Failed != 0 {
 		return fail(CodeEnvelopeContract, "capture", "data.configCapture", "capture envelope generation evidence is incomplete or inconsistent")
 	}
 	return nil

@@ -826,6 +826,58 @@ func directoryFixtureDefinitions(t *testing.T, mod *modules.Module) (validationm
 	return scenario, definitions
 }
 
+// A module can name a file that can hold a login, so that a setup of a person can bring it. No save has it.
+func TestAWithheldFileHasNoPartInTheSave(t *testing.T) {
+	mod, err := modules.ParseModuleJSON([]byte(strings.Replace(directoryFixtureModuleJSON, `"sensitivity":"none",`,
+		`"sensitivity":"low","secrets":{"files":["%APPDATA%\\Fixture\\settings.json"],"warning":"It can hold a login."},`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scenario, definitions := directoryFixtureDefinitions(t, mod)
+	plan, failure := compileFixturePlan(fixtureValidationContext(t, mod.ID, scenario.ID), mod, scenario, definitions)
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	if len(plan.Targets) != 1 || !plan.Targets[0].Directory || len(plan.Withheld) != 1 || plan.OperationCount() != 1 || len(plan.RestoreTargets()) != 1 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	content := func() string {
+		data, err := os.ReadFile(plan.Withheld[0].Resolved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	for _, step := range []struct {
+		name      string
+		make, see func() *Failure
+		want      string
+	}{
+		{"at the capture", plan.MaterializeCaptured, plan.CompareCaptureSeed, plan.Withheld[0].Captured},
+		{"before the restore", plan.Mutate, plan.CompareMutated, plan.Withheld[0].Mutated},
+		{"after the restore", plan.MaterializeRestored, plan.CompareRestored, plan.Withheld[0].Mutated},
+	} {
+		if failure := step.make(); failure != nil {
+			t.Fatalf("%s: %+v", step.name, failure)
+		}
+		if failure := step.see(); failure != nil || content() != step.want {
+			t.Errorf("%s: %+v, content %q", step.name, failure, content())
+		}
+	}
+	if err := os.WriteFile(plan.Withheld[0].Resolved, []byte(plan.Withheld[0].Captured), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if plan.CompareRestored() == nil {
+		t.Error("a restore that wrote the withheld file was accepted")
+	}
+	if failure := plan.MaterializeOptionalAbsent(); failure != nil {
+		t.Fatal(failure)
+	}
+	if _, err := os.Stat(plan.Withheld[0].Resolved); !os.IsNotExist(err) {
+		t.Errorf("the withheld file is there: %v", err)
+	}
+}
+
 func TestFixtureMutationRefusesLinkedMember(t *testing.T) {
 	plan := fixtureScenarioRuntime(t).Plan
 	if failure := plan.MaterializeCaptured(); failure != nil {

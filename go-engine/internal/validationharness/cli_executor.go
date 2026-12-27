@@ -79,7 +79,7 @@ func (runtime *scenarioRuntime) prepareGuardsAndTools() error {
 	}
 	var guardTargets []guardFixtureTarget
 	if runtime.Plan != nil {
-		for _, target := range runtime.Plan.Targets {
+		for _, target := range runtime.Plan.files() {
 			guardTargets = append(guardTargets, guardFixtureTarget{target.Authored, target.Coordinate, target.Directory, ""})
 		}
 	}

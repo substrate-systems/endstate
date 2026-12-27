@@ -6,6 +6,7 @@ package validationharness
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -300,6 +301,56 @@ func TestV2StandaloneVerifySummaryIsExact(t *testing.T) {
 	}
 }
 
+// The engine sorts the targets, begins with every file, commits once, and ends every file.
+func TestV2EvidenceOfSeveralFiles(t *testing.T) {
+	runtime, resolution, item := v2EvidenceFixture(t)
+	first := runtime.V2Plan.Targets[0]
+	second := first
+	second.Resolved = filepath.Join(filepath.Dir(first.Resolved), "Aa.ini")
+	runtime.V2Plan.Targets = append(runtime.V2Plan.Targets, second)
+	other := item
+	other.ID, other.Target = "config:other:000001", strings.TrimSuffix(item.Target, filepath.Base(first.Resolved))+"Aa.ini"
+	items, sorted := []restore.RestoreResult{item, other}, resolution
+	settings, beside := resolution.ResolvedTargets[0], strings.TrimSuffix(resolution.ResolvedTargets[0], filepath.Base(first.Resolved))+"Aa.ini"
+	sorted.ResolvedTargets = []string{beside, settings}
+	if failure := validateV2DirectResolution(sorted, runtime, false); failure != nil {
+		t.Fatalf("sorted targets: %+v", failure)
+	}
+	for _, targets := range [][]string{{settings, beside}, {settings}, {beside, beside}} {
+		sorted.ResolvedTargets = targets
+		if failure := validateV2DirectResolution(sorted, runtime, false); failure == nil {
+			t.Errorf("targets %q were accepted", targets)
+		}
+	}
+
+	one := v2DirectEventsFixture(t, runtime, resolution, item)
+	two := v2DirectEventsFixture(t, runtime, resolution, other)
+	var starts, ends, summary int
+	for index, event := range one {
+		switch {
+		case event["event"] == "restore-item" && event["status"] == "restoring":
+			starts = index
+		case event["event"] == "restore-item":
+			ends = index
+		case event["event"] == "summary" && event["phase"] == "restore":
+			summary = index
+		}
+	}
+	total := cloneV2EventMap(t, one[summary])
+	total["total"], total["success"] = json.Number("2"), json.Number("2")
+	join := func(start, end map[string]any) []map[string]any {
+		return slices.Concat(one[:starts+1], []map[string]any{start}, one[starts+1:ends+1], []map[string]any{end, total}, one[summary+1:])
+	}
+	if failure := validateV2DirectRebuildEvents(join(two[starts], two[ends]), runtime, resolution, items, false); failure != nil {
+		t.Fatalf("two files: %+v", failure)
+	}
+	for name, events := range map[string][]map[string]any{"another start": join(one[starts], two[ends]), "another end": join(two[starts], one[ends]), "one file": one} {
+		if failure := validateV2DirectRebuildEvents(events, runtime, resolution, items, false); failure == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
 func TestV2RepeatRestoreSummaryCountsEveryTargetAsSkipped(t *testing.T) {
 	runtime, resolution, item := v2EvidenceFixture(t)
 	events, repeatResolution, repeatItem := v2RepeatEventsFixture(t, runtime, resolution, item)
@@ -334,12 +385,7 @@ func cloneV2EventMap(t *testing.T, value map[string]any) map[string]any {
 
 func TestV2CaptureMetadataEnvelopeAndEventsRejectExtraMissingOrFailedEvidence(t *testing.T) {
 	runtime, resolution, item := v2EvidenceFixture(t)
-	capture := manifest.ConfigCapture{
-		CaptureID: runtime.V2Plan.CaptureID, ModuleID: runtime.Module.ID, ConfigSetID: runtime.V2Plan.Compiled.Set.ID,
-		SourceGeneration: runtime.V2Plan.Compiled.Generation.ID, SourceGenerationFingerprint: runtime.V2Plan.Compiled.Generation.Fingerprint,
-		CaptureModule:   manifest.CaptureModuleProvenance{ContentHash: runtime.Module.Revision},
-		PayloadManifest: []manifest.PayloadManifestEntry{{RelativePath: "settings.ini", Size: 1, SHA256: strings.Repeat("c", 64)}},
-	}
+	capture := v2CaptureFixture(runtime)
 	metadata := bundle.BundleMetadata{
 		SchemaVersion: "2.0", ManifestVersion: 2, CapturedAt: time.Now().UTC().Format(time.RFC3339), OS: "windows",
 		ConfigCapturesIncluded: []string{capture.CaptureID}, ConfigModulesIncluded: []string{}, ConfigModulesSkipped: []string{},
@@ -537,6 +583,15 @@ func mustV2Relative(t *testing.T, root, path string) string {
 	return relative
 }
 
+func v2CaptureFixture(runtime *scenarioRuntime) manifest.ConfigCapture {
+	return manifest.ConfigCapture{
+		CaptureID: runtime.V2Plan.CaptureID, ModuleID: runtime.Module.ID, ConfigSetID: runtime.V2Plan.Compiled.Set.ID,
+		SourceGeneration: runtime.V2Plan.Compiled.Generation.ID, SourceGenerationFingerprint: runtime.V2Plan.Compiled.Generation.Fingerprint,
+		CaptureModule:   manifest.CaptureModuleProvenance{ContentHash: runtime.Module.Revision},
+		PayloadManifest: []manifest.PayloadManifestEntry{{RelativePath: "settings.ini", Size: 1, SHA256: strings.Repeat("c", 64)}},
+	}
+}
+
 func v2CaptureEnvelopeFixture(runtime *scenarioRuntime, capture manifest.ConfigCapture) map[string]any {
 	return map[string]any{
 		"outputFormat": "zip", "bundleSchemaVersion": "2.0", "manifestVersion": 2,
@@ -696,4 +751,43 @@ func v2RepeatEventsFixture(t *testing.T, runtime *scenarioRuntime, resolution pl
 		map[string]any{"event": "summary", "phase": "restore", "total": json.Number("1"), "success": json.Number("0"), "skipped": json.Number("1"), "failed": json.Number("0")})
 	events = append(events, initial[16:]...)
 	return events, resolution, item
+}
+
+// The files of the fixture belong to one set, so the other sets of the module find nothing to save.
+func TestV2CaptureEnvelopeOfAModuleWithSeveralSets(t *testing.T) {
+	runtime, _, _ := v2EvidenceFixture(t)
+	runtime.Module.Config = &modules.ConfigDef{Sets: []modules.ConfigSetDef{{ID: "preferences"}, {ID: "scripts"}}}
+	capture := v2CaptureFixture(runtime)
+	envelope := func(change func(row, diagnostic, counts map[string]any)) []byte {
+		value := v2CaptureEnvelopeFixture(runtime, capture)
+		sets := value["configCapture"].(map[string]any)
+		row := map[string]any{"captureId": "capture-other", "moduleId": "apps.fixture", "configSetId": "scripts", "captureModuleRevision": runtime.Module.Revision,
+			"filesCaptured": 0, "status": "skipped", "reason": "CONFIG_CAPTURE_EMPTY"}
+		diagnostic := map[string]any{"captureId": "capture-other", "moduleId": "apps.fixture", "configSetId": "scripts", "status": "skipped",
+			"code": "CONFIG_CAPTURE_EMPTY", "detail": "generation capture produced no regular files"}
+		counts := map[string]any{"total": 2, "captured": 1, "skipped": 1, "failed": 0}
+		change(row, diagnostic, counts)
+		sets["configSets"] = append([]any{row}, sets["configSets"].([]any)...)
+		sets["counts"], sets["diagnostics"] = counts, []any{diagnostic}
+		return mustV2JSON(t, value)
+	}
+	if failure := validateV2CaptureEnvelope(envelope(func(_, _, _ map[string]any) {}), runtime, capture); failure != nil {
+		t.Fatalf("an empty other set: %+v", failure)
+	}
+	for name, change := range map[string]func(row, diagnostic, counts map[string]any){
+		"a set that the module lacks": func(row, diagnostic, _ map[string]any) {
+			row["configSetId"], diagnostic["configSetId"] = "foreign", "foreign"
+		},
+		"the set of the plan twice": func(row, diagnostic, _ map[string]any) {
+			row["configSetId"], diagnostic["configSetId"] = "preferences", "preferences"
+		},
+		"another reason":     func(row, diagnostic, _ map[string]any) { row["reason"], diagnostic["code"] = "OTHER", "OTHER" },
+		"a set with files":   func(row, _, _ map[string]any) { row["filesCaptured"] = 1 },
+		"another diagnostic": func(_, diagnostic, _ map[string]any) { diagnostic["captureId"] = "capture-third" },
+		"a wrong count":      func(_, _, counts map[string]any) { counts["skipped"] = 0 },
+	} {
+		if failure := validateV2CaptureEnvelope(envelope(change), runtime, capture); failure == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
 }

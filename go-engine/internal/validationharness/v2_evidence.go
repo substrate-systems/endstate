@@ -4,10 +4,12 @@
 package validationharness
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -161,15 +163,22 @@ func validateV2DirectResolution(resolution planner.ConfigResolution, runtime *sc
 		candidate.ModuleRevision != runtime.Module.Revision || !exactPlannerEvidence(candidate.Evidence, instance) {
 		return fail(CodeGenerationContract, "rebuild", "configResolutions[0].targetCandidates", "selected production target instance differs")
 	}
-	if len(resolution.ResolvedTargets) != len(plan.Targets) {
-		return fail(CodeGenerationContract, "rebuild", "configResolutions[0].resolvedTargets", "resolved target count differs")
-	}
-	for index, target := range plan.Targets {
+	return validateV2ResolvedTargets(resolution.ResolvedTargets, runtime, CodeGenerationContract, "resolved target")
+}
+
+// validateV2ResolvedTargets compares got with the targets of the plan. The engine sorts its list, in any case of letters.
+func validateV2ResolvedTargets(got []string, runtime *scenarioRuntime, code, what string) *Failure {
+	want := make([]string, 0, len(runtime.V2Plan.Targets))
+	for _, target := range runtime.V2Plan.Targets {
 		relative, err := filepath.Rel(runtime.Root, target.Resolved)
-		display := "$ENDSTATE_ROOT/" + filepath.ToSlash(relative)
-		if err != nil || relative == "." || strings.HasPrefix(filepath.ToSlash(relative), "../") || !strings.EqualFold(filepath.ToSlash(resolution.ResolvedTargets[index]), display) {
-			return fail(CodeGenerationContract, "rebuild", "configResolutions[0].resolvedTargets", fmt.Sprintf("resolved target is not detector-derived: got=%q want=%q", resolution.ResolvedTargets[index], display))
+		if relative = filepath.ToSlash(relative); err != nil || relative == "." || strings.HasPrefix(relative, "../") {
+			return fail(code, "rebuild", "configResolutions[0].resolvedTargets", what+" lies outside the validation root")
 		}
+		want = append(want, "$ENDSTATE_ROOT/"+relative)
+	}
+	slices.SortFunc(want, func(a, b string) int { return cmp.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	if !slices.EqualFunc(got, want, func(a, b string) bool { return strings.EqualFold(filepath.ToSlash(a), b) }) {
+		return fail(code, "rebuild", "configResolutions[0].resolvedTargets", fmt.Sprintf("%s is not detector-derived: got=%q want=%q", what, got, want))
 	}
 	return nil
 }
@@ -205,17 +214,7 @@ func validateV2MigrationResolution(resolution planner.ConfigResolution, runtime 
 		candidate.ModuleRevision != runtime.Module.Revision || !exactPlannerEvidence(candidate.Evidence, targetInstance) {
 		return fail(CodeMigrationContract, "rebuild", "configResolutions[0].targetCandidates", "migration target detector or generation evidence differs")
 	}
-	if len(resolution.ResolvedTargets) != len(plan.Targets) {
-		return fail(CodeMigrationContract, "rebuild", "configResolutions[0].resolvedTargets", "migration resolved target count differs")
-	}
-	for index, target := range plan.Targets {
-		relative, err := filepath.Rel(runtime.Root, target.Resolved)
-		display := "$ENDSTATE_ROOT/" + filepath.ToSlash(relative)
-		if err != nil || relative == "." || strings.HasPrefix(filepath.ToSlash(relative), "../") || !strings.EqualFold(filepath.ToSlash(resolution.ResolvedTargets[index]), display) {
-			return fail(CodeMigrationContract, "rebuild", "configResolutions[0].resolvedTargets", fmt.Sprintf("migration target is not detector-derived: got=%q want=%q", resolution.ResolvedTargets[index], display))
-		}
-	}
-	return nil
+	return validateV2ResolvedTargets(resolution.ResolvedTargets, runtime, CodeMigrationContract, "migration target")
 }
 
 func exactPlannerEvidence(evidence planner.InstanceEvidence, instance modules.ConfigInstance) bool {
@@ -280,7 +279,7 @@ func v2BackupPathBindsRestoreItem(runtime *scenarioRuntime, item restore.Restore
 }
 
 func validateV2DirectRebuildEvents(events []map[string]any, runtime *scenarioRuntime, resolution planner.ConfigResolution, items []restore.RestoreResult, repeat bool) *Failure {
-	if len(events) < 15 {
+	if len(events) < 15 || len(items) == 0 {
 		return fail(CodeEventContract, "rebuild", "events", "direct event stream is incomplete")
 	}
 	// The generic decoder has already locked field shapes, two run-id segments,
@@ -302,10 +301,11 @@ func validateV2DirectRebuildEvents(events []map[string]any, runtime *scenarioRun
 	want = append(want, "config-migration", "config-migration", "config-migration", "config-migration")
 	want = append(want, "config-resolution")
 	if !repeat {
-		want = append(want, "restore-item")
+		want = append(want, slices.Repeat([]string{"restore-item"}, len(items))...)
 		want = append(want, "config-migration", "config-migration", "config-migration", "config-migration")
 	}
-	want = append(want, "restore-item", "summary")
+	want = append(want, slices.Repeat([]string{"restore-item"}, len(items))...)
+	want = append(want, "summary")
 	segment := events[restoreStart : restoreEnd+1]
 	if len(segment) != len(want) {
 		return fail(CodeEventContract, "rebuild", "restore", fmt.Sprintf("direct restore event count=%d want=%d", len(segment), len(want)))
@@ -323,7 +323,8 @@ func validateV2DirectRebuildEvents(events []map[string]any, runtime *scenarioRun
 		stages = append(stages, []struct {
 			index         int
 			stage, status string
-		}{{7, "commit", "started"}, {8, "commit", "completed"}, {9, "validation", "started"}, {10, "validation", "completed"}}...)
+		}{{6 + len(items), "commit", "started"}, {7 + len(items), "commit", "completed"},
+			{8 + len(items), "validation", "started"}, {9 + len(items), "validation", "completed"}}...)
 	}
 	resolutionIndex := 5
 	for _, step := range stages {
@@ -350,13 +351,15 @@ func validateV2DirectRebuildEvents(events []map[string]any, runtime *scenarioRun
 		resolutionEvent["label"] != resolution.Label || resolutionEvent["message"] != resolution.Message || !eventValueMatches(resolutionEvent["remediation"], resolution.Remediation) {
 		return fail(CodeEventContract, "rebuild", "config-resolution", "direct resolution event path/candidates differ")
 	}
-	firstItem, lastItem := segment[resolutionIndex+1], segment[len(segment)-2]
-	wantFirst := "restoring"
+	last := "restored"
 	if repeat {
-		wantFirst = "skipped_up_to_date"
+		last = "skipped_up_to_date"
 	}
-	if !v2RestoreEventMatches(firstItem, items[0], runtime.Module.ID, wantFirst) || !repeat && !v2RestoreEventMatches(lastItem, items[0], runtime.Module.ID, "restored") {
-		return fail(CodeEventContract, "rebuild", "restore-item", "restore item event lifecycle differs")
+	for index, item := range items {
+		if !repeat && !v2RestoreEventMatches(segment[resolutionIndex+1+index], item, runtime.Module.ID, "restoring") ||
+			!v2RestoreEventMatches(segment[len(segment)-1-len(items)+index], item, runtime.Module.ID, last) {
+			return fail(CodeEventContract, "rebuild", "restore-item", "restore item event lifecycle differs")
+		}
 	}
 	wantRestoreSuccess, wantRestoreSkipped := len(items), 0
 	if repeat {
