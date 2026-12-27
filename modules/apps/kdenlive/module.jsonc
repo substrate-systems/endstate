@@ -19,7 +19,536 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.kde.kdenlive", "driver": "flatpak" },
-      "equivalents": { "apt": ["kdenlive"], "dnf": ["kdenlive"], "pacman": ["kdenlive"], "zypper": ["kdenlive"] }
+      "equivalents": { "apt": ["kdenlive"], "dnf": ["kdenlive"], "pacman": ["kdenlive"], "zypper": ["kdenlive"] },
+      "matches": { "exe": ["kdenlive"] }
+    }
+  },
+  "portableSettingsRequireAppClosed": true,
+  // The groups and the keys are those of Kdenlive 26.12.0 (src/kdenlivesettings.kcfg), the limits those
+  // of its settings window (src/ui/config*_ui.ui).
+  // Not here: the login of a media service, programs, folders, devices, graphics card options, render
+  // and proxy profiles, fonts, colours, languages, speech models, the height of a track (Kdenlive works
+  // it out from the font of the system) and what a window remembers.
+  "portableSettings": {
+    "files.openLastProject": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "openlastproject" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "openlastproject" }
+      }
+    },
+    "files.autosave": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "crashrecovery" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "crashrecovery" }
+      }
+    },
+    "files.autosaveSeconds": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 600,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "autosave_time" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "autosave_time" }
+      }
+    },
+    "files.autosaveSteps": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 200,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "autosave_ops" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "autosave_ops" }
+      }
+    },
+    "import.checkFirstClip": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "checkfirstprojectclip" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "checkfirstprojectclip" }
+      }
+    },
+    "import.keepFrameSize": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "keep_original_frame_size" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "keep_original_frame_size" }
+      }
+    },
+    "import.imageSequences": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "autoimagesequence" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "autoimagesequence" }
+      }
+    },
+    "import.ignoreSubfolders": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "ignoresubdirstructure" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "ignoresubdirstructure" }
+      }
+    },
+    "import.allStreams": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "automultistreams" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "automultistreams" }
+      }
+    },
+    "view.tabPosition": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "tabposition" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "tabposition" }
+      }
+    },
+    "effects.lockDisabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "disable_effect_parameters" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "disable_effect_parameters" }
+      }
+    },
+    "render.exportFrameAtSourceSize": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "misc", "key": "exportframe_usingsourceres" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "misc", "key": "exportframe_usingsourceres" }
+      }
+    },
+    "project.videoTracks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "videotracks" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "videotracks" }
+      }
+    },
+    "project.audioTracks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "audiotracks" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "audiotracks" }
+      }
+    },
+    "project.audioChannels": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "audio_channels" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "audio_channels" }
+      }
+    },
+    "proxy.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "enableproxy" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "enableproxy" }
+      }
+    },
+    "proxy.forVideos": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "generateproxy" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "generateproxy" }
+      }
+    },
+    "proxy.videoMinimumSize": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "proxyminsize" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "proxyminsize" }
+      }
+    },
+    "proxy.videoSize": {
+      "type": "integer",
+      "minimum": 200,
+      "maximum": 100000,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "proxyscale" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "proxyscale" }
+      }
+    },
+    "proxy.forImages": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "generateimageproxy" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "generateimageproxy" }
+      }
+    },
+    "proxy.imageMinimumSize": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 100000,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "proxyimageminsize" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "proxyimageminsize" }
+      }
+    },
+    "proxy.imageSize": {
+      "type": "integer",
+      "minimum": 200,
+      "maximum": 100000,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "proxyimagesize" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "proxyimagesize" }
+      }
+    },
+    "import.replaceAfterTranscoding": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "project", "key": "transcodingReplace" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "project", "key": "transcodingReplace" }
+      }
+    },
+    "timeline.videoThumbnails": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "videothumbnails" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "videothumbnails" }
+      }
+    },
+    "timeline.audioThumbnails": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "audiothumbnails" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "audiothumbnails" }
+      }
+    },
+    "timeline.allChannels": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "displayallchannels" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "displayallchannels" }
+      }
+    },
+    "timeline.normalizeChannels": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "normalizechannels" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "normalizechannels" }
+      }
+    },
+    "timeline.markerComments": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "showmarkers" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "showmarkers" }
+      }
+    },
+    "timeline.follow": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "autoscroll" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "autoscroll" }
+      }
+    },
+    "timeline.centerPlayhead": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "centeredplayhead" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "centeredplayhead" }
+      }
+    },
+    "timeline.restartAtEnd": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "jumptostart" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "jumptostart" }
+      }
+    },
+    "timeline.pauseOnSeek": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "pauseonseek" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "pauseonseek" }
+      }
+    },
+    "timeline.rewindOnStop": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "rewindOnStop" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "rewindOnStop" }
+      }
+    },
+    "timeline.seekOnNewEffect": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "seekonaddeffect" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "seekonaddeffect" }
+      }
+    },
+    "timeline.wheelScrollsVertically": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "scrollvertically" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "scrollvertically" }
+      }
+    },
+    "timeline.streamsOnImport": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "multistream" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "multistream" }
+      }
+    },
+    "timeline.checkTracksForStreams": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "multistream_checktrack" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "multistream_checktrack" }
+      }
+    },
+    "timeline.raiseForClips": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "raisepropsclips" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "raisepropsclips" }
+      }
+    },
+    "timeline.raiseForCompositions": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "raisepropscompositions" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "raisepropscompositions" }
+      }
+    },
+    "timeline.raiseForMixes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "raisepropsmixes" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "raisepropsmixes" }
+      }
+    },
+    "timeline.raiseForTracks": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "raisepropstracks" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "raisepropstracks" }
+      }
+    },
+    "preview.automatic": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "autopreview" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "autopreview" }
+      }
+    },
+    "preview.useProxies": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "timeline", "key": "proxypreview" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "timeline", "key": "proxypreview" }
+      }
+    },
+    "monitor.playOnClick": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "sdl", "key": "play_monitor_on_click" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "sdl", "key": "play_monitor_on_click" }
+      }
+    },
+    "monitor.dropFrames": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "sdl", "key": "monitor_dropframes" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "sdl", "key": "monitor_dropframes" }
+      }
+    },
+    "monitor.audioScrubbing": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "sdl", "key": "audio_scrub" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "sdl", "key": "audio_scrub" }
+      }
+    },
+    "monitor.mirrorFullscreen": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "sdl", "key": "mirrorMonitorOnFullscreen" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "sdl", "key": "mirrorMonitorOnFullscreen" }
+      }
+    },
+    "monitor.grid": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "sdl", "key": "showMonitorGrid" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "sdl", "key": "showMonitorGrid" }
+      }
+    },
+    "monitor.gridWidth": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 2000,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "sdl", "key": "monitorGridH" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "sdl", "key": "monitorGridH" }
+      }
+    },
+    "monitor.gridHeight": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 2000,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "sdl", "key": "monitorGridV" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "sdl", "key": "monitorGridV" }
+      }
+    },
+    "capture.noCountdown": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "sdl", "key": "disablereccountdown" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "sdl", "key": "disablereccountdown" }
+      }
+    },
+    "subtitles.razorMode": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "tools", "key": "subtitle_razor_mode" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "tools", "key": "subtitle_razor_mode" }
+      }
+    },
+    "files.cacheLimit": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "env", "key": "maxcachesize" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "env", "key": "maxcachesize" }
+      }
+    },
+    "system.noSleep": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "env", "key": "usePowerManagement" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "env", "key": "usePowerManagement" }
+      }
+    },
+    "system.niceTasks": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "env", "key": "nice_tasks" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "env", "key": "nice_tasks" }
+      }
+    },
+    "timeline.framesInsteadOfTime": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "frametimecode" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "frametimecode" }
+      }
+    },
+    "timeline.snap": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "snaptopoints" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "snaptopoints" }
+      }
+    },
+    "timeline.clipOverlays": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "showClipOverlays" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "showClipOverlays" }
+      }
+    },
+    "timeline.ripple": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "rippleResize" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "rippleResize" }
+      }
+    },
+    "timeline.lockGuides": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "lockedGuides" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "lockedGuides" }
+      }
+    },
+    "timeline.colorTags": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "tagsintimeline" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "tagsintimeline" }
+      }
+    },
+    "timeline.zoomOnPlayhead": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "timelinemousezoomonplayhead" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "timelinemousezoomonplayhead" }
+      }
+    },
+    "effects.automaticKeyframes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "autoKeyframe" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "autoKeyframe" }
+      }
+    },
+    "effects.seekToKeyframe": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "keyframeseek" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "keyframeseek" }
+      }
+    },
+    "effects.applyToGroup": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "applyEffectParamsToGroup" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "applyEffectParamsToGroup" }
+      }
+    },
+    "monitor.clipSafeZone": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "showClipMonitorSafeZone" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "showClipMonitorSafeZone" }
+      }
+    },
+    "monitor.projectSafeZone": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "showProjectMonitorSafeZone" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "showProjectMonitorSafeZone" }
+      }
+    },
+    "view.titleBars": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "unmanaged", "key": "showtitlebars" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "unmanaged", "key": "showtitlebars" }
+      }
+    },
+    "view.welcome": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "startup", "key": "showWelcome" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "startup", "key": "showWelcome" }
+      }
+    },
+    "titles.guides": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/kdenliverc", "section": "titles", "key": "titlerShowGuides" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kdenlive/config/kdenliverc", "section": "titles", "key": "titlerShowGuides" }
+      }
     }
   },
 
@@ -90,5 +619,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the layouts (kdenlive-layoutsrc) and the menus and shortcuts (kxmlgui5\\kdenlive\\kdenliveui.rc) of Kdenlive from %LOCALAPPDATA%, and the effects, render profiles, titles, library and presets from %APPDATA%\\kdenlive. The options file kdenliverc is not captured, because it can hold the login of an online media service (refresh_token). Set the options again on a new PC. The online media services that a person added (resourceproviders) are not captured either, because such a file can hold a key (clientkey, https://github.com/KDE/kdenlive/blob/910b36245a/data/resourceproviders/README.md), and Kdenlive reads every file of the folder (https://github.com/KDE/kdenlive/blob/910b36245a/src/onlineresources/providersrepository.cpp#L51-L68). Automatic saves, downloaded speech and tracking models, the Python environment, thumbnails and proxy clips are excluded. A save from Windows brings the effects, render profiles, titles, library and presets to Linux, to the data folder of the app (https://github.com/KDE/kdenlive/blob/910b36245a/src/effects/effectsrepository.cpp#L210-L235, https://github.com/KDE/kdenlive/blob/910b36245a/src/profiles/profilerepository.cpp#L82-L98). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. The layouts and the menus stay behind, because they hold the state of the windows. Kdenlive keeps nothing in the registry. Confidence: high - Kdenlive documentation and source."
+  "notes": "Captures the layouts (kdenlive-layoutsrc) and the menus and shortcuts (kxmlgui5\\kdenlive\\kdenliveui.rc) of Kdenlive from %LOCALAPPDATA%, and the effects, render profiles, titles, library and presets from %APPDATA%\\kdenlive. The options file kdenliverc is not captured, because it can hold the login of an online media service (refresh_token). Set the options again on a new Windows PC. Single preferences of the timeline, the monitors, the proxies and new projects still move from Windows to Linux on their own (https://github.com/KDE/kdenlive/blob/v26.12.0/src/kdenlivesettings.kcfg), once Kdenlive has made its file at its first start. The online media services that a person added (resourceproviders) are not captured either, because such a file can hold a key (clientkey, https://github.com/KDE/kdenlive/blob/910b36245a/data/resourceproviders/README.md), and Kdenlive reads every file of the folder (https://github.com/KDE/kdenlive/blob/910b36245a/src/onlineresources/providersrepository.cpp#L51-L68). Automatic saves, downloaded speech and tracking models, the Python environment, thumbnails and proxy clips are excluded. A save from Windows brings the effects, render profiles, titles, library and presets to Linux, to the data folder of the app (https://github.com/KDE/kdenlive/blob/910b36245a/src/effects/effectsrepository.cpp#L210-L235, https://github.com/KDE/kdenlive/blob/910b36245a/src/profiles/profilerepository.cpp#L82-L98). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. The layouts and the menus stay behind, because they hold the state of the windows. Kdenlive keeps nothing in the registry. Confidence: high - Kdenlive documentation and source."
 }
