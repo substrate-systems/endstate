@@ -106,6 +106,42 @@
       ]
     },
     {
+      "moduleId": "apps.gimp-3",
+      "platform": "linux",
+      "configSetId": "brushes",
+      "generationId": "g1",
+      "fingerprints": [
+        "fceac935c7130dc0ca9a71b1b8ae92a08673b71ca99e22567da7eccc0ff7d913"
+      ]
+    },
+    {
+      "moduleId": "apps.gimp-3",
+      "platform": "linux",
+      "configSetId": "palettes",
+      "generationId": "g1",
+      "fingerprints": [
+        "dae86e503e272c77b6b65b03254258101e33e70fd1a46eaa0ca6944858104f92"
+      ]
+    },
+    {
+      "moduleId": "apps.gimp-3",
+      "platform": "windows",
+      "configSetId": "brushes",
+      "generationId": "g1",
+      "fingerprints": [
+        "e95962bd420ec29887f93175c656eeb6da8f144ddf950cc907a61e12798d0bd5"
+      ]
+    },
+    {
+      "moduleId": "apps.gimp-3",
+      "platform": "windows",
+      "configSetId": "palettes",
+      "generationId": "g1",
+      "fingerprints": [
+        "ebf23fd3a1a72e565e6a9fa6b81ad7b3b5b67dc3f0c43d691e29c176eeab6159"
+      ]
+    },
+    {
       "moduleId": "apps.goland",
       "configSetId": "preferences",
       "generationId": "g1",
