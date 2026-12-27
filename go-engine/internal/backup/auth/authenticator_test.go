@@ -892,3 +892,166 @@ func TestAuthenticator_PreHandshake_404MapsToNotFound(t *testing.T) {
 		t.Errorf("got %+v, want NOT_FOUND", err)
 	}
 }
+
+// A sign-out, or a second person's sign-in, while another process renews the
+// tokens of the first person: the renewal must not bring that person back.
+func TestAuthenticator_ARefreshDoesNotUndoASignOutOrASecondSignIn(t *testing.T) {
+	for name, leave := range map[string]func(t *testing.T, kc keychain.Keychain, fb *fakeBackend, lockDir string){
+		"signed out": func(t *testing.T, kc keychain.Keychain, fb *fakeBackend, lockDir string) {
+			if err := newAuthOnSharedKeychain(t, fb, kc, lockDir).SignOutHere(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"another person": func(t *testing.T, kc keychain.Keychain, _ *fakeBackend, _ string) {
+			next := auth.NewSessionStore(kc)
+			if err := next.ForgetAnother("user-2"); err != nil {
+				t.Fatal(err)
+			}
+			next.SetTokens("user-2", "two@example.com", "access-2", "refresh-of-2", "active", time.Time{})
+			if err := next.Persist(); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fb, kc, lockDir := newFakeBackend(t), keychain.NewMemory(), t.TempDir()
+			if _, err := newAuthOnSharedKeychain(t, fb, kc, lockDir).CompleteLogin(context.Background(), "user@example.com", []byte("pw")); err != nil {
+				t.Fatal(err)
+			}
+			waiting := newAuthOnSharedKeychain(t, fb, kc, lockDir)
+			leave(t, kc, fb, lockDir)
+			before := atomic.LoadInt32(&fb.refreshHits)
+			if _, err := waiting.Session().RefreshAccessToken(context.Background()); err == nil {
+				t.Error("the refresh of a person who left succeeded")
+			}
+			if atomic.LoadInt32(&fb.refreshHits) != before {
+				t.Error("the refresh asked the server for new tokens")
+			}
+			if _, err := kc.Load(keychain.AccountForUser("user-1")); err != keychain.ErrNotFound {
+				t.Errorf("the refresh token of the person who left is back: %v", err)
+			}
+		})
+	}
+}
+
+// The other order: the refresh runs first, and the sign-out waits for its end.
+func TestAuthenticator_ASignOutWaitsForARefresh(t *testing.T) {
+	fb, kc, lockDir := newFakeBackend(t), keychain.NewMemory(), t.TempDir()
+	started, goOn := make(chan struct{}), make(chan struct{})
+	renewed := fb.accessTokenWithExpiry(t, "user-1", time.Now().Add(10*time.Minute).UTC().Truncate(time.Second))
+	fb.refreshFn = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Endstate-API-Version", "2.0")
+		close(started)
+		<-goOn
+		_ = json.NewEncoder(w).Encode(map[string]string{"accessToken": renewed, "refreshToken": "refresh-2"})
+	}
+	if _, err := newAuthOnSharedKeychain(t, fb, kc, lockDir).CompleteLogin(context.Background(), "user@example.com", []byte("pw")); err != nil {
+		t.Fatal(err)
+	}
+	refreshing, leaving := newAuthOnSharedKeychain(t, fb, kc, lockDir), newAuthOnSharedKeychain(t, fb, kc, lockDir)
+	refreshed, left := make(chan error, 1), make(chan error, 1)
+	go func() { _, err := refreshing.Session().RefreshAccessToken(context.Background()); refreshed <- err }()
+	<-started
+	go func() { left <- leaving.SignOutHere(context.Background()) }()
+	select {
+	case <-left:
+		t.Error("the sign-out did not wait")
+		left <- nil
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(goOn)
+	if err := errors.Join(<-refreshed, <-left); err != nil {
+		t.Fatal(err)
+	}
+	for _, account := range []string{keychain.AccountForCurrentUser(), keychain.AccountForUser("user-1"), keychain.AccountForAccessToken("user-1")} {
+		if _, err := kc.Load(account); err != keychain.ErrNotFound {
+			t.Errorf("%s is still in the keychain: %v", account, err)
+		}
+	}
+}
+
+// A sign-out and a sign-in stop waiting for a refresh that takes long. The late answer of the server must
+// not undo them. The session store alone stands for a command that got no lock.
+func TestAuthenticator_ALateRefreshUndoesNothing(t *testing.T) {
+	for name, meanwhile := range map[string]struct {
+		does func(kc keychain.Keychain) error
+		want string
+	}{
+		"signed out": {func(kc keychain.Keychain) error {
+			s := auth.NewSessionStore(kc)
+			_ = s.HydrateFromCurrent()
+			return forget(s)
+		}, ""},
+		"another person": {func(kc keychain.Keychain) error {
+			s := auth.NewSessionStore(kc)
+			s.SetTokens("user-2", "two@example.com", "access-2", "refresh-of-2", "active", time.Time{})
+			return errors.Join(s.ForgetAnother("user-2"), s.Persist())
+		}, "user-2"},
+		"the same person again": {func(kc keychain.Keychain) error {
+			s := auth.NewSessionStore(kc)
+			s.SetTokens("user-1", "user@example.com", "access-new", "refresh-new", "active", time.Time{})
+			return s.Persist()
+		}, "user-1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fb, kc, lockDir := newFakeBackend(t), keychain.NewMemory(), t.TempDir()
+			renewed := fb.accessTokenWithExpiry(t, "user-1", time.Now().Add(10*time.Minute).UTC().Truncate(time.Second))
+			fb.refreshFn = func(w http.ResponseWriter, _ *http.Request) {
+				if err := meanwhile.does(kc); err != nil {
+					t.Error(err)
+				}
+				w.Header().Set("X-Endstate-API-Version", "2.0")
+				_ = json.NewEncoder(w).Encode(map[string]string{"accessToken": renewed, "refreshToken": "refresh-late"})
+			}
+			if _, err := newAuthOnSharedKeychain(t, fb, kc, lockDir).CompleteLogin(context.Background(), "user@example.com", []byte("pw")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := newAuthOnSharedKeychain(t, fb, kc, lockDir).Session().RefreshAccessToken(context.Background()); err == nil {
+				t.Error("the late refresh succeeded")
+			}
+			uid, err := kc.Load(keychain.AccountForCurrentUser())
+			if string(uid) != meanwhile.want || (err != nil && err != keychain.ErrNotFound) {
+				t.Errorf("signed in is %q, %v; want %q", uid, err, meanwhile.want)
+			}
+			if token, _ := kc.Load(keychain.AccountForUser("user-1")); string(token) == "refresh-late" {
+				t.Error("the late token is in the keychain")
+			}
+		})
+	}
+}
+
+func TestAuthenticator_StoreKeysNotForAPersonWhoLeft(t *testing.T) {
+	fb, kc, lockDir := newFakeBackend(t), keychain.NewMemory(), t.TempDir()
+	signingIn := newAuthOnSharedKeychain(t, fb, kc, lockDir)
+	if _, err := signingIn.CompleteLogin(context.Background(), "user@example.com", []byte("pw")); err != nil {
+		t.Fatal(err)
+	}
+	if err := newAuthOnSharedKeychain(t, fb, kc, lockDir).SignOutHere(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := signingIn.StoreKeys(context.Background(), "user-1", []byte("data key"), "d3JhcHBlZA=="); err == nil {
+		t.Error("the keys were stored after the sign-out")
+	}
+	if _, err := kc.Load(keychain.AccountForDEK("user-1")); err != keychain.ErrNotFound {
+		t.Errorf("the data key is in the keychain: %v", err)
+	}
+}
+
+// A sign-out that finds nobody must not wait for the sign-in of the next person and then undo it.
+func TestAuthenticator_ASignOutOfNobodyLeavesTheNextPerson(t *testing.T) {
+	fb, kc, lockDir := newFakeBackend(t), keychain.NewMemory(), t.TempDir()
+	lock := flock.New(lockDir + "/refresh.lock")
+	if err := lock.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	leaving, left := newAuthOnSharedKeychain(t, fb, kc, lockDir), make(chan error, 1)
+	go func() { left <- leaving.SignOutHere(context.Background()) }()
+	time.Sleep(200 * time.Millisecond)
+	signIn(t, kc, "user-2")
+	if err := errors.Join(lock.Unlock(), <-left); err != nil {
+		t.Fatal(err)
+	}
+	if kept := keptFor(kc, "user-2"); len(kept) != 4 {
+		t.Errorf("the next person lost keys, still there: %v", kept)
+	}
+}

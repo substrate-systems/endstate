@@ -287,7 +287,7 @@ func TestSessionStore_ForgetClearsAccessTokenEntry(t *testing.T) {
 	if _, err := kc.Load(keychain.AccountForAccessToken("user-1")); err != nil {
 		t.Fatalf("expected access entry present after Persist, got %v", err)
 	}
-	if err := store.Forget(); err != nil {
+	if err := forget(store); err != nil {
 		t.Fatalf("Forget: %v", err)
 	}
 	if _, err := kc.Load(keychain.AccountForAccessToken("user-1")); err != keychain.ErrNotFound {
@@ -338,7 +338,7 @@ func TestSessionStore_ForgetClearsCurrentUserPointer(t *testing.T) {
 	if _, err := kc.Load(keychain.AccountForCurrentUser()); err != nil {
 		t.Fatalf("expected current-user pointer present after Persist, got %v", err)
 	}
-	if err := store.Forget(); err != nil {
+	if err := forget(store); err != nil {
 		t.Fatalf("Forget: %v", err)
 	}
 	if _, err := kc.Load(keychain.AccountForCurrentUser()); err != keychain.ErrNotFound {
@@ -349,7 +349,14 @@ func TestSessionStore_ForgetClearsCurrentUserPointer(t *testing.T) {
 // flakyKeychain fails for the named accounts and works for the others.
 type flakyKeychain struct {
 	keychain.Keychain
-	failLoad, failDelete map[string]bool
+	failLoad, failDelete, failStore map[string]bool
+}
+
+func (f *flakyKeychain) Store(account string, secret []byte) error {
+	if f.failStore[account] {
+		return errors.New("keychain is locked")
+	}
+	return f.Keychain.Store(account, secret)
 }
 
 func (f *flakyKeychain) Load(account string) ([]byte, error) {
@@ -364,6 +371,15 @@ func (f *flakyKeychain) Delete(account string) error {
 		return errors.New("keychain is locked")
 	}
 	return f.Keychain.Delete(account)
+}
+
+// forget is a sign-out without the wait for a refresh.
+func forget(s *auth.SessionStore) error {
+	uid, err := s.Person()
+	if err != nil {
+		return err
+	}
+	return s.Forget(uid)
 }
 
 func signIn(t *testing.T, kc keychain.Keychain, userID string) {
@@ -409,13 +425,13 @@ func TestSessionStore_ForgetAfterAFailedRead(t *testing.T) {
 			s := auth.NewSessionStore(&flakyKeychain{Keychain: stored, failLoad: map[string]bool{tc.unread: true}})
 			_ = s.HydrateFromCurrent()
 
-			if err := s.Forget(); (err != nil) != tc.wantError {
+			if err := forget(s); (err != nil) != tc.wantError {
 				t.Fatalf("Forget = %v, want an error: %v", err, tc.wantError)
 			}
 			if tc.wantError {
 				s = auth.NewSessionStore(stored)
 				_ = s.HydrateFromCurrent()
-				if err := s.Forget(); err != nil {
+				if err := forget(s); err != nil {
 					t.Fatalf("second Forget: %v", err)
 				}
 			}
@@ -433,7 +449,7 @@ func TestSessionStore_ForgetCanBeRepeatedAfterAFailedDelete(t *testing.T) {
 	for _, wantError := range []bool{true, false} {
 		s := auth.NewSessionStore(flaky)
 		_ = s.HydrateFromCurrent()
-		if err := s.Forget(); (err != nil) != wantError {
+		if err := forget(s); (err != nil) != wantError {
 			t.Fatalf("Forget = %v, want an error: %v", err, wantError)
 		}
 		if wantError {
@@ -466,5 +482,64 @@ func TestSessionStore_ForgetAnotherRemovesOnlyAnotherPerson(t *testing.T) {
 	}
 	if kept := keptFor(stored, "user-1"); len(kept) != 0 {
 		t.Errorf("still in the keychain: %v", kept)
+	}
+}
+
+// A sign-out that started before another person signed in must leave that person alone.
+func TestSessionStore_ForgetLeavesThePersonWhoSignedInMeanwhile(t *testing.T) {
+	stored := keychain.NewMemory()
+	signIn(t, stored, "user-1")
+	leaving := auth.NewSessionStore(stored)
+	_ = leaving.HydrateFromCurrent()
+	next := auth.NewSessionStore(stored)
+	if err := next.ForgetAnother("user-2"); err != nil {
+		t.Fatal(err)
+	}
+	signIn(t, stored, "user-2")
+	if err := forget(leaving); err != nil {
+		t.Fatal(err)
+	}
+	if kept := keptFor(stored, "user-2"); len(kept) != 4 {
+		t.Errorf("the second person lost keys, still there: %v", kept)
+	}
+	if uid, err := stored.Load(keychain.AccountForCurrentUser()); err != nil || string(uid) != "user-2" {
+		t.Errorf("the pointer names %q, %v", uid, err)
+	}
+}
+
+// The session of a command can still name the person who left.
+func TestSessionStore_ForgetAnotherAsksTheKeychain(t *testing.T) {
+	stored := keychain.NewMemory()
+	signIn(t, stored, "user-1")
+	again := auth.NewSessionStore(stored)
+	_ = again.HydrateFromCurrent()
+	signIn(t, stored, "user-2")
+	if err := again.ForgetAnother("user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if kept := keptFor(stored, "user-2"); len(kept) != 0 {
+		t.Errorf("still in the keychain: %v", kept)
+	}
+}
+
+// A sign-in can end at each write. A sign-out must then still find what the sign-in left.
+func TestSessionStore_ASignOutFindsAHalfSignIn(t *testing.T) {
+	for _, fails := range []string{
+		keychain.AccountForCurrentUser(), keychain.AccountForUser("user-2"), keychain.AccountForAccessToken("user-2"),
+	} {
+		stored := keychain.NewMemory()
+		s := auth.NewSessionStore(&flakyKeychain{Keychain: stored, failStore: map[string]bool{fails: true}})
+		s.SetTokens("user-2", "two@example.com", "access", "refresh", "active", time.Now().Add(time.Hour))
+		if err := s.Persist(); err == nil {
+			t.Fatalf("%s: Persist did not say that it failed", fails)
+		}
+		next := auth.NewSessionStore(stored)
+		_ = next.HydrateFromCurrent()
+		if err := forget(next); err != nil {
+			t.Fatal(err)
+		}
+		if kept := keptFor(stored, "user-2"); len(kept) != 0 {
+			t.Errorf("%s failed, and after the sign-out there is still %v", fails, kept)
+		}
 	}
 }
