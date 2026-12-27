@@ -18,11 +18,279 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Moonlight Game Streaming Project\\Moonlight" }
   ],
 
+  // Single preferences that travel between Windows and Linux (Moonlight 6.2.0, streamingpreferences.cpp).
+  // The registry holds a boolean as text and a number as DWORD, the way of Qt. The renderer is for macOS
+  // only, and the number of the defaults (defaultver) stays, so that Moonlight can still choose the
+  // right kind of full screen on Wayland.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "unlockbitrate": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "unlockbitrate" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "unlockbitrate" }
+      }
+    },
+    "autoadjustbitrate": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "autoadjustbitrate" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "autoadjustbitrate" }
+      }
+    },
+    "vsync": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "vsync" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "vsync" }
+      }
+    },
+    "gameopts": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "gameopts" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "gameopts" }
+      }
+    },
+    "hostaudio": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "hostaudio" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "hostaudio" }
+      }
+    },
+    "multicontroller": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "multicontroller" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "multicontroller" }
+      }
+    },
+    "mdns": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "mdns" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "mdns" }
+      }
+    },
+    "quitAppAfter": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "quitAppAfter" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "quitAppAfter" }
+      }
+    },
+    "mouseacceleration": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "mouseacceleration" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "mouseacceleration" }
+      }
+    },
+    "abstouchmode": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "abstouchmode" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "abstouchmode" }
+      }
+    },
+    "framepacing": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "framepacing" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "framepacing" }
+      }
+    },
+    "connwarnings": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "connwarnings" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "connwarnings" }
+      }
+    },
+    "confwarnings": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "confwarnings" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "confwarnings" }
+      }
+    },
+    "richpresence": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "richpresence" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "richpresence" }
+      }
+    },
+    "gamepadmouse": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "gamepadmouse" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "gamepadmouse" }
+      }
+    },
+    "detectnetblocking": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "detectnetblocking" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "detectnetblocking" }
+      }
+    },
+    "showperfoverlay": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "showperfoverlay" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "showperfoverlay" }
+      }
+    },
+    "hdr": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "hdr" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "hdr" }
+      }
+    },
+    "yuv444": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "yuv444" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "yuv444" }
+      }
+    },
+    "swapmousebuttons": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "swapmousebuttons" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "swapmousebuttons" }
+      }
+    },
+    "muteonfocusloss": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "muteonfocusloss" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "muteonfocusloss" }
+      }
+    },
+    "backgroundgamepad": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "backgroundgamepad" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "backgroundgamepad" }
+      }
+    },
+    "reversescroll": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "reversescroll" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "reversescroll" }
+      }
+    },
+    "swapfacebuttons": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "swapfacebuttons" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "swapfacebuttons" }
+      }
+    },
+    "keepawake": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "keepawake" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "keepawake" }
+      }
+    },
+    "width": {
+      "type": "integer", "minimum": 1, "maximum": 100000,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "width" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "width" }
+      }
+    },
+    "height": {
+      "type": "integer", "minimum": 1, "maximum": 100000,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "height" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "height" }
+      }
+    },
+    "fps": {
+      "type": "integer", "minimum": 1, "maximum": 10000,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "fps" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "fps" }
+      }
+    },
+    "bitrate": {
+      "type": "integer", "minimum": 1, "maximum": 10000000,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "bitrate" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "bitrate" }
+      }
+    },
+    "packetsize": {
+      "type": "integer", "minimum": 0, "maximum": 65535,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "packetsize" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "packetsize" }
+      }
+    },
+    "audiocfg": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "audiocfg" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "audiocfg" }
+      }
+    },
+    "videocfg": {
+      "type": "integer", "minimum": 0, "maximum": 4,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "videocfg" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "videocfg" }
+      }
+    },
+    "videodec": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "videodec" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "videodec" }
+      }
+    },
+    "windowmode": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "windowmode" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "windowmode" }
+      }
+    },
+    "uidisplaymode": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "uidisplaymode" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "uidisplaymode" }
+      }
+    },
+    "language": {
+      "type": "integer", "minimum": 0, "maximum": 31,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "language" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "language" }
+      }
+    },
+    "capturesyskeys": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight", "key": "capturesyskeys" },
+        "linux": { "format": "ini", "file": ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf", "section": "General", "key": "capturesyskeys" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
       "class": "exact",
       "install": { "ref": "com.moonlight_stream.Moonlight", "driver": "flatpak" },
-      "equivalents": { "pacman": ["moonlight-qt"], "zypper": ["moonlight"] }
+      "equivalents": { "pacman": ["moonlight-qt"], "zypper": ["moonlight"] },
+      "matches": { "exe": ["moonlight", "moonlight-qt"] }
     }
   },
 
@@ -78,5 +346,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Moonlight streaming preferences (resolution, bitrate, codec, frame rate, input settings) from HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight. Two things in the same key are not captured. The client identity (values key, certificate and uniqueid) opens every paired host. The list of the paired hosts (subkeys hosts and hostsbackup) would replace the pairings that the new PC already has. Add the hosts and pair with them again on a new PC. Confidence: high - moonlight-qt source for the key, the identity and the hosts."
+  "notes": "Captures Moonlight streaming preferences (resolution, bitrate, codec, frame rate, input settings) from HKCU\\Software\\Moonlight Game Streaming Project\\Moonlight. Two things in the same key are not captured. The client identity (values key, certificate and uniqueid) opens every paired host. The list of the paired hosts (subkeys hosts and hostsbackup) would replace the pairings that the new PC already has. Add the hosts and pair with them again on a new PC. Between Windows and Linux the listed preferences travel one by one, never the identity or the hosts. Confidence: high - moonlight-qt source for the key, the identity and the hosts, and source of version 6.2.0 for the preferences (app/settings/streamingpreferences.cpp and .h)."
 }

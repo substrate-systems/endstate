@@ -30,6 +30,9 @@
     ".var/app/com.obsproject.Studio/config/obs-studio/user.ini": { "file": ".var/app/com.obsproject.Studio/config/obs-studio/global.ini", "section": "General", "key": "LastVersion", "below": 520093696 }
   },
   "portableSettings": {
+    // By the source of OBS 33.0.3 (frontend/OBSApp.cpp, frontend/settings, frontend/widgets) every
+    // key below means the same on both systems. The numbers of the density are those that Qt gives
+    // to its four buttons, -2 to -5, and 1 stands for none of them.
     "appearance.theme": {
       "type": "choice", "values": ["com.obsproject.Yami.Original", "com.obsproject.Yami.Acri", "com.obsproject.Yami.Grey", "com.obsproject.Yami.Light", "com.obsproject.Yami.Rachni", "com.obsproject.Yami.Classic", "com.obsproject.System"],
       "targets": {
@@ -85,6 +88,398 @@
         "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "StudioModeLabels" },
         "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "StudioModeLabels" }
       }
+    },
+    "appearance.fontSize": {
+      "type": "integer", "minimum": 8, "maximum": 12,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Appearance", "key": "FontScale" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Appearance", "key": "FontScale" }
+      }
+    },
+    "appearance.density": {
+      "type": "integer", "minimum": -5, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Appearance", "key": "Density" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Appearance", "key": "Density" }
+      }
+    },
+    "tray.minimizeToTray": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayMinimizeToTray" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SysTrayMinimizeToTray" }
+      }
+    },
+    "snapping.spacingLines": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SpacingHelpersEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SpacingHelpersEnabled" }
+      }
+    },
+    "preview.overflowAlways": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "OverflowAlwaysVisible" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "OverflowAlwaysVisible" }
+      }
+    },
+    "preview.overflowHidden": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "OverflowHidden" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "OverflowHidden" }
+      }
+    },
+    "preview.overflowSelectionHidden": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "OverflowSelectionHidden" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "OverflowSelectionHidden" }
+      }
+    },
+    "preview.safeAreas": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowSafeAreas" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowSafeAreas" }
+      }
+    },
+    "warn.exit": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "General", "key": "ConfirmOnExit" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "General", "key": "ConfirmOnExit" }
+      }
+    },
+    "warn.startingStream": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "WarnBeforeStartingStream" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "WarnBeforeStartingStream" }
+      }
+    },
+    "warn.stoppingStream": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "WarnBeforeStoppingStream" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "WarnBeforeStoppingStream" }
+      }
+    },
+    "warn.stoppingRecording": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "WarnBeforeStoppingRecord" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "WarnBeforeStoppingRecord" }
+      }
+    },
+    "recording.withStream": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "RecordWhenStreaming" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "RecordWhenStreaming" }
+      }
+    },
+    "recording.keepAfterStream": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "KeepRecordingWhenStreamStops" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "KeepRecordingWhenStreamStops" }
+      }
+    },
+    "replayBuffer.withStream": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ReplayBufferWhileStreaming" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ReplayBufferWhileStreaming" }
+      }
+    },
+    "replayBuffer.keepAfterStream": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "KeepReplayBufferStreamStops" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "KeepReplayBufferStreamStops" }
+      }
+    },
+    "hotkeys.focus": {
+      "type": "choice", "values": ["NeverDisableHotkeys", "DisableHotkeysInFocus", "DisableHotkeysOutOfFocus"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "General", "key": "HotkeyFocusType" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "General", "key": "HotkeyFocusType" }
+      }
+    },
+    "scenes.searchMissingFiles": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "General", "key": "AutomaticCollectionSearch" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "General", "key": "AutomaticCollectionSearch" }
+      }
+    },
+    "scenes.grid": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "gridMode" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "gridMode" }
+      }
+    },
+    "sources.icons": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowSourceIcons" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowSourceIcons" }
+      }
+    },
+    "window.alwaysOnTop": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "AlwaysOnTop" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "AlwaysOnTop" }
+      }
+    },
+    "window.sideDocks": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SideDocks" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SideDocks" }
+      }
+    },
+    "window.listToolbars": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowListboxToolbars" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowListboxToolbars" }
+      }
+    },
+    "window.sourceToolbar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowContextToolbars" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowContextToolbars" }
+      }
+    },
+    "window.statusBar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowStatusBar" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ShowStatusBar" }
+      }
+    },
+    "projectors.hideCursor": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "HideProjectorCursor" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "HideProjectorCursor" }
+      }
+    },
+    "projectors.alwaysOnTop": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "ProjectorAlwaysOnTop" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "ProjectorAlwaysOnTop" }
+      }
+    },
+    "projectors.save": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SaveProjectors" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SaveProjectors" }
+      }
+    },
+    "projectors.onePerScreen": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "CloseExistingProjectors" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "CloseExistingProjectors" }
+      }
+    },
+    "studioMode.on": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "PreviewProgramMode" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "PreviewProgramMode" }
+      }
+    },
+    "studioMode.portrait": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "StudioPortraitLayout" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "StudioPortraitLayout" }
+      }
+    },
+    "studioMode.doubleClick": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "TransitionOnDoubleClick" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "TransitionOnDoubleClick" }
+      }
+    },
+    "studioMode.duplicateScene": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SceneDuplicationMode" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SceneDuplicationMode" }
+      }
+    },
+    "studioMode.duplicateSources": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "EditPropertiesMode" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "EditPropertiesMode" }
+      }
+    },
+    "studioMode.swapScenes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "SwapScenesMode" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "SwapScenesMode" }
+      }
+    },
+    "multiview.layout": {
+      "type": "integer", "minimum": 0, "maximum": 9,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MultiviewLayout" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MultiviewLayout" }
+      }
+    },
+    "multiview.clickToSwitch": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MultiviewMouseSwitch" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MultiviewMouseSwitch" }
+      }
+    },
+    "multiview.names": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MultiviewDrawNames" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MultiviewDrawNames" }
+      }
+    },
+    "multiview.safeAreas": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MultiviewDrawAreas" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MultiviewDrawAreas" }
+      }
+    },
+    "mixer.vertical": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "VerticalVolumeControl" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "VerticalVolumeControl" }
+      }
+    },
+    "mixer.showInactive": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MixerShowInactive" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MixerShowInactive" }
+      }
+    },
+    "mixer.inactiveLast": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MixerKeepInactiveLast" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MixerKeepInactiveLast" }
+      }
+    },
+    "mixer.showHidden": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MixerShowHidden" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MixerShowHidden" }
+      }
+    },
+    "mixer.hiddenLast": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MixerKeepHiddenLast" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MixerKeepHiddenLast" }
+      }
+    },
+    "media.countDown": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "BasicWindow", "key": "MediaControlsCountdownTimer" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "BasicWindow", "key": "MediaControlsCountdownTimer" }
+      }
+    },
+    "colors.own": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "OverrideColors" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "OverrideColors" }
+      }
+    },
+    "colors.preset": {
+      "type": "integer", "minimum": 0, "maximum": 99,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "ColorPreset" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "ColorPreset" }
+      }
+    },
+    "colors.selectRed": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "SelectRed" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "SelectRed" }
+      }
+    },
+    "colors.selectGreen": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "SelectGreen" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "SelectGreen" }
+      }
+    },
+    "colors.selectBlue": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "SelectBlue" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "SelectBlue" }
+      }
+    },
+    "colors.mixerGreen": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "MixerGreen" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "MixerGreen" }
+      }
+    },
+    "colors.mixerYellow": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "MixerYellow" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "MixerYellow" }
+      }
+    },
+    "colors.mixerRed": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "MixerRed" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "MixerRed" }
+      }
+    },
+    "colors.mixerGreenActive": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "MixerGreenActive" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "MixerGreenActive" }
+      }
+    },
+    "colors.mixerYellowActive": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "MixerYellowActive" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "MixerYellowActive" }
+      }
+    },
+    "colors.mixerRedActive": {
+      "type": "integer", "minimum": 0, "maximum": 4294967295,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/obs-studio/user.ini", "section": "Accessibility", "key": "MixerRedActive" },
+        "linux": { "format": "ini", "file": ".var/app/com.obsproject.Studio/config/obs-studio/user.ini", "section": "Accessibility", "key": "MixerRedActive" }
+      }
     }
   },
 
@@ -116,5 +511,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Install-only. A profile of OBS Studio holds the stream key (service.json) and the account sign-in tokens (basic.ini). A scene collection holds the addresses of browser and media sources, which can include a key or a password. The encoder files of a profile work only together with its basic.ini. The module therefore captures no file from %APPDATA%\\obs-studio. Named preferences of the theme, the tray, snapping and the studio mode labels still move between systems on their own. Create the profile again on a new PC. To move the scenes, export the scene collection from OBS, import it there and keep the export private."
+  "notes": "Install-only. A profile of OBS Studio holds the stream key (service.json) and the account sign-in tokens (basic.ini). A scene collection holds the addresses of browser and media sources, which can include a key or a password. The encoder files of a profile work only together with its basic.ini. The module therefore captures no file from %APPDATA%\\obs-studio. Named preferences of user.ini still move between systems on their own: the look, the tray, snapping and the preview, the warnings, what a recording does with a stream, the studio mode, the multiview, the mixer and the colours. The profiles and the scenes stay for one more reason: a profile names the encoders, the audio devices and the folder of its recordings, and the sources of a scene have other types on Linux (wasapi_input_capture is pulse_input_capture there). Create the profile again on a new PC. To move the scenes, export the scene collection from OBS, import it there and keep the export private."
 }

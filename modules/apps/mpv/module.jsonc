@@ -24,6 +24,12 @@
       "class": "exact",
       "note": "This is the mpv project's own build. It leaves out some optional features and has no Start menu entry.",
       "install": { "ref": "mpv-player.mpv-CI.MSVC", "driver": "winget" }
+    },
+    "linux": {
+      "class": "lossy",
+      "note": "mpv from Flathub. mpv.net settings stay on Windows.",
+      "install": { "ref": "io.mpv.Mpv", "driver": "flatpak" },
+      "equivalents": { "apt": ["mpv"], "dnf": ["mpv"], "pacman": ["mpv"], "zypper": ["mpv"] }
     }
   },
 
@@ -58,6 +64,14 @@
       // The program files of the scripts, without their data files
       "type": "copy",
       "source": "./payload/apps/mpv/scripts",
+      "target": "%APPDATA%\\mpv\\scripts",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Native mpv plug-ins are Windows DLLs and have their own payload.
+      "type": "copy",
+      "source": "./payload/apps/mpv/scripts-windows",
       "target": "%APPDATA%\\mpv\\scripts",
       "backup": true,
       "optional": true
@@ -128,12 +142,14 @@
       // "secrets" keeps both mpv.conf out of each save
       { "source": "%APPDATA%\\mpv\\mpv.conf", "dest": "apps/mpv/mpv.conf", "optional": true },
       { "source": "%APPDATA%\\mpv.net\\mpv.conf", "dest": "apps/mpv/mpv.net-mpv.conf", "optional": true },
-      { "source": "%APPDATA%\\mpv\\input.conf", "dest": "apps/mpv/input.conf", "optional": true },
+      { "source": "%APPDATA%\\mpv\\input.conf", "dest": "apps/mpv/input.conf", "optional": true, "across": { "linux": "~/.var/app/io.mpv.Mpv/config/mpv/input.conf" } },
       // The options of mpv's own scripts and of two known ones, by name
-      { "source": "%APPDATA%\\mpv\\script-opts", "dest": "apps/mpv/script-opts", "optional": true, "includeGlobs": ["osc.conf", "stats.conf", "console.conf", "commands.conf", "select.conf", "positioning.conf", "context_menu.conf", "ytdl_hook.conf", "autoload.conf", "uosc.conf", "thumbfast.conf"] },
-      // The program files of the scripts, without their data files
-      { "source": "%APPDATA%\\mpv\\scripts", "dest": "apps/mpv/scripts", "optional": true, "includeGlobs": ["*.lua", "*.js", "*.dll"] },
-      { "source": "%APPDATA%\\mpv\\shaders", "dest": "apps/mpv/shaders", "optional": true },
+      { "source": "%APPDATA%\\mpv\\script-opts", "dest": "apps/mpv/script-opts", "optional": true, "across": { "linux": "~/.var/app/io.mpv.Mpv/config/mpv/script-opts" }, "includeGlobs": ["osc.conf", "stats.conf", "console.conf", "commands.conf", "select.conf", "positioning.conf", "context_menu.conf", "ytdl_hook.conf", "autoload.conf", "uosc.conf", "thumbfast.conf"] },
+      // Keep the existing portable payload name so an older save can be filtered too.
+      { "source": "%APPDATA%\\mpv\\scripts", "dest": "apps/mpv/scripts", "optional": true, "across": { "linux": "~/.var/app/io.mpv.Mpv/config/mpv/scripts" }, "includeGlobs": ["*.lua", "*.js"] },
+      { "source": "%APPDATA%\\mpv\\scripts", "dest": "apps/mpv/scripts-windows", "optional": true, "includeGlobs": ["*.dll"] },
+      // mpv reads shader files when a saved binding or the person selects their paths.
+      { "source": "%APPDATA%\\mpv\\shaders", "dest": "apps/mpv/shaders", "optional": true, "across": { "linux": "~/.var/app/io.mpv.Mpv/config/mpv/shaders" } },
       { "source": "%APPDATA%\\mpv.net\\input.conf", "dest": "apps/mpv/mpv.net-input.conf", "optional": true },
       { "source": "%APPDATA%\\mpv.net\\global-input.conf", "dest": "apps/mpv/mpv.net-global-input.conf", "optional": true },
       { "source": "%APPDATA%\\mpv.net\\mpvnet.conf", "dest": "apps/mpv/mpv.net-mpvnet.conf", "optional": true },
@@ -156,7 +172,7 @@
       // ytdl-raw-options, http-proxy and http-header-fields: the logins of a video site or a proxy
       "%APPDATA%\\mpv\\mpv.conf",
       // The private user ID of the SponsorBlock script
-      "%APPDATA%\\mpv\\scripts\\sponsorblock_shared",
+      "%APPDATA%\\mpv\\scripts\\sponsorblock_shared\\*",
       // The login of the trakt-scrobble script
       "%APPDATA%\\mpv\\trakt_config.json",
       // The same files of mpv.net
@@ -166,11 +182,11 @@
       // The names of the last files played
       "%APPDATA%\\mpv.net\\settings.xml"
     ],
-    "warning": "mpv.conf can hold the login of a video site or a proxy server (ytdl-raw-options, http-proxy, http-header-fields). Scripts keep logins in files of their own, for example config.json, anilistToken.txt, lastfm_session.json or the folder sponsorblock_shared. A new save holds none of them. Set the options and sign in again after a rebuild. A save of Endstate 2.38.1 or earlier, or a setup that somebody wrote by hand, can still bring an mpv.conf.",
+    "warning": "mpv.conf can hold the login of a video site or a proxy server (ytdl-raw-options, http-proxy, http-header-fields). Scripts keep logins in files of their own, for example config.json, anilistToken.txt, lastfm_session.json or the folder sponsorblock_shared. A new save holds none of those login files. A login typed into a binding or script travels with its text. Set the options and sign in again after a rebuild. A save of Endstate 2.38.1 or earlier, or a setup that somebody wrote by hand, can still bring an mpv.conf.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the key bindings (input.conf), the scripts (scripts), the options of some scripts (script-opts) and the shaders (shaders) of mpv from %APPDATA%\\mpv. The options file mpv.conf is not captured, because it can hold the login of a video site or a proxy server (ytdl-raw-options, http-proxy, http-header-fields). Write the options and sign in again on a new PC. A login that you type into a script is saved as it is. The resume positions and the caches are excluded. From the folder scripts only .lua, .js and .dll files travel. From script-opts only the options of the scripts that come with mpv, and of autoload, uosc and thumbfast, travel. Any other file there can hold a login and stays behind. Copy it yourself. mpv.net is another player. The same files of it, its own options (mpvnet.conf) and its keys for the whole computer (global-input.conf) are captured from %APPDATA%\\mpv.net and go back only there. Its mpv.conf is not captured either. A setup that somebody wrote by hand can bring the mpv.conf of each player. The extensions of mpv.net and its file settings.xml, with the names of the last files played, stay behind. Confidence: high - mpv manual, mpv.net manual and source, and the source of the scripts.",
+  "notes": "Captures the key bindings (input.conf), the scripts (scripts), the options of some scripts (script-opts) and the shaders (shaders) of mpv from %APPDATA%\\mpv. The options file mpv.conf is not captured, because it can hold the login of a video site or a proxy server (ytdl-raw-options, http-proxy, http-header-fields). Write the options and sign in again on a new PC. A login that you type into a binding or script is saved as it is. Reinstall add-ons such as SponsorBlock that depend on separate files. The Flathub build reads the key bindings, supported script options, Lua and JavaScript files from ~/.var/app/io.mpv.Mpv/config/mpv. Shaders go there too. A copy already installed by the distribution reads the same files under XDG_CONFIG_HOME/mpv. Select shaders with mpv-relative paths such as ~~/shaders/example.glsl. Edit bindings that run Windows programs or use semicolons to separate shaders. Linux uses colons in shader lists. DLL plug-ins stay on Windows. The resume positions and the caches are excluded. From the folder scripts only .lua, .js and .dll files travel. From script-opts only the options of the scripts that come with mpv, and of autoload, uosc and thumbfast, travel. Any other file there can hold a login and stays behind. Copy it yourself. mpv.net is another player. The same files of it, its own options (mpvnet.conf) and its keys for the whole computer (global-input.conf) are captured from %APPDATA%\\mpv.net and go back only there. Its mpv.conf is not captured either. A setup that somebody wrote by hand can bring the mpv.conf of each player. The extensions of mpv.net and its file settings.xml, with the names of the last files played, stay behind. Confidence: high - mpv manual, mpv.net manual and source, and the source of the scripts.",
 
   "curation": {
     "seed": {

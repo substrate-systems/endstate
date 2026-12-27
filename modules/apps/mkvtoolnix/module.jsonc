@@ -41,13 +41,376 @@
     ]
   },
 
+  // The app writes the whole file at its end, so it has to be closed.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "window.palette": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "uiPalette" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "uiPalette" }
+      }
+    },
+    "window.stayOnTop": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "uiStayOnTop" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "uiStayOnTop" }
+      }
+    },
+    "window.hideToolTips": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "uiDisableToolTips" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "uiDisableToolTips" }
+      }
+    },
+    "window.showToolSelector": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "showToolSelector" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "showToolSelector" }
+      }
+    },
+    "window.showMoveButtons": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "showMoveUpDownButtons" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "showMoveUpDownButtons" }
+      }
+    },
+    "window.tabPosition": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "tabPosition" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "tabPosition" }
+      }
+    },
+    "window.shortenTabTitles": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "elideTabHeaderLabels" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "elideTabHeaderLabels" }
+      }
+    },
+    "warn.closingChangedTabs": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "warnBeforeClosingModifiedTabs" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "warnBeforeClosingModifiedTabs" }
+      }
+    },
+    "warn.abortingJobs": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "warnBeforeAbortingJobs" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "warnBeforeAbortingJobs" }
+      }
+    },
+    "warn.overwriting": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "warnBeforeOverwriting" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "warnBeforeOverwriting" }
+      }
+    },
+    "files.scanPlaylists": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "scanForPlaylistsPolicy" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "scanForPlaylistsPolicy" }
+      }
+    },
+    "files.minimumPlaylistDuration": {
+      "type": "integer", "minimum": 0, "maximum": 99999,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "minimumPlaylistDuration" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "minimumPlaylistDuration" }
+      }
+    },
+    "files.ignorePlaylistsForMenus": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "ignorePlaylistsForMenus" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "ignorePlaylistsForMenus" }
+      }
+    },
+    "files.addingPolicy": {
+      "type": "integer", "minimum": 0, "maximum": 5,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeAddingAppendingFilesPolicy" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeAddingAppendingFilesPolicy" }
+      }
+    },
+    "files.droppedFilesPolicy": {
+      "type": "integer", "minimum": 0, "maximum": 5,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeDragAndDropFilesPolicy" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeDragAndDropFilesPolicy" }
+      }
+    },
+    "files.droppedFoldersPolicy": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeDragAndDropDirectoriesPolicy" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeDragAndDropDirectoriesPolicy" }
+      }
+    },
+    "files.showDropZones": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeShowDNDZones" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeShowDNDZones" }
+      }
+    },
+    "files.sortTracksByType": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeSortFilesTracksByTypeWhenAdding" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeSortFilesTracksByTypeWhenAdding" }
+      }
+    },
+    "files.rebuildSequences": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeReconstructSequencesWhenAdding" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeReconstructSequencesWhenAdding" }
+      }
+    },
+    "multiplex.delayFromFileName": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "setAudioDelayFromFileName" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "setAudioDelayFromFileName" }
+      }
+    },
+    "multiplex.setFileTitle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "autoSetFileTitle" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "autoSetFileTitle" }
+      }
+    },
+    "multiplex.clearFileTitle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "autoClearFileTitle" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "autoClearFileTitle" }
+      }
+    },
+    "multiplex.afterStarting": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "clearMergeSettings" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "clearMergeSettings" }
+      }
+    },
+    "multiplex.noCompression": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "disableCompressionForAllTrackTypes" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "disableCompressionForAllTrackTypes" }
+      }
+    },
+    "multiplex.noDefaultSubtitle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "disableDefaultTrackForSubtitles" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "disableDefaultTrackForSubtitles" }
+      }
+    },
+    "multiplex.removeDialogNormGain": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeEnableDialogNormGainRemoval" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeEnableDialogNormGainRemoval" }
+      }
+    },
+    "multiplex.addBlurayCovers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeAddBlurayCovers" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeAddBlurayCovers" }
+      }
+    },
+    "multiplex.keepOneTrackEnabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeEnsureAtLeastOneTrackEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeEnsureAtLeastOneTrackEnabled" }
+      }
+    },
+    "multiplex.newSettingsForVideo": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeAlwaysCreateNewSettingsForVideoFiles" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeAlwaysCreateNewSettingsForVideoFiles" }
+      }
+    },
+    "multiplex.showOutputControls": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeAlwaysShowOutputFileControls" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeAlwaysShowOutputFileControls" }
+      }
+    },
+    "multiplex.trackLayout": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeTrackPropertiesLayout" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeTrackPropertiesLayout" }
+      }
+    },
+    "multiplex.warnMissingAudio": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeWarnMissingAudioTrack" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeWarnMissingAudioTrack" }
+      }
+    },
+    "output.namePolicy": {
+      "type": "choice", "values": ["0", "4"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "outputFileNamePolicy" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "outputFileNamePolicy" }
+      }
+    },
+    "output.onlyForVideo": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "autoDestinationOnlyForVideoFiles" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "autoDestinationOnlyForVideoFiles" }
+      }
+    },
+    "output.nameFromTitle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeSetDestinationFromTitle" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeSetDestinationFromTitle" }
+      }
+    },
+    "output.nameFromFolder": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeSetDestinationFromDirectory" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "mergeSetDestinationFromDirectory" }
+      }
+    },
+    "output.uniqueNames": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "uniqueOutputFileNames" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "uniqueOutputFileNames" }
+      }
+    },
+    "output.clearName": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "autoClearOutputFileName" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "autoClearOutputFileName" }
+      }
+    },
+    "jobs.defaultDescription": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "useDefaultJobDescription" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "useDefaultJobDescription" }
+      }
+    },
+    "jobs.showAllOutput": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "showOutputOfAllJobs" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "showOutputOfAllJobs" }
+      }
+    },
+    "jobs.switchToOutput": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "switchToJobOutputAfterStarting" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "switchToJobOutputAfterStarting" }
+      }
+    },
+    "jobs.resetCountersOnExit": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "resetJobWarningErrorCountersOnExit" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "resetJobWarningErrorCountersOnExit" }
+      }
+    },
+    "jobs.removeFailedOutput": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "removeOutputFileOnJobFailure" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "removeOutputFileOnJobFailure" }
+      }
+    },
+    "jobs.removal": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "jobRemovalPolicy" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "jobRemovalPolicy" }
+      }
+    },
+    "jobs.removalOnExit": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "jobRemovalOnExitPolicy" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "jobRemovalOnExitPolicy" }
+      }
+    },
+    "jobs.removeOld": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "removeOldJobs" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "removeOldJobs" }
+      }
+    },
+    "jobs.removeOldAfterDays": {
+      "type": "integer", "minimum": 1, "maximum": 365,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "removeOldJobsDays" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "removeOldJobsDays" }
+      }
+    },
+    "headers.droppedFilesPolicy": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "headerEditorDroppedFilesPolicy" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "headerEditorDroppedFilesPolicy" }
+      }
+    },
+    "headers.timesInUTC": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "headerEditorDateTimeInUTC" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "headerEditorDateTimeInUTC" }
+      }
+    },
+    "chapters.dropLastOfBluray": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "dropLastChapterFromBlurayPlaylist" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "dropLastChapterFromBlurayPlaylist" }
+      }
+    },
+    "languages.editingMode": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "bcp47LanguageEditingMode" },
+        "linux": { "format": "ini", "file": ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", "section": "settings", "key": "bcp47LanguageEditingMode" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
       "class": "exact",
       "install": { "ref": "org.bunkus.mkvtoolnix-gui", "driver": "flatpak" },
-      "equivalents": { "dnf": ["mkvtoolnix-gui"], "zypper": ["mkvtoolnix-gui"] }
+      "equivalents": { "dnf": ["mkvtoolnix-gui"], "zypper": ["mkvtoolnix-gui"] },
+      "matches": { "exe": ["mkvtoolnix-gui"] }
     }
   },
 
-  "notes": "Captures MKVToolNix GUI preferences from %LOCALAPPDATA%\\bunkus.org\\mkvtoolnix-gui\\mkvtoolnix-gui.ini (the single settings file used by v8.3.0+; pre-8.3.0 registry settings are auto-migrated to this file on first launch). The jobQueue and cache subfolders are excluded as transient, machine-specific state that regenerates automatically. Confidence: high - location confirmed by the official MKVToolNix project wiki."
+  "notes": "Captures MKVToolNix GUI preferences from %LOCALAPPDATA%\\bunkus.org\\mkvtoolnix-gui\\mkvtoolnix-gui.ini (the single settings file used by v8.3.0+; pre-8.3.0 registry settings are auto-migrated to this file on first launch). The jobQueue and cache subfolders are excluded as transient, machine-specific state that regenerates automatically. Between Windows and Linux only the listed options travel. The folders, the programs to run and the program for MediaInfo stay, because they are places of one computer, and so do the languages with every option that needs them, the fonts and the sizes of the window parts. The app changes two options at the start with a file that names no version (mergeAttachmentsAlwaysSkipForExistingName, useISO639_3Languages), so they stay too. Confidence: high - location confirmed by the official MKVToolNix project wiki, and the options by the source of MKVToolNix 104.0 (util/settings.cpp: iniFileLocation, convertOldSettings, load, save; preferences_dialog.ui for the bounds)."
 }

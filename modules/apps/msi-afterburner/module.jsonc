@@ -29,7 +29,8 @@
       "source": "./payload/apps/msi-afterburner/Profiles",
       "target": "%ProgramFiles(x86)%\\MSI Afterburner\\Profiles",
       "backup": true,
-      "optional": true
+      "optional": true,
+      "exclude": ["**\\VEN_*"]
     }
   ],
 
@@ -39,19 +40,26 @@
       { "source": "%ProgramFiles(x86)%\\MSI Afterburner\\Profiles", "dest": "apps/msi-afterburner/Profiles", "optional": true }
     ],
     "excludeGlobs": [
-      "**\\VEN_*",
       "**\\*.dat"
     ]
   },
 
-  "notes": "Captures MSI Afterburner GPU overclocking configuration (MSIAfterburner.cfg) and OC profiles (Profiles\\Profile*.cfg). Config is stored in the install directory at %ProgramFiles(x86)%\\MSI Afterburner\\ — restoring requires admin elevation. Hardware-specific profile files (VEN_*/DEV_*.cfg) are excluded as they are GPU-specific and not portable across machines. RTCore.cfg is a driver config and is not captured.",
+  "keptOnly": [
+    {
+      "dest": "apps/msi-afterburner/Profiles",
+      "files": "**\\VEN_*",
+      "save": "An overclock in MSI Afterburner goes into this save only if you saved it there as a profile or set it to apply at startup. Endstate keeps it and never sets it.",
+      "setup": "This save has the files that MSI Afterburner made for your graphics card, with any overclock that you saved there. Endstate does not set it, because it is only for that card and only for MSI Afterburner on Windows. The files are in the save, in {path}. To look inside an .endstate file, make a copy and change the ending of the copy to .zip. Keep this save: a new one has only what Afterburner holds by then."
+    }
+  ],
+
+  "notes": "Saves MSI Afterburner settings and keeps the graphics card's profiles (Profiles\\VEN_*.cfg) in personal saves. Saved overclocks are in the card's files. Setup leaves those files alone. Restore of other settings in the install directory requires administrator rights.",
 
   "curation": {
     "snapshotRoots": [
       "%ProgramFiles(x86)%"
     ],
     "excludePatterns": [
-      "**/VEN_*",
       "**/*.dat"
     ]
   }
