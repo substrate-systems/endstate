@@ -947,7 +947,7 @@ note = "HeidiSQL lists the snippets only in the window of a connection, so the r
 id = "gimp-3"
 source = "flatpak:org.gimp.GIMP"
 args = '''--no-splash --console-messages --system-gimprc=@HOME@/smoke-system-gimprc --batch-interpreter python-fu-eval -b "exec(open('@HOME@/check-resources.py').read())"'''
-title = "(?i)gimp"
+title = "GIMP|GNU Image Manipulation Program"
 settle = 30
 support = ["home/check-resources.py", "home/smoke-system-gimprc"]
 marks = { "home/.config/GIMP/3.2/brushes/endstate-example.vbr" = "Endstate Example Brush", "home/.config/GIMP/3.2/palettes/endstate-example.gpl" = "Endstate Example Palette" }
