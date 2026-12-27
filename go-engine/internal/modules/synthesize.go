@@ -94,3 +94,13 @@ func hasWingetOverlap(moduleWinget []string, existingRefs map[string]bool) bool 
 	}
 	return false
 }
+
+// OwnWindowsPackage is the identity of the package that m itself names for its app on Windows, or "".
+// A package that is another edition of the app (ClassLossy) is not its own.
+func (m *Module) OwnWindowsPackage() string {
+	p := m.PlatformFor(PlatformWindows)
+	if p == nil || p.Class != ClassExact || p.Install == nil {
+		return ""
+	}
+	return PackageIdentity(PlatformWindows, p.Install.Driver, p.Install.Ref)
+}

@@ -1,0 +1,14 @@
+# As shipped in Endstate 2.40.0
+
+windows jsonc AppData/Roaming/Cursor/User/settings.json
+linux jsonc .config/Cursor/User/settings.json
+darwin jsonc Library/Application Support/Cursor/User/settings.json
+  editor.tabSize: integer 1..100: editor.tabSize
+  editor.insertSpaces: boolean: editor.insertSpaces
+  editor.wordWrap: choice off|on|wordWrapColumn|bounded: editor.wordWrap
+  editor.minimap.enabled: boolean: editor.minimap.enabled
+  editor.formatOnSave: boolean: editor.formatOnSave
+  editor.lineNumbers: choice off|on|relative|interval: editor.lineNumbers
+  editor.fontSize: integer 6..100: editor.fontSize
+  editor.renderWhitespace: choice none|boundary|selection|trailing|all: editor.renderWhitespace
+  files.autoSave: choice off|afterDelay|onFocusChange|onWindowChange: files.autoSave

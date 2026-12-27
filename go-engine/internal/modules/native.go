@@ -28,6 +28,9 @@ type NativeReport struct {
 	Simulation      string         `json:"simulation,omitempty"`
 	Effects         []NativeEffect `json:"effects,omitempty"`
 	Restarts        []string       `json:"restarts,omitempty"`
+	// Of a package that PackageKit did not find, without fresh lists to confirm it.
+	ListsLoading bool `json:"-"` // the refresh ran out of time and can still go on
+	NotInstalled bool `json:"-"` // the local package list does not have it
 }
 
 type NativeEffect struct {

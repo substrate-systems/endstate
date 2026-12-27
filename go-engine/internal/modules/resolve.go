@@ -72,6 +72,7 @@ type AppResolution struct {
 	Driver string
 	// CarriedBy is the ID of the app that installs the package of this one.
 	CarriedBy string
+	Held      bool // the choices hold this row, including a blocked replacement
 	// waitsFor is the package that r installs after consent.
 	waitsFor string
 	// about is what the catalogue says about the app itself, also after the
@@ -105,13 +106,15 @@ type HostApps struct {
 	Rows map[string]string
 	// LeftOut holds the modules that only apps and packages excluded by the choices
 	// match, so their settings are left out with them.
-	LeftOut map[string]bool
+	LeftOut     map[string]bool
+	SkipNotices []SkipNotice
 }
 
 // ResolveAppsForHost places apps, and sourceInventory packages when inventory
 // is non-nil, on goos. An app that already names refs[goos], or is a manual
-// app, is kept unchanged. Any other app is matched to catalogue modules by
-// its package identities only; the planning host's disk takes no part. The
+// app without a package of its own, is kept unchanged. Any other app is matched
+// to catalogue modules by its package identities only; the planning host's disk
+// takes no part. The
 // install comes from the matching module's platforms.<goos>.install. When
 // modules that declare an install disagree, the app is skipped: the
 // catalogue decides the winner, run time never does.
@@ -121,6 +124,7 @@ func ResolveAppsForHost(catalog map[string]*Module, apps []manifest.App, invento
 
 func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inventory map[string][]string, goos string, prefs Preferences) HostApps {
 	byIdentity := indexInstallClaims(catalog)
+	skips := prefs.findSkips(catalog, byIdentity, apps, inventory, goos)
 	var out HostApps
 	out.LeftOut = map[string]bool{}
 	kept := map[string]bool{}
@@ -174,21 +178,23 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		resolution AppResolution
 	}
 	var mapped []mappedApp
-	for _, app := range apps {
+	for i, app := range apps {
 		ids := AppIdentities(app)
 		choice, options := prefs.forApp(app)
 		resolution := AppResolution{AppID: app.ID, Name: app.DisplayName, Suggestions: prefs.suggest(options, ids, goos), about: prefs.factsOf(byIdentity, ids, goos)}
 		if len(ids) == 1 {
 			resolution.SourceID = ids[0]
 		}
-		if choice.Skip {
-			resolution.Reason = ReasonExcluded
-			if choice.conflicting {
-				resolution.Reason = ReasonConflictingChoices
-				mark(kept, ids)
-			} else {
-				mark(out.LeftOut, ids)
-			}
+		switch {
+		case len(skips.apps) != 0 && skips.apps[i].reason != "":
+			resolution.Reason, resolution.Held = skips.apps[i].reason, true
+			resolution.Name, resolution.Note = skips.apps[i].name, skips.apps[i].note
+			mark(out.LeftOut, ids)
+		case choice.conflicting:
+			resolution.Reason = ReasonConflictingChoices
+			mark(kept, ids)
+		}
+		if resolution.Reason != "" {
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
@@ -199,11 +205,12 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			out.Apps = append(out.Apps, app)
 			continue
 		}
-		if app.Manual != nil {
+		if app.Manual != nil && app.OwnPackage == "" {
 			out.Apps = append(out.Apps, app)
 			continue
 		}
 
+		wanted := choice.Alternative
 		choice = dropPromotedAlternative(choice, options, byIdentity, ids, goos)
 		if choice.Alternative != "" {
 			selected := false
@@ -225,6 +232,9 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		mod, reason := pickInstaller(byIdentity, ids, goos)
 		if mod == nil {
 			resolution.Reason = reason
+			if reason == ReasonNoPackageIdentity {
+				resolution.Note = app.NoPackage
+			}
 			if reason == UnsupportedOnReason(goos) || reason == ReasonAmbiguousInstall {
 				resolution.ModuleID, resolution.Note = firstMatchedModule(byIdentity, ids, goos)
 			}
@@ -236,6 +246,16 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		}
 		target := hostApp(app, mod, goos)
 		prefs.fillResolution(&resolution, mod, target, goos)
+		if app.StandsFor != "" && !app.Installed { // settings alone
+			offer := prefs.offer(mod, ids, goos)
+			resolution.Suggestions = append(resolution.Suggestions, offer)
+			if wanted != offer.ID {
+				resolution.Class, resolution.Reason, resolution.Note = "", ReasonNoPackageIdentity, offer.Note
+				wait(resolution, target)
+				continue
+			}
+			resolution.Alternative = offer.ID
+		}
 		if resolution.Class == ClassLossy && !choice.AllowLossy {
 			resolution.Reason = ReasonNeedsConsent
 			wait(resolution, target)
@@ -275,7 +295,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		for _, name := range inventory[manager] {
 			identity := InventoryIdentity(manager, name)
 			choice := prefs.Choices[identity]
-			if choice.Skip || choice.Alternative != "" {
+			if row := skips.inventory[identity]; row != nil && row.reason != "" || choice.Alternative != "" {
 				continue
 			}
 			if mod, _ := pickInstaller(byIdentity, []string{identity}, goos); mod != nil {
@@ -295,11 +315,11 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		for _, name := range inventory[manager] {
 			identity := InventoryIdentity(manager, name)
 			choice := prefs.Choices[identity]
-			if choice.Skip {
+			if held := skips.inventory[identity]; held != nil && held.reason != "" {
 				// A package the person chose to skip is shown as skipped by choice,
 				// not reported as a package with no install here.
 				row := packageRow(identity)
-				row.Reason = ReasonExcluded
+				row.Reason, row.Note, row.Held = held.reason, held.note, true
 				skip(row)
 				mark(out.LeftOut, []string{identity})
 				continue
@@ -402,6 +422,8 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 	out.Skipped = settleWaiting(out.Skipped, hostPackages, waiting)
 	maps.DeleteFunc(out.LeftOut, func(moduleID string, _ bool) bool { return kept[moduleID] })
 	nameSkipped(catalog, out.Skipped)
+	skips.shared(out.Apps, goos)
+	out.SkipNotices = skips.notices
 	return out
 }
 
@@ -529,6 +551,7 @@ func hostApp(app manifest.App, mod *Module, goos string) manifest.App {
 	refs[goos] = p.Install.Ref
 	app.Refs = refs
 	app.Driver = p.Install.Driver
+	app.Manual = nil
 	// Placement reaches only an app without a host ref, so its version and
 	// source name a release of another OS's package manager. Kept, a Nix
 	// version would become a winget --version pin or a false version_drift.
@@ -682,7 +705,8 @@ func indexInstallClaims(catalog map[string]*Module) map[string][]*Module {
 	return index
 }
 
-// AppIdentities lists an app's package identities on every OS it names.
+// AppIdentities lists an app's package identities on every OS it names, or the
+// package of its module when it names none.
 func AppIdentities(app manifest.App) []string {
 	var ids []string
 	for _, goos := range PlatformOSes() {
@@ -694,6 +718,9 @@ func AppIdentities(app manifest.App) []string {
 		if id := PackageIdentity(goos, driver, app.Refs[goos]); id != "" {
 			ids = append(ids, id)
 		}
+	}
+	if len(ids) == 0 && app.OwnPackage != "" {
+		ids = append(ids, app.OwnPackage)
 	}
 	return ids
 }
@@ -739,7 +766,7 @@ func (r *AppResolution) share(owner string) {
 func (r AppResolution) Mapping() *PlatformMapping {
 	outcome := r.outcome()
 	facts := r.facts(outcome)
-	if r.Class == "" && len(r.Suggestions) == 0 && r.Alternative == "" && r.SourceID == "" && outcome == "" && facts == nil {
+	if r.Class == "" && !(r.Held && r.Note != "") && len(r.Suggestions) == 0 && r.Alternative == "" && r.SourceID == "" && outcome == "" && facts == nil && r.Reason != ReasonNoPackageIdentity {
 		return nil
 	}
 	class := r.Class

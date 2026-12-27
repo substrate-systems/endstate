@@ -1,0 +1,78 @@
+# digiKam 9.2.0, https://invent.kde.org/graphics/digikam/-/tree/v9.2.0/core
+# libs/settings/applicationsettings.cpp, libs/versionmanager/versionmanagersettings.cpp,
+# utilities/setup/editor, utilities/setup/setuplighttable.cpp,
+# dplugins/generic/view/slideshow/common/slideshowsettings.h and .cpp,
+# libs/threadimageio/preview/previewosdsettings.h and .cpp
+# SlideShowSuffle is the spelling of digiKam. The texts on a picture are PreviewOsdPrint..., in the
+# group of the slide show. slideshowsettings.h still names them SlideShowPrint..., but digiKam reads
+# only two of those: the labels and the rating.
+
+windows kconfig AppData/Local/digikamrc
+linux kconfig .var/app/org.kde.digikam/config/digikamrc
+  general.splash: boolean: [General Settings] Show Splash
+  general.applySidebarAtOnce: boolean: [General Settings] Apply Sidebar Changes Directly
+  general.nativeFileDialog: boolean: [General Settings] Use Native File Dialog
+  general.framesAroundGroups: boolean: [General Settings] Draw Frames To Grouped Items
+  general.selectFirstItem: boolean: [General Settings] Select First Album Item
+  general.expandOnClick: boolean: [General Settings] Expand New Current Item On Click
+  general.centerCurrentItem: boolean: [General Settings] Scroll Current Item To Center
+  general.onlyFaceTagsForNames: boolean: [General Settings] Show Only Face Tags For Assigning Name
+  general.detectFacesInNewItems: boolean: [General Settings] Detect faces in newly added images
+  general.comparison: integer 0..1: [General Settings] String Comparison Type
+  general.scanAtStart: boolean: [General Settings] Scan At Start
+  general.cleanAtStart: boolean: [General Settings] Clean core DB At Start
+  similarity.lowest: integer 1..100: [Find Duplicates View] Lower bound for minimum similarity
+  groups.metadata: integer 0..2: [Grouping Behaviour] Do metadata operations on all
+  groups.importExport: integer 0..2: [Grouping Behaviour] Do Import Export operations on all
+  groups.batchQueue: integer 0..2: [Grouping Behaviour] Do BQM operations on all
+  groups.lightTable: integer 0..2: [Grouping Behaviour] Do light table operations on all
+  groups.slideshow: integer 0..2: [Grouping Behaviour] Do slideshow operations on all
+  groups.rename: integer 0..2: [Grouping Behaviour] Rename all
+  groups.tools: integer 0..2: [Grouping Behaviour] Operate tools on all
+  versions.enabled: boolean: [Versioning Settings] Non-Destructive Editing Enabled
+  versions.afterEachSession: boolean: [Versioning Settings] Save Intermediate After Each Session
+  versions.afterRaw: boolean: [Versioning Settings] Save Intermediate After Raw Conversion
+  versions.whenNotReproducible: boolean: [Versioning Settings] Save Intermediate When Not Reproducible
+  versions.showIntermediates: boolean: [Versioning Settings] Show Intermediates in View
+  versions.showOriginal: boolean: [Versioning Settings] Show Original in View
+  versions.saveOnClose: boolean: [Versioning Settings] Auto-Save When Closing Editor
+  editor.themeBackground: boolean: [ImageViewer Settings] UseThemeBackgroundColor
+  editor.exposureOfPureColors: boolean: [ImageViewer Settings] ExpoIndicatorMode
+  editor.keepToolSettings: boolean: [ImageViewer Settings] RestoreToolSettings
+  save.askEachTime: boolean: [ImageViewer Settings] ShowImageSettingsDialog
+  save.jpegQuality: integer 1..100: [ImageViewer Settings] JPEGCompression
+  save.jpegSubsampling: integer 0..3: [ImageViewer Settings] JPEGSubSampling
+  save.pngCompression: integer 1..9: [ImageViewer Settings] PNGCompression
+  save.tiffCompression: boolean: [ImageViewer Settings] TIFFCompression
+  save.jpeg2000Quality: integer 1..100: [ImageViewer Settings] JPEG2000Compression
+  save.jpeg2000Lossless: boolean: [ImageViewer Settings] JPEG2000LossLess
+  save.pgfQuality: integer 1..9: [ImageViewer Settings] PGFCompression
+  save.pgfLossless: boolean: [ImageViewer Settings] PGFLossLess
+  save.heifQuality: integer 1..100: [ImageViewer Settings] HEIFCompression
+  save.heifLossless: boolean: [ImageViewer Settings] HEIFLossLess
+  save.jxlQuality: integer 1..100: [ImageViewer Settings] JXLCompression
+  save.jxlLossless: boolean: [ImageViewer Settings] JXLLossLess
+  save.webpQuality: integer 1..100: [ImageViewer Settings] WEBPCompression
+  save.webpLossless: boolean: [ImageViewer Settings] WEBPLossLess
+  save.avifQuality: integer 1..100: [ImageViewer Settings] AVIFCompression
+  save.avifLossless: boolean: [ImageViewer Settings] AVIFLossLess
+  lightTable.syncPreview: boolean: [LightTable Settings] Auto Sync Preview
+  lightTable.loadRight: boolean: [LightTable Settings] Auto Load Right Panel
+  lightTable.clearOnClose: boolean: [LightTable Settings] Clear On Close
+  slideshow.startWithCurrent: boolean: [SlideShow Settings] SlideShowStartCurrent
+  slideshow.delay: integer 1..3600: [SlideShow Settings] SlideShowDelay
+  slideshow.loop: boolean: [SlideShow Settings] SlideShowLoop
+  slideshow.shuffle: boolean: [SlideShow Settings] SlideShowSuffle
+  slideshow.progress: boolean: [SlideShow Settings] SlideShowProgressIndicator
+  slideshow.showName: boolean: [SlideShow Settings] PreviewOsdPrintName
+  slideshow.showDate: boolean: [SlideShow Settings] PreviewOsdPrintDate
+  slideshow.showAperture: boolean: [SlideShow Settings] PreviewOsdPrintApertureFocal
+  slideshow.showExposure: boolean: [SlideShow Settings] PreviewOsdPrintExpoSensitivity
+  slideshow.showCamera: boolean: [SlideShow Settings] PreviewOsdPrintMakeModel
+  slideshow.showLens: boolean: [SlideShow Settings] PreviewOsdPrintLensModel
+  slideshow.showComment: boolean: [SlideShow Settings] PreviewOsdPrintComment
+  slideshow.showTitle: boolean: [SlideShow Settings] PreviewOsdPrintTitle
+  slideshow.showCaptionWithoutTitle: boolean: [SlideShow Settings] PreviewOsdPrintCapIfNoTitle
+  slideshow.showTags: boolean: [SlideShow Settings] PreviewOsdPrintTags
+  slideshow.showLabels: boolean: [SlideShow Settings] SlideShowPrintLabels
+  slideshow.showRating: boolean: [SlideShow Settings] SlideShowPrintRating

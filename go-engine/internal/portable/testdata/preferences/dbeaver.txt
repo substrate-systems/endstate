@@ -1,0 +1,36 @@
+# DBeaver 26.3.0, ModelPreferences.java, SQLPreferenceConstants.java and the other classes that name keys
+
+windows ini AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs
+linux ini .var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs
+  sql.autoSaveOnChange: boolean: SQLEditor.autoSaveOnChange
+  sql.autoSaveOnClose: boolean: SQLEditor.autoSaveOnClose
+  sql.autoSaveOnExecute: boolean: SQLEditor.autoSaveOnExecute
+  sql.closeBrackets: boolean: SQLEditor.closeBrackets
+  sql.closeDoubleQuotes: boolean: SQLEditor.closeDoubleQuotes
+  sql.closeSingleQuotes: boolean: SQLEditor.closeSingleQuotes
+  sql.folding: boolean: SQLEditor.Folding.enabled
+  sql.keywordCaseAuto: boolean: SQLEditor.format.keywordCaseAuto
+  sql.markOccurrences: boolean: SQLEditor.markOccurrences
+  sql.markSelection: boolean: SQLEditor.markOccurrences.forSelection
+  sql.problemMarkers: boolean: SQLEditor.problemMarkers.enabled
+  completion.auto: boolean: SQLEditor.ContentAssistant.auto.activation.enable
+  completion.onKeystroke: boolean: SQLEditor.ContentAssistant.auto.keystrokes.activation
+  completion.insertCase: integer 0..2: SQLEditor.ContentAssistant.insert.case
+  completion.insertSingle: boolean: SQLEditor.ContentAssistant.insert.single.proposal
+  completion.insertSpace: boolean: SQLEditor.ContentAssistant.insert.space.after.proposal
+  completion.matchContains: boolean: SQLEditor.ContentAssistant.matching.fuzzy
+  completion.replaceWord: boolean: SQLEditor.ContentAssistant.replace.word
+  completion.sortAlphabetically: boolean: SQLEditor.ContentAssistant.proposals.sort.alphabetically
+  results.booleanAsCheckbox: boolean: resultset.show.boolean.checkbox
+  results.cellIcons: boolean: resultset.show.cellIcons
+  results.colorizeDataTypes: boolean: resultset.show.colorizeDataTypes
+  results.columnDescription: boolean: resultset.show.columnDescription
+  results.maxRows: integer 1..1000000: resultset.maxrows
+  results.oddRows: boolean: resultset.show.oddRows
+  results.replaceCurrentTab: boolean: SQLEditor.resultSet.replaceCurrentTab
+  results.rightJustifyNumbers: boolean: resultset.show.rightJustifyNumbers
+  results.whitespace: boolean: resultset.show.whitespace.characters
+  tree.expandOnConnect: boolean: navigator.expand.on.connect
+  tree.groupByDriver: boolean: navigator.group.by.driver
+  tree.sortAlphabetically: boolean: navigator.sort.case.insensitive
+  tree.sortFoldersFirst: boolean: navigator.sort.forlers.first

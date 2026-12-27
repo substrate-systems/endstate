@@ -91,6 +91,7 @@ type ConfigSetCollection struct {
 	Files           []string
 	FilesCollected  int
 	SecretsExcluded int
+	unportableNames []string
 }
 
 // CaptureID returns an opaque deterministic identity for a module/config-set/
@@ -196,6 +197,7 @@ type configCopyItem struct {
 type configCopyPreflight struct {
 	items           []configCopyItem
 	secretsExcluded int
+	unportableNames []string
 }
 
 var openConfigCaptureSource = safepath.OpenToRead
@@ -320,6 +322,7 @@ func CollectConfigSetWithValidation(plan ConfigSetCapturePlan, stagingRoot strin
 		Files:           files,
 		FilesCollected:  len(files),
 		SecretsExcluded: preflight.secretsExcluded,
+		unportableNames: preflight.unportableNames,
 	}, nil
 }
 
@@ -586,8 +589,20 @@ func preflightConfigDirectory(preflight *configCopyPreflight, links *linkedSetti
 		if source == sourceRoot {
 			return nil
 		}
+		unportableName := false
+		if len(includeGlobs) > 0 && (entry.IsDir() || entry.Type().IsRegular()) {
+			literal := destinationRoot + "/" + entry.Name()
+			portable, err := normalizePortablePath(literal)
+			unportableName = err != nil || portable != literal
+		}
 		if context != nil {
-			if err := context.ValidateSandboxPath(filepath.Clean(source)); err != nil {
+			coordinatePath := source
+			if unportableName {
+				// This literal directory entry will be skipped. Validate its
+				// parent without interpreting the member name as a coordinate.
+				coordinatePath = filepath.Dir(source)
+			}
+			if err := context.ValidateSandboxPath(filepath.Clean(coordinatePath)); err != nil {
 				return captureIsolation(moduleID, coordinate, "path", authored, err)
 			}
 		}
@@ -631,6 +646,10 @@ func preflightConfigDirectory(preflight *configCopyPreflight, links *linkedSetti
 			return nil
 		}
 		if entry.IsDir() {
+			if unportableName {
+				preflight.unportableNames = append(preflight.unportableNames, relative)
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !info.Mode().IsRegular() {
@@ -640,6 +659,11 @@ func preflightConfigDirectory(preflight *configCopyPreflight, links *linkedSetti
 			return captureError(ConfigCaptureLinkUnsupported, "source %q is not a regular file", source)
 		}
 		if isOversizedInstaller(source, info.Size()) || !ConfigPathIncluded(relative, includeGlobs) {
+			return nil
+		}
+		if unportableName {
+			// Leave an unrepresentable member behind without losing its siblings.
+			preflight.unportableNames = append(preflight.unportableNames, relative)
 			return nil
 		}
 		destination, err := normalizePortablePath(path.Join(destinationRoot, filepath.ToSlash(relative)))

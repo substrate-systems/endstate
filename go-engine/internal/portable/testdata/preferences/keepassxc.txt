@@ -1,0 +1,11 @@
+# As shipped in Endstate 2.40.0
+
+windows ini AppData/Roaming/KeePassXC/keepassxc.ini
+linux ini .var/app/org.keepassxc.KeePassXC/config/keepassxc/keepassxc.ini
+  appearance.theme: choice auto|light|dark|classic: [GUI] ApplicationTheme
+  appearance.compact: boolean: [GUI] CompactMode
+  appearance.colorPasswords: boolean: [GUI] ColorPasswords
+  appearance.monospaceNotes: boolean: [GUI] MonospaceNotes
+  tray.show: boolean: [GUI] ShowTrayIcon
+  tray.minimizeToTray: boolean: [GUI] MinimizeToTray
+  window.minimizeOnStartup: boolean: [GUI] MinimizeOnStartup

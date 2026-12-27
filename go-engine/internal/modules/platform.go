@@ -91,7 +91,12 @@ func projectPlatformVariant(mod *Module, platform string, variant PlatformVarian
 			return nil
 		}
 	}
+	profileRef := ""
+	if platform == PlatformLinux && variant.Install != nil && variant.Install.Driver == "flatpak" {
+		profileRef = variant.Install.Ref
+	}
 	return &Module{
+		FlatpakProfileRef:   profileRef,
 		ModuleSchemaVersion: schemaVersion,
 		ID:                  mod.ID, DisplayName: mod.DisplayName, Sensitivity: mod.Sensitivity,
 		Matches: variant.Matches, Verify: variant.Verify, Restore: variant.Restore,

@@ -66,7 +66,7 @@ type Waiting struct {
 // entry that the app can be. Its word is the one of this doubt alone: nobody can say that such an app is
 // left out or gone, and the person did not choose it.
 func (w Waiting) Change() Change {
-	change := Change{w.App.Source, w.App.Ref, w.App.Name, w.MayBe.Key, w.MayBe.Publisher, w.MayBe.Title, MayBeLeftOut, w.App.Version, ""}
+	change := Change{w.App.Source, w.App.Ref, w.App.Name, w.MayBe.Key, w.MayBe.Publisher, w.MayBe.Title, MayBeLeftOut, w.App.Version, "", ""}
 	if newVersion(w.App.Version, w.MayBe.Version) {
 		change.To = w.MayBe.Version
 	}
@@ -587,9 +587,10 @@ const (
 
 // Difference is one app that is not the same in the save and on the computer.
 type Difference struct {
-	Saved int    // in the apps of the save, or -1 for a new app
-	Found int    // in the reading, or -1 for one that is gone
-	Wait  string // the reason why an automatic save leaves it alone, or empty
+	Saved    int    // in the apps of the save, or -1 for a new app
+	Found    int    // in the reading, or -1 for one that is gone
+	Wait     string // the reason why an automatic save leaves it alone, or empty
+	likeness bool
 }
 
 // Change is one difference that a save brought in. Source and Ref name the app.
@@ -603,6 +604,12 @@ type Change struct {
 	Change    string `json:"change"`          // new, moved, gone or not_checked, those of Compare, and the one of Waiting
 	From      string `json:"from,omitempty"`
 	To        string `json:"to,omitempty"`
+	Likeness  string `json:"likeness,omitempty"` // the reason for a move by likeness, when recorded
+}
+
+// LikenessMessage says why a saved app follows a new uninstall entry.
+func LikenessMessage(name string) string {
+	return "The list of installed apps no longer has the entry of " + name + ". It has one new entry with the same name apart from the version and the same publisher, so this save now holds that one."
 }
 
 // SameVersion says that two texts name one version, as scan says it: 2.0 is 2.0.0.
@@ -623,12 +630,16 @@ func (d Difference) Change(save Content, found []App) Change {
 	}
 	if d.Found < 0 {
 		app := save.Apps[d.Saved]
-		return Change{app.Source, app.Ref, app.Name, app.Key, app.Publisher, app.Title, gone, app.Version, ""}
+		return Change{app.Source, app.Ref, app.Name, app.Key, app.Publisher, app.Title, gone, app.Version, "", ""}
 	}
 	app := found[d.Found]
-	change := Change{app.Source, app.Ref, app.Name, app.Key, app.Publisher, app.Title, fresh, "", app.Version}
+	change := Change{app.Source, app.Ref, app.Name, app.Key, app.Publisher, app.Title, fresh, "", app.Version, ""}
 	if d.Saved >= 0 {
-		change.Change, change.From = "moved", save.Apps[d.Saved].Version
+		before := save.Apps[d.Saved]
+		change.Change, change.From = "moved", before.Version
+		if d.likeness && d.Wait == "" {
+			change.Likeness = LikenessMessage(before.Name)
+		}
 		if !newVersion(change.From, change.To) {
 			change.From, change.To = "", ""
 		}
@@ -638,7 +649,8 @@ func (d Difference) Change(save Content, found []App) Change {
 
 // paired says which app of a save each entry is.
 type paired struct {
-	at, owner []int // for each app its entry, and for each entry its app, or -1
+	at, owner []int  // for each app its entry, and for each entry its app, or -1
+	likeness  []bool // for each saved app that follows a new entry by name and publisher
 	// What can be one app and is not certain: the apps, the entries, and the entries that can be an app
 	// that is left out.
 	apps, entries, leftOut []bool
@@ -646,7 +658,7 @@ type paired struct {
 
 func pair(apps, leftOut, entries []App) paired {
 	p := paired{
-		slices.Repeat([]int{-1}, len(apps)), slices.Repeat([]int{-1}, len(entries)),
+		slices.Repeat([]int{-1}, len(apps)), slices.Repeat([]int{-1}, len(entries)), make([]bool, len(apps)),
 		make([]bool, len(apps)), make([]bool, len(entries)), make([]bool, len(entries)),
 	}
 	// An entry that another source reported gives way to the app of the source itself. A profile of Nix
@@ -692,6 +704,8 @@ func pair(apps, leftOut, entries []App) paired {
 				p.leftOut[i] = true
 			case match.Sure && p.owner[i] < 0 && !has(leftOut, entries[i].Is) && !has(entries, apps[n].sameKey):
 				p.at[n], p.owner[i] = i, n
+				oldKey, newKey := strings.TrimSpace(lost[k].Key), strings.TrimSpace(entries[i].Key)
+				p.likeness[n] = oldKey != "" && newKey != "" && !strings.EqualFold(oldKey, newKey)
 			default:
 				p.apps[n], p.entries[i] = true, true
 			}
@@ -714,7 +728,7 @@ func (p paired) dropLikenesses(apps, entries []App, listFailed bool) {
 // Look compares a save with what the computer has now. failed are the sources that did not answer.
 // last is the last save by hand. undone are the apps whose change the person undid.
 //
-// An entry takes the place of a saved app only when that is certain. It waits as soon as it could be
+// An entry can take the place of a saved app by likeness. It waits as soon as it could be
 // something that the person left out or undid. An app that waits in the save is nothing to a look: its
 // package is a new app once its source names it, by the same rules as any other.
 func Look(save Content, found []App, failed map[string]bool, last Content, undone []App) []Difference {
@@ -752,7 +766,7 @@ func look(save Content, found []App, failed map[string]bool, last Content, undon
 				wait = Uncertain
 			}
 			if !app.silent(failed) {
-				differences = append(differences, Difference{n, -1, wait})
+				differences = append(differences, Difference{Saved: n, Found: -1, Wait: wait})
 			}
 			continue
 		}
@@ -784,7 +798,7 @@ func look(save Content, found []App, failed map[string]bool, last Content, undon
 		case isOneOf(now, leftOut):
 			wait = MayBeLeftOut
 		}
-		differences = append(differences, Difference{n, p.at[n], wait})
+		differences = append(differences, Difference{Saved: n, Found: p.at[n], Wait: wait, likeness: p.likeness[n]})
 	}
 	for i, app := range found {
 		if p.owner[i] >= 0 || has(save.Apps, app.Is) || has(found[:i], app.Is) {
@@ -806,7 +820,7 @@ func look(save Content, found []App, failed map[string]bool, last Content, undon
 		case app.Unsure, app.weak() && (len(notAsked) > 0 || anyFailed):
 			wait = NeedFullLook
 		}
-		differences = append(differences, Difference{-1, i, wait})
+		differences = append(differences, Difference{Saved: -1, Found: i, Wait: wait})
 	}
 	return differences, known
 }
@@ -834,7 +848,8 @@ func Renewal(newest, answered Content, found []App, failed map[string]bool, last
 			case d.Wait == Held, d.Wait != "" && !mine(found[d.Found]), d.Saved >= 0 && takes(d.Saved, d.Found):
 				waits[d.Found] = waits[d.Found] || d.Wait != NeedFullLook && d.Wait != Uncertain
 			case d.Saved >= 0 && (mine(found[d.Found]) || save.Apps[d.Saved].Source == found[d.Found].Source):
-				now = append(now, Difference{Saved: d.Saved, Found: d.Found})
+				d.Wait = ""
+				now = append(now, d)
 			}
 		}
 		return now
@@ -859,12 +874,16 @@ func Compare(from, to Content) (changes []Change) {
 	p := pair(from.Apps, from.LeftOut, to.Apps)
 	was, is := p.at, p.owner
 	for i, app := range to.Apps {
-		change := Difference{is[i], i, ""}.Change(from, to.Apps)
-		if is[i] < 0 || change.From != "" || change.To != "" || from.Apps[is[i]].Source != app.Source {
+		d := Difference{Saved: is[i], Found: i}
+		if n := is[i]; n >= 0 {
+			d.likeness = p.likeness[n] && !to.unread(from.Apps[n]) && !has(to.LeftOut, from.Apps[n].Is)
+		}
+		change := d.Change(from, to.Apps)
+		if is[i] < 0 || change.Likeness != "" || change.From != "" || change.To != "" || from.Apps[is[i]].Source != app.Source {
 			changes = append(changes, change)
 		}
 		if held := is[i] >= 0 && from.Apps[is[i]].Held; held != app.Held {
-			change.Change, change.From, change.To = "held", "", ""
+			change.Change, change.From, change.To, change.Likeness = "held", "", "", ""
 			if held {
 				change.Change = "not_held"
 			}
@@ -875,7 +894,7 @@ func Compare(from, to Content) (changes []Change) {
 		if was[n] >= 0 {
 			continue
 		}
-		change := Difference{n, -1, ""}.Change(from, nil)
+		change := Difference{Saved: n, Found: -1}.Change(from, nil)
 		if w := slices.IndexFunc(to.Waiting, func(w Waiting) bool { return w.Is(app) }); has(to.LeftOut, app.IsHere) {
 			change.Change = "left_out"
 		} else if w >= 0 {
@@ -888,7 +907,7 @@ func Compare(from, to Content) (changes []Change) {
 		if has(to.Apps, w.Is) || has(to.Waiting, func(other Waiting) bool { return other.Is(w.App) }) {
 			continue // it is back, which the row of that app says, or it waits on
 		}
-		change := Change{w.App.Source, w.App.Ref, w.App.Name, w.App.Key, w.App.Publisher, w.App.Title, "gone", w.App.Version, ""}
+		change := Change{w.App.Source, w.App.Ref, w.App.Name, w.App.Key, w.App.Publisher, w.App.Title, "gone", w.App.Version, "", ""}
 		if has(to.LeftOut, w.App.IsHere) {
 			change.Change = "left_out"
 		}

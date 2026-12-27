@@ -1,0 +1,77 @@
+# MarkText, shared/preferences/schema.json. The themes are those that MarkText brings.
+
+windows jsonc AppData/Roaming/marktext/preferences.json
+linux jsonc .var/app/com.github.marktext.marktext/config/marktext/preferences.json
+  autoSave: boolean: autoSave
+  autoSaveDelay: integer 1000..600000: autoSaveDelay
+  titleBarStyle: choice custom|native: titleBarStyle
+  openFilesInNewWindow: boolean: openFilesInNewWindow
+  openFolderInNewWindow: boolean: openFolderInNewWindow
+  hideScrollbar: boolean: hideScrollbar
+  smoothScrolling: boolean: smoothScrolling
+  wordWrapInToc: boolean: wordWrapInToc
+  tocPosition: choice left|right: tocPosition
+  fileSortBy: choice modified|created|title: fileSortBy
+  fileSortOrder: choice asc|desc: fileSortOrder
+  defaultOpenMode: choice edit|read: defaultOpenMode
+  fontSize: integer 12..32: fontSize
+  wrapCodeBlocks: boolean: wrapCodeBlocks
+  codeFontSize: integer 12..28: codeFontSize
+  codeBlockLineNumbers: boolean: codeBlockLineNumbers
+  sourceCodeLineNumbers: boolean: sourceCodeLineNumbers
+  trimUnnecessaryCodeBlockEmptyLines: boolean: trimUnnecessaryCodeBlockEmptyLines
+  autoPairBracket: boolean: autoPairBracket
+  autoPairMarkdownSyntax: boolean: autoPairMarkdownSyntax
+  autoPairQuote: boolean: autoPairQuote
+  endOfLine: choice default|lf|crlf: endOfLine
+  defaultEncoding: choice ascii|utf8|utf16be|utf16le|utf32be|utf32le|latin3|iso885915|cp1252|arabic|cp1256|latin4|cp1257|iso88592|windows1250|cp866|iso88595|koi8r|koi8u|cp1251|iso885913|greek|cp1253|hebrew|cp1255|latin5|cp1254|gb2312|gb18030|gbk|big5|big5hkscs|shiftjis|eucjp|euckr|latin6: defaultEncoding
+  autoGuessEncoding: boolean: autoGuessEncoding
+  trimTrailingNewline: integer 0..3: trimTrailingNewline
+  textDirection: choice ltr|rtl: textDirection
+  hideQuickInsertHint: boolean: hideQuickInsertHint
+  hideLinkPopup: boolean: hideLinkPopup
+  autoCheck: boolean: autoCheck
+  autoNormalizeLineEndings: boolean: autoNormalizeLineEndings
+  preferLooseListItem: boolean: preferLooseListItem
+  bulletListMarker: choice -|*|+: bulletListMarker
+  orderListDelimiter: choice .|): orderListDelimiter
+  preferHeadingStyle: choice atx|setext: preferHeadingStyle
+  tabSize: integer 1..16: tabSize
+  frontmatterType: choice -|+|;|{: frontmatterType
+  cjkEmphasis: boolean: cjkEmphasis
+  superSubScript: boolean: superSubScript
+  footnote: boolean: footnote
+  texMathDollars: boolean: texMathDollars
+  texMathGfm: boolean: texMathGfm
+  texMathSingleBackslash: boolean: texMathSingleBackslash
+  texMathDoubleBackslash: boolean: texMathDoubleBackslash
+  fancyLists: boolean: fancyLists
+  highlightSyntax: boolean: highlightSyntax
+  inlineDiff: boolean: inlineDiff
+  githubAlerts: boolean: githubAlerts
+  multilineBlockquote: boolean: multilineBlockquote
+  isHtmlEnabled: boolean: isHtmlEnabled
+  softNewlineAsSpace: boolean: softNewlineAsSpace
+  sequenceTheme: choice hand|simple: sequenceTheme
+  mermaidLightTheme: choice default|forest|neutral|base|dark|neo|neo-dark|redux|redux-dark|redux-color|redux-dark-color: mermaidLightTheme
+  mermaidDarkTheme: choice default|forest|neutral|base|dark|neo|neo-dark|redux|redux-dark|redux-color|redux-dark-color: mermaidDarkTheme
+  theme: choice ayu-light|light|catppuccin-latte|everforest-light|graphite|gruvbox-light|rose-pine-dawn|solarized-light|tokyo-night-light|ulysses|ayu-dark|ayu-mirage|dark|catppuccin-mocha|cyberdream|dracula|everforest-dark|gruvbox-dark|horizon-dark|kanagawa|material-dark|monokai-pro|nightfox|nord|one-dark|oxocarbon-dark|palenight|rose-pine|rose-pine-moon|solarized-dark|synthwave-84|tokyo-night|tokyo-night-storm: theme
+  followSystemTheme: boolean: followSystemTheme
+  lightModeTheme: choice ayu-light|light|catppuccin-latte|everforest-light|graphite|gruvbox-light|rose-pine-dawn|solarized-light|tokyo-night-light|ulysses|ayu-dark|ayu-mirage|dark|catppuccin-mocha|cyberdream|dracula|everforest-dark|gruvbox-dark|horizon-dark|kanagawa|material-dark|monokai-pro|nightfox|nord|one-dark|oxocarbon-dark|palenight|rose-pine|rose-pine-moon|solarized-dark|synthwave-84|tokyo-night|tokyo-night-storm: lightModeTheme
+  restoreEditors: boolean: restoreEditors
+  restoreViewState: boolean: restoreViewState
+  restoreLayoutState: boolean: restoreLayoutState
+  darkModeTheme: choice ayu-light|light|catppuccin-latte|everforest-light|graphite|gruvbox-light|rose-pine-dawn|solarized-light|tokyo-night-light|ulysses|ayu-dark|ayu-mirage|dark|catppuccin-mocha|cyberdream|dracula|everforest-dark|gruvbox-dark|horizon-dark|kanagawa|material-dark|monokai-pro|nightfox|nord|one-dark|oxocarbon-dark|palenight|rose-pine|rose-pine-moon|solarized-dark|synthwave-84|tokyo-night|tokyo-night-storm: darkModeTheme
+  spellcheckerEnabled: boolean: spellcheckerEnabled
+  spellcheckerNoUnderline: boolean: spellcheckerNoUnderline
+  imagePreferRelativeDirectory: boolean: imagePreferRelativeDirectory
+  imageRelativeDirectoryBase: choice file|folder: imageRelativeDirectoryBase
+  sourceCodeModeEnabled: boolean: sourceCodeModeEnabled
+  openedFilesInSidebar: boolean: openedFilesInSidebar
+  autoRevealInSidebar: boolean: autoRevealInSidebar
+  openFilesInPreviewMode: boolean: openFilesInPreviewMode
+  showPandocConvert: boolean: showPandocConvert
+  searchIncludeHidden: boolean: searchIncludeHidden
+  searchNoIgnore: boolean: searchNoIgnore
+  searchFollowSymlinks: boolean: searchFollowSymlinks
+  watcherUsePolling: boolean: watcherUsePolling

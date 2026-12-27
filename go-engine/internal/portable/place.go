@@ -37,6 +37,7 @@ const (
 type placement struct {
 	target modules.SettingTarget
 	older  modules.OlderSettingsFile
+	own    string // what the app makes of older: target's file or a folder that holds it
 	since  string // the first version of the app that reads the file
 	module *modules.Module
 	nix    bool // the file of the app's Nix package
@@ -47,11 +48,17 @@ type placement struct {
 // placements lists where the copies of an app keep target: as the module
 // declares it, and for a file inside a Flatpak's own folder also in the person's.
 func placements(m *modules.Module, platform string, target modules.SettingTarget) []placement {
-	declared := placement{target: target, older: m.PortableSettingsOlderFiles[target.File], since: m.PortableSettingsSince, module: m}
+	declared := placement{target: target, since: m.PortableSettingsSince, module: m}
+	declared.own, declared.older = m.OlderSettings(target.File)
 	if target.Format == "xdg-default" {
 		declared.target.File = xdgConfig + "mimeapps.list"
 	}
 	if platform != modules.PlatformLinux {
+		return []placement{declared}
+	}
+	if file, fixed := target.FixedBelowHome(); fixed {
+		declared.target.File, declared.personal = file, true
+		declared.own = strings.TrimPrefix(declared.own, "~/")
 		return []placement{declared}
 	}
 	file, inFlatpak, ok := personalFile(target.File)
@@ -60,8 +67,10 @@ func placements(m *modules.Module, platform string, target modules.SettingTarget
 	}
 	personal := declared
 	personal.target.File, personal.personal = file, true
-	if older, _, ok := personalFile(personal.older.File); ok {
-		personal.older.File = older
+	for _, place := range []*string{&personal.own, &personal.older.File, &personal.older.Former} {
+		if outside, _, ok := personalFile(*place); ok {
+			*place = outside
+		}
 	}
 	if inFlatpak {
 		return []placement{declared, personal}
@@ -209,8 +218,11 @@ func bindingFor(home string, target modules.SettingTarget) string {
 // file. A new file there would hide the person's settings from the app, or keep
 // it from starting.
 func (p placement) waits(home string) (bool, error) {
-	if p.older.File == "" || present(home, p.target.File) || !present(home, p.older.File) {
+	if p.older.File == "" || present(home, p.own) {
 		return false, nil
+	}
+	if !present(home, p.older.File) {
+		return p.older.Former != "" && present(home, p.older.Former), nil
 	}
 	if p.older.Key == "" {
 		return true, nil
@@ -226,6 +238,26 @@ func (p placement) waits(home string) (bool, error) {
 	// Without a number the app sees version 0 and leaves the file alone.
 	version, _ := strconv.ParseInt(strings.TrimSpace(entry.Value), 10, 64)
 	return 0 < version && version < p.older.Below, nil
+}
+
+// OlderFileWaits reports that a copy of m's app on Linux, its Flatpak or another one, still
+// has to take over an older settings file. An older file that cannot be read counts too.
+func OlderFileWaits(home string, m *modules.Module, flatpak bool) bool {
+	for _, def := range m.PortableSettings {
+		target, ok := def.Targets[modules.PlatformLinux]
+		if !ok {
+			continue
+		}
+		copies := placements(m, modules.PlatformLinux, target)
+		at := copies[len(copies)-1]
+		if flatpak {
+			at = copies[0]
+		}
+		if waits, err := at.waits(home); waits || err != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // needsStart reports that p's app has to make p's file itself. A run with the

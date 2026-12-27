@@ -1,0 +1,9 @@
+# As shipped in Endstate 2.40.0
+
+linux xdg-default com.brave.Browser.desktop
+  default.http: default-handler: x-scheme-handler/http
+  default.https: default-handler: x-scheme-handler/https
+
+windows url-choice BraveHTML
+  default.http: default-handler: http
+  default.https: default-handler: https

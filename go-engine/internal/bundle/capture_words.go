@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode"
@@ -58,12 +60,29 @@ func replacePlace(text, place, by string) string {
 func withoutAccount(text string) string {
 	if home, err := os.UserHomeDir(); err == nil {
 		text = replacePlace(replacePlace(text, filepath.Clean(home), "~"), filepath.ToSlash(home), "~")
+		if runtime.GOOS == "windows" {
+			text = withoutHomeOfWindows(text, filepath.Clean(home))
+		}
 	}
 	temporary := filepath.Clean(os.TempDir())
 	if place, err := safepath.PlaceOf(temporary); err == nil {
 		text = replaceWholePlace(text, place, "(temporary folder)")
 	}
 	return replaceWholePlace(text, temporary, "(temporary folder)")
+}
+
+// withoutHomeOfWindows takes home out in each other way that Windows writes it: in another letter case, and
+// with the short name of the last folder, such as ANNALE~1.
+func withoutHomeOfWindows(text, home string) string {
+	at := strings.LastIndexAny(home, `\/`)
+	if at < 0 || at == len(home)-1 {
+		return text
+	}
+	var parent strings.Builder
+	for _, part := range strings.FieldsFunc(home[:at], func(r rune) bool { return r == '\\' || r == '/' }) {
+		parent.WriteString(regexp.QuoteMeta(part) + `(?:\\+|/)`)
+	}
+	return regexp.MustCompile(`(?i)`+parent.String()+`(?:`+regexp.QuoteMeta(home[at+1:])+`|[^\\/\s"'~:]{1,6}~[0-9]+)([\\/\s"':,;)]|$)`).ReplaceAllString(text, "~$1")
 }
 
 // replaceWholePlace is replacePlace where place is a path of its own or the start of one. The

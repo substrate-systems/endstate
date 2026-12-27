@@ -1,0 +1,49 @@
+# LibreOffice, officecfg/registry/schema/org/openoffice/Office: Common.xcs, Writer.xcs, Calc.xcs,
+# Linguistic.xcs, Impress.xcs and Recovery.xcs
+# TimeIntervall is the spelling of LibreOffice.
+
+windows libreoffice-xcu AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu
+linux libreoffice-xcu .var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu
+  autosave.enabled: boolean: [/org.openoffice.Office.Recovery/AutoSave] Enabled
+  autosave.minutes: integer 1..60: [/org.openoffice.Office.Recovery/AutoSave] TimeIntervall
+  save.backupCopy: boolean: [/org.openoffice.Office.Common/Save/Document] CreateBackup
+  save.editProperties: boolean: [/org.openoffice.Office.Common/Save/Document] EditProperty
+  save.warnOtherFormat: boolean: [/org.openoffice.Office.Common/Save/Document] WarnAlienFormat
+  help.extendedTips: boolean: [/org.openoffice.Office.Common/Help] ExtendedTip
+  help.tipOfTheDay: boolean: [/org.openoffice.Office.Common/Misc] ShowTipOfTheDay
+  autocorrect.capsLock: boolean: [/org.openoffice.Office.Common/AutoCorrect] CorrectAccidentalCapsLock
+  autocorrect.dashes: boolean: [/org.openoffice.Office.Common/AutoCorrect] ChangeDash
+  autocorrect.doubleSpaces: boolean: [/org.openoffice.Office.Common/AutoCorrect] RemoveDoubleSpaces
+  autocorrect.links: boolean: [/org.openoffice.Office.Common/AutoCorrect] SetInetAttribute
+  autocorrect.replacements: boolean: [/org.openoffice.Office.Common/AutoCorrect] UseReplacementTable
+  autocorrect.sentenceStart: boolean: [/org.openoffice.Office.Common/AutoCorrect] CapitalAtStartSentence
+  autocorrect.twoCapitals: boolean: [/org.openoffice.Office.Common/AutoCorrect] TwoCapitalsAtStart
+  autocorrect.boldAndUnderline: boolean: [/org.openoffice.Office.Common/AutoCorrect] ChangeUnderlineWeight
+  autocorrect.doubleQuotes: boolean: [/org.openoffice.Office.Common/AutoCorrect] ReplaceDoubleQuote
+  autocorrect.ordinalNumbers: boolean: [/org.openoffice.Office.Common/AutoCorrect] ChangeOrdinalNumber
+  autocorrect.singleQuotes: boolean: [/org.openoffice.Office.Common/AutoCorrect] ReplaceSingleQuote
+  spelling.whileTyping: boolean: [/org.openoffice.Office.Linguistic/SpellChecking] IsSpellAuto
+  spelling.uppercaseWords: boolean: [/org.openoffice.Office.Linguistic/SpellChecking] IsSpellUpperCase
+  spelling.wordsWithNumbers: boolean: [/org.openoffice.Office.Linguistic/SpellChecking] IsSpellWithDigits
+  grammar.whileTyping: boolean: [/org.openoffice.Office.Linguistic/GrammarChecking] IsAutoCheck
+  writer.formattingMarks: boolean: [/org.openoffice.Office.Writer/Content/NonprintingCharacter] MetaCharacters
+  writer.smoothScroll: boolean: [/org.openoffice.Office.Writer/Layout/Window] SmoothScroll
+  writer.verticalRuler: boolean: [/org.openoffice.Office.Writer/Layout/Window] VerticalRuler
+  writer.autoNumbering: boolean: [/org.openoffice.Office.Writer/AutoFunction/Format/ByInput/ApplyNumbering] Enable
+  writer.wordCompletion: boolean: [/org.openoffice.Office.Writer/AutoFunction/Completion] Enable
+  writer.marks.breaks: boolean: [/org.openoffice.Office.Writer/Content/NonprintingCharacter] Break
+  writer.marks.paragraphEnds: boolean: [/org.openoffice.Office.Writer/Content/NonprintingCharacter] ParagraphEnd
+  writer.marks.protectedSpaces: boolean: [/org.openoffice.Office.Writer/Content/NonprintingCharacter] ProtectedSpace
+  writer.marks.spaces: boolean: [/org.openoffice.Office.Writer/Content/NonprintingCharacter] Space
+  writer.marks.tabs: boolean: [/org.openoffice.Office.Writer/Content/NonprintingCharacter] Tab
+  calc.enterMoves: boolean: [/org.openoffice.Office.Calc/Input] MoveSelection
+  calc.enterDirection: integer 0..3: [/org.openoffice.Office.Calc/Input] MoveSelectionDirection
+  calc.enterEdits: boolean: [/org.openoffice.Office.Calc/Input] SwitchToEditMode
+  calc.highlightHeaders: boolean: [/org.openoffice.Office.Calc/Input] HighlightSelection
+  calc.enterPastes: boolean: [/org.openoffice.Office.Calc/Input] EnterPasteMode
+  calc.expandFormatting: boolean: [/org.openoffice.Office.Calc/Input] ExpandFormatting
+  calc.expandReferences: boolean: [/org.openoffice.Office.Calc/Input] ExpandReference
+  calc.warnBeforeReplacing: boolean: [/org.openoffice.Office.Calc/Input] ReplaceCellsWarning
+  calc.gridLines: boolean: [/org.openoffice.Office.Calc/Layout/Line] GridLine
+  calc.zeroValues: boolean: [/org.openoffice.Office.Calc/Content/Display] ZeroValue
+  impress.templateSelection: boolean: [/org.openoffice.Office.Impress/Misc/NewDoc] AutoPilot

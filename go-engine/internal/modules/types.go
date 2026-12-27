@@ -25,6 +25,7 @@ type Module struct {
 	Verify              []VerifyDef                   `json:"verify,omitempty"`
 	Restore             []RestoreDef                  `json:"restore,omitempty"`
 	Capture             *CaptureDef                   `json:"capture,omitempty"`
+	KeptOnly            []KeptOnlyDef                 `json:"keptOnly,omitempty"`
 	Secrets             *SecretsDef                   `json:"secrets,omitempty"`
 	Notes               string                        `json:"notes,omitempty"`
 	Config              *ConfigDef                    `json:"config,omitempty"`
@@ -35,9 +36,9 @@ type Module struct {
 	// PortableSettingsRequireAppClosed marks an app that keeps its settings in
 	// memory and writes the whole file, so a write made while it runs is lost.
 	PortableSettingsRequireAppClosed bool `json:"portableSettingsRequireAppClosed,omitempty"`
-	// PortableSettingsOlderFiles names, per settings file, the older file that
-	// the app still moves into it. A preference file is never created while the
-	// older one waits for that move.
+	// PortableSettingsOlderFiles names, per settings file or folder of the app, the
+	// older one that the app still moves into it. A preference file is never created
+	// while the older one waits for that move.
 	PortableSettingsOlderFiles map[string]OlderSettingsFile `json:"portableSettingsOlderFiles,omitempty"`
 	// PortableSettingsSince is the first version of the app that reads the
 	// settings files of portableSettings. An older one never sees them.
@@ -63,6 +64,7 @@ type Module struct {
 	Realization         string                     `json:"-"`
 	Mappings            []PlatformMappingDef       `json:"-"`
 	HomeManagerAdapter  *HomeManagerAdapterBinding `json:"-"`
+	FlatpakProfileRef   string                     `json:"-"`
 	// Former lists the targets that saves of earlier releases have for this module and that
 	// it does not declare any more (set at load time).
 	Former []FormerTarget `json:"-"`
@@ -74,6 +76,15 @@ type Module struct {
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
 	canonicalSnapshot    []byte
 	linuxPackageIdentity string
+}
+
+// KeptOnlyDef names files below a legacy directory capture that a user's save
+// keeps. The corresponding directory restore excludes the same pattern.
+type KeptOnlyDef struct {
+	Dest  string `json:"dest"`
+	Files string `json:"files"`
+	Save  string `json:"save"`
+	Setup string `json:"setup"`
 }
 
 // HomeManagerAdapterBinding links reviewed metadata to one Linux generation.
@@ -167,6 +178,9 @@ type InstanceDetectorDef struct {
 	Type           string                  `json:"type"`
 	Glob           string                  `json:"glob,omitempty"`
 	VersionPattern string                  `json:"versionPattern,omitempty"`
+	// ProfileMarker opts a versioned Linux path into installed-profile checks.
+	ProfileMarker      string `json:"profileMarker,omitempty"`
+	ProfileOverrideEnv string `json:"profileOverrideEnv,omitempty"`
 }
 
 // ConfigSetDef is an independently evolving family of application settings.

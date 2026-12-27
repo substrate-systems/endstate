@@ -27,6 +27,8 @@ const (
 	CaptureReasonUnsafeLocation      = "unsafe_location"
 	CaptureReasonTooLarge            = "too_large"
 	CaptureReasonVersionNotSupported = "version_not_supported"
+	CaptureReasonTwoCopies           = "two_copies"
+	CaptureReasonBuildNotSupported   = "build_not_supported"
 	CaptureReasonNotSupported        = "not_supported"
 	CaptureReasonWithheld            = "withheld"
 	CaptureReasonNoRestore           = "no_restore"

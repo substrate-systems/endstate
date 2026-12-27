@@ -1,0 +1,56 @@
+# LosslessCut 3.70.2, src/common/types.ts
+
+windows jsonc AppData/Roaming/LosslessCut/config.json
+linux jsonc .var/app/no.mifi.losslesscut/config/LosslessCut/config.json
+  keyframeCut: boolean: keyframeCut
+  autoMerge: boolean: autoMerge
+  autoDeleteMergedSegments: boolean: autoDeleteMergedSegments
+  segmentsToChaptersOnly: boolean: segmentsToChaptersOnly
+  enableSmartCut: boolean: enableSmartCut
+  invertCutSegments: boolean: invertCutSegments
+  autoExportExtraStreams: boolean: autoExportExtraStreams
+  exportConfirmEnabled: boolean: exportConfirmEnabled
+  askBeforeClose: boolean: askBeforeClose
+  enableAskForFileOpenAction: boolean: enableAskForFileOpenAction
+  autoSaveProjectFile: boolean: autoSaveProjectFile
+  ffmpegExperimental: boolean: ffmpegExperimental
+  preserveChapters: boolean: preserveChapters
+  preserveMetadataOnMerge: boolean: preserveMetadataOnMerge
+  preserveMovData: boolean: preserveMovData
+  movFastStart: boolean: movFastStart
+  autoLoadTimecode: boolean: autoLoadTimecode
+  segmentsToChapters: boolean: segmentsToChapters
+  simpleMode: boolean: simpleMode
+  treatInputFileModifiedTimeAsStart: boolean: treatInputFileModifiedTimeAsStart
+  treatOutputFileModifiedTimeAsStart: boolean: treatOutputFileModifiedTimeAsStart
+  safeOutputFileName: boolean: safeOutputFileName
+  storeWindowBounds: boolean: storeWindowBounds
+  enableAutoHtml5ify: boolean: enableAutoHtml5ify
+  storeProjectInWorkingDir: boolean: storeProjectInWorkingDir
+  enableOverwriteOutput: boolean: enableOverwriteOutput
+  allowMultipleInstances: boolean: allowMultipleInstances
+  preferStrongColors: boolean: preferStrongColors
+  invertTimelineScroll: boolean: invertTimelineScroll
+  thumbnailsEnabled: boolean: thumbnailsEnabled
+  keyframesEnabled: boolean: keyframesEnabled
+  captureFormat: choice jpeg|png|webp: captureFormat
+  timecodeFormat: choice timecodeWithDecimalFraction|frameCount|seconds|timecodeWithFramesFraction: timecodeFormat
+  enableImportChapters: choice always|never|ask: enableImportChapters
+  preserveMetadata: choice default|nonglobal|none: preserveMetadata
+  avoidNegativeTs: choice make_zero|auto|make_non_negative|disabled: avoidNegativeTs
+  hideNotifications: choice all: hideNotifications
+  hideOsNotifications: choice all: hideOsNotifications
+  mouseWheelZoomModifierKey: choice ctrl|shift|alt|meta: mouseWheelZoomModifierKey
+  mouseWheelFrameSeekModifierKey: choice ctrl|shift|alt|meta: mouseWheelFrameSeekModifierKey
+  mouseWheelKeyframeSeekModifierKey: choice ctrl|shift|alt|meta: mouseWheelKeyframeSeekModifierKey
+  segmentMouseModifierKey: choice ctrl|shift|alt|meta: segmentMouseModifierKey
+  captureFrameMethod: choice videotag|ffmpeg: captureFrameMethod
+  captureFrameFileNameFormat: choice timestamp|index: captureFrameFileNameFormat
+  theme: choice dark|light|system: theme
+  videoFit: choice contain|scale-down|cover|fill|none: videoFit
+  waveformMode: choice big-waveform|waveform: waveformMode
+  reducedMotion: choice always|never|user: reducedMotion
+  waveformHeight: integer 20..1000: waveformHeight
+  keyboardNormalSeekSpeed: integer 0..120: keyboardNormalSeekSpeed
+  keyboardSeekSpeed2: integer 0..600: keyboardSeekSpeed2
+  keyboardSeekSpeed3: integer 0..3600: keyboardSeekSpeed3

@@ -43,23 +43,32 @@ const (
 	RedactRuleGitUser  = "git-user"
 )
 
+// Parts of the patterns below.
+const (
+	slash       = `(?:/|\\/|%2[Ff])`
+	usersFolder = `[A-Z](?::|%3A)(?:[\\/]{1,2}|%5C|%2F)Users(?:[\\/]{1,2}|%5C|%2F)`
+	// A name can be a variable such as %USERNAME%, and its letters can be percent-encoded. A separator, a quote or
+	// the end of a line never belongs to it, also not behind a percent sign.
+	accountName = `(?:%(?:[G-Zg-z_]|[A-Fa-f][G-Zg-z_])[A-Za-z_]*%|[^\\/"'<>:|?*\s%]|%[^25\\/"'<>:|?*\s]|%2[^F\\/"'<>:|?*\s]|%5[^C\\/"'<>:|?*\s])+`
+	// nameStart begins each later word of a name with spaces. An option or a relative path behind a name is none.
+	nameStart = `(?:[^\\/"'<>:|?*\s%.-]|%[^25\\/"'<>:|?*\s]|%2[^F\\/"'<>:|?*\s]|%5[^C\\/"'<>:|?*\s])`
+)
+
 var (
 	// userPathPattern matches a Windows user directory, capturing the username
 	// segment. Anchoring on the Users component keeps false positives near zero;
 	// a bare username replace would mangle unrelated words.
 	//
-	// Separators allow one or two characters because JSON payloads store paths
-	// escaped ("C:\\Users\\hugo"), which is the common case in the config files
-	// most worth sharing. Matching only a single separator silently missed them.
-	//
-	// The drive colon may also be percent-encoded, because editors store file
-	// URIs ("file:///c%3A/Users/hugo/..."). Found by scanning a real share bundle:
-	// a VSCodium extensions.json leaked the username in exactly this form after
-	// every plain path had been redacted.
-	userPathPattern = regexp.MustCompile(`(?i)([A-Za-z](?::|%3A)[\\/]{1,2}Users[\\/]{1,2})([^\\/"'<>:|?*\s]+)`)
-	// homePathPattern matches a home folder of Linux or macOS at the start of a path or of a file address. A
-	// folder of that name inside another path, or in a web address, is none.
-	homePathPattern = regexp.MustCompile(`(^|file://|[^A-Za-z0-9_.~/\\%-])(/(?:home|Users)/)([^\\/"'<>:|?*\s,;)\]}]+)`)
+	// A separator can be doubled, because JSON stores a backslash escaped, and the colon and the
+	// separators can be percent-encoded, because editors store the addresses of files.
+	userPathPattern = regexp.MustCompile(`(?i)(` + usersFolder + `)(` + accountName + `)`)
+	// spacedUserPathPattern is for an account name with spaces. Only a separator behind it tells where it ends.
+	spacedUserPathPattern = regexp.MustCompile(`(?i)(` + usersFolder + `)(` + accountName + `(?: +` + nameStart + `(?:` + accountName + `)?)+)([\\/]|%5C|%2F)`)
+	// homePathPattern matches a home folder of Linux or macOS at the start of a path or of a file address, or
+	// right behind an option of one letter such as -I. A folder of that name inside another path, or in a web
+	// address, is none. A separator can be written as \/ or %2F.
+	homePathPattern = regexp.MustCompile(`((?i:^|file:(?://|\\/\\/|%2F%2F)|file%3A%2F%2F|%3A|%3D|%22|%20|[^A-Za-z0-9_.~/\\%-]|(?:^|[\s"'=,;:(\[])-[A-Z]))` +
+		`((?:` + slash + `var)?` + slash + `(?:home|Users)` + slash + `)((?:%(?:[G-Zg-z_]|[A-Fa-f][G-Zg-z_])[A-Za-z_]*%|[^\\/"'<>:|?*\s,;)\]}%]|%[^2\\/"'<>:|?*\s,;)\]}]|%2[^Ff\\/"'<>:|?*\s,;)\]}])+)`)
 	// emailPattern is deliberately ordinary. Exotic-but-legal addresses are
 	// accepted as a documented miss rather than risking corruption of adjacent
 	// text.
@@ -184,6 +193,12 @@ func redactText(text, hostname string, gitConfig bool) (string, map[string]int) 
 			return "\t" + key + " = " + redactedUser
 		})
 	}
+
+	text = spacedUserPathPattern.ReplaceAllStringFunc(text, func(match string) string {
+		counts[RedactRuleUserPath]++
+		groups := spacedUserPathPattern.FindStringSubmatch(match)
+		return groups[1] + redactedUser + groups[3]
+	})
 
 	text = userPathPattern.ReplaceAllStringFunc(text, func(match string) string {
 		groups := userPathPattern.FindStringSubmatch(match)

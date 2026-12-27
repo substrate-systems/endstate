@@ -4,6 +4,7 @@
 package modules
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path"
@@ -26,7 +27,9 @@ type PortableSettingDef struct {
 }
 
 // SettingTarget is where an app keeps a preference. In the formats ini and
-// kconfig, no Section means the keys before the first section header.
+// kconfig, no Section means the keys before the first section header. File is a
+// path below the home folder. On Linux ".config/x" follows XDG_CONFIG_HOME, and
+// "~/.config/x" is for an app that does not ask for it.
 type SettingTarget struct {
 	Format        string `json:"format"`
 	File          string `json:"file,omitempty"`
@@ -38,12 +41,23 @@ type SettingTarget struct {
 	Handler       string `json:"handler,omitempty"`
 }
 
+// FixedBelowHome gives the path below the home folder of a Linux file that stays there
+// wherever XDG_CONFIG_HOME points.
+func (t SettingTarget) FixedBelowHome() (string, bool) {
+	file, fixed := strings.CutPrefix(t.File, "~/")
+	return file, fixed && strings.HasPrefix(file, ".config/")
+}
+
 // OlderSettingsFile is a file that a later version of an app moves into its
 // settings file. An app that moves it only from some versions keeps the version
 // that wrote the file in Key of the INI Section, and moves it while that number
 // is above zero and below Below. Without a Key it always moves the file.
+// For an app that takes over a whole folder, and only while its own one is not there, both
+// are folders. Former is the name that File had before, which the app takes when no File is
+// there.
 type OlderSettingsFile struct {
 	File    string `json:"file"`
+	Former  string `json:"former,omitempty"`
 	Section string `json:"section,omitempty"`
 	Key     string `json:"key,omitempty"`
 	Below   int64  `json:"below,omitempty"`
@@ -92,7 +106,11 @@ func (m *Module) validatePortableSettings() error {
 		}
 		for os, target := range def.Targets {
 			key := [4]string{os, target.File, target.Section, target.Key}
-			_, fileErr := safepath.NormalizePortable(target.File)
+			file := target.File
+			if fixed, ok := target.FixedBelowHome(); ok && os == PlatformLinux {
+				file = fixed
+			}
+			_, fileErr := safepath.NormalizePortable(file)
 			valid := false
 			switch target.Format {
 			case "alsa-device":
@@ -140,12 +158,13 @@ func (m *Module) validatePortableSettings() error {
 		}
 	}
 	for file, older := range m.PortableSettingsOlderFiles {
-		_, err := safepath.NormalizePortable(older.File)
-		if err != nil || older.File == file || !m.hasSettingsFile(file) {
-			return fmt.Errorf("portableSettingsOlderFiles: %q needs to be a target's file and name another relative path", file)
+		for _, name := range []string{older.File, cmp.Or(older.Former, older.File)} {
+			if _, err := safepath.NormalizePortable(name); err != nil || name == file || !m.hasSettingsFile(file) {
+				return fmt.Errorf("portableSettingsOlderFiles: %q needs to be a target's file, or a folder that holds one, and name another relative path", file)
+			}
 		}
-		if older != (OlderSettingsFile{File: older.File}) && (older.Below <= 0 || configdoc.ValidateINIAddress(older.Section, older.Key) != nil) {
-			return fmt.Errorf("portableSettingsOlderFiles: %q needs section, key and below together, or none of them", file)
+		if older != (OlderSettingsFile{File: older.File, Former: older.Former}) && (older.Former != "" || older.Below <= 0 || configdoc.ValidateINIAddress(older.Section, older.Key) != nil) {
+			return fmt.Errorf("portableSettingsOlderFiles: %q needs section, key and below together and without former, or none of them", file)
 		}
 	}
 	return nil
@@ -171,28 +190,49 @@ const FormatLibreOffice = "libreoffice-xcu"
 // and paths, and a group of preferences can hold such a property too. A new line needs
 // a look at what LibreOffice keeps under that name.
 var libreOfficePreferences = map[string]bool{
-	"/org.openoffice.Office.Calc/Input/HighlightSelection":                      true,
-	"/org.openoffice.Office.Calc/Input/MoveSelection":                           true,
-	"/org.openoffice.Office.Calc/Input/MoveSelectionDirection":                  true,
-	"/org.openoffice.Office.Calc/Input/SwitchToEditMode":                        true,
-	"/org.openoffice.Office.Common/AutoCorrect/CapitalAtStartSentence":          true,
-	"/org.openoffice.Office.Common/AutoCorrect/ChangeDash":                      true,
-	"/org.openoffice.Office.Common/AutoCorrect/CorrectAccidentalCapsLock":       true,
-	"/org.openoffice.Office.Common/AutoCorrect/RemoveDoubleSpaces":              true,
-	"/org.openoffice.Office.Common/AutoCorrect/SetInetAttribute":                true,
-	"/org.openoffice.Office.Common/AutoCorrect/TwoCapitalsAtStart":              true,
-	"/org.openoffice.Office.Common/AutoCorrect/UseReplacementTable":             true,
-	"/org.openoffice.Office.Common/Help/ExtendedTip":                            true,
-	"/org.openoffice.Office.Common/Misc/ShowTipOfTheDay":                        true,
-	"/org.openoffice.Office.Common/Save/Document/CreateBackup":                  true,
-	"/org.openoffice.Office.Common/Save/Document/EditProperty":                  true,
-	"/org.openoffice.Office.Common/Save/Document/WarnAlienFormat":               true,
-	"/org.openoffice.Office.Impress/Misc/NewDoc/AutoPilot":                      true,
-	"/org.openoffice.Office.Recovery/AutoSave/Enabled":                          true,
-	"/org.openoffice.Office.Recovery/AutoSave/TimeIntervall":                    true,
-	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/MetaCharacters": true,
-	"/org.openoffice.Office.Writer/Layout/Window/SmoothScroll":                  true,
-	"/org.openoffice.Office.Writer/Layout/Window/VerticalRuler":                 true,
+	"/org.openoffice.Office.Calc/Content/Display/ZeroValue":                           true,
+	"/org.openoffice.Office.Calc/Input/EnterPasteMode":                                true,
+	"/org.openoffice.Office.Calc/Input/ExpandFormatting":                              true,
+	"/org.openoffice.Office.Calc/Input/ExpandReference":                               true,
+	"/org.openoffice.Office.Calc/Input/HighlightSelection":                            true,
+	"/org.openoffice.Office.Calc/Input/MoveSelection":                                 true,
+	"/org.openoffice.Office.Calc/Input/MoveSelectionDirection":                        true,
+	"/org.openoffice.Office.Calc/Input/ReplaceCellsWarning":                           true,
+	"/org.openoffice.Office.Calc/Input/SwitchToEditMode":                              true,
+	"/org.openoffice.Office.Calc/Layout/Line/GridLine":                                true,
+	"/org.openoffice.Office.Common/AutoCorrect/CapitalAtStartSentence":                true,
+	"/org.openoffice.Office.Common/AutoCorrect/ChangeDash":                            true,
+	"/org.openoffice.Office.Common/AutoCorrect/ChangeOrdinalNumber":                   true,
+	"/org.openoffice.Office.Common/AutoCorrect/ChangeUnderlineWeight":                 true,
+	"/org.openoffice.Office.Common/AutoCorrect/CorrectAccidentalCapsLock":             true,
+	"/org.openoffice.Office.Common/AutoCorrect/RemoveDoubleSpaces":                    true,
+	"/org.openoffice.Office.Common/AutoCorrect/ReplaceDoubleQuote":                    true,
+	"/org.openoffice.Office.Common/AutoCorrect/ReplaceSingleQuote":                    true,
+	"/org.openoffice.Office.Common/AutoCorrect/SetInetAttribute":                      true,
+	"/org.openoffice.Office.Common/AutoCorrect/TwoCapitalsAtStart":                    true,
+	"/org.openoffice.Office.Common/AutoCorrect/UseReplacementTable":                   true,
+	"/org.openoffice.Office.Common/Help/ExtendedTip":                                  true,
+	"/org.openoffice.Office.Common/Misc/ShowTipOfTheDay":                              true,
+	"/org.openoffice.Office.Common/Save/Document/CreateBackup":                        true,
+	"/org.openoffice.Office.Common/Save/Document/EditProperty":                        true,
+	"/org.openoffice.Office.Common/Save/Document/WarnAlienFormat":                     true,
+	"/org.openoffice.Office.Impress/Misc/NewDoc/AutoPilot":                            true,
+	"/org.openoffice.Office.Linguistic/GrammarChecking/IsAutoCheck":                   true,
+	"/org.openoffice.Office.Linguistic/SpellChecking/IsSpellAuto":                     true,
+	"/org.openoffice.Office.Linguistic/SpellChecking/IsSpellUpperCase":                true,
+	"/org.openoffice.Office.Linguistic/SpellChecking/IsSpellWithDigits":               true,
+	"/org.openoffice.Office.Recovery/AutoSave/Enabled":                                true,
+	"/org.openoffice.Office.Recovery/AutoSave/TimeIntervall":                          true,
+	"/org.openoffice.Office.Writer/AutoFunction/Completion/Enable":                    true,
+	"/org.openoffice.Office.Writer/AutoFunction/Format/ByInput/ApplyNumbering/Enable": true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/Break":                true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/MetaCharacters":       true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/ParagraphEnd":         true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/ProtectedSpace":       true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/Space":                true,
+	"/org.openoffice.Office.Writer/Content/NonprintingCharacter/Tab":                  true,
+	"/org.openoffice.Office.Writer/Layout/Window/SmoothScroll":                        true,
+	"/org.openoffice.Office.Writer/Layout/Window/VerticalRuler":                       true,
 }
 
 // libreOfficeProfiles is the normal user profile, below the home directory.
@@ -255,16 +295,28 @@ func LibreOfficeAfterStart() ([]byte, error) {
 	return doc.Replace(libreOfficeSetup, libreOfficeStarted, &value)
 }
 
-// hasSettingsFile reports whether a preference of the module lives in file.
+// hasSettingsFile reports whether a preference of the module lives in file, or below it.
 func (m *Module) hasSettingsFile(file string) bool {
 	for _, def := range m.PortableSettings {
 		for _, target := range def.Targets {
-			if target.File == file && file != "" {
+			if file != "" && (target.File == file || strings.HasPrefix(target.File, file+"/")) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// OlderSettings gives the older file or folder that the app still takes over for a target's
+// file, and own, the place that this makes: file itself or a folder that holds it. Without an
+// older one own is file.
+func (m *Module) OlderSettings(file string) (own string, older OlderSettingsFile) {
+	for own = file; own != "." && own != "/"; own = path.Dir(own) {
+		if older, found := m.PortableSettingsOlderFiles[own]; found {
+			return own, older
+		}
+	}
+	return file, OlderSettingsFile{}
 }
 
 // ProcessNames lists the names the app's process has on goos: matches.exe for

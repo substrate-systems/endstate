@@ -1,0 +1,33 @@
+# Joplin, packages/lib/models/settings/builtInMetadata.ts
+# Joplin writes style.scrollbarSize as a text.
+
+windows jsonc .config/joplin-desktop/settings.json
+linux jsonc ~/.config/joplin-desktop/settings.json
+  ocr.enabled: boolean: ocr.enabled
+  themeAutoDetect: boolean: themeAutoDetect
+  editor.autoMatchingBraces: boolean: editor.autoMatchingBraces
+  editor.autocompleteMarkup: boolean: editor.autocompleteMarkup
+  editor.enableHtmlToMarkdownBanner: boolean: editor.enableHtmlToMarkdownBanner
+  editor.pastePreserveColors: boolean: editor.pastePreserveColors
+  editor.enableTextPatterns: boolean: editor.enableTextPatterns
+  editor.inlineRendering: boolean: editor.inlineRendering
+  editor.tableEditing: boolean: editor.tableEditing
+  editor.imageRendering: boolean: editor.imageRendering
+  editor.highlightActiveLine: boolean: editor.highlightActiveLine
+  notes.sortOrder.buttonsVisible: boolean: notes.sortOrder.buttonsVisible
+  notes.showCheckboxCompletionChart: boolean: notes.showCheckboxCompletionChart
+  notes.showNoteLinkIcon: boolean: notes.showNoteLinkIcon
+  noteLock.lockOnNoteSwitch: boolean: noteLock.lockOnNoteSwitch
+  theme: integer 1..22: theme
+  preferredLightTheme: integer 1..22: preferredLightTheme
+  preferredDarkTheme: integer 1..22: preferredDarkTheme
+  timeFormat: choice HH:mm|h:mm A|HH.mm: timeFormat
+  newTodoFocus: choice title|body: newTodoFocus
+  newNoteFocus: choice title|body: newNoteFocus
+  imageResizing: choice alwaysAsk|alwaysResize|neverResize: imageResizing
+  ocr.pdfMode: choice normal|accessible: ocr.pdfMode
+  editor.keyboardMode: choice emacs|vim: editor.keyboardMode
+  style.editor.fontSize: integer 4..50: style.editor.fontSize
+  style.scrollbarSize: choice 7|12|24: style.scrollbarSize
+  revisionService.ttlDays: integer 90..99999: revisionService.ttlDays
+  trash.ttlDays: integer 90..300: trash.ttlDays

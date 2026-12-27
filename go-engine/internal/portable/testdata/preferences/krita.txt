@@ -1,0 +1,25 @@
+# As shipped in Endstate 2.40.0
+
+windows kconfig AppData/Local/kritarc
+linux kconfig .var/app/org.kde.krita/config/kritarc
+  cursor.shape: integer 0..8: newCursorStyle
+  cursor.outline: integer 0..3: newOutlineStyle
+  cursor.outlineWhilePainting: boolean: ShowOutlineWhilePainting
+  window.documentMode: integer 0..1: mdi_viewmode
+  window.canvasMessages: boolean: showOnCanvasMessages
+  tools.optionsInDocker: boolean: ToolOptionsInDocker
+  tools.swapSelectionModifiers: boolean: switchSelectionCtrlAlt
+  tools.transformAfterPaste: boolean: activateTransformToolAfterPaste
+  files.autoSaveSeconds: integer 0..86400: AutoSaveInterval
+  files.backup: boolean: CreateBackupFile
+  history.undoLimit: integer 0..1000: undoStackLimit
+  layers.renamePasted: boolean: renamePastedLayers
+  canvas.hideScrollbars: boolean: hideScrollbars
+  canvas.checkerSize: integer 1..256: checksize
+  canvas.smoothSelectionOutline: boolean: AntialiasSelectionOutline
+  canvasOnly.hideDockers: boolean: hideDockersFullScreen
+  canvasOnly.hideMenu: boolean: hideMenuFullScreen
+  canvasOnly.hideScrollbars: boolean: hideScrollbarsFullScreen
+  canvasOnly.hideStatusBar: boolean: hideStatusbarFullScreen
+  canvasOnly.hideTitleBar: boolean: hideTitleBarFullscreen
+  canvasOnly.hideToolbar: boolean: hideToolbarFullscreen

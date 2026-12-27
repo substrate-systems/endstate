@@ -45,6 +45,8 @@ type Alternative struct {
 }
 
 type Preferences struct {
+	// SkipScope is the whole setup when placement acts on a selected subset.
+	SkipScope    *manifest.Manifest
 	Choices      map[string]Choice
 	Alternatives map[string][]Alternative
 	// LeftBehind maps a source identity to the note that says what happens to it
@@ -228,7 +230,7 @@ func (p Preferences) forApp(app manifest.App) (Choice, []Alternative) {
 	var options []Alternative
 	for _, id := range AppIdentities(app) {
 		c, ok := p.Choices[id]
-		if ok {
+		if ok && !c.Skip {
 			if choice != (Choice{}) && c != choice {
 				choice = Choice{Skip: true, conflicting: true}
 			} else {
