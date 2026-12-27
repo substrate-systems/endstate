@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.40.1](https://github.com/substrate-systems/endstate/compare/v2.40.0...v2.40.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **backup:** make recovery, sign-out and pull work in every case ([#316](https://github.com/substrate-systems/endstate/issues/316)) ([ce44f21](https://github.com/substrate-systems/endstate/commit/ce44f214cabb71ca20cc64d9ebda9bfd1c4e7eed))
+* **chocolatey:** harden .registry snapshot matching and deduplicate ARP IDs ([#310](https://github.com/substrate-systems/endstate/issues/310)) ([c9efee9](https://github.com/substrate-systems/endstate/commit/c9efee9c474198902db910bb6870a2a2e3ff8b19))
+* **engine:** preserve Unicode paths and report grace expiry ([#314](https://github.com/substrate-systems/endstate/issues/314)) ([5408b3c](https://github.com/substrate-systems/endstate/commit/5408b3c19fcf5849a6e997465cd5da078615910c))
+
 ## [2.40.0](https://github.com/substrate-systems/endstate/compare/v2.39.1...v2.40.0) (2026-12-27)
 
 
