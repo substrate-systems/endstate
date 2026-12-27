@@ -38,8 +38,9 @@ var (
 	nameOfSetting = regexp.MustCompile(`([\w.$-]+)["'\])]*\s*(:=|[:=])?[\s{\[-]*$`)
 	argument      = regexp.MustCompile("^\\s+[-/\"'`%${@\\\\]")
 	startsAPath   = regexp.MustCompile(`^(?:[A-Za-z]:|[%$~.\\/])`)
-	asksFirst     = regexp.MustCompile(`(?m)^\s*(?:if|elif|elseif)\b`)
-	noProgram     = regexp.MustCompile(`[*?<>|"]|://|^//`)
+	// nosemgrep: ep-word-search-go -- keywords at the start of a line of a script, not free text
+	asksFirst = regexp.MustCompile(`(?m)^\s*(?:if|elif|elseif)\b`)
+	noProgram = regexp.MustCompile(`[*?<>|"]|://|^//`)
 )
 
 // A setting whose last word is one of running runs its value. With a word of comparing it only
