@@ -794,3 +794,150 @@ note = "Every option in the file differs from the default. DBeaver can ask quest
 see = [
   { file = "data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", how = "ask", ask = "F=DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs; python3 $HERE/ask/options_kept.py $HERE/files/dbeaver/data/$F $DATA/$F", text = "options as in the file: 33, others: 0" },
 ]
+
+[[app]]
+id = "obs-studio"
+source = "flatpak:com.obsproject.Studio"
+title = "OBS"
+settle = 40
+packages = ["libgl1-mesa-dri", "libegl1"]
+marks = { "config/obs-studio/user.ini" = 'FontScale=11' }
+note = "Every option differs from the default. OBS Studio offers a guide at its first start, and the check closes it. OBS Studio keeps an option that it does not know, so the count shows that it took the file over and not what each option does. That is in the source of the app."
+see = [
+  { file = "config/obs-studio/user.ini", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/obs-studio/config/obs-studio/user.ini" "$CONFIG/obs-studio/user.ini"', text = "options as in the file: 64, others: 0" },
+]
+
+[[app]]
+id = "digikam"
+source = "flatpak:org.kde.digikam"
+title = "digiKam"
+settle = 60
+marks = { "config/digikamrc" = 'Lower bound for minimum similarity=55' }
+note = "The file also holds what the first start of digiKam writes: no folder of pictures and a database in the home of the run. digiKam keeps an option that it does not know, so the count shows that it took the file over and not what each option does. That is in the source of the app."
+see = [
+  { file = "config/digikamrc", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/digikam/config/digikamrc" "$CONFIG/digikamrc" "Album Settings" "Database Settings" "Metadata Settings"', text = "options as in the file: 67, others: 0" },
+]
+
+[[app]]
+id = "kdenlive-options"
+source = "flatpak:org.kde.kdenlive"
+args = "--no-welcome"
+title = "Untitled"
+wake = { title = "Splash Screen", after = 30, keys = ["mousemove 995 577", "click 1"] }
+settle = 30
+marks = { "config/kdenliverc" = "autosave_time=61" }
+note = "This screen has no video driver, see the row kdenlive. Kdenlive keeps an option that it does not know, so the count shows that it took the file over and not what each option does. That is in the source of the app."
+see = [
+  { file = "config/kdenliverc", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/kdenlive-options/config/kdenliverc" "$CONFIG/kdenliverc"', text = "options as in the file: 70, others: 0" },
+]
+
+[[app]]
+id = "losslesscut"
+source = "flatpak:no.mifi.losslesscut"
+title = "LosslessCut"
+settle = 40
+marks = { "config/LosslessCut/config.json" = '"waveformHeight": 77' }
+note = "Every option differs from the default. LosslessCut adds the options that the file does not hold and writes the file anew."
+see = [
+  { file = "config/LosslessCut/config.json", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/losslesscut/config/LosslessCut/config.json" "$CONFIG/LosslessCut/config.json"', text = "options as in the file: 52, others: 0" },
+]
+
+[[app]]
+id = "transmission"
+source = "flatpak:com.transmissionbt.Transmission"
+title = "Transmission"
+settle = 20
+marks = { "config/transmission/settings.json" = '"sort-by-size"' }
+note = "Every option differs from the default. Transmission writes the file anew from its memory at its end."
+see = [
+  { file = "config/transmission/settings.json", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/transmission/config/transmission/settings.json" "$CONFIG/transmission/settings.json"', text = "options as in the file: 44, others: 0" },
+]
+
+[[app]]
+id = "moonlight"
+source = "flatpak:com.moonlight_stream.Moonlight"
+title = "Moonlight"
+settle = 30
+packages = ["libgl1-mesa-dri", "libegl1"]
+marks = { "config/Moonlight Game Streaming Project/Moonlight.conf" = 'bitrate=7777' }
+note = "Every option differs from the default. The language is German, so a picture shows that the app took it. The app keeps an option that it does not know."
+see = [
+  { file = "config/Moonlight Game Streaming Project/Moonlight.conf", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/moonlight/config/Moonlight Game Streaming Project/Moonlight.conf" "$CONFIG/Moonlight Game Streaming Project/Moonlight.conf"', text = "options as in the file: 37, others: 0" },
+]
+
+[[app]]
+id = "lapce"
+source = "flatpak:dev.lapce.lapce"
+title = "Lapce"
+settle = 30
+windows_lines = true
+packages = ["libvulkan1", "mesa-vulkan-drivers", "libegl1", "libgl1-mesa-dri"]
+note = "Lapce draws with the drivers of the computer. This screen has none, so the packages bring one that draws with the processor."
+
+[[app]]
+id = "bitwig-studio"
+source = "flatpak:com.bitwig.BitwigStudio"
+title = "Bitwig Studio"
+settle = 60
+windows_lines = true
+note = "Bitwig Studio wants a sign-in or the demo at its first start. When it ends there, it has not looked for scripts, and the row says nothing about them."
+
+[[app]]
+id = "dbeaver-language"
+source = "flatpak:io.dbeaver.DBeaverCommunity"
+title = "DBeaver"
+settle = 60
+marks = { "data/DBeaverData/settings/global-settings.ini" = "language=de" }
+beside = ["data/DBeaverData/workspace6/General/Scripts/invented.sql"]
+note = "The menus are German, so the picture shows that the app took the language. DBeaver opens a script only when a person chooses it, so nothing is claimed about the script beyond its place."
+
+[[app]]
+id = "zed-options"
+source = "flatpak:dev.zed.Zed"
+title = "(?i)zed|empty project|welcome|untitled|README"
+settle = 30
+windows_lines = true
+keys = ["mousemove 769 613", "click 1", "sleep 3", "key Return", "sleep 3", "shot editor", "key ctrl+shift+F9"]
+packages = ["libvulkan1", "mesa-vulkan-drivers", "libegl1", "libgl1-mesa-dri"]
+note = "As in the row zed. Zed does not write this file by itself, so the check shows that it reads the file when it starts, and the source shows what each option does."
+
+[[app]]
+id = "marktext-options"
+source = "flatpak:com.github.marktext.marktext"
+title = "(?i)mark ?text|untitled"
+settle = 25
+marks = { "config/marktext/preferences.json" = '"tokyo-night"' }
+note = "MarkText writes the file only when an option changes, so the picture with the dark theme shows that it read the file."
+see = [
+  { file = "config/marktext/preferences.json", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/marktext-options/config/marktext/preferences.json" "$CONFIG/marktext/preferences.json"', text = "options as in the file: 73, others: 0" },
+]
+
+[[app]]
+id = "joplin-options"
+source = "flatpak:net.cozic.joplin_desktop"
+title = "Joplin"
+settle = 25
+marks = { "home/.config/joplin-desktop/settings.json" = '"theme": 5' }
+note = "Joplin sets the language of the system at its first start and writes the file anew with every option of it. The picture shows the dark theme."
+see = [
+  { file = "home/.config/joplin-desktop/settings.json", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/joplin-options/home/.config/joplin-desktop/settings.json" "$HOME/.config/joplin-desktop/settings.json"', text = "options as in the file: 29, others: 0" },
+]
+
+[[app]]
+id = "mgba"
+source = "flatpak:io.mgba.mGBA"
+title = "(?i)mgba"
+settle = 20
+marks = { "config/mgba/config.ini" = 'volume=128' }
+note = "mGBA keeps an option that it does not know, so the count shows that it took the file over and not what each option does. That is in the source of the app."
+see = [
+  { file = "config/mgba/config.ini", how = "ask", ask = 'python3 $HERE/ask/options_kept.py "$HERE/files/mgba/config/mgba/config.ini" "$CONFIG/mgba/config.ini"', text = "options as in the file: 40, others: 0" },
+]
+
+[[app]]
+id = "heidisql"
+source = "nix:heidisql"
+title = "(?i)heidisql|session"
+settle = 20
+windows_lines = true
+note = "HeidiSQL lists the snippets only in the window of a connection, so the row shows only that the first start leaves the file alone."

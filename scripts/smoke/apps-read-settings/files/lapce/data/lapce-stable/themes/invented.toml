@@ -1,0 +1,10 @@
+[color-theme]
+name = "Invented"
+
+[color-theme.base]
+black = "#101010"
+white = "#EFEFEF"
+
+[color-theme.syntax]
+
+[color-theme.ui]

@@ -1,0 +1,94 @@
+[Album Settings]
+Album Collections=
+
+[Database Settings]
+Database Name=@HOME@/
+Database Name Face=@HOME@/
+Database Name Similarity=@HOME@/
+Database Name Thumbnails=@HOME@/
+Database Type=QSQLITE
+Internal Database Server=false
+
+[Metadata Settings]
+Save Tags=true
+
+[General Settings]
+Show Splash=false
+Use Trash=false
+Show Trash Delete Dialog=false
+Show Permanent Delete Dialog=false
+Apply Sidebar Changes Directly=true
+Draw Frames To Grouped Items=false
+Select First Album Item=false
+Expand New Current Item On Click=false
+Scroll Current Item To Center=true
+Show Only Face Tags For Assigning Name=false
+String Comparison Type=1
+Scan At Start=false
+
+[Find Duplicates View]
+Lower bound for minimum similarity=55
+
+[Grouping Behaviour]
+Do metadata operations on all=1
+Do Import Export operations on all=1
+Do BQM operations on all=1
+Do light table operations on all=1
+Do slideshow operations on all=1
+Rename all=1
+Operate tools on all=1
+
+[Versioning Settings]
+Non-Destructive Editing Enabled=true
+Save Intermediate After Each Session=true
+Save Intermediate After Raw Conversion=true
+Save Intermediate When Not Reproducible=true
+Show Intermediates in View=true
+Show Original in View=true
+Auto-Save When Closing Editor=true
+
+[ImageViewer Settings]
+UseThemeBackgroundColor=true
+ExpoIndicatorMode=true
+RestoreToolSettings=true
+ShowImageSettingsDialog=true
+JPEGCompression=7
+JPEGSubSampling=1
+PNGCompression=7
+TIFFCompression=true
+JPEG2000Compression=7
+JPEG2000LossLess=true
+PGFCompression=7
+PGFLossLess=true
+HEIFCompression=7
+HEIFLossLess=true
+JXLCompression=7
+JXLLossLess=true
+WEBPCompression=7
+WEBPLossLess=true
+AVIFCompression=7
+AVIFLossLess=true
+
+[LightTable Settings]
+Auto Sync Preview=true
+Auto Load Right Panel=true
+Clear On Close=true
+
+[SlideShow Settings]
+SlideShowStartCurrent=true
+SlideShowDelay=7
+SlideShowLoop=true
+SlideShowSuffle=true
+SlideShowProgressIndicator=true
+SlideShowPrintName=true
+SlideShowPrintDate=true
+SlideShowPrintApertureFocal=true
+SlideShowPrintExpoSensitivity=true
+SlideShowPrintMakeModel=true
+SlideShowPrintLensModel=true
+SlideShowPrintComment=true
+SlideShowPrintTitle=true
+SlideShowPrintCapIfNoTitle=true
+SlideShowPrintTags=true
+SlideShowPrintLabels=true
+SlideShowPrintRating=true
