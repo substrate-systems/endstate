@@ -89,6 +89,8 @@ With restore turned on, a selected entry brings its target to the saved state, a
 
 **Ordinary files only.** An entry of the type `copy`, `append`, `merge-json` or `merge-ini` whose target is a folder where a file has to be, a pipe, a device or a socket is `failed`, also in a preview, and nothing is read from it or written to it. An entry of the type `copy` for a folder is `failed` when its target is in that folder. A manifest that `includes` names, and each file of an unpacked save, has to be an ordinary file too.
 
+**No name of a stream.** A target that is spelled as a stream, such as `settings.json::$DATA`, is refused on every system, because it is another spelling of a file that no comparison of targets sees. On Windows this counts for each `:` behind a name. The entry is `failed`, a config set gets the reason `staging_validation_failed`, and nothing is written.
+
 **The rights of a file (Linux and macOS).** These are the rights that `chmod` sets; an access list of a file does not come back with them. A file that is there never allows other people more after a restore than before. After `append`, `merge-json` and `merge-ini` it has the rights that it had. After `copy` other people have only the rights that both the file and the saved one give them, and the owner also keeps the rights that they had. A new file has the rights of the saved one after `copy`, and `0644` after the other three. Config sets keep the rights of an existing file.
 
 **`merge-ini`** changes only the keys that the setup has:
