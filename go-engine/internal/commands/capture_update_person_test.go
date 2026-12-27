@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
@@ -177,7 +178,11 @@ func TestARestoreHoldsBackWhatAPersonWroteInAPlaceOfAModule(t *testing.T) {
 						}
 						restore := func(what, filter string, preview bool, held []string, more ...map[string]string) {
 							t.Helper()
-							data, err := RunRestore(RestoreFlags{Manifest: extracted, EnableRestore: true, RestoreFilter: filter, DryRun: preview})
+							var data any
+							var err *envelope.Error
+							withMockDriver(&mockDriver{installed: map[string]bool{"Ex.First": true, "Ex.Other": true}}, func() {
+								data, err = RunRestore(RestoreFlags{Manifest: extracted, EnableRestore: true, RestoreFilter: filter, DryRun: preview})
+							})
 							if err != nil {
 								t.Fatal(err)
 							}
@@ -209,7 +214,7 @@ func TestARestoreHoldsBackWhatAPersonWroteInAPlaceOfAModule(t *testing.T) {
 								t.Errorf("update %d: %s holds back %q (failed %q), want %q", run+1, what, said, failed, held)
 							}
 							for _, set := range data.(*RestoreData).ConfigResolutions {
-								if set.Status == "failed" {
+								if set.Status == "failed" || set.Reason != nil && *set.Reason == "target_detection_failed" {
 									t.Errorf("update %d: %s does not restore the module: %+v", run+1, what, set)
 								}
 							}

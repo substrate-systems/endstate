@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -122,7 +123,7 @@ func modelFiles(t *testing.T, path string) map[int]string {
 func TestAnUpdateKeepsEveryAppOnce(t *testing.T) {
 	recordWindows(t, nil)
 	seeds := uint64(1000)
-	if testing.Short() {
+	if testing.Short() || runtime.GOOS == "windows" { // the same computers on each system, and files are slow there
 		seeds = 150
 	}
 	kinds := map[string]int{}

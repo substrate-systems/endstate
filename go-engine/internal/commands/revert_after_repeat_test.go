@@ -43,7 +43,7 @@ func TestARestoreThatWroteNothingIsNotTheOneToUndo(t *testing.T) {
  {"type":"copy","source":"./settings.json","target":"~/settings.json","backup":true},
  `+test.entry+`]}`)
 			for range 2 {
-				_, _ = RunRestore(RestoreFlags{Manifest: setup, EnableRestore: true}) // one failed entry is an error of the run
+				_, _ = RunRestore(RestoreFlags{Manifest: setup, EnableRestore: true})
 				if data, _ := os.ReadFile(target); string(data) != "saved" {
 					t.Fatalf("after a restore: %q", data)
 				}

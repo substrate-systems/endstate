@@ -79,10 +79,10 @@ func comesBack(t *testing.T, path string, packages map[string]string) (refused [
 				refused = append(refused, fmt.Sprintf("apply, with settings %v: %+v", settings, err))
 			}
 		}
+		if _, err := RunRestore(RestoreFlags{Manifest: extracted, EnableRestore: true}); err != nil {
+			refused = append(refused, fmt.Sprintf("restore: %+v", err))
+		}
 	})
-	if _, err := RunRestore(RestoreFlags{Manifest: extracted, EnableRestore: true}); err != nil {
-		refused = append(refused, fmt.Sprintf("restore: %+v", err))
-	}
 	if data, _ := os.ReadFile(filepath.Join(home, ".first", "settings.json")); string(data) != `{"first":true}` {
 		refused = append(refused, fmt.Sprintf("the settings of the other app are %q", data))
 	}

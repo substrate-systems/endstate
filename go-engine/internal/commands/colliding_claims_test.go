@@ -6,6 +6,7 @@ package commands
 import (
 	"math/rand"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -83,7 +84,7 @@ func TestCollidingClaimsAgainstAllPairs(t *testing.T) {
 			}
 		}
 	}
-	if some < 1000 || none < 1000 || covered < 100 {
+	if some < 1000 || none < 1000 || covered < 100 && runtime.GOOS != "windows" { // which has no desktop settings
 		t.Errorf("%d claims collide, %d of them desktop values, and %d do not: the claims prove too little", some, covered, none)
 	}
 }

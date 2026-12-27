@@ -6,6 +6,7 @@ package commands
 import (
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -790,7 +791,7 @@ func leaveNumber(ref string) int {
 func TestNoAppLeavesWithoutAName(t *testing.T) {
 	recordWindows(t, nil)
 	seeds := uint64(500)
-	if testing.Short() {
+	if testing.Short() || runtime.GOOS == "windows" { // the same computers on each system, and files are slow there
 		seeds = 60
 	}
 	states := []string{"", "", "winget!", "blind|winget", "blind|winget", "unnamed|winget", "chocolatey!", "blind|chocolatey", "uninstall_list!", "winget?"}
