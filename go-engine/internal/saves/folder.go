@@ -30,6 +30,7 @@ const (
 	readTries       = 20
 )
 
+// nosemgrep: ep-word-search-go -- the closed set of kinds in the name of a kept file
 var keptName = regexp.MustCompile(`^\d{8}-\d{6}-(by-hand|update|answer|automatic)-[0-9a-f]{8}(-[1-9]\d*)?(-answered)?\.endstate$`)
 
 // Path returns the full path of a kept file.

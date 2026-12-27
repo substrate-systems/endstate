@@ -213,6 +213,8 @@ func GenerateHomeFlake(stateDir, configPath string, secrets []manifest.HomeManag
 const maxHomeSources = 64 << 20
 
 // ErrHomeSourcesTooLarge is a sentence for people.
+//
+//lint:ignore ST1005 a person reads this sentence
 var ErrHomeSourcesTooLarge = errors.New("The files that this setup has for Home Manager are larger than 64 MiB together.")
 
 // homeSources reads the files for one generated configuration.

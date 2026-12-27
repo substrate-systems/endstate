@@ -385,6 +385,7 @@ func (f *updateFacts) programs(source, ref string) []string {
 	return nil
 }
 
+// nosemgrep: ep-word-search-go -- names of program files, not free text
 var installerProgram = regexp.MustCompile(`(?i)^(unins|uninst|setup|install|update|msiexec|rundll32|explorer|cmd|powershell)`)
 
 // programOf gives the program that an uninstall entry shows its icon from, and its folder, unless it is an installer:

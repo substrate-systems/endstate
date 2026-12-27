@@ -214,6 +214,7 @@ func (n *TargetNames) actualName(parent, requested string, info os.FileInfo) (st
 	}
 	// Windows also finds a file by a short name such as PROGRA~1, which no list of a folder has.
 	if _, told := identityOf(filepath.Join(parent, requested), info); !told && strings.Contains(requested, "~") {
+		//lint:ignore ST1005 a person reads this sentence
 		return "", fmt.Errorf("restore target component %q: Endstate cannot tell which file this short name means on this drive. Write the long name.", filepath.Join(parent, requested))
 	}
 	return "", fmt.Errorf("restore target component %q changed during validation", filepath.Join(parent, requested))

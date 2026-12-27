@@ -39,7 +39,8 @@ const (
 var (
 	windowsText     = regexp.MustCompile(windowsPath)
 	bareWindowsText = regexp.MustCompile(windowsPath + barePath)
-	linuxText       = regexp.MustCompile(`(?:^|file://|[^\w./~*})-])/(?:home|usr|etc|opt|var|bin|nix)/[^\s/"']`)
+	// nosemgrep: ep-word-search-go -- names of folders in a path, not free text
+	linuxText = regexp.MustCompile(`(?:^|file://|[^\w./~*})-])/(?:home|usr|etc|opt|var|bin|nix)/[^\s/"']`)
 )
 
 // foreignIn gives the first line of the text of the file name that has a place of the system

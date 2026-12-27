@@ -204,6 +204,7 @@ func notices(root string, packages map[string]*pkg) ([]byte, error) {
 		add(one.name, one.licence, string(text), systemNames())
 	}
 	// Some builds of Go come without the file, so the text is kept here and compared if it can be.
+	//lint:ignore SA1019 this tool runs only where Go is installed, with `go run`
 	if theirs, err := os.ReadFile(filepath.Join(runtime.GOROOT(), "LICENSE")); err == nil {
 		if clean(string(theirs)) != works["Go standard library and runtime"].text {
 			return nil, errors.New("the licence of Go has changed: replace texts/go.txt")

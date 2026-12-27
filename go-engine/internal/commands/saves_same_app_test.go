@@ -59,18 +59,8 @@ func (c *pc) saveByHand(mine string, leaveOut ...string) (string, KeptFile) {
 	return path, kept
 }
 
-// updated is an update of the save that counts, as the person would make it now.
-func (c *pc) updated() *manifest.Manifest {
-	c.Helper()
-	path, _ := seenCapture(c.T, CaptureFlags{Update: true, Manifest: c.list().CompareWith.File})
-	save, err := manifest.LoadManifestOrBundle(captureOutputPathForTest(path))
-	if err != nil {
-		c.Fatal(err)
-	}
-	return save
-}
-
-// updateNow is updated with a file that the person can keep, and with what its answer warns about.
+// updateNow updates the save that counts, as the person would do it now. It gives the file that the
+// person can keep, the save and what the answer warns about.
 func (c *pc) updateNow(leaveOut ...string) (string, *manifest.Manifest, []string) {
 	c.Helper()
 	path, warnings := c.made(CaptureFlags{Update: true, Manifest: c.list().CompareWith.File, Exclude: strings.Join(leaveOut, ",")})

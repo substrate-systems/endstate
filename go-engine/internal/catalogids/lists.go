@@ -470,6 +470,7 @@ func (r *Reader) nixpkgs(ctx context.Context, attributes []string) (map[string]*
 	for _, attribute := range attributes {
 		one, answered := result[attribute]
 		if !answered {
+			//lint:ignore ST1005 the sentence begins with a name
 			return nil, fmt.Errorf("Nix gave no answer for %s", attribute)
 		}
 		if !one.Exists {

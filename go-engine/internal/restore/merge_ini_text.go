@@ -19,6 +19,8 @@ import (
 // errINIRefused is the one answer when the lines of a file cannot be told apart for certain. It
 // names no cause, because more than one reading can be the cause. Without a file on this computer
 // the saved one is written as it is.
+//
+//lint:ignore ST1005 a person reads this sentence
 var errINIRefused = errors.New("The saved settings were not merged. This step left the file on this computer as it is and wrote nothing. To use the saved file as it is, close the app, rename its file on this computer and restore again.")
 
 // RefusedMergeText gives the text for a person when err says that the lines of a file cannot be told apart, else "".
@@ -196,7 +198,7 @@ func cutINI(content string) *iniText {
 		file.unclear = file.unclear || strings.Contains(text, "\r")
 		line := iniLine{number: number, indent: strings.Index(raw, text), text: text}
 		line.section, line.header = configdoc.INIHeader(text)
-		if line.indent > top && text[0] == '[' && (line.header || strings.Index(text, "=") < 0) {
+		if line.indent > top && text[0] == '[' && (line.header || !strings.Contains(text, "=")) {
 			file.unclear = true
 		}
 		if line.header {

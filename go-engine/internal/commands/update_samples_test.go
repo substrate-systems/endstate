@@ -66,14 +66,6 @@ type sampleApp struct {
 	Ref    string `json:"ref"`
 }
 
-type sampleChange struct {
-	sampleApp
-	Name   string `json:"name"`
-	Change string `json:"change"`
-	From   string `json:"from"`
-	To     string `json:"to"`
-}
-
 type sampleDaily struct {
 	Registered bool   `json:"registered"`
 	Interval   string `json:"interval"`

@@ -19,6 +19,8 @@ import (
 
 // ErrBundleDamaged is the error of a bundle that cannot be unpacked, or that is larger than
 // anything a capture writes.
+//
+//lint:ignore ST1005 a person reads this sentence
 var ErrBundleDamaged = errors.New("Endstate cannot read this save")
 
 // BundleLimits limits what is unpacked from a bundle, and what its settings write together.

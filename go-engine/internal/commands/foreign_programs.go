@@ -21,13 +21,15 @@ const (
 )
 
 var (
+	// nosemgrep: ep-word-search-go -- the marks of quotes and comments, not words
 	quotedOrComment = regexp.MustCompile(`(?m)` + doubleQuoted + "|'[^'\n]*'|`[^`\n]*`" +
 		`|--\[\[(?s:.*?)(?:\]\]|\z)|<!--(?s:.*?)(?:-->|\z)|<#(?s:.*?)(?:#>|\z)|(?:^|\s)/\*(?s:.*?)(?:\*/|\z)` +
 		`|(?:^|[ \t])(?:#|//|;|--(?:[\s\[-]|$)|"[^"\n]*$)[^\n]*`)
-	jsonToken     = regexp.MustCompile(doubleQuoted + `|//[^\n]*|/\*(?s:.*?)(?:\*/|\z)|[{}\[\],]`)
-	windowsPaths  = regexp.MustCompile("(?:[A-Za-z]:|%\\w+%)[\\\\/][^\"'`,;]*")
-	humps         = regexp.MustCompile(`([a-z])([A-Z])`)
-	namesWindows  = regexp.MustCompile(`(?i)(?:^|[^a-z\\/]|[^a-z]is_?)` + windowsName + `(?:[^a-z]|$)`)
+	jsonToken    = regexp.MustCompile(doubleQuoted + `|//[^\n]*|/\*(?s:.*?)(?:\*/|\z)|[{}\[\],]`)
+	windowsPaths = regexp.MustCompile("(?:[A-Za-z]:|%\\w+%)[\\\\/][^\"'`,;]*")
+	humps        = regexp.MustCompile(`([a-z])([A-Z])`)
+	namesWindows = regexp.MustCompile(`(?i)(?:^|[^a-z\\/]|[^a-z]is_?)` + windowsName + `(?:[^a-z]|$)`)
+	// nosemgrep: ep-word-search-go -- keys of a settings file, not free text
 	oneSystem     = regexp.MustCompile(`(?i)^\s*(?:-\s+)?["']?(?:[\w.]*_)?(?:os|platform|system|for|when)["']?\s*[:=]\s*["']?(?:is_?)?` + windowsName + `["']?\s*,?\s*$`)
 	header        = regexp.MustCompile(`^\s*\[+\s*[\w.-][^\],]*\]+\s*$`)
 	listItem      = regexp.MustCompile(`^\s*-\s+`)
@@ -43,9 +45,12 @@ var (
 // A setting whose last word is one of running runs its value. With a word of comparing it only
 // looks for a program. A system can stand at the end of the name.
 var (
-	running   = []string{"shell", "program", "prog", "command", "cmd", "exec", "executable", "run", "terminal", "path", "editor", "edit", "open", "opener", "pager", "browser", "launcher", "interpreter"}
+	// nosemgrep: ep-word-set-hint-go -- words in the name of a setting, not free text
+	running = []string{"shell", "program", "prog", "command", "cmd", "exec", "executable", "run", "terminal", "path", "editor", "edit", "open", "opener", "pager", "browser", "launcher", "interpreter"}
+	// nosemgrep: ep-word-search-go -- words in the name of a setting, not free text
 	comparing = regexp.MustCompile(`filter|match|ignore|exclude|skip`)
-	systems   = []string{"linux", "unix", "osx", "mac", "macos", "darwin"}
+	// nosemgrep: ep-word-set-hint-go -- names of operating systems in the name of a setting
+	systems = []string{"linux", "unix", "osx", "mac", "macos", "darwin"}
 )
 
 // runsItsValue says whether the setting with this name runs the program that its value names.

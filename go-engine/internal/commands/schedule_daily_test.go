@@ -67,7 +67,7 @@ func (s *taskScheduler) Disable(_ context.Context, cfg *schedule.Config, save fu
 	return nil
 }
 func (s *taskScheduler) Inspect(context.Context, *schedule.Config) schedule.Observation {
-	return schedule.Observation{Availability: s.Availability(nil, nil), StateReason: "NATIVE_STATE_UNKNOWN"}
+	return schedule.Observation{Availability: s.Availability(context.Background(), nil), StateReason: "NATIVE_STATE_UNKNOWN"}
 }
 func (s *taskScheduler) Registered(context.Context) (*schedule.DailyRun, error) { return s.task, nil }
 

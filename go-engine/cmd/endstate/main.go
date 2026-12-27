@@ -785,6 +785,7 @@ var validationModeCommands = map[string]struct{}{
 	"restore": {}, "verify": {}, "revert": {},
 }
 
+// nosemgrep: ep-word-set-hint-go -- the closed set of commands of this program
 var knownCommands = map[string]struct{}{
 	"capabilities": {}, "apply": {}, "rebuild": {}, "import": {}, "verify": {},
 	"capture": {}, "plan": {}, "report": {}, "generations": {}, "rollback": {},

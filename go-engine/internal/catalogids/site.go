@@ -16,6 +16,7 @@ var forges = map[string]bool{
 }
 
 // countrySeconds are names in the second place of a domain that belong to the country: "example.co.uk".
+// nosemgrep: ep-word-set-hint-go -- labels of a domain name, not free text
 var countrySeconds = map[string]bool{"co": true, "com": true, "org": true, "net": true, "ac": true, "gov": true, "or": true, "ne": true}
 
 // site is who an address belongs to: the domain, or the owner on a host with many of them. An address

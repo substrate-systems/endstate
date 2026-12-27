@@ -47,7 +47,6 @@ type pcApp struct {
 	source, ref, name, key, publisher, version string
 	listed                                     string // the version in the uninstall list, when it is another text
 	title                                      string // the name in the uninstall list, when it is another one
-	runtime                                    bool   // Winget calls it one
 	outcome                                    driver.UpdateResult
 }
 

@@ -104,6 +104,7 @@ func startAsAdministrator(program, commandLine string) (windows.Handle, error) {
 		return 0, fmt.Errorf("the program cannot start as administrator: %w", err)
 	}
 	if info.process == 0 {
+		//lint:ignore ST1005 the sentence begins with a name
 		return 0, errors.New("Windows gave no process to wait for")
 	}
 	return info.process, nil

@@ -87,7 +87,7 @@ func TestComputerStarted(t *testing.T) {
 	if off := again.Sub(started).Abs(); off > 2*time.Second {
 		t.Errorf("two answers are %v apart", off)
 	}
-	if Boot() != Boot() {
+	if first, second := Boot(), Boot(); first != second {
 		t.Error("Boot changes")
 	}
 }

@@ -134,10 +134,14 @@ func (r Reader) context() context.Context {
 }
 
 // ErrNoSource means that Winget does not have a source, or that a policy forbids it.
+//
+//lint:ignore ST1005 the sentence begins with a name
 var ErrNoSource = errors.New("Winget does not have this source")
 
 // ErrNoInstalledApp means that Winget found no app at all on the computer. Windows always has some, so
 // Winget could not read them, for example because another program uses its data.
+//
+//lint:ignore ST1005 the sentence begins with a name
 var ErrNoInstalledApp = errors.New("Winget could not read the installed apps")
 
 // ErrNoDetails means that Winget is older than 1.28 and cannot give the details of the apps.

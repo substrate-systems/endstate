@@ -30,7 +30,7 @@ import (
 func takeSaved(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string, setup *restoreEntryOwners) {
 	saved, at := mf.Elsewhere, []int(nil)
 	if saved == nil {
-		if saved, at = ofWindows(mf, goos); len(at) == 0 {
+		if _, at = ofWindows(mf, goos); len(at) == 0 {
 			return
 		}
 		mf.Restore = eachOnce(mf.Restore, goos)

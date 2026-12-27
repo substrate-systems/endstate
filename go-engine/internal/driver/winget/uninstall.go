@@ -99,6 +99,7 @@ func (w *WingetDriver) isMissing(ref, source string) error {
 	return found.err
 }
 
+//lint:ignore ST1005 the sentence begins with a name
 var errStillThere = errors.New("Winget lists it")
 
 // uninstallOutcome says how `winget uninstall` ended. A rollback writes a package that is not there into its
