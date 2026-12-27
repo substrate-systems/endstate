@@ -641,7 +641,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	}
 
 	// --- Phase 2: Apply (one atomic generation switch over diff.ToAdd) ---
-	emitter.EmitPhase("apply")
+	if ended := flags.openApply(emitter); ended != nil {
+		return nil, ended
+	}
 	successCount, skippedCount, failedCount := 0, 0, 0
 
 	// Manual apps: present -> success; otherwise skipped (manual_required).
@@ -668,7 +670,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	var removed, toPrune []string
 	var homeRef *provision.HomeGenRef
 	var availabilityWarnings []CommandWarning
-	defer func() {
+	history := newRunHistory(runID)
+	record := func(partial bool) error {
 		native := ""
 		if installAdvanced {
 			native = fmt.Sprint(installGen)
@@ -676,7 +679,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		if pruneAdvanced {
 			native = fmt.Sprint(pruneGen)
 		}
-
+		return writeProvisioningGeneration(history, driverName, actions, removed, native, partial, homeRef, previous)
+	}
+	defer func() {
 		if cur, err := r.Current(); err == nil {
 			// Missing inventory provenance must not erase an observed realization.
 			for i := range actions {
@@ -713,9 +718,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 		var persistErr error
 		if installAdvanced || pruneAdvanced || homeRef != nil {
-			persistErr = writeProvisioningGeneration(runID, driverName, actions, removed, native, failedCount > 0 || resultErr != nil, homeRef, previous)
+			persistErr = record(failedCount > 0 || resultErr != nil)
 		}
-		if err := brew.writeGeneration(runID); err != nil && persistErr == nil {
+		if err := brew.writeGeneration(history); err != nil && persistErr == nil {
 			persistErr = err
 		}
 		if persistErr != nil {
@@ -756,7 +761,19 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				emitter.EmitPackage(ins.Ref, driverName, "installing", "", fmt.Sprintf("Installing %s", ins.Ref), actions[i].Name)
 			}
 		}
-		res, realizeErr := r.Realize(toAdd)
+		res, realizeErr := realizer.RealizeThen(r, toAdd, func(res realizer.Result) {
+			preparationCommitted, installAdvanced = true, true
+			installGen, installedOn = res.ToGeneration, res.FromGeneration
+			for position, ins := range toAdd {
+				if _, own := res.Failed[position]; own {
+					continue
+				}
+				for _, i := range rows[ins.Ref] {
+					actions[i].Status = "installed"
+				}
+			}
+			_ = record(true)
+		})
 		if realizeErr != nil {
 			return nil, inputResolutionError(realizeErr)
 		}
@@ -768,21 +785,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				failedCount++
 			}
 		}
-		if res.Advanced {
-			preparationCommitted = true
-			installAdvanced = true
-			installGen = res.ToGeneration
-			installedOn = res.FromGeneration
-		}
-		if res.Err != nil && res.Advanced {
-			for position, ins := range toAdd {
-				if _, own := res.Failed[position]; own {
-					continue
-				}
-				for _, i := range rows[ins.Ref] {
-					actions[i].Status = "installed"
-				}
-			}
+		if res.Advanced && res.Err != nil {
 			return nil, inputResolutionError(res.Err)
 		}
 		if res.Err != nil {
@@ -863,6 +866,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				if previous == "" && installAdvanced && installedOn > 0 {
 					previous = fmt.Sprint(installedOn) // two steps back, and not the one before
 				}
+				_ = record(true)
 			}
 			if pres.Err != nil {
 				if isSystemic(pres.Err.Code) {
@@ -881,7 +885,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// its install items into THIS apply phase. A brew failure is per-item and
 	// never rolls back or aborts the nix generation. Counts fold into the single
 	// apply summary.
-	brewInstalled, brewSkipped, brewFailed := brew.apply()
+	brewInstalled, brewSkipped, brewFailed := brew.apply(history)
 	successCount += brewInstalled
 	skippedCount += brewSkipped
 	failedCount += brewFailed
@@ -993,6 +997,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				if failure, ok := aerr.(*realizer.Error); ok && failure.Stage == "activation" {
 					homeRef = preserveHomeManagerRetryIdentity(homeRef)
 				}
+				_ = record(true)
 			}
 			if aerr != nil {
 				rerr, ok := aerr.(*realizer.Error)

@@ -74,22 +74,42 @@ func takeSaved(mf *manifest.Manifest, catalog map[string]*modules.Module, goos s
 	}
 	mf.Staying = append(mf.Staying, unread...)
 	if at == nil {
+		for _, lane := range saved.LegacyConfigLanes {
+			if comes[lane.ModuleID] {
+				mf.LegacyConfigLanes = append(mf.LegacyConfigLanes, lane)
+			}
+		}
 		for _, set := range saved.ConfigCaptures {
+			if hasSavedGenerationMapping(set, catalog[set.ModuleID], goos) {
+				mf.ConfigCaptures = append(mf.ConfigCaptures, set)
+				comes[set.ModuleID] = true
+				continue
+			}
 			reason := manifest.StaysNoPlace
 			if len(catalog) == 0 {
 				reason = manifest.StaysNotCompared
 			}
 			mf.Staying = append(mf.Staying, manifest.Staying{ModuleID: set.ModuleID, Path: bundle.PortableSource(set.PayloadRoot), Reason: reason})
 		}
-		for _, lane := range saved.LegacyConfigLanes {
-			if comes[lane.ModuleID] {
-				mf.LegacyConfigLanes = append(mf.LegacyConfigLanes, lane)
-			}
-		}
 		mf.DroppedModules = slices.DeleteFunc(slices.Clone(mf.DroppedModules), func(id string) bool { return comes[id] })
 		mf.DroppedChecks = saved.HomeManager || bundle.HasOwnChecks(saved.Verify, catalog)
 	}
 	sayWhatStays(mf.Staying, catalog, goos)
+}
+
+// hasSavedGenerationMapping admits a saved set to the current catalogue planner.
+func hasSavedGenerationMapping(set manifest.ConfigCapture, module *modules.Module, goos string) bool {
+	variant := module.PlatformFor(goos)
+	if variant == nil {
+		return false
+	}
+	platform := set.SourcePlatform
+	if set.CaptureModule.SchemaVersion == 2 {
+		platform = modules.PlatformWindows
+	}
+	return slices.ContainsFunc(variant.Mappings, func(mapping modules.PlatformMappingDef) bool {
+		return mapping.AcceptsSource(platform, set.ConfigSetID, set.SourceGeneration, set.SourceGenerationFingerprint)
+	})
 }
 
 // unread names what saved has in the folder of a module and no entry reads, such as the list of
@@ -241,6 +261,71 @@ func listedOn(m *modules.Module, goos, saved, folder string) bool {
 
 // within reports whether the path at of a save is folder, or lies in it.
 func within(folder, at string) bool { return strings.HasPrefix(at+"/", folder+"/") }
+
+// noteKeptOnly checks the saved payload before setup narrows the restore list, and
+// leaves the kept-only files out of that list.
+// The caller can reuse the catalogue to name other saved settings.
+func (o *restoreEntryOwners) noteKeptOnly(mf *manifest.Manifest, repoRoot string) map[string]*modules.Module {
+	ids := slices.Concat(modulesWithFiles(mf), mf.DroppedModules)
+	if len(ids)+len(mf.Restore) == 0 {
+		return o.catalog
+	}
+	catalog := hostCatalog(o.catalog, repoRoot)
+	saved := mf.Elsewhere
+	if saved == nil {
+		saved = &manifest.SavedElsewhere{Version: mf.Version, ConfigCaptures: mf.ConfigCaptures, LegacyConfigLanes: mf.LegacyConfigLanes}
+	}
+	seen := map[string]bool{}
+	for _, id := range append(ids, leaveKeptOnly(mf, catalog)...) {
+		module := catalog[id]
+		if seen[id] || module == nil || len(module.KeptOnly) == 0 {
+			continue
+		}
+		seen[id] = true
+		if root := bundle.SavedFolder(saved, id); root != "" {
+			for _, rule := range module.KeptOnly {
+				o.noteKeptOnlyFolder(mf, id, bundle.KeptOnlyFolder(root, rule), rule)
+			}
+		}
+	}
+	return catalog
+}
+
+// leaveKeptOnly makes what each module only keeps an exclude of its entries in mf, also for a
+// setup that does not say so, and gives the module of each entry. Every command that restores
+// passes here. An entry that is such a file itself goes, and so does a lane left without entries.
+func leaveKeptOnly(mf *manifest.Manifest, catalog map[string]*modules.Module) (ids []string) {
+	var entries []manifest.RestoreEntry
+	gone, lanes := map[string]bool{}, map[string]bool{}
+	for _, entry := range mf.Restore {
+		id := resolveRestoreEntryModule(entry, catalog)
+		ids = append(ids, id)
+		entry, restores := bundle.WithoutKeptOnly(entry, catalog[id])
+		if !restores {
+			gone[entry.LegacyCaptureID] = true
+			continue
+		}
+		entries, lanes[entry.LegacyCaptureID] = append(entries, entry), true
+	}
+	mf.Restore = entries
+	mf.LegacyConfigLanes = slices.DeleteFunc(slices.Clone(mf.LegacyConfigLanes), func(lane manifest.LegacyConfigLane) bool {
+		return gone[lane.CaptureID] && !lanes[lane.CaptureID]
+	})
+	return ids
+}
+
+func (o *restoreEntryOwners) noteKeptOnlyFolder(mf *manifest.Manifest, id, folder string, rule modules.KeptOnlyDef) {
+	o.filesOf(folder, func(relative string, _ int64) bool {
+		file := path.Join(folder, relative)
+		if _, matched := bundle.KeptOnlyRelative(folder, file, rule); !matched {
+			return true
+		}
+		mf.Staying = append(mf.Staying, manifest.Staying{
+			ModuleID: id, Path: file, Reason: manifest.StaysKeptOnly, Message: strings.ReplaceAll(rule.Setup, "{path}", folder),
+		})
+		return false // the same notice covers every matching file in this folder
+	})
+}
 
 // takenEntry is what becomes of one saved entry: the entry for this system, if one of its files
 // comes, and what of it stays.
@@ -431,7 +516,7 @@ func leaveOutWhatComes(mf *manifest.Manifest) {
 		}
 	}
 	mf.Staying = slices.DeleteFunc(slices.Clone(mf.Staying), func(item manifest.Staying) bool {
-		if item.Reason == manifest.StaysForAnother {
+		if item.Reason == manifest.StaysForAnother || item.Reason == manifest.StaysKeptOnly {
 			return false
 		}
 		for name := item.Path; ; {
@@ -493,7 +578,9 @@ func chosenStaying(staying []manifest.Staying, filter string, only *onlySettings
 	scope := parseConfigRestoreFilter(filter)
 	at := map[[2]string]int{}
 	for _, item := range staying {
-		if item.ModuleID == "" {
+		if item.Reason == manifest.StaysKeptOnly {
+			// A choice about what to restore cannot change what the save keeps.
+		} else if item.ModuleID == "" {
 			if leavesOutManifestEntries(filter) || only != nil && !only.own {
 				continue
 			}
@@ -504,7 +591,7 @@ func chosenStaying(staying []manifest.Staying, filter string, only *onlySettings
 		if i, again := at[file]; !again {
 			at[file] = len(out)
 			out = append(out, item)
-		} else if out[i].Reason == manifest.StaysNoPlace {
+		} else if item.Reason == manifest.StaysKeptOnly || out[i].Reason == manifest.StaysNoPlace {
 			out[i] = item
 		}
 	}
@@ -534,6 +621,7 @@ func waitingFiles(lanes []configRestoreLegacyLane, catalog map[string]*modules.M
 	messages := map[planner.ResolutionReason]string{
 		planner.ReasonTargetNotDetected:        "This run would have no copy of %s that Endstate knows, so its settings files would not come. Install the app, then apply again.",
 		planner.ReasonAppRunning:               "%s is running. Its settings files are not written while it runs. Close it, then apply.",
+		planner.ReasonFirstStartNeeded:         "%s has to be started once and closed before its settings files can come. Then apply again.",
 		planner.ReasonProcessObservationFailed: "Endstate could not read the list of running apps, so it cannot tell whether %s is closed, and does not write its settings files.",
 	}
 	for _, lane := range lanes {

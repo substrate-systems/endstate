@@ -165,7 +165,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"capture": {
 				Supported: true,
-				Flags:     []string{"--profile", "--out", "--name", "--sanitize", "--portable", "--update", "--include-runtimes", "--include-store-apps", "--exclude-store-apps", "--minimize", "--manifest", "--json", "--events", "--pin", "--driver", "--only", "--exclude", "--share"},
+				Flags:     []string{"--profile", "--out", "--name", "--sanitize", "--portable", "--update", "--include-runtimes", "--include-store-apps", "--exclude-store-apps", "--minimize", "--manifest", "--json", "--events", "--pin", "--driver", "--only", "--exclude", "--without-kept", "--share"},
 			},
 			"plan": {
 				Supported: true,

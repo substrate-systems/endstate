@@ -13,11 +13,13 @@ import (
 // captureReasons gives every diagnostic of a config set its public reason.
 // TestEveryCaptureCauseHasAReason fails for a code that is not here.
 var captureReasons = map[string]string{
-	modules.GenerationUnknown:      bundle.CaptureReasonVersionNotSupported,
-	modules.GenerationAmbiguous:    bundle.CaptureReasonVersionNotSupported,
-	CapturePlanningNoCapture:       bundle.CaptureReasonNotSupported,
-	CapturePlanningDiscoveryFailed: bundle.CaptureReasonFailed,
-	CapturePlanningSelectionFailed: bundle.CaptureReasonFailed,
+	modules.GenerationUnknown:         bundle.CaptureReasonVersionNotSupported,
+	modules.GenerationAmbiguous:       bundle.CaptureReasonVersionNotSupported,
+	CapturePlanningNoCapture:          bundle.CaptureReasonNotSupported,
+	CapturePlanningDiscoveryFailed:    bundle.CaptureReasonFailed,
+	CapturePlanningSelectionFailed:    bundle.CaptureReasonFailed,
+	CapturePlanningTwoCopies:          bundle.CaptureReasonTwoCopies,
+	CapturePlanningProfileUnsupported: bundle.CaptureReasonBuildNotSupported,
 
 	bundle.ConfigCaptureInvalidPlan:          bundle.CaptureReasonFailed,
 	bundle.ConfigCaptureUnsafePath:           bundle.CaptureReasonUnsafeLocation,
@@ -55,6 +57,8 @@ var captureReasonOrder = []string{
 	bundle.CaptureReasonRequiredFileMissing,
 	bundle.CaptureReasonUnsafeLocation,
 	bundle.CaptureReasonTooLarge,
+	bundle.CaptureReasonTwoCopies,
+	bundle.CaptureReasonBuildNotSupported,
 	bundle.CaptureReasonVersionNotSupported,
 	bundle.CaptureReasonNotSupported,
 	bundle.CaptureReasonWithheld,
@@ -69,10 +73,15 @@ var captureReasonOrder = []string{
 func captureModuleReason(status, plainReason string, diagnostics []bundle.CaptureBundleDiagnostic) string {
 	reasons := []string{plainReason}
 	for _, diagnostic := range diagnostics {
-		// Without a capture ID the catalogue refused another file with this module
-		// ID, unless the search for the app's copies itself failed.
-		if diagnostic.CaptureID == "" && diagnostic.Code != CapturePlanningDiscoveryFailed {
-			continue
+		if diagnostic.CaptureID == "" {
+			// Module-level discovery applies before a capture ID exists.
+			// Other diagnostics without an ID concern a separate catalogue entry.
+			switch diagnostic.Code {
+			case CapturePlanningDiscoveryFailed, CapturePlanningUnknownGeneration,
+				CapturePlanningTwoCopies, CapturePlanningProfileUnsupported:
+			default:
+				continue
+			}
 		}
 		reason := captureReasons[diagnostic.Code]
 		if diagnostic.Withheld {

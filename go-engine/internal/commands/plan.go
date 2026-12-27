@@ -68,6 +68,7 @@ type PlanResult struct {
 	// Dependencies holds the source packages that other programs pull in.
 	Dependencies []string         `json:"dependencies,omitempty"`
 	Warnings     []CommandWarning `json:"warnings,omitempty"`
+	Unread       *SaveUnread      `json:"unread,omitempty"`
 	// fileApps has the IDs of the apps in the file, in its order.
 	fileApps   []string
 	selection  *restoreSelection
@@ -138,11 +139,12 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	}
 	defer release()
 	fileApps, outside := appIDs(mf.Apps), aboutTheSave(mf)
+	unread := unreadOf(mf, nil)
 	defer func() {
 		describePackages(result, mf.Apps, hostOSFn())
 		appendCommandWarnings(result, outside)
 		if p, ok := result.(*PlanResult); ok && p != nil {
-			p.fileApps = fileApps
+			p.fileApps, p.Unread = fileApps, unread
 		}
 	}()
 	declaredHome := mf.HomeManager
@@ -154,7 +156,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		}
 		return restoreWithoutModule(runs)
 	}
-	var catalog map[string]*modules.Module
+	var catalog, wholeCatalog map[string]*modules.Module
 	unattributed := ownEntries(restoreOn(mf, nil, placementGOOS()))
 	defer func() {
 		appendCommandWarnings(result, unattributed)
@@ -177,7 +179,10 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		}
 		var owners map[string]*modules.Module // the homeManager configuration needs no catalogue
 		if len(whole.Restore)+len(whole.ConfigCaptures) > 0 {
-			owners = hostCatalog(catalog, resolveRepoRootFn())
+			owners = wholeCatalog
+			if owners == nil {
+				owners = hostCatalog(catalog, resolveRepoRootFn())
+			}
 		}
 		listed := *whole
 		listed.HomeManager = declaredHome
@@ -204,7 +209,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			if a.PlannedAction == "install" {
 				status = "to_install"
 			}
-			actions = append(actions, ApplyAction{ID: a.ID, Ref: &a.Ref, Driver: a.Driver, Copy: a.Copy, Status: status})
+			actions = append(actions, ApplyAction{ID: a.ID, Ref: &a.Ref, Driver: a.Driver, Copy: a.Copy, Status: status, Reason: a.Reason})
 		}
 		wrote := wrotePreferences(catalog, p.Settings, nil, true)
 		flags.sideLanes.placeFiles(crossing, actions, true)
@@ -214,15 +219,19 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			}
 		}
 		p.Warnings = append(p.Warnings, waitingFiles(crossing, catalog)...)
-		p.Warnings = append(p.Warnings, setup.foreignPlaces(crossing, programsThere(placementGOOS(), true, actions, mf.Apps, catalog))...)
+		p.Warnings = append(p.Warnings, setup.foreignPlaces(crossing, programsThere(placementGOOS(), true, flags.sideLanes.nixSetupAvailable, actions, mf.Apps, catalog))...)
 		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrote, true)...)
 	}()
-	placed := flags.Choices != "" || needsHostResolution(mf, placementGOOS()) || len(mf.Settings) > 0
 	catalog = placementCatalogOf(mf, flags.Choices, resolveRepoRootFn(), placementGOOS())
 	setup = newRestoreEntryOwners(catalog, flags.Manifest, "")
+	wholeCatalog = setup.noteKeptOnly(mf, resolveRepoRootFn())
 	takeSaved(mf, catalog, placementGOOS(), setup)
-	if len(mf.ConfigModules) > 0 {
+	if catalog != nil || len(mf.ConfigModules) > 0 {
 		addModuleRows(mf, catalog, nil, resolveRepoRootFn(), captureGOOSFn())
+	}
+	placed := flags.Choices != "" || needsHostResolution(mf, placementGOOS()) || len(mf.Settings) > 0
+	if needsHostResolution(mf, placementGOOS()) {
+		catalog = hostCatalog(catalog, resolveRepoRootFn())
 	}
 	if flags.Only != "" {
 		runs := restoreOn(mf, catalog, placementGOOS())
@@ -243,7 +252,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	var placement *hostPlacement
 	if placed {
 		var choiceErr *envelope.Error
-		if placement, choiceErr = placeOnHost(mf, catalog, flags.Choices, true); choiceErr != nil {
+		if placement, choiceErr = placeOnHost(mf, catalog, flags.Choices, true, only.choicesScope()); choiceErr != nil {
 			return nil, choiceErr
 		}
 		placement.emit(emitter, "plan")
@@ -289,6 +298,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)
 		unavailable, setupWarnings := readOnlyNixUnavailable(restApps, emitter)
 		flags.nixUnavailable = unavailable
+		flags.sideLanes.nixSetupAvailable = runSetsUpNix(setupWarnings, false)
 		warnings = append(warnings, setupWarnings...)
 		rzMf := *mf
 		rzMf.Apps = restApps
@@ -312,8 +322,10 @@ func planDriverLanes(flags PlanFlags, mf *manifest.Manifest, there map[string]dr
 	emitter.EmitPhase("plan")
 
 	overrides, inventory := there, []arp.Entry(nil)
+	var setupWarnings []CommandWarning
 	if there == nil {
-		overrides, inventory = packageDriverReadOnlyOverrides(mf, emitter), readARPInventoryFn()
+		overrides, setupWarnings = packageDriverReadOnlyOverrides(mf, emitter)
+		inventory = readARPInventoryFn()
 	}
 	p, warnings, planErr := driverLanePlan(mf, overrides, inventory, there == nil, flags.leftOut && there == nil)
 	if planErr != nil {
@@ -339,6 +351,6 @@ func planDriverLanes(flags PlanFlags, mf *manifest.Manifest, there map[string]dr
 		Manifest: PlanManifestRef{Path: flags.Manifest, Name: mf.Name, Hash: mf.Hash},
 		Plan:     p.Summary,
 		Actions:  p.Actions,
-		Warnings: warnings,
+		Warnings: append(setupWarnings, warnings...),
 	}, nil
 }

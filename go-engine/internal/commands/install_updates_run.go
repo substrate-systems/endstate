@@ -9,11 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/signal"
 	"slices"
 	"strings"
-	"sync"
-	"syscall"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -61,14 +58,8 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// surviveClosedOutput lets a write to an output that nobody reads fail. On Linux it would end this
-// process, before the save has the new versions. A handler, unlike an ignored signal, does not go on
-// to the programs that a run starts.
-var surviveClosedOutput = sync.OnceFunc(func() { signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE) })
-
 // installSeenUpdates is `install-updates` without --dry-run.
 func installSeenUpdates(rows []AvailableUpdate, flags InstallUpdatesFlags) (interface{}, *envelope.Error) {
-	surviveClosedOutput()
 	ctx, stopWaiting := context.WithCancel(context.Background())
 	defer stopWaiting()
 	run := updateRun{ctx: ctx, emitter: events.NewEmitter(buildRunID("install-updates"), flags.Events == "jsonl"), stopFile: flags.StopFile}

@@ -157,8 +157,12 @@ func saveVersionsOnce(store *saves.Store, look func() (*savesLook, error), folde
 	}
 
 	also := []ChangedVersion{}
+	messages := likenesses(save.Changes)
 	add := func(content keep.Content, d keep.Difference) {
 		change := d.Change(content, l.found)
+		if change.Likeness != "" && !slices.Contains(messages, change.Likeness) {
+			messages = append(messages, change.Likeness)
+		}
 		named := slices.ContainsFunc(apps, func(app UpdatedApp) bool { return l.found[d.Found].Is(app.asSaved()) })
 		if !named && change.To != "" {
 			also = append(also, ChangedVersion{AppName{change.Source, change.Ref}, change.Name, change.From, change.To})
@@ -172,5 +176,5 @@ func saveVersionsOnce(store *saves.Store, look func() (*savesLook, error), folde
 			add(was, d)
 		}
 	}
-	return &RunSave{Status: "saved", ID: list.Current}, also, nil
+	return &RunSave{Status: "saved", ID: list.Current, Likenesses: messages}, also, nil
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"runtime"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -20,7 +21,23 @@ import (
 var (
 	hostReleaseFn       = func() (distro.Release, error) { return distro.New().Release() }
 	packagekitResolveFn = packagekit.Resolve
+	packagekitRefreshFn = packagekit.Refresh
+	refreshNativeOnce   = sync.OnceValues(refreshNativeLists)
+
+	nativeRefreshTimeout = 15 * time.Second
 )
+
+const nativeQueryTimeout = 8 * time.Second
+
+// refreshNativeLists says whether the lists are fresh, and else whether the refresh ran out of time.
+func refreshNativeLists() (fresh, late bool) {
+	// An authorised refresh can keep running after the caller disconnects.
+	ctx, cancel := context.WithTimeout(context.Background(), nativeRefreshTimeout)
+	defer cancel()
+	err := packagekitRefreshFn(ctx)
+	late = ctx.Err() != nil
+	return err == nil && !late, late
+}
 
 // Resolve native targets together. A slow package service must not prevent
 // the independent user-scope lanes from planning or applying.
@@ -84,12 +101,40 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 		req = append(req, packagekit.Request{Name: t.Package, Architecture: t.Architecture})
 		targets = append(targets, r)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), nativeQueryTimeout)
 	defer cancel()
 	answers, err := packagekitResolveFn(ctx, req)
+	complete := err == nil && len(answers) == len(targets)
 	var packages []packagekit.Package
 	var reports []*modules.NativeReport
-	if err == nil && len(answers) == len(targets) {
+	if complete {
+		var missing []packagekit.Request
+		var missingAt []int
+		for i, answer := range answers {
+			if answer.Status == packagekit.Missing {
+				missing = append(missing, req[i])
+				missingAt = append(missingAt, i)
+				answers[i] = packagekit.Resolution{Request: req[i], Status: packagekit.Unknown}
+			}
+		}
+		if len(missing) > 0 {
+			cancel()
+			refreshed, late := refreshNativeOnce()
+			// Waiting for the refresh does not spend the lookup and simulation budget.
+			ctx, cancel = context.WithTimeout(context.Background(), nativeQueryTimeout)
+			defer cancel()
+			for _, index := range missingAt {
+				targets[index].Native.ListsLoading = late
+			}
+			if refreshed {
+				retried, err := packagekitResolveFn(ctx, missing)
+				if err == nil && len(retried) == len(missingAt) {
+					for i, index := range missingAt {
+						answers[index] = retried[i]
+					}
+				}
+			}
+		}
 		for i, answer := range answers {
 			r := targets[i]
 			t := r.Native
@@ -154,11 +199,14 @@ func resolveNativeTargets(resolved *modules.HostApps, preview bool) (queryErr er
 				r.Reason = ReasonHostProvided
 			} else {
 				queryErr = err
+				// PackageKit did not find it either, so verify knows enough.
+				r.Native.NotInstalled = complete && err == nil
 			}
 		}
 	}
 	for _, r := range targets {
-		if r.Native.Transport != "" && (r.Reason == "native_approval_unavailable" || r.Reason == "native_unknown") {
+		// An unconfirmed miss is not a referral to the administrator transaction.
+		if r.Native.Transport != "" && (r.Reason == "native_approval_unavailable" || !complete && r.Reason == "native_unknown") {
 			r.Reason = "native_preview_required"
 		}
 	}

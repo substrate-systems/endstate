@@ -15,6 +15,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/keep"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
@@ -357,6 +358,10 @@ func (u *saveUpdate) join(selected []capturedApp) (saved []capturedApp) {
 			case claimed[n] == "":
 				claimed[n] = was.ID
 				next, taken = u.update(was, now, picked)
+				if taken && row.likeness && row.saved == &u.saved[i] && next.Fingerprint != nil &&
+					captureFingerprintIdentity(next.Fingerprint) != captureFingerprintIdentity(was.Fingerprint) {
+					next.likeness = keep.LikenessMessage(cmp.Or(was.Name, was.ID))
+				}
 				u.renewed[row] = u.renewed[row] || taken
 			}
 			if app = next; !taken {
@@ -782,7 +787,7 @@ func (k *settingsToKeep) from(prepared *captureConfigPreparation, exclusion capt
 		}
 	}
 	return &bundle.KeptSettings{Save: k.save, Catalog: modules.FilterCatalogForPlatform(prepared.Everything, captureGOOSFn()),
-		Read: read, Excluded: excluded, LeaveOut: k.leaveOut}
+		KeptOnlyCatalog: prepared.Everything, Read: read, Excluded: excluded, LeaveOut: k.leaveOut}
 }
 
 // leftOut gives the apps that the person left out of the earlier save: those of this computer, and those

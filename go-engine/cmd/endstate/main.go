@@ -87,6 +87,7 @@ Per-command flags:
   --include-store-apps Deprecated no-op; Store apps are included by default (capture)
   --exclude-store-apps Exclude Microsoft Store apps without accessing that source (capture)
   --exclude <ids>      Save everything except these app or module ids; repeatable (capture)
+  --without-kept <ids> Leave out files kept only for reference by these modules; repeatable (capture)
   --minimize           Minimize manifest format (capture)
   --pin                Hold the installed versions, so apply installs them again (capture on Windows)
   --share              Produce a bundle to hand to someone else (capture; needs --only)
@@ -195,36 +196,38 @@ type parsedArgs struct {
 	missingValue string // a flag of saves or install-updates without its value, which would do something else
 
 	// Backup / account flags
-	email             string
-	token             string
-	backupID          string
-	artifactSHA256    string
-	versionID         string
-	to                string
-	confirm           bool
-	prune             bool // apply --prune: converge to the exact declared set
-	repin             bool // apply --repin: reinstall a drifted declared App.Version
-	bootstrapBackends bool // apply --bootstrap-backends: install an absent backend (consented)
-	noBootstrap       bool // apply --no-bootstrap: skip an absent backend rather than install
-	choices           string
-	choicesMissing    bool
-	target            string // plan --target: the system of a new computer
-	targetMissing     bool
-	nativeRefs        string
-	approval          string
-	nativeInvalid     bool
-	rollbackInvalid   bool
-	only              string // apply --only: comma-separated app id subset to process
-	onlyMissingValue  bool   // --only was present but had no value (next token was a flag or EOL)
-	onlyNamesNothing  bool   // the last --only had a value, and it names nothing
-	expectHash        string // apply --expect-manifest-hash: start only with this setup file
-	expectHashMissing bool   // --expect-manifest-hash present but has no value
-	showLeftOut       bool   // plan, apply --dry-run --show-left-out: list what the lists leave out too
-	exclude           string // capture --exclude: comma-separated app and module ids to leave out
-	excludeMissing    bool
-	saveRecoveryTo    string
-	overwrite         bool
-	ifChanged         bool
+	email              string
+	token              string
+	backupID           string
+	artifactSHA256     string
+	versionID          string
+	to                 string
+	confirm            bool
+	prune              bool // apply --prune: converge to the exact declared set
+	repin              bool // apply --repin: reinstall a drifted declared App.Version
+	bootstrapBackends  bool // apply --bootstrap-backends: install an absent backend (consented)
+	noBootstrap        bool // apply --no-bootstrap: skip an absent backend rather than install
+	choices            string
+	choicesMissing     bool
+	target             string // plan --target: the system of a new computer
+	targetMissing      bool
+	nativeRefs         string
+	approval           string
+	nativeInvalid      bool
+	rollbackInvalid    bool
+	only               string // apply --only: comma-separated app id subset to process
+	onlyMissingValue   bool   // --only was present but had no value (next token was a flag or EOL)
+	onlyNamesNothing   bool   // the last --only had a value, and it names nothing
+	expectHash         string // apply --expect-manifest-hash: start only with this setup file
+	expectHashMissing  bool   // --expect-manifest-hash present but has no value
+	showLeftOut        bool   // plan, apply --dry-run --show-left-out: list what the lists leave out too
+	exclude            string // capture --exclude: comma-separated app and module ids to leave out
+	excludeMissing     bool
+	withoutKept        string
+	withoutKeptMissing bool
+	saveRecoveryTo     string
+	overwrite          bool
+	ifChanged          bool
 
 	// Schedule flags
 	scheduleInterval string // --interval daily|weekly
@@ -321,6 +324,12 @@ func parseArgs(args []string) parsedArgs {
 					p.excludeMissing = true
 				} else {
 					p.exclude = strings.TrimPrefix(p.exclude+","+value, ",")
+				}
+			case "--without-kept":
+				if namesNoID(value) {
+					p.withoutKeptMissing = true
+				} else {
+					p.withoutKept = strings.TrimPrefix(p.withoutKept+","+value, ",")
 				}
 			case "--target":
 				p.target, p.targetMissing = value, p.targetMissing || value == ""
@@ -443,6 +452,17 @@ func parseArgs(args []string) parsedArgs {
 				p.exclude = strings.TrimPrefix(p.exclude+","+args[i], ",")
 			} else {
 				p.excludeMissing = true
+			}
+		case "--without-kept":
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+				i++
+				if namesNoID(args[i]) {
+					p.withoutKeptMissing = true
+				} else {
+					p.withoutKept = strings.TrimPrefix(p.withoutKept+","+args[i], ",")
+				}
+			} else {
+				p.withoutKeptMissing = true
 			}
 		case "--overwrite":
 			p.overwrite = true
@@ -677,6 +697,9 @@ func unusableFlag(p parsedArgs) string {
 	if p.unknownFlag != "" && p.command != "capabilities" && ignoredFlag(p) == "" {
 		return p.unknownFlag
 	}
+	if p.command != "capture" && (p.withoutKept != "" || p.withoutKeptMissing) {
+		return "--without-kept"
+	}
 	switch p.command {
 	case "apply", "capture", "rebuild", "restore", "revert", "export-config", "install-updates", "saves":
 	default:
@@ -722,7 +745,7 @@ func commandUsage(cmd string) string {
 	case "verify":
 		return "Usage: endstate verify [--choices <path>] [--only <id[,id...]>] [--manifest <path>] [--no-restore] [--restore-filter <expr>] [--json] [--events jsonl]\n\nVerify machine state against manifest. After a setup that restored nothing, --no-restore skips a portable setting that differs (restore_disabled), each captured configuration and the Home Manager check (restore_not_enabled). After a setup that restored some modules, --restore-filter checks only those modules.\n"
 	case "capture":
-		return "Usage: endstate capture [--only <id[,id...]>] [--exclude <id[,id...]>]... [--share] [--portable] [--sanitize] [--name <name>] [--out <path>] [--profile <name>] [--manifest <path>] [--update] [--include-runtimes] [--include-store-apps] [--exclude-store-apps] [--minimize] [--pin] [--driver <name>]... [--json] [--events jsonl]\n\nCapture current machine state. Microsoft Store apps are included by default; --include-store-apps is a deprecated compatibility no-op and --exclude-store-apps wins when both are supplied. Repeat --driver to select more than one package driver. With --only, capture just the listed items: an id that starts with a module tier and a dot (apps.vscode, windows-settings.explorer) selects a config module, and any other id selects a detected app (e.g. --only git-git,apps.vscode). Under --only, a config module attaches only when a selected app matches it by package reference or the module is named outright, so unselected apps' settings are never bundled. Combining --only with --update adds the selection to an existing manifest rather than truncating it. With --update, an app that the existing manifest left out stays out until --only names it. With --exclude, save everything except the listed items; the ids read as for --only. An app id leaves out the app and the settings that no other saved app uses. A module id leaves out the settings of that module and keeps its app. <source>:<ref>, which the JSON answer gives as excludeId, names exactly one app; in it, and in every id, %2C stands for a comma and %25 for a percent sign. --exclude applies after --only and after the merge of --update, so it also takes out what only the existing manifest holds. An id that names nothing is an error. A save made with --only or --exclude names each app that it leaves out, so that Endstate does not call it new later. For somebody else, use --share: that file names only what you selected. With --share, the bundle is produced for someone else: config restore prefers merging onto the recipient's existing settings rather than replacing them, and the capturing machine name is omitted. --share requires --only and cannot be combined with --sanitize. A save records the installed version of each app as information, except with --share, --portable or --sanitize. With --pin, a save on Windows also holds the version of each Winget and Chocolatey app, and apply installs that version. On Linux and macOS --pin holds nothing and gives a warning.\n"
+		return "Usage: endstate capture [--only <id[,id...]>] [--exclude <id[,id...]>]... [--without-kept <module-id[,module-id...]>]... [--share] [--portable] [--sanitize] [--name <name>] [--out <path>] [--profile <name>] [--manifest <path>] [--update] [--include-runtimes] [--include-store-apps] [--exclude-store-apps] [--minimize] [--pin] [--driver <name>]... [--json] [--events jsonl]\n\nCapture current machine state. Microsoft Store apps are included by default; --include-store-apps is a deprecated compatibility no-op and --exclude-store-apps wins when both are supplied. Repeat --driver to select more than one package driver. With --only, capture just the listed items: an id that starts with a module tier and a dot (apps.vscode, windows-settings.explorer) selects a config module, and any other id selects a detected app (e.g. --only git-git,apps.vscode). Under --only, a config module attaches only when a selected app matches it by package reference or the module is named outright, so unselected apps' settings are never bundled. Combining --only with --update adds the selection to an existing manifest rather than truncating it. With --update, an app that the existing manifest left out stays out until --only names it. With --exclude, save everything except the listed items; the ids read as for --only. An app id leaves out the app and the settings that no other saved app uses. A module id leaves out the settings of that module and keeps its app. <source>:<ref>, which the JSON answer gives as excludeId, names exactly one app; in it, and in every id, %2C stands for a comma and %25 for a percent sign. --exclude applies after --only and after the merge of --update, so it also takes out what only the existing manifest holds. An id that names nothing is an error. A save made with --only or --exclude names each app that it leaves out, so that Endstate does not call it new later. Use --without-kept to leave out a module’s files kept only for reference while saving its other settings. Use comma-separated module IDs. With --share, files kept only for reference are always left out. For somebody else, use --share: that file names only what you selected. With --share, the bundle is produced for someone else: config restore prefers merging onto the recipient's existing settings rather than replacing them, and the capturing machine name is omitted. --share requires --only and cannot be combined with --sanitize. A save records the installed version of each app as information, except with --share, --portable or --sanitize. With --pin, a save on Windows also holds the version of each Winget and Chocolatey app, and apply installs that version. On Linux and macOS --pin holds nothing and gives a warning.\n"
 	case "plan":
 		return "Usage: endstate plan --manifest <path> [--choices <path>] [--only <id[,id...]>] [--restore-filter <expr>] [--show-left-out] [--target <windows|linux|darwin>] [--json] [--events jsonl]\n\nGenerate execution plan. With --only, plan just the rows with these ids; they are the ids of the rows that plan lists without it, or of modules with settings in the setup, such as desktop.clock. With --restore-filter, say which restore entries apply would write with the same filter; it cannot be combined with --target. With --show-left-out, list also what these two leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --target, answer for a computer with that system, on which the installers work and no app of the setup is installed. The answer uses only the setup, the choices and the catalogue. It reads nothing else of this computer and changes nothing.\n"
 	case "native":
@@ -769,6 +792,7 @@ func commandUsage(cmd string) string {
 }
 
 func main() {
+	commands.SurviveClosedOutput()
 	if len(os.Args) > 2 && os.Args[1] == "schedule" && os.Args[2] == "run" {
 		if code, done := commands.RunWithoutWindow(); done {
 			os.Exit(code)
@@ -1244,6 +1268,10 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 				"--exclude requires a value: no id was provided").
 				WithRemediation("Provide one or more comma-separated ids, e.g. --exclude git-git,apps.vscode.")
 		}
+		if p.withoutKeptMissing {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError,
+				"--without-kept requires one or more comma-separated module IDs.")
+		}
 		return runCaptureFn(commands.CaptureFlags{
 			Manifest:         p.manifest,
 			Out:              p.out,
@@ -1263,6 +1291,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			Icons:            p.jsonMode,
 			Only:             p.only,
 			Exclude:          p.exclude,
+			WithoutKept:      p.withoutKept,
 			Share:            p.share,
 		})
 

@@ -52,7 +52,9 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	if len(catalog) == 0 {
 		return nil, catalogUnavailableError(goos, resolveRepoRootFn())
 	}
+	unread := unreadOf(mf, catalog)
 	setup := newRestoreEntryOwners(catalog, flags.Manifest, "")
+	setup.noteKeptOnly(mf, "")
 	takeSaved(mf, catalog, goos, setup)
 	addModuleRows(mf, catalog, nil, "", goos)
 	whole := *mf // for the owners, which --only and the placement do not change
@@ -63,7 +65,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			return nil, err
 		}
 	}
-	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true)
+	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true, chosen.choicesScope())
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +77,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	}
 	placement.decorate(result)
 	describePackages(result, mf.Apps, goos)
-	result.Target, result.fileApps = goos, fileApps
+	result.Target, result.fileApps, result.Unread = goos, fileApps, unread
 	appendCommandWarnings(result, aboutTheSave(&whole))
 	appendCommandWarnings(result, outsideHomeFiles(mf, goos))
 
@@ -106,8 +108,9 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 				m.Staying = append(m.Staying, item)
 			}
 		}
+		allKept := !slices.ContainsFunc(m.Staying, func(item manifest.Staying) bool { return item.Reason != manifest.StaysKeptOnly })
 		switch {
-		case len(m.Staying) == 0:
+		case allKept:
 		case m.Files == planFilesRestored:
 			m.Files = planFilesPartly
 		case m.Files == planFilesByHand: // the save has files of it, from another system
@@ -124,7 +127,19 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	for i, a := range result.Actions {
 		coming[i] = ApplyAction{ID: a.ID, Status: map[bool]string{true: "to_install"}[a.PlannedAction == "install"]}
 	}
-	appendCommandWarnings(result, setup.foreignPlaces(crossingLanes(runs, "", only), programsThere(goos, false, coming, mf.Apps, catalog)))
+	crossing := crossingLanes(runs, "", only)
+	foreign := setup.foreignPlaces(crossing, programsThere(goos, false, false, coming, mf.Apps, catalog))
+	leftOut := placement.leftOutModules()
+	for i := range crossing {
+		if !leftOut[crossing[i].moduleID] && slices.ContainsFunc(crossing[i].restoreEntries, func(entry manifest.RestoreEntry) bool {
+			_, found := modules.LibreOfficeOptions(goos, entry.Place)
+			return found
+		}) {
+			crossing[i].waitForStart("LibreOffice", "") // on a new computer it was never started
+		}
+	}
+	appendCommandWarnings(result, waitingFiles(crossing, catalog))
+	appendCommandWarnings(result, foreign)
 	appendCommandWarnings(result, notCarriedOn(mf, catalog, goos))
 	appendCommandWarnings(result, restoreWithoutModule(runs))
 	appendCommandWarnings(result, homeSecretsWarning(mf, catalog, goos, nil))

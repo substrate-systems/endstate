@@ -158,7 +158,7 @@ func (coordinator *planningConfigRestoreCoordinator) freshEvidence(
 	if coordinator.evidence == nil {
 		return configRestoreDetectionEvidence{}, errors.New("config restore evidence source is nil")
 	}
-	return coordinator.evidence.Snapshot(ctx, configRestoreDetectionRequest{
+	return readConfigEvidence(ctx, coordinator.evidence, configRestoreDetectionRequest{
 		Pass:    pass,
 		Modules: coordinator.runtime.catalog.modulesFor(moduleIDs),
 	})

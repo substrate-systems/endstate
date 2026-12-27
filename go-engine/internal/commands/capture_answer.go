@@ -241,7 +241,8 @@ func lostSettings(rows []CaptureModuleResult, diagnostics []bundle.CaptureBundle
 	for _, row := range rows {
 		listed[row.ID] = true
 		switch row.Reason {
-		case bundle.CaptureReasonNotReadable, bundle.CaptureReasonRequiredFileMissing, bundle.CaptureReasonUnsafeLocation, bundle.CaptureReasonTooLarge, bundle.CaptureReasonFailed:
+		case bundle.CaptureReasonNotReadable, bundle.CaptureReasonRequiredFileMissing, bundle.CaptureReasonUnsafeLocation, bundle.CaptureReasonTooLarge, bundle.CaptureReasonFailed,
+			bundle.CaptureReasonTwoCopies, bundle.CaptureReasonBuildNotSupported:
 			lost[row.ID] = true
 		}
 		if row.Status == "error" {

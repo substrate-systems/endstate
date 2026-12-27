@@ -168,6 +168,8 @@ type ApplyFlags struct {
 	// plan phase and the waiting event.
 	emitter *events.Emitter
 	runID   string
+	// begun says that the run set up a package manager, which is its first change.
+	begun *bool
 
 	// Prepared command-scoped restore facts are carried into alternate backend
 	// paths without reloading or renormalizing the manifest/catalog.
@@ -274,6 +276,7 @@ type ApplyResult struct {
 	ConfigModuleMap         map[string]string   `json:"configModuleMap,omitempty"`
 	PackageModuleMap        map[string][]string `json:"packageModuleMap,omitempty"`
 	Warnings                []CommandWarning    `json:"warnings,omitempty"`
+	Unread                  *SaveUnread         `json:"unread,omitempty"`
 	RestoreModulesAvailable []RestoreModuleRef  `json:"restoreModulesAvailable,omitempty"`
 	// RestoreEntries lists what a restore of this manifest can write.
 	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
@@ -371,7 +374,7 @@ func applyOutcome(v *ApplyResult, leftOut, arriving map[string]bool, restores, d
 		}
 	}
 	for _, item := range v.Staying {
-		if restores && item.Reason != manifest.StaysNoPlace && item.Reason != manifest.StaysNotSaved && !leftOut[item.ModuleID] {
+		if restores && item.Reason != manifest.StaysNoPlace && item.Reason != manifest.StaysNotSaved && item.Reason != manifest.StaysKeptOnly && !leftOut[item.ModuleID] {
 			outcome = "partial"
 		}
 	}
@@ -451,6 +454,7 @@ func arrivingApps(actions []ApplyAction, afterSetup bool) map[string]bool {
 	return installs
 }
 
+// arrives reports that the run brings the app, with afterSetup also once it set up the package manager.
 func (a ApplyAction) arrives(afterSetup bool) bool {
 	return a.Status == "to_install" && a.Reason != "manual_required" || afterSetup && a.Reason == "backend_unavailable"
 }
@@ -603,11 +607,13 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		return nil, validationErr
 	}
 	fileApps := appIDs(mf.Apps)
+	unread := unreadOf(mf, nil)
 	if flags.leftOut { // its row comes from the look at the run, which alone evaluates it
 		flags.unevaluatedHome, mf.HomeManager = mf.HomeManager, nil
 	}
 	declaredHome := mf.HomeManager
 	flags.homeLeftOut = leaveOutHomeManager(mf, flags.RestoreFilter)
+	flags.begun = new(bool)
 	release, busy := usePackageManagers(emitter, "plan")
 	if busy != nil {
 		return nil, busy
@@ -628,7 +634,9 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	// project them for this host before the restore inputs are built.
 	var placementWarnings []CommandWarning
 	placementCatalog := placementCatalogOf(mf, flags.Choices, repoRoot, placementGOOS())
-	takeSaved(mf, placementCatalog, placementGOOS(), newRestoreEntryOwners(placementCatalog, flags.Manifest, flags.Export))
+	setup := newRestoreEntryOwners(placementCatalog, flags.Manifest, flags.Export)
+	keptCatalog := setup.noteKeptOnly(mf, repoRoot)
+	takeSaved(mf, placementCatalog, placementGOOS(), setup)
 	saved := modulesWithFiles(mf)
 	if needsHostConfigProjection(mf) && !mf.DroppedConfig {
 		placementWarnings = projectHostConfig(mf, placementCatalog)
@@ -676,7 +684,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	// this one is not enough to name it. plan reads the whole one too.
 	whole := placementCatalog
 	if len(mf.Restore)+len(mf.ConfigCaptures) > 0 {
-		whole = hostCatalog(whole, repoRoot)
+		whole = hostCatalog(keptCatalog, repoRoot)
 	}
 	if len(whole) == 0 {
 		whole = catalog
@@ -714,7 +722,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if needsHostResolution(mf, placementGOOS()) {
 		placementCatalog = hostCatalog(placementCatalog, repoRoot)
 	}
-	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Choices, flags.DryRun)
+	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Choices, flags.DryRun, only.choicesScope())
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
@@ -727,7 +735,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		if !ok || v == nil {
 			return
 		}
-		v.Manifest.Hash, v.fileApps = mf.Hash, fileApps
+		v.Manifest.Hash, v.fileApps, v.Unread = mf.Hash, fileApps, unread
 		appendCommandWarnings(v, checksOnShares)
 		if flags.leftOut {
 			packages := map[string]string{}
@@ -780,7 +788,14 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		}
 		failed := envErr != nil || configRuntime.itemFailed || slices.ContainsFunc(notes.warnings, func(w CommandWarning) bool { return w.Code == settingHeld })
 		if flags.EnableRestore {
-			v.Warnings = append(v.Warnings, owners(placementCatalog).foreignPlaces(configRuntime.inputs.legacyLanes, programsThere(placementGOOS(), true, v.Actions, mf.Apps, placementCatalog))...)
+			var liveResults []restore.RestoreResult
+			if !flags.DryRun {
+				liveResults = configRuntime.items
+				if liveResults == nil {
+					liveResults = []restore.RestoreResult{}
+				}
+			}
+			v.Warnings = append(v.Warnings, owners(placementCatalog).foreignPlacesWithResults(configRuntime.inputs.legacyLanes, programsThere(placementGOOS(), true, flags.sideLanes.nixSetupAvailable, v.Actions, mf.Apps, placementCatalog), liveResults)...)
 		}
 		v.restoreOn = flags.EnableRestore
 		v.Staying = chosenStaying(mf.Staying, flags.RestoreFilter, only)
@@ -908,18 +923,19 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			needed = append(needed, bootstrap.BackendBrew)
 		}
 		consent := bootstrapConsent(flags)
-		consent.NixPrograms = nixProgramCount(restApps)
+		consent.Programs = nixProgramCount(restApps)
 		consent.Warn = func(w CommandWarning) { hostWarnings = append(hostWarnings, w) }
 		// Manual apps ride the realizer lane when Nix works, but they need no
 		// package, so on Linux they never start a setup by themselves.
 		mutating := !flags.DryRun
-		if hostOSFn() == "linux" && consent.NixPrograms == 0 && !configStageApplies(flags, mf) {
+		if hostOSFn() == "linux" && consent.Programs == 0 && !configStageApplies(flags, mf) {
 			mutating = false
 		}
 		avail, berr := bootstrapBackendsFn(needed, mutating, consent, emitter)
 		if berr != nil {
 			return nil, berr
 		}
+		flags.sideLanes.nixSetupAvailable = flags.DryRun && runSetsUpNix(hostWarnings, consent.Denied)
 
 		// Brew driver resolves only when brew is needed AND available; absent+declined
 		// (or a non-darwin host) leaves brewDrv nil → the existing visible-skip path.

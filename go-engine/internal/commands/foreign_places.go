@@ -74,15 +74,28 @@ func foreignIn(from, name string, text []byte, there func(program string) bool) 
 // a program there, and which is the first. A program goes before a place, because a terminal without
 // its shell opens no window. It says the line and never the text, which can be private. there
 // says whether the new computer has a program.
-func (o *restoreEntryOwners) foreignPlaces(lanes []configRestoreLegacyLane, there func(program string) bool) (out []CommandWarning) {
+func (o *restoreEntryOwners) foreignPlaces(lanes []configRestoreLegacyLane, there func(program string) bool) []CommandWarning {
+	return o.foreignPlacesWithResults(lanes, there, nil)
+}
+
+func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegacyLane, there func(program string) bool, results []restore.RestoreResult) (out []CommandWarning) {
+	// A nil result list means this is a plan or preview. A live run must have
+	// restored a single file or found it up to date before saying it came.
+	type actionKey struct{ capture, id string }
+	written := make(map[actionKey]bool, len(results))
+	for _, item := range results {
+		written[actionKey{item.CaptureID, item.ID}] = item.Status == "restored" || item.Status == "skipped_up_to_date"
+	}
 	for _, lane := range lanes {
 		if !lane.selected || lane.reason != "" {
 			continue
 		}
 		app := appName(lane.moduleID, o.catalog[lane.moduleID])
 		found, starts := CommandWarning{Code: WarningNamesOtherSystem, ModuleID: lane.moduleID}, false
-		for _, entry := range lane.restoreEntries {
-			if entry.Place == "" {
+		for i, action := range convertToActions(lane.restoreEntries) {
+			entry := lane.restoreEntries[i]
+			singleFile := len(entry.Files) == 1 && entry.Files[""]
+			if entry.Place == "" || results != nil && singleFile && !written[actionKey{lane.captureID, action.ID}] {
 				continue
 			}
 			for _, name := range o.textsOf(entry) {
