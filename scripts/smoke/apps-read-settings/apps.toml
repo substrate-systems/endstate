@@ -937,7 +937,40 @@ see = [
 [[app]]
 id = "heidisql"
 source = "nix:heidisql"
+command = "heidisql"
 title = "(?i)heidisql|session"
 settle = 20
 windows_lines = true
 note = "HeidiSQL lists the snippets only in the window of a connection, so the row shows only that the first start leaves the file alone."
+
+[[app]]
+id = "gimp-3"
+source = "flatpak:org.gimp.GIMP"
+args = '''--no-splash --batch-interpreter python-fu-eval -b "exec(open('@HOME@/check-resources.py').read())"'''
+title = "(?i)gimp|create a new image"
+settle = 30
+keys = ["key ctrl+shift+F9"]
+support = ["home/check-resources.py"]
+note = "GIMP 3.2 uses the host config folder. The first run without settings must create its 3.2 profile. The batch verifies named resources through GIMP's own registry and the keyboard check opens the New Image dialog."
+see = [
+  { file = "home/.config/GIMP/3.2/brushes/endstate-example.vbr", how = "log", text = "found example GIMP brush" },
+  { file = "home/.config/GIMP/3.2/palettes/endstate-example.gpl", how = "log", text = "found example GIMP palette" },
+  { file = "home/.config/GIMP/3.2/shortcutsrc", how = "title", text = "Create a New Image" },
+]
+
+[[app]]
+id = "mpv"
+source = "flatpak:io.mpv.Mpv"
+args = "--keep-open=yes --no-audio --vo=gpu --gpu-api=opengl --gpu-context=x11egl --loop-file=inf --glsl-shaders=~~/shaders/example.glsl --msg-level=vo/gpu=debug av://lavfi:color=c=red:s=64x64:r=5"
+title = "mpv"
+settle = 12
+windows_lines = true
+packages = ["libgl1-mesa-dri", "libegl1"]
+note = "mpv reads the Flatpak profile and selects a shader from it. All input is generated. The script checks mpv's parsed key bindings and options."
+see = [
+  { file = "config/mpv/input.conf", how = "log", text = "found example mpv key binding" },
+  { file = "config/mpv/script-opts/osc.conf", how = "log", text = "found example mpv script option" },
+  { file = "config/mpv/scripts/example.lua", how = "log", text = "loaded example mpv Lua script" },
+  { file = "config/mpv/scripts/example.js", how = "log", text = "loaded example mpv JavaScript" },
+  { file = "config/mpv/shaders/example.glsl", how = "log", text = "endstate_fixture_factor" },
+]
