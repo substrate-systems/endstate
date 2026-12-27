@@ -265,11 +265,16 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 			return nil, fail(CodeUnsupportedFixture, "fixture", definition.Coordinate, "target-specific exclude glob requires a directory capture")
 		}
 		if !directory && mod.Secrets != nil && bundle.CapturePathMatchesSecrets(definition.Source, mod.Secrets.Files) {
-			target.Restored = target.Mutated
 			plan.Withheld = append(plan.Withheld, target)
 			continue
 		}
 		plan.Targets, saved.Entries = append(plan.Targets, target), append(saved.Entries, definition)
+	}
+	if len(plan.Targets) == 0 { // a module of which nothing is saved is a known failure of the matrix
+		plan.Targets, plan.Withheld, saved = plan.Withheld, nil, definitions
+	}
+	for index := range plan.Withheld {
+		plan.Withheld[index].Restored = plan.Withheld[index].Mutated
 	}
 	if !allowEmpty && len(plan.Targets) == 0 {
 		return nil, fail(CodeUnsupportedFixture, "fixture", "operations", "fixture plan is empty")

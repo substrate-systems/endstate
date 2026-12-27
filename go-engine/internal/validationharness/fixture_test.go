@@ -841,6 +841,12 @@ func TestAWithheldFileHasNoPartInTheSave(t *testing.T) {
 	if len(plan.Targets) != 1 || !plan.Targets[0].Directory || len(plan.Withheld) != 1 || plan.OperationCount() != 1 || len(plan.RestoreTargets()) != 1 {
 		t.Fatalf("plan = %+v", plan)
 	}
+	allWithheld := *mod
+	allWithheld.Secrets = &modules.SecretsDef{Files: []string{`%APPDATA%\Fixture\settings.json`}}
+	alone := fixtureDefinitions{Entries: definitions.Entries[:1]}
+	if whole, failure := compileFixturePlan(fixtureValidationContext(t, mod.ID, scenario.ID), &allWithheld, scenario, alone); failure != nil || len(whole.Targets) != 1 || len(whole.Withheld) != 0 {
+		t.Errorf("a module of which nothing is saved: %+v, %+v", whole, failure)
+	}
 	content := func() string {
 		data, err := os.ReadFile(plan.Withheld[0].Resolved)
 		if err != nil {
