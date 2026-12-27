@@ -14,6 +14,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,7 +68,7 @@ func TestUntarTo_ExtractsTreePreservingContents(t *testing.T) {
 	}
 
 	tmp := t.TempDir()
-	if err := untarTo(bytes.NewReader(buf.Bytes()), tmp); err != nil {
+	if _, err := untarTo(bytes.NewReader(buf.Bytes()), tmp); err != nil {
 		t.Fatalf("untarTo: %v", err)
 	}
 
@@ -108,7 +110,7 @@ func TestUntarTo_RejectsTraversalAndLinks(t *testing.T) {
 				t.Fatal(err)
 			}
 			root := t.TempDir()
-			if err := untarTo(bytes.NewReader(buf.Bytes()), filepath.Join(root, "stage")); err == nil {
+			if _, err := untarTo(bytes.NewReader(buf.Bytes()), filepath.Join(root, "stage")); err == nil {
 				t.Fatal("untarTo accepted unsafe tar entry")
 			}
 			if _, err := os.Stat(filepath.Join(root, "outside.txt")); !os.IsNotExist(err) {
@@ -118,29 +120,72 @@ func TestUntarTo_RejectsTraversalAndLinks(t *testing.T) {
 	}
 }
 
-func TestUntarTo_RejectsWindowsUnsafePaths(t *testing.T) {
-	for _, name := range []string{"file.txt:stream", "NUL.txt", "COM1", "C:drive-relative.txt", `\\server\share\file.txt`} {
-		t.Run(name, func(t *testing.T) {
-			var buf bytes.Buffer
-			tw := tar.NewWriter(&buf)
-			if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: 1, Typeflag: tar.TypeReg}); err != nil {
+// A backup of Linux or macOS can hold names that Windows does not have. One of them must not keep the
+// rest of the backup from the person, and the answer says which ones are missing.
+func TestUntarTo_LeavesOutOnlyWhatWindowsCannotHave(t *testing.T) {
+	odd := []string{"NUL.txt", "a:b.txt", "aux.conf/inside.txt", "com1", "lpt².log", "end.", `one\two.txt`, "what?.txt"}
+	names := append([]string{"plain.txt", "company/notes.txt"}, odd...)
+	for _, onWindows := range []bool{true, false} {
+		if !onWindows && runtime.GOOS == "windows" {
+			continue
+		}
+		t.Run(fmt.Sprintf("windows names %v", onWindows), func(t *testing.T) {
+			defer func(before bool) { windowsNames = before }(windowsNames)
+			windowsNames = onWindows
+			target := t.TempDir()
+			leftOut, err := untarTo(tarOf(t, names...), target)
+			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := tw.Write([]byte("x")); err != nil {
-				t.Fatal(err)
+			want := odd
+			if !onWindows {
+				want = nil
 			}
-			if err := tw.Close(); err != nil {
-				t.Fatal(err)
+			if !slices.Equal(leftOut, want) {
+				t.Errorf("left out %q, want %q", leftOut, want)
 			}
-			target := filepath.Join(t.TempDir(), "stage")
-			if err := untarTo(bytes.NewReader(buf.Bytes()), target); err == nil {
-				t.Fatal("untarTo accepted unsafe Windows path")
-			}
-			if _, err := os.Stat(target); !os.IsNotExist(err) {
-				t.Fatalf("unsafe archive created target: %v", err)
+			for _, name := range names {
+				if slices.Contains(want, name) {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(target, filepath.FromSlash(name))); err != nil {
+					t.Errorf("%s is missing: %v", name, err)
+				}
 			}
 		})
 	}
+}
+
+func TestUntarTo_RejectsPathsThatLeaveTheTargetOnWindows(t *testing.T) {
+	defer func(before bool) { windowsNames = before }(windowsNames)
+	windowsNames = true
+	for _, name := range []string{`\server\share\file.txt`, `\file.txt`, `..\file.txt`, `a\..\..\file.txt`, "../a:b", "/a:b"} {
+		target := filepath.Join(t.TempDir(), "stage")
+		if _, err := untarTo(tarOf(t, "first.txt", name), target); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+		if _, err := os.Stat(target); !os.IsNotExist(err) {
+			t.Errorf("%s: the archive created the target: %v", name, err)
+		}
+	}
+}
+
+func tarOf(t *testing.T, names ...string) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, name := range names {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: 1, Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &buf
 }
 
 func TestRecoverPublishJournal_RestoresRollbackWhenTargetMissing(t *testing.T) {

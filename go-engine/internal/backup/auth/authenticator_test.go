@@ -403,6 +403,38 @@ func TestAuthenticator_CompleteLogin_PersistsAccessTokenWithExpiry(t *testing.T)
 	}
 }
 
+// A second person can sign in on a computer where the first one did not sign out. Nothing would point to
+// the first person's keys after that, so no later sign-out could remove them.
+func TestAuthenticator_CompleteLogin_RemovesTheKeysOfThePersonBefore(t *testing.T) {
+	fb := newFakeBackend(t)
+	person := "user-1"
+	fb.loginCompleteFn = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Endstate-API-Version", "2.0")
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"userId":             person,
+			"accessToken":        fb.accessTokenWithExpiry(t, person, time.Now().Add(15*time.Minute)),
+			"refreshToken":       "refresh-" + person,
+			"wrappedDEK":         "AAAA",
+			"subscriptionStatus": "active",
+		})
+	}
+	a, kc := newAuthForTest(t, fb)
+	for _, person = range []string{"user-1", "user-2"} {
+		if _, err := a.CompleteLogin(context.Background(), person+"@example.com", []byte("pw")); err != nil {
+			t.Fatalf("CompleteLogin: %v", err)
+		}
+		if err := a.Session().StoreDEK([]byte("data key")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if kept := keptFor(kc, "user-1"); len(kept) != 0 {
+		t.Errorf("still in the keychain: %v", kept)
+	}
+	if kept := keptFor(kc, "user-2"); len(kept) != 3 {
+		t.Errorf("the second person's entries: %v", kept)
+	}
+}
+
 // TestAuthenticator_Refresh_PersistsAccessTokenWithExpiry verifies the
 // rotated access token also lands in the keychain with the new exp.
 func TestAuthenticator_Refresh_PersistsAccessTokenWithExpiry(t *testing.T) {

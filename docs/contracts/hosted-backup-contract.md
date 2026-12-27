@@ -484,6 +484,10 @@ or retains the new target and removes the old tree when both exist. Journal
 paths are restricted to validated siblings of the target; links, special tar
 entries, and traversal paths are rejected before any local write.
 
+A backup of Linux or macOS can hold names that Windows does not have. A client on
+Windows leaves such files out, writes the others, and names the missing ones
+(`backup pull` returns them in `leftOut`).
+
 After the last blob is stored, a client whose create response has
 `requiresCommit: true` commits the version (§7). That call is what makes that
 generation durable. An absent or `false` field selects the documented legacy
@@ -863,7 +867,7 @@ A schema bump triggers the breaking-change protocol from Section 11.
 
 ## Changelog
 
-- **2026-12-27 — recovery keeps the salt** (no wire change; Schema Version stays `2.1`). §6: a client sends the account's present salt and KDF parameters when it finishes a recovery, so that the same recovery key works again.
+- **2026-12-27 — recovery keeps the salt** (no wire change; Schema Version stays `2.1`). §6: a client sends the account's present salt and KDF parameters when it finishes a recovery, so that the same recovery key works again. §8: a client on Windows leaves out files whose names Windows does not have, and names them.
 - **2026-10-03 — documentation reconciliation** (no wire change; Schema Version stays `2.1`). The canonical file and the substrate mirror had drifted; both were checked against the server and engine code and merged. Added or corrected: full `GET /api/account/me` response shape including `retentionEndsAt`; create-version `operationId` / `alreadyCommitted` and the replay, fence and error semantics (§7); server-side staging-URL signing and the 2.0/absent/malformed vs 2.1+ negotiation table (§7); every-version-starts-pending in §8, the Release-A migration bridge, and quota reservation counting pending generations; the replay-capability rollout flag (§9).
 - **2026-08-08 — v2.1** (additive; minor bump).
   - **§7 API surface.** New endpoint `POST /api/backups/:backupId/versions/:versionId/commit`. Idempotent; sets `committed_at` only after R2 verifies the manifest and all expected chunks. Every new generation begins pending; `X-Endstate-API-Version` selects explicit client commit (2.1+) or bounded server reconciliation (older callers). `X-Endstate-Operation-ID` is the stable create-retry identity. `X-Endstate-API-Version` is now a request header as well as a response header.

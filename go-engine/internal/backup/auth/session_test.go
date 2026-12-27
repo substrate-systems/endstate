@@ -345,3 +345,119 @@ func TestSessionStore_ForgetClearsCurrentUserPointer(t *testing.T) {
 		t.Fatalf("current-user pointer = %v after Forget; want ErrNotFound", err)
 	}
 }
+
+// flakyKeychain fails for the named accounts and works for the others.
+type flakyKeychain struct {
+	keychain.Keychain
+	failLoad, failDelete map[string]bool
+}
+
+func (f *flakyKeychain) Load(account string) ([]byte, error) {
+	if f.failLoad[account] {
+		return nil, errors.New("keychain is locked")
+	}
+	return f.Keychain.Load(account)
+}
+
+func (f *flakyKeychain) Delete(account string) error {
+	if f.failDelete[account] {
+		return errors.New("keychain is locked")
+	}
+	return f.Keychain.Delete(account)
+}
+
+func signIn(t *testing.T, kc keychain.Keychain, userID string) {
+	t.Helper()
+	s := auth.NewSessionStore(kc)
+	s.SetTokens(userID, userID+"@example.com", "access", "refresh", "active", time.Now().Add(time.Hour))
+	if err := s.Persist(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StoreDEK([]byte("data key")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StoreWrappedDEK("d3JhcHBlZA=="); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func keptFor(kc keychain.Keychain, userID string) (kept []string) {
+	for _, account := range []string{
+		keychain.AccountForUser(userID), keychain.AccountForDEK(userID),
+		keychain.AccountForWrappedDEK(userID), keychain.AccountForAccessToken(userID),
+	} {
+		if _, err := kc.Load(account); err == nil {
+			kept = append(kept, account)
+		}
+	}
+	return kept
+}
+
+// Each command starts with an empty session and reads the keychain. When one of those reads fails, a
+// sign-out must still remove the keys, or say that it did not.
+func TestSessionStore_ForgetAfterAFailedRead(t *testing.T) {
+	for _, tc := range []struct {
+		name, unread string
+		wantError    bool
+	}{
+		{"the refresh token", keychain.AccountForUser("user-1"), false},
+		{"who is signed in", keychain.AccountForCurrentUser(), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := keychain.NewMemory()
+			signIn(t, stored, "user-1")
+			s := auth.NewSessionStore(&flakyKeychain{Keychain: stored, failLoad: map[string]bool{tc.unread: true}})
+			_ = s.HydrateFromCurrent()
+
+			if err := s.Forget(); (err != nil) != tc.wantError {
+				t.Fatalf("Forget = %v, want an error: %v", err, tc.wantError)
+			}
+			if tc.wantError {
+				s = auth.NewSessionStore(stored)
+				_ = s.HydrateFromCurrent()
+				if err := s.Forget(); err != nil {
+					t.Fatalf("second Forget: %v", err)
+				}
+			}
+			if kept := keptFor(stored, "user-1"); len(kept) != 0 {
+				t.Errorf("still in the keychain: %v", kept)
+			}
+		})
+	}
+}
+
+func TestSessionStore_ForgetCanBeRepeatedAfterAFailedDelete(t *testing.T) {
+	stored := keychain.NewMemory()
+	signIn(t, stored, "user-1")
+	flaky := &flakyKeychain{Keychain: stored, failDelete: map[string]bool{keychain.AccountForDEK("user-1"): true}}
+	for _, wantError := range []bool{true, false} {
+		s := auth.NewSessionStore(flaky)
+		_ = s.HydrateFromCurrent()
+		if err := s.Forget(); (err != nil) != wantError {
+			t.Fatalf("Forget = %v, want an error: %v", err, wantError)
+		}
+		flaky.failDelete = nil
+	}
+	if kept := keptFor(stored, "user-1"); len(kept) != 0 {
+		t.Errorf("still in the keychain: %v", kept)
+	}
+}
+
+func TestSessionStore_ForgetAnotherRemovesOnlyAnotherPerson(t *testing.T) {
+	stored := keychain.NewMemory()
+	signIn(t, stored, "user-1")
+	s := auth.NewSessionStore(stored)
+	_ = s.HydrateFromCurrent()
+	if err := s.ForgetAnother("user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if kept := keptFor(stored, "user-1"); len(kept) != 4 {
+		t.Errorf("the same person lost keys, still there: %v", kept)
+	}
+	if err := s.ForgetAnother("user-2"); err != nil {
+		t.Fatal(err)
+	}
+	if kept := keptFor(stored, "user-1"); len(kept) != 0 {
+		t.Errorf("still in the keychain: %v", kept)
+	}
+}

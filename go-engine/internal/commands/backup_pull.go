@@ -18,6 +18,9 @@ type PullResult struct {
 	BackupID  string `json:"backupId"`
 	VersionID string `json:"versionId"`
 	WrittenTo string `json:"writtenTo"`
+	// LeftOut names the files and folders of the backup that Windows cannot have
+	// because of their names. Everything else was written.
+	LeftOut []string `json:"leftOut,omitempty"`
 }
 
 func runBackupPull(flags BackupFlags) (interface{}, *envelope.Error) {
@@ -45,5 +48,6 @@ func runBackupPull(flags BackupFlags) (interface{}, *envelope.Error) {
 		BackupID:  res.BackupID,
 		VersionID: res.VersionID,
 		WrittenTo: res.WrittenTo,
+		LeftOut:   res.LeftOut,
 	}, nil
 }
