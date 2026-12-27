@@ -142,24 +142,14 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 		return nil, envErr
 	}
 
-	if serr := a.Session().StoreDEK(dek); serr != nil {
-		for i := range dek {
-			dek[i] = 0
-		}
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"recover finalize succeeded but DEK could not be cached in the OS keychain: "+serr.Error()).
-			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
-	}
-	if werr := a.Session().StoreWrappedDEK(newWrappedDEKB64); werr != nil {
-		for i := range dek {
-			dek[i] = 0
-		}
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"recover finalize succeeded but wrappedDEK could not be cached in the OS keychain: "+werr.Error()).
-			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
-	}
+	serr := a.StoreKeys(ctx, finResp.UserID, dek, newWrappedDEKB64)
 	for i := range dek {
 		dek[i] = 0
+	}
+	if serr != nil {
+		return nil, envelope.NewError(envelope.ErrInternalError,
+			"recover finalize succeeded but the keys could not be cached in the OS keychain: "+serr.Error()).
+			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
 	}
 
 	return &RecoverResult{

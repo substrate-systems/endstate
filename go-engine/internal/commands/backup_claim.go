@@ -122,9 +122,14 @@ func runBackupClaim(flags BackupFlags) (interface{}, *envelope.Error) {
 	// Write the recovery file BEFORE the network call. Identical
 	// to signup — the contract requires the user has the recovery
 	// key on disk before the substrate-side credentials are written.
+	a := newBackupStack().Auth
+	ctx := context.Background()
+	if envErr := a.Reach(ctx); envErr != nil {
+		return nil, envErr
+	}
 	recoverySavedTo := ""
 	if strings.TrimSpace(flags.SaveRecoveryTo) != "" {
-		path, werr := writeRecoveryFile(flags.SaveRecoveryTo, mnemonic)
+		path, werr := writeRecoveryFile(flags.SaveRecoveryTo, flags.Email, mnemonic)
 		if werr != nil {
 			return nil, envelope.NewError(envelope.ErrInternalError,
 				"backup claim: write recovery file: "+werr.Error()).
@@ -134,9 +139,6 @@ func runBackupClaim(flags BackupFlags) (interface{}, *envelope.Error) {
 	}
 
 	// Submit claim to substrate.
-	a := newBackupStack().Auth
-	ctx := context.Background()
-
 	body := auth.ClaimBody{
 		ServerPassword:        b64.EncodeToString(derived.ServerPassword[:]),
 		Salt:                  b64.EncodeToString(salt),
@@ -148,25 +150,20 @@ func runBackupClaim(flags BackupFlags) (interface{}, *envelope.Error) {
 
 	resp, envErr := a.Claim(ctx, flags.Token, body)
 	if envErr != nil {
-		return nil, envErr
+		return nil, afterFailedAccount(recoverySavedTo, resp != nil && resp.UserID != "", envErr)
 	}
 
 	// Persist the unwrapped DEK + the masterKey-wrapped DEK alongside
 	// the refresh token. Identical to signup.
-	if serr := a.Session().StoreDEK(dek); serr != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"claim succeeded but DEK could not be cached in the OS keychain: "+serr.Error()).
-			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
-	}
-	if werr := a.Session().StoreWrappedDEK(body.WrappedDEK); werr != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"claim succeeded but wrappedDEK could not be cached in the OS keychain: "+werr.Error()).
-			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
-	}
-
+	serr := a.StoreKeys(ctx, resp.UserID, dek, body.WrappedDEK)
 	// Best-effort wipe of the local DEK copy.
 	for i := range dek {
 		dek[i] = 0
+	}
+	if serr != nil {
+		return nil, afterFailedAccount(recoverySavedTo, true, envelope.NewError(envelope.ErrInternalError,
+			"claim succeeded but the keys could not be cached in the OS keychain: "+serr.Error()).
+			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue."))
 	}
 
 	return &SignupResult{
