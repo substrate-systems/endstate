@@ -41,6 +41,10 @@ func TestInstallApplyEvidencePinsExactActionOwnershipAndEvents(t *testing.T) {
 		{"duplicate ownership", func(value map[string]any, _ []map[string]any) {
 			value["packageModuleMap"].(map[string]any)["winget:Kubernetes.kubectl"] = []any{"apps.kubectl", "apps.kubectl"}
 		}},
+		{"a file that stays", func(value map[string]any, _ []map[string]any) {
+			value["staying"] = []any{map[string]any{"module": runtime.InstallPlan.ModuleID}}
+		}},
+		{"no list of files that stay", func(value map[string]any, _ []map[string]any) { delete(value, "staying") }},
 		{"foreign action", func(value map[string]any, _ []map[string]any) {
 			value["actions"] = append(value["actions"].([]any), map[string]any{"id": "foreign"})
 		}},
@@ -245,6 +249,7 @@ func validInstallApplyPayload(runtime *scenarioRuntime) map[string]any {
 		"outcome":  "preview",
 		"manifest": map[string]any{"path": "$ENDSTATE_ROOT/manifests/install-v1.jsonc", "name": "Endstate validation apps.kubectl", "hash": "0123456789abcdef"},
 		"summary":  map[string]any{"total": 1, "success": 0, "skipped": 1, "failed": 0},
+		"staying":  []any{},
 		"actions": []any{map[string]any{
 			"id": runtime.Inventory.AppID, "ref": runtime.Inventory.Ref, "driver": runtime.Inventory.Driver,
 			"source": runtime.Inventory.Source, "name": runtime.Inventory.DisplayName, "status": "present",

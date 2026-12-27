@@ -539,6 +539,11 @@ func exactEventFields(eventType string, event map[string]any) bool {
 	for _, name := range append(base, fields[eventType]...) {
 		allowed[name] = struct{}{}
 	}
+	if eventType == "config-resolution" {
+		for _, name := range liveVersionFactKeys {
+			allowed[name] = struct{}{}
+		}
+	}
 	for name := range event {
 		if _, ok := allowed[name]; !ok {
 			return false
@@ -593,6 +598,15 @@ func validateEventShape(eventType string, event map[string]any, allowVerifyFailu
 		}
 		if _, ok := event["migrationPath"].([]any); !ok {
 			return bad("config-resolution", "config-resolution migrationPath is absent")
+		}
+		facts := map[string]json.RawMessage{}
+		for _, key := range liveVersionFactKeys {
+			if value, ok := event[key]; ok {
+				facts[key], _ = json.Marshal(value)
+			}
+		}
+		if !validateLiveVersionFacts(facts) {
+			return bad("config-resolution", "config-resolution event has malformed facts about versions")
 		}
 	case "config-migration":
 		for _, key := range []string{"captureId", "configSetId", "stage", "status", "message"} {

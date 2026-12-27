@@ -16,7 +16,7 @@ func validateInstallApplyEvidence(raw []byte, events []map[string]any, runtime *
 		return fail(CodeEnvelopeContract, "apply", "data", "install plan authority is absent")
 	}
 	var data map[string]json.RawMessage
-	if json.Unmarshal(raw, &data) != nil || !exactRawFields(data, "dryRun", "outcome", "manifest", "summary", "actions", "packageModuleMap") {
+	if json.Unmarshal(raw, &data) != nil || !exactRawFields(data, "dryRun", "outcome", "manifest", "summary", "actions", "packageModuleMap", "staying") {
 		return fail(CodeEnvelopeContract, "apply", "data", "install apply result has a malformed or foreign field shape")
 	}
 	if outcome, ok := liveRawString(data["outcome"]); !ok || outcome != "preview" {
@@ -28,6 +28,9 @@ func validateInstallApplyEvidence(raw []byte, events []map[string]any, runtime *
 	}
 	if failure := validateInstallManifestRef(data["manifest"], runtime, true); failure != nil {
 		return failure
+	}
+	if !liveEmptyArray(data["staying"]) {
+		return fail(CodeEnvelopeContract, "apply", "staying", "install dry-run names a file that stays, and its setup has none")
 	}
 	var summary struct{ Total, Success, Skipped, Failed int }
 	if json.Unmarshal(data["summary"], &summary) != nil || !rawHasExactFields(data["summary"], "total", "success", "skipped", "failed") ||
