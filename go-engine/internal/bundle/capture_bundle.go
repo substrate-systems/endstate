@@ -1575,7 +1575,7 @@ func captureBundleDiagnosticWarning(diagnostic CaptureBundleDiagnostic) string {
 		diagnostic.ConfigSetID,
 		diagnostic.Status,
 		diagnostic.Code,
-		diagnostic.Detail,
+		withoutAccount(diagnostic.Detail), // before %q, which writes a quoted path in a way that is not found
 	)
 }
 

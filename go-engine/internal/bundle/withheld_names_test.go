@@ -522,6 +522,20 @@ func TestWarningsReplaceOnlyTheTemporaryFolder(t *testing.T) {
 	}
 }
 
+// The cause of a diagnostic can hold a quoted path, and the warning quotes the cause again.
+func TestAWarningOfADiagnosticLeavesTheAccountOut(t *testing.T) {
+	// A backslash is written anew by each quoting, as in each path of Windows.
+	home := filepath.Join(t.TempDir(), `users\mira`)
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	linked := filepath.Join(home, "AppData")
+	diagnostic := CaptureBundleDiagnostic{CaptureID: "demo", Detail: fmt.Sprintf("%v: %q", errBundleLink, linked)}
+	got := withoutAccount(captureBundleDiagnosticWarning(diagnostic))
+	if strings.Contains(got, "mira") || !strings.Contains(got, "AppData") {
+		t.Errorf("warning = %s, want one that names AppData and not the home folder", got)
+	}
+}
+
 // A set of settings withholds by the same patterns as the settings of a module.
 func TestConfigSetExpandsSecretVariables(t *testing.T) {
 	root := t.TempDir()
