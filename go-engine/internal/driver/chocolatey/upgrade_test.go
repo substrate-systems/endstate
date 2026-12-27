@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
 
@@ -238,7 +239,7 @@ func TestStates_ReadTheFolderAndStartNothing(t *testing.T) {
 	write(t, filepath.Join(folder, ".chocolatey", "Example-Tool.1.4.0.1-beta", ".registry"), snapshotOf([2]string{"Registry64", "HKEY_LOCAL_MACHINE" + uninstall + "Example_is1"}))
 	packages, err := d.Recorded()
 	wantPackages := []driver.InstalledPackage{
-		{Ref: "Example-Tool", DisplayName: "Example-Tool", Version: "1.4.0.1-beta", InventoryLocalIdentifiers: []string{`ARP\Machine\X64\Example_is1`}, InventoryRelationshipKnown: true},
+		{Ref: "Example-Tool", DisplayName: "Example-Tool", Version: "1.4.0.1-beta", InventoryLocalIdentifiers: []string{arp.LocalIdentifier(false, false, "Example_is1")}, InventoryRelationshipKnown: true},
 		{Ref: "example-broken", DisplayName: "example-broken"},
 	}
 	if err != nil || !reflect.DeepEqual(packages, wantPackages) {

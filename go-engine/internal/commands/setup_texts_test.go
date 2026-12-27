@@ -89,7 +89,7 @@ var setupRows = map[string]func(i int) any{
 		return manifest.LegacyConfigLane{ModuleID: fmt.Sprint("apps.lane-", i), ModuleSchemaVersion: 1, PayloadRoot: fmt.Sprint("configs/lane-", i)}
 	},
 	"settings": func(i int) any {
-		return manifest.PortableSetting{AppID: "demo", ModuleID: "apps.demo", ID: fmt.Sprint(i), SourceOS: runtime.GOOS, Value: json.RawMessage("true")}
+		return manifest.PortableSetting{AppID: "demo", ModuleID: "apps.demo", ID: fmt.Sprint(i), SourceOS: captureGOOSFn(), Value: json.RawMessage("true")}
 	},
 	"waitingApps": func(i int) any {
 		return manifest.WaitingApp{

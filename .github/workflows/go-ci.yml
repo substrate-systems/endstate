@@ -490,8 +490,8 @@ jobs:
       - name: Vet
         run: cd go-engine && go vet ./...
       - name: Test
-        # internal/commands needs more than the ten minutes that Go allows a package.
-        run: cd go-engine && go test -count=1 -timeout 20m ./...
+        # internal/commands needs more than the ten minutes that Go allows a package. The Windows job has the same limit.
+        run: cd go-engine && go test -count=1 -timeout 35m ./...
 
   # Engineering-practices quality check (https://github.com/Artexis10/engineering-practices):
   # fails on Go functions a pull request adds that nothing reaches (deadcode on windows, linux, darwin)

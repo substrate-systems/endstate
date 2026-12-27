@@ -72,7 +72,7 @@ func TestAnEntryWithoutAModuleNeverStopsAModule(t *testing.T) {
 		"the folder of that file":      {nil, copied(".config/dconf"), true},
 		"a file beside that file":      {nil, copied(".config/dconf/own"), false},
 	} {
-		if test.module == nil && runtime.GOOS == "windows" {
+		if test.module == nil && runtime.GOOS != "linux" {
 			continue // no desktop value is there
 		}
 		for _, sets := range []bool{false, true} {

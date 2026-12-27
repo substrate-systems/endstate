@@ -219,7 +219,10 @@ func listing(base string) string {
 func TestCaptureRemembersWhereALostWithheldLinkLeads(t *testing.T) {
 	for i, pattern := range []string{"BASE/login.json", "BASE/log*.json", "BASE/**/login.json", "**/login.json", "BASE/keys/mine.json"} {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
-			base := t.TempDir()
+			base, err := filepath.EvalSymlinks(t.TempDir()) // as the place of an open file has it
+			if err != nil {
+				t.Fatal(err)
+			}
 			app := filepath.Join(base, "app")
 			writeSettings(t, base, "app/settings.json", "app/sub/other.json")
 			at := base

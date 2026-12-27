@@ -249,6 +249,7 @@ func TestLeftFiles(t *testing.T) {
 
 	put(false, folder, "endstate-apply-"+gone+"-11", "manifest.jsonc")
 	put(false, bundle.UnpackPlace(), "endstate-apply-"+gone+"-11", "manifest.jsonc")
+	seenLinux(t, nil, nil) // so that no package manager of this computer answers
 	if _, err := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "saved.jsonc"), Update: true, Manifest: zipFolder(t, save)}); err != nil {
 		t.Fatal(err)
 	}

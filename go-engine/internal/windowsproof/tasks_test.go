@@ -264,11 +264,16 @@ func TestTheTaskOfAnOlderVersionIsKnownAgain(t *testing.T) {
 			if is := status(t, engine); !is.Daily.on() || is.Daily.Interval != interval {
 				t.Fatalf("status: %+v\n%s", is, made)
 			}
-			if set := turn(t, engine, "on"); !set.Daily.on() || set.Daily.Interval != interval || mustTask(t) != made {
-				t.Errorf("on: %+v\n%s", set, mustTask(t))
+			set, now := turn(t, engine, "on"), mustTask(t)
+			if !set.Daily.on() || set.Daily.Interval != interval || !strings.Contains(now, "T09:00:00") || now == made {
+				t.Errorf("on: %+v\n%s", set, now)
+			}
+			// A task of today starts on battery and after a missed time, so the next turn leaves it as it is.
+			if turn(t, engine, "on"); mustTask(t) != now {
+				t.Errorf("the task was made again:\n%s", mustTask(t))
 			}
 			good[json.RawMessage](t, engine, "schedule", "enable", "--manifest", smallManifest(t), "--interval", interval, "--time", "08:15")
-			if now := mustTask(t); !strings.Contains(now, "T08:15:00") {
+			if now = mustTask(t); !strings.Contains(now, "T08:15:00") {
 				t.Errorf("the daily check did not get its time:\n%s", now)
 			}
 			if set := turn(t, engine, "off"); !set.Daily.on() {

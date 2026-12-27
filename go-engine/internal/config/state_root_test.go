@@ -76,9 +76,12 @@ func TestStateRootOfRun(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "ignored"))
-	installed, err := filepath.EvalSymlinks(installed)
-	if err != nil {
-		t.Fatal(err)
+	for _, folder := range []*string{&installed, &checkout} {
+		real, err := filepath.EvalSymlinks(*folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		*folder = real
 	}
 	ofPerson := stateRootFor(runtime.GOOS, home, "")
 	if runtime.GOOS == "windows" {
