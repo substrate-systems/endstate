@@ -20,7 +20,7 @@ func timesFour(rows int, limit float64, run func(rows int)) (times float64) {
 			run(rows)
 			least[i] = min(least[i], time.Since(start))
 		}
-		times = float64(least[1]) / float64(max(least[0], time.Microsecond))
+		times = float64(least[1]) / float64(max(least[0], time.Millisecond)) // the clock of Windows has steps of half of one
 	}
 	return times
 }
@@ -28,7 +28,7 @@ func timesFour(rows int, limit float64, run func(rows int)) (times float64) {
 // A payload can have hundreds of thousands of files, so the time grows with their number.
 func TestTheNamesOfAPayloadTakeTimeInLine(t *testing.T) {
 	const limit = 8
-	if times := timesFour(1_000, limit, func(rows int) {
+	if times := timesFour(4_000, limit, func(rows int) {
 		names := make([]string, rows)
 		for i := range names {
 			names[i] = fmt.Sprintf("folder/%06d", i)
