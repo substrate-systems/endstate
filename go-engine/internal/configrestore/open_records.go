@@ -293,8 +293,8 @@ func (g *Guard) markFinished(run *openRun, index int) {
 }
 
 // FinishEntries ends the restore that RecordEntries started. It writes and registers the
-// journal of its records and results, and returns the path of the journal. Without a record and
-// a result there is nothing to undo and it writes nothing.
+// journal of its records and results, and returns the path of the journal. A restore that changed
+// nothing gets no journal, because it must not become the newest one to undo.
 func (g *Guard) FinishEntries(results []restore.RestoreResult) (string, error) {
 	if g == nil {
 		return "", fmt.Errorf("live config restore guard is nil")
@@ -309,7 +309,10 @@ func (g *Guard) FinishEntries(results []restore.RestoreResult) (string, error) {
 		return "", fmt.Errorf("the restore is finished already")
 	}
 	g.running = nil
-	if len(run.entries) == 0 && len(results) == 0 {
+	if changedNothing(run, results) {
+		if len(run.entries) > 0 {
+			g.closeOpenRun(run)
+		}
 		return "", nil
 	}
 	if run.last == 0 {
@@ -329,6 +332,23 @@ func (g *Guard) FinishEntries(results []restore.RestoreResult) (string, error) {
 	}
 	g.closeOpenRun(run)
 	return path, nil
+}
+
+// changedNothing reports that each target of run is as it was before: it was as the save has it, the save
+// lacks the file, or the entry failed before its write or left its target untouched.
+func changedNothing(run *openRun, results []restore.RestoreResult) bool {
+	untouched := 0
+	for _, result := range results {
+		switch {
+		case result.Status == "failed" && result.Record != 0 && result.Untouched:
+			untouched++
+		case result.Record != 0:
+			return false
+		case result.Status != "failed" && result.Status != "skipped_up_to_date" && result.Status != "skipped_missing_source":
+			return false
+		}
+	}
+	return untouched == len(run.entries) // a record without a result can be of a target that changed
 }
 
 // JournalRegistrationError says that the journal was written, but is not in the history yet.
