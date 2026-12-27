@@ -464,7 +464,7 @@ func (session *configRestoreExecutionSession) Execute(
 		// A held item wrote nothing, so it must not become the newest restore to undo. An item of a module
 		// can have the same ID.
 		legacyItems := slices.Concat(legacy.RestoreItems, slices.DeleteFunc(slices.Clone(ordinary), func(item restore.RestoreResult) bool { return collisions.heldItems[item.ID] }))
-		if allLegacyConfigRestoreResultsUpToDate(legacyItems) {
+		if wroteNothing(legacyItems) {
 			legacyItems = nil
 		}
 		// What was written before an error can be undone too.
@@ -543,9 +543,11 @@ func emitUntouchedInterruptedRestores(emitter *events.Emitter, aside []*configre
 	}
 }
 
-func allLegacyConfigRestoreResultsUpToDate(results []restore.RestoreResult) bool {
+// wroteNothing reports that a restore changed nothing: each target was as the save has it, or the save
+// lacks the file. Such a run must not become the newest one to undo.
+func wroteNothing(results []restore.RestoreResult) bool {
 	for _, result := range results {
-		if result.Status != "skipped_up_to_date" {
+		if result.Status != "skipped_up_to_date" && result.Status != "skipped_missing_source" {
 			return false
 		}
 	}

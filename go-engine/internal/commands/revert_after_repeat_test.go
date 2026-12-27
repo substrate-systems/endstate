@@ -1,0 +1,39 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// A save lacks each optional file that the app never wrote. A second restore of it changes nothing, so the
+// undo still takes back the first one.
+func TestARestoreThatWroteNothingIsNotTheOneToUndo(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	home := emptyHome(t)
+	target := filepath.Join(home, "settings.json")
+	putFile(t, target, "before")
+	dir := t.TempDir()
+	putFile(t, filepath.Join(dir, "settings.json"), "saved")
+	setup := filepath.Join(dir, "setup.jsonc")
+	putFile(t, setup, `{"version":1,"name":"x","apps":[],"restore":[
+ {"type":"copy","source":"./settings.json","target":"~/settings.json","backup":true},
+ {"type":"copy","source":"./never-written.json","target":"~/never-written.json","backup":true,"optional":true}]}`)
+	for range 2 {
+		if _, err := RunRestore(RestoreFlags{Manifest: setup, EnableRestore: true}); err != nil {
+			t.Fatalf("%+v", err)
+		}
+		if data, _ := os.ReadFile(target); string(data) != "saved" {
+			t.Fatalf("after a restore: %q", data)
+		}
+	}
+	if _, err := RunRevert(RevertFlags{}); err != nil {
+		t.Fatalf("%+v", err)
+	}
+	if data, _ := os.ReadFile(target); string(data) != "before" {
+		t.Errorf("after the undo: %q", data)
+	}
+}
