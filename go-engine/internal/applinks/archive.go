@@ -8,8 +8,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -138,9 +138,9 @@ func entryPath(name string) (string, error) {
 		return "", errors.New("is in a spelling that nobody can read")
 	case slashed == "" || slashed == ".":
 		return "", nil
-	case !filepath.IsLocal(slashed) || path.Clean(slashed) != slashed:
+	case !fs.ValidPath(slashed): // the same on each system, and Windows alone refuses more
 		return "", errors.New("leads out of the folder or is no plain path")
-	case !bundle.IsWindowsName(slashed) || safepath.TrimNames(slashed, "/") != slashed || slices.ContainsFunc(strings.Split(slashed, "/"), isDevice):
+	case !filepath.IsLocal(slashed) || !bundle.IsWindowsName(slashed) || safepath.TrimNames(slashed, "/") != slashed || slices.ContainsFunc(strings.Split(slashed, "/"), isDevice):
 		return "", errors.New("is none that Windows can give")
 	}
 	return slashed, nil
