@@ -3218,6 +3218,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.google-antigravity",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      "reason": "apps.google-antigravity saves the rules, custom agents and skills that a person writes for the agents. With capture entries the module needs a config round trip, which replaces the install contract."
+    },
+    {
+      "identity": {
         "moduleId": "apps.rancher-desktop",
         "scenarioId": "install-v1",
         "kind": "install-contract"
