@@ -1,0 +1,49 @@
+# Transmission 4, docs/Editing-Configuration-Files.md, gtk/Prefs.cc and qt/Prefs.cc
+# libtransmission/api-compat.cc writes the names with hyphens and the encryption as a number.
+
+windows jsonc AppData/Local/transmission/settings.json
+linux jsonc .var/app/com.transmissionbt.Transmission/config/transmission/settings.json
+  alt-speed-up: integer 0..10000000: alt-speed-up
+  alt-speed-down: integer 0..10000000: alt-speed-down
+  alt-speed-enabled: boolean: alt-speed-enabled
+  alt-speed-time-begin: integer 0..1439: alt-speed-time-begin
+  alt-speed-time-end: integer 0..1439: alt-speed-time-end
+  alt-speed-time-day: integer 0..127: alt-speed-time-day
+  alt-speed-time-enabled: boolean: alt-speed-time-enabled
+  speed-limit-up: integer 0..10000000: speed-limit-up
+  speed-limit-down: integer 0..10000000: speed-limit-down
+  speed-limit-up-enabled: boolean: speed-limit-up-enabled
+  speed-limit-down-enabled: boolean: speed-limit-down-enabled
+  download-queue-enabled: boolean: download-queue-enabled
+  download-queue-size: integer 0..10000: download-queue-size
+  seed-queue-enabled: boolean: seed-queue-enabled
+  seed-queue-size: integer 0..10000: seed-queue-size
+  queue-stalled-enabled: boolean: queue-stalled-enabled
+  queue-stalled-minutes: integer 0..100000: queue-stalled-minutes
+  idle-seeding-limit: integer 0..100000: idle-seeding-limit
+  idle-seeding-limit-enabled: boolean: idle-seeding-limit-enabled
+  encryption: integer 0..2: encryption
+  peer-limit-global: integer 1..10000: peer-limit-global
+  peer-limit-per-torrent: integer 1..10000: peer-limit-per-torrent
+  upload-slots-per-torrent: integer 1..10000: upload-slots-per-torrent
+  pex-enabled: boolean: pex-enabled
+  dht-enabled: boolean: dht-enabled
+  utp-enabled: boolean: utp-enabled
+  lpd-enabled: boolean: lpd-enabled
+  port-forwarding-enabled: boolean: port-forwarding-enabled
+  rename-partial-files: boolean: rename-partial-files
+  start-added-torrents: boolean: start-added-torrents
+  trash-original-torrent-files: boolean: trash-original-torrent-files
+  compact-view: boolean: compact-view
+  show-filterbar: boolean: show-filterbar
+  show-statusbar: boolean: show-statusbar
+  show-toolbar: boolean: show-toolbar
+  show-tracker-scrapes: boolean: show-tracker-scrapes
+  show-backup-trackers: boolean: show-backup-trackers
+  show-options-window: boolean: show-options-window
+  sort-reversed: boolean: sort-reversed
+  sort-mode: choice sort-by-activity|sort-by-age|sort-by-eta|sort-by-id|sort-by-name|sort-by-progress|sort-by-queue|sort-by-ratio|sort-by-size|sort-by-state: sort-mode
+  inhibit-desktop-hibernation: boolean: inhibit-desktop-hibernation
+  torrent-added-notification-enabled: boolean: torrent-added-notification-enabled
+  torrent-complete-notification-enabled: boolean: torrent-complete-notification-enabled
+  torrent-complete-sound-enabled: boolean: torrent-complete-sound-enabled

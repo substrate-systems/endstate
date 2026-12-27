@@ -1,0 +1,112 @@
+# Zed 1.33.0, assets/settings/default.json and crates/settings_content
+
+windows jsonc AppData/Roaming/Zed/settings.json
+linux jsonc .var/app/dev.zed.Zed/config/zed/settings.json
+darwin jsonc .config/zed/settings.json
+  tab_size: integer 1..32: tab_size
+  hard_tabs: boolean: hard_tabs
+  show_wrap_guides: boolean: show_wrap_guides
+  soft_wrap: choice none|prefer_line|editor_width|bounded|preferred_line_length: soft_wrap
+  format_on_save: choice off|on|modifications|modifications_if_available: format_on_save
+  relative_line_numbers: choice disabled|enabled|wrapped: relative_line_numbers
+  buffer_font_size: integer 6..100: buffer_font_size
+  show_whitespaces: choice none|selection|boundary|trailing|all: show_whitespaces
+  autosave: choice off|on_focus_change|on_window_change: autosave
+  theme: choice One Dark|One Light|Ayu Dark|Ayu Light|Ayu Mirage|Gruvbox Dark|Gruvbox Dark Hard|Gruvbox Dark Soft|Gruvbox Light|Gruvbox Light Hard|Gruvbox Light Soft: theme
+  base_keymap: choice Zed|VSCode|JetBrains|SublimeText|Atom|TextMate|Emacs|Cursor|None: base_keymap
+  vim_mode: boolean: vim_mode
+  helix_mode: boolean: helix_mode
+  buffer_font_weight: integer 100..900: buffer_font_weight
+  buffer_line_height: choice comfortable|standard: buffer_line_height
+  ui_font_size: integer 6..100: ui_font_size
+  ui_font_weight: integer 100..900: ui_font_weight
+  agent_ui_font_size: integer 6..100: agent_ui_font_size
+  agent_buffer_font_size: integer 6..100: agent_buffer_font_size
+  git_commit_buffer_font_size: integer 6..100: git_commit_buffer_font_size
+  bottom_dock_layout: choice contained|full|left_aligned|right_aligned: bottom_dock_layout
+  pane_split_direction_horizontal: choice up|down: pane_split_direction_horizontal
+  pane_split_direction_vertical: choice left|right: pane_split_direction_vertical
+  zoomed_padding: boolean: zoomed_padding
+  reduce_motion: choice on|off: reduce_motion
+  accessible_mode: boolean: accessible_mode
+  line_indicator_format: choice short|long: line_indicator_format
+  max_tabs: integer 1..1000: max_tabs
+  cursor_blink: boolean: cursor_blink
+  cursor_shape: choice bar|block|underline|hollow: cursor_shape
+  hide_mouse: choice never|on_typing|on_typing_and_action: hide_mouse
+  multi_cursor_modifier: choice alt|cmd_or_ctrl|cmd|ctrl: multi_cursor_modifier
+  current_line_highlight: choice none|gutter|line|all: current_line_highlight
+  selection_highlight: boolean: selection_highlight
+  rounded_selection: boolean: rounded_selection
+  colorize_brackets: boolean: colorize_brackets
+  minimum_contrast_for_highlights: integer 0..106: minimum_contrast_for_highlights
+  scroll_beyond_last_line: choice off|one_page|vertical_scroll_margin: scroll_beyond_last_line
+  vertical_scroll_margin: integer 0..1000: vertical_scroll_margin
+  horizontal_scroll_margin: integer 0..1000: horizontal_scroll_margin
+  autoscroll_on_clicks: boolean: autoscroll_on_clicks
+  mouse_wheel_zoom: boolean: mouse_wheel_zoom
+  restore_on_startup: choice last_session|last_workspace|empty_tab|none|launchpad: restore_on_startup
+  on_new_window: choice empty_tab|launchpad|readme: on_new_window
+  default_open_behavior: choice existing_window|new_window: default_open_behavior
+  cli_default_open_behavior: choice existing_window|new_window: cli_default_open_behavior
+  restore_on_file_reopen: boolean: restore_on_file_reopen
+  reveal_if_open: boolean: reveal_if_open
+  close_on_file_delete: boolean: close_on_file_delete
+  close_panel_on_toggle: boolean: close_panel_on_toggle
+  confirm_quit: boolean: confirm_quit
+  use_system_path_prompts: boolean: use_system_path_prompts
+  preferred_line_length: integer 1..1000: preferred_line_length
+  soft_wrap_indent: choice none|same|extra_one|extra_two: soft_wrap_indent
+  auto_indent: choice syntax_aware|preserve_indent|none: auto_indent
+  auto_indent_on_paste: boolean: auto_indent_on_paste
+  allow_rewrap: choice in_comments|in_selections|anywhere: allow_rewrap
+  use_autoclose: boolean: use_autoclose
+  use_auto_surround: boolean: use_auto_surround
+  always_treat_brackets_as_autoclosed: boolean: always_treat_brackets_as_autoclosed
+  use_on_type_format: boolean: use_on_type_format
+  remove_trailing_whitespace_on_save: boolean: remove_trailing_whitespace_on_save
+  ensure_final_newline_on_save: boolean: ensure_final_newline_on_save
+  extend_comment_on_newline: boolean: extend_comment_on_newline
+  extend_list_on_newline: boolean: extend_list_on_newline
+  indent_list_on_tab: boolean: indent_list_on_tab
+  linked_edits: boolean: linked_edits
+  modeline_lines: integer 0..1000: modeline_lines
+  language_detection: boolean: language_detection
+  hover_popover_enabled: boolean: hover_popover_enabled
+  hover_popover_delay: integer 0..60000: hover_popover_delay
+  hover_popover_sticky: boolean: hover_popover_sticky
+  hover_popover_hiding_delay: integer 0..60000: hover_popover_hiding_delay
+  show_completions_on_input: boolean: show_completions_on_input
+  show_completion_documentation: boolean: show_completion_documentation
+  completion_menu_scrollbar: choice auto|system|always|never: completion_menu_scrollbar
+  completion_detail_alignment: choice left|right: completion_detail_alignment
+  completion_menu_item_kind: choice off|symbol: completion_menu_item_kind
+  snippet_sort_order: choice top|inline|bottom|none: snippet_sort_order
+  auto_signature_help: boolean: auto_signature_help
+  show_signature_help_after_edits: boolean: show_signature_help_after_edits
+  inline_code_actions: boolean: inline_code_actions
+  code_lens: choice off|on|menu: code_lens
+  lsp_highlight_debounce: integer 0..60000: lsp_highlight_debounce
+  lsp_document_colors: choice none|inlay|border|background: lsp_document_colors
+  lsp_document_links: boolean: lsp_document_links
+  go_to_definition_fallback: choice none|find_all_references: go_to_definition_fallback
+  go_to_definition_scroll_strategy: choice center|minimum|top|preserve: go_to_definition_scroll_strategy
+  lsp_results_location: choice multi_buffer|picker: lsp_results_location
+  diagnostics_max_severity: choice off|error|warning|info|hint|all: diagnostics_max_severity
+  enable_language_server: boolean: enable_language_server
+  semantic_tokens: choice off|combined|full: semantic_tokens
+  document_folding_ranges: choice off|on: document_folding_ranges
+  document_symbols: choice off|on: document_symbols
+  diff_view_style: choice unified|split: diff_view_style
+  minimum_split_diff_width: integer 0..1000: minimum_split_diff_width
+  word_diff_enabled: boolean: word_diff_enabled
+  expand_excerpt_lines: integer 0..1000: expand_excerpt_lines
+  excerpt_context_lines: integer 0..1000: excerpt_context_lines
+  double_click_in_multibuffer: choice select|open: double_click_in_multibuffer
+  search_wrap: boolean: search_wrap
+  use_smartcase_search: boolean: use_smartcase_search
+  seed_search_query_from_cursor: choice always|selection|never: seed_search_query_from_cursor
+  redact_private_values: boolean: redact_private_values
+  disable_ai: boolean: disable_ai
+  show_edit_predictions: boolean: show_edit_predictions
+  suggest_extensions: boolean: suggest_extensions
