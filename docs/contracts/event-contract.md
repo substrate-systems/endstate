@@ -96,9 +96,9 @@ The run waits: for another run of Endstate, for the person, or for an installer.
 
 **Guarantees:**
 - A run that waits sends this event directly after its first `phase` event, and once more for each app that it then learns of. A run that does not wait does not send it.
-- There is no time limit, except beside an installer that does not end, and no event for the end of the wait. The next event of the run shows that the wait is over.
+- There is no time limit, except beside an installer that does not end, and no event for the end of the wait. The next event of the run shows that the wait is over. In `apply`, `rebuild`, `restore` and `rollback --confirm` this can be the `phase` event from before the wait once more: the run looks whether somebody still reads its events before it changes something.
 - Until then the run changed nothing, so a client can end its process.
-- `rollback`, `scan`, `updates`, `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan`, `updates` or `saves`, and then this event. No summary follows.
+- `rollback`, `scan`, `updates`, `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan`, `updates` or `saves`, and then this event. After the wait, only `rollback --confirm` sends its `phase` event once more. No summary follows.
 
 `install-updates` sends the event with two more meanings, while it changes the computer:
 
@@ -254,6 +254,8 @@ Tracks progress of individual items (apps, configs, etc.).
   | `0x800704C7` | `HRESULT_FROM_WIN32(ERROR_CANCELLED)` — UAC declined | winget process exit code |
   | `0x8A15010C` | `APPINSTALLER_CLI_ERROR_INSTALL_CANCELLED_BY_USER` ("You cancelled the installation.") | winget process exit code |
   | `0x8A150077` | `APPINSTALLER_CLI_ERROR_AUTHENTICATION_CANCELLED_BY_USER` ("Authentication failed. User cancelled.") | winget process exit code |
+
+  For Chocolatey the reason comes from the permission window of Windows itself (`ERROR_CANCELLED`). One answer counts for every Chocolatey package of the run.
 
   Exit codes outside this allowlist keep their prior classification unchanged. winget HRESULTs are documented at `microsoft/winget-cli` `doc/windows/package-manager/winget/returnCodes.md`.
 
