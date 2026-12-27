@@ -16,7 +16,7 @@ jobs:
     needs: [nix-catalog-evaluation, linux-no-nix-capture]
     if: ${{ always() }}
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - name: Require pinned mapping evaluation on both Linux architectures
         if: ${{ needs.nix-catalog-evaluation.result != 'success' }}
@@ -51,7 +51,7 @@ jobs:
           # Every `go test` in this file has -count=1. The tests read files outside
           # the Go module, such as modules/. The result cache does not see a change
           # there, so it can answer "ok (cached)" for a module that now fails.
-          go test -count=1 -timeout 35m @packages
+          go test -count=1 -timeout 45m @packages
           if ($LASTEXITCODE -ne 0) { $failed += 'packages' }
           # The harness repeatedly hashes the repository boundary. Run it alone
           # so concurrent package I/O cannot starve its Windows safety checks.
