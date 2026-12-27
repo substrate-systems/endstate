@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -190,6 +191,7 @@ func TestMain(m *testing.M) {
 	// reports an unsupported distribution. Tests that exercise them override
 	// these seams locally.
 	newFlatpakDriverFn = func() (driver.Driver, error) { return nil, errNoFlatpakDriver }
+	flatpakUserAppBirthTime = func(string) (time.Time, bool) { return time.Time{}, false }
 	newHostPackagesFn = func() hostPackages { return unavailableHostPackages{} }
 	// A snap or a system-wide Nix program of the test machine is not part of a test.
 	hostRoot = filepath.Join(os.Getenv("ENDSTATE_ROOT"), "no-host-root")

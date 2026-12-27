@@ -51,6 +51,7 @@ var setupLists = map[string]struct {
 	"sourceInventorySections":  {rows: 20_000, field: "sourceInventorySections{key}", refused: true},
 	"settings":                 {rows: 20_000, field: "settings[].id"},
 	"leftOut":                  {rows: 20_000, field: "leftOut[].ref"},
+	"unreadSources":            {rows: 20_000, field: "unreadSources[]"},
 	"leftOut[].also":           {rows: 20_000, field: "leftOut[].also[].ref"},
 	"waitingApps":              {rows: 20_000, field: "waitingApps[].mayBe.ref"},
 	"waitingApps[].mayBe.also": {rows: 20_000, field: "waitingApps[].mayBe.also[].ref"},

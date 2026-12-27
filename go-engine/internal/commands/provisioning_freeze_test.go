@@ -366,6 +366,26 @@ func TestApplyNativeFreezeSurvivesSourceChange(t *testing.T) {
 	}
 }
 
+// After its switch Nix still reads the new profile and its outputs. A run that ends there can be undone.
+func TestNixRecordsItsSwitchBeforeItReadsTheProfileBack(t *testing.T) {
+	f := newNativeFreezeFixture(t)
+	f.nullAlpha = true // only a read after the switch gives the path of its output
+	mf, flags := freezeManifest(t)
+	atFirstRead := ""
+	f.backend.Run = func(args ...string) ([]byte, []byte, int, error) {
+		if f.additions == 1 && atFirstRead == "" {
+			atFirstRead = args[0] + ": " + history(t)
+		}
+		return f.run(args...)
+	}
+	if _, failure := runApplyRealizer(flags, mf, f.backend, noopEmitter(), "freeze", nil, nil, nil, nil, nil); failure != nil {
+		t.Fatal(failure)
+	}
+	if want := "build: 1 nix +path:/changing-source#renamedAttribute^dev +otherAttribute partial"; atFirstRead != want {
+		t.Errorf("history at the first read = %q, want %q", atFirstRead, want)
+	}
+}
+
 func TestApplyNativeFreezeRecordsPackagesAfterActivationFailure(t *testing.T) {
 	f := newNativeFreezeFixture(t)
 	mf, flags := freezeManifest(t)

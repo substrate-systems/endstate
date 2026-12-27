@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
@@ -56,8 +55,14 @@ func TestARunThatCannotWriteItsHistorySaysSo(t *testing.T) {
 		t.Fatalf("a package driver gives a warning, not %+v", envErr)
 	}
 	run := result.(*ApplyResult)
-	if !slices.ContainsFunc(run.Warnings, func(w CommandWarning) bool { return w.Code == WarningHistoryNotWritten }) || run.Summary.Failed != 0 {
-		t.Errorf("no warning: %+v", run)
+	warnings := 0 // the run tries it for each app, and says so once
+	for _, w := range run.Warnings {
+		if w.Code == WarningHistoryNotWritten {
+			warnings++
+		}
+	}
+	if warnings != 1 || run.Summary.Failed != 0 {
+		t.Errorf("%d warnings: %+v", warnings, run)
 	}
 	if text := Text(run, false); strings.Contains(text, "endstate rollback") || !strings.Contains(text, "remove them yourself: Example.Tool (tool), Example.Other (other)") {
 		t.Errorf("the undo of a run without history:\n%s", text)

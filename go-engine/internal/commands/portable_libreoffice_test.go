@@ -466,7 +466,7 @@ func TestOnlyLibreOfficeIsSaidToDropAValue(t *testing.T) {
 				}
 			}
 		}
-		if said != 22 {
+		if said != 43 {
 			t.Errorf("%s: %d preferences of LibreOffice", platform, said)
 		}
 	}
