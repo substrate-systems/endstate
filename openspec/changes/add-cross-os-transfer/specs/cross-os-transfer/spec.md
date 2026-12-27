@@ -21,7 +21,7 @@ On Windows a single unambiguous Winget identity MAY supply the target, and witho
 - **THEN** resolution SHALL match the module through that identity only
 
 #### Scenario: An app without package identity
-- **WHEN** an app has no package ref (found only in the Windows uninstall list)
+- **WHEN** an app has no package ref (found only in the Windows uninstall list) and the host is Linux or macOS
 - **THEN** apply SHALL report it `skipped` with reason `no_package_identity`
 
 #### Scenario: A lossy app carries the module's note

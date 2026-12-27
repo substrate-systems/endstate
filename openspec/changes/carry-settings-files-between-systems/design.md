@@ -65,8 +65,10 @@ It learns two more pairs, and preferences get them too:
 function. So the module of an app that is no Flatpak writes `${xdg.config}/bat` and
 not `~/.config/bat`. A path that starts with `~` is for an app that does not ask for
 `XDG_CONFIG_HOME`, by its source. Starship, Joplin and the libraries of OpenSCAD are
-examples. A test over the catalogue lists the few modules whose place may start with
-`~/.config/` or `~/.local/share/`, each with its reason.
+examples. A single preference has the same two spellings: `.config/x` follows
+`XDG_CONFIG_HOME`, and `~/.config/x` does not. A test over the catalogue lists the few modules
+whose place may start with `~/.config/` or `~/.local/share/`, each with its reason, and
+refuses a module whose files and preferences differ in this.
 
 **Validation refuses `across`:**
 
@@ -111,7 +113,8 @@ So the run starts the app once in an empty home and lists the files that the app
 the declared places. When there is none, the first start replaces nothing. When there are
 some, one of two things has to show that the app keeps a file that is there: a run with
 files of exactly these names before the first start, or the maker's source. LibreOffice
-replaces such files, so its files stay (`modules.md`).
+replaces such files. The engine knows the sign of its first start, so its files wait for that
+start and then come (`modules.md`).
 
 **What the run is.** It installs the app as the module does, puts an invented file at
 the declared place, starts the app and ends it. It does this twice: with the file there

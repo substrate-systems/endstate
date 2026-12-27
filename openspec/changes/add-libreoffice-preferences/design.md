@@ -136,9 +136,29 @@ engine and a review.
 LibreOffice writes from memory, so validation requires
 `portableSettingsRequireAppClosed`. The process is `soffice.bin` on both systems.
 
+### Preferences that came later
+
+Spelling, grammar, the single formatting marks of Writer, word completion,
+automatic numbering, more of AutoCorrect, and pasting, references, grid lines and
+zero values of Calc came on 27 December 2026. Each is in the [schema](https://github.com/LibreOffice/core/blob/libreoffice-26.8.4.1/officecfg/registry/schema/org/openoffice/Office)
+of 7.6 and of 26.8, a page of the options shows it, and its reader has no branch
+for a system:
+[acorrcfg.cxx](https://github.com/LibreOffice/core/blob/libreoffice-26.8.4.1/editeng/source/misc/acorrcfg.cxx),
+[lingucfg.cxx](https://github.com/LibreOffice/core/blob/libreoffice-26.8.4.1/unotools/source/config/lingucfg.cxx),
+[usrpref.cxx](https://github.com/LibreOffice/core/blob/libreoffice-26.8.4.1/sw/source/uibase/config/usrpref.cxx),
+[inputopt.cxx](https://github.com/LibreOffice/core/blob/libreoffice-26.8.4.1/sc/source/core/tool/inputopt.cxx) and
+[viewopti.cxx](https://github.com/LibreOffice/core/blob/libreoffice-26.8.4.1/sc/source/core/tool/viewopti.cxx).
+The text boundaries of Writer stay out, because 24.8 does not know them.
+
 ### Preferences that stay behind
 
-`Misc/Appearance` exists in 24.2 only. The icon theme depends on the installed
+The default file format, the icon theme, the fonts and the list of the chosen
+dictionaries are texts or lists, and the format reads neither. A person sets them again.
+
+The light or dark appearance has two places. Up to 24.8 it is
+`Common/Misc/ApplicationAppearance`, and from 25.2 on
+`Common/Appearance/ApplicationAppearance`. A preference has one place, so a value
+would be lost between the two. A person sets it again. The icon theme depends on the installed
 themes and the desktop. The measurement unit has no default and depends on the
 locale. User data, paths, printers, fonts, recent files, security and macros are
 out of scope.
