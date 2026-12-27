@@ -15,7 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [linux, windows, darwin]
+        target: [linux, darwin]
+        arch: [amd64, arm64]
+        include:
+          - target: windows
+            arch: amd64
     defaults:
       run:
         working-directory: go-engine
@@ -34,5 +38,6 @@ jobs:
       - name: Check for reachable Go vulnerabilities
         env:
           GOOS: ${{ matrix.target }}
+          GOARCH: ${{ matrix.arch }}
           CGO_ENABLED: '0'
         run: govulncheck ./...
