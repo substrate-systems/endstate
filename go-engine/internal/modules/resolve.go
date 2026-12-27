@@ -199,7 +199,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			out.Apps = append(out.Apps, app)
 			continue
 		}
-		if app.Manual != nil {
+		if app.ByHand() {
 			out.Apps = append(out.Apps, app)
 			continue
 		}

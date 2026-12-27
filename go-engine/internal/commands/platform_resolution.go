@@ -94,7 +94,7 @@ func needsHostResolution(mf *manifest.Manifest, goos string) bool {
 		return true
 	}
 	for _, app := range mf.Apps {
-		if app.Manual == nil && strings.TrimSpace(app.Refs[goos]) == "" {
+		if !app.ByHand() && strings.TrimSpace(app.Refs[goos]) == "" {
 			return true
 		}
 	}
@@ -146,7 +146,7 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 func holdsForeignPackages(mf *manifest.Manifest, goos string) bool {
 	hostApps := false
 	for _, app := range mf.Apps {
-		if app.Manual != nil {
+		if app.ByHand() {
 			continue
 		}
 		if strings.TrimSpace(app.Refs[goos]) != "" {

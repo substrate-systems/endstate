@@ -5,7 +5,6 @@ package commands
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -63,7 +62,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	presentCount, skippedRealizer, uncheckedCount := 0, 0, 0
 	for _, e := range entries {
 		if e.isManual {
-			a, envErr := planManualApp(e.app, e.name, flags.DryRun, emitter)
+			a, envErr := planManualApp(e.app, e.name, flags, emitter)
 			if envErr != nil {
 				return nil, envErr
 			}
@@ -129,12 +128,12 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		if !e.isManual {
 			continue
 		}
-		if actions[i].Status == "present" {
+		switch finishManualApp(&actions[i], &entries[i].app, e.name, runID, emitter) {
+		case driver.StatusPresent, driver.StatusInstalled:
 			successCount++
-		} else {
-			actions[i].Status = "skipped"
-			actions[i].Reason = "manual_required"
-			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[i].Message, e.name)
+		case driver.StatusFailed:
+			failedCount++
+		default:
 			skippedCount++
 		}
 	}
@@ -170,20 +169,21 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 
 	// --- Phase 3: Verify ---
 	emitter.EmitPhase("verify")
-	verifyPass, verifyFail := 0, 0
+	verifyPass, verifyFail, verifySkipped := 0, 0, len(unsupportedActions)
 	for _, e := range entries {
 		if !e.isManual {
 			continue
 		}
-		expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
-		if verifyPathErr != nil {
-			return finish(validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr))
+		item, verifyErr := verifyManualApp(e.app, e.name, emitter)
+		if verifyErr != nil {
+			return finish(verifyErr)
 		}
-		if exists {
-			emitter.EmitItem(e.app.ID, "manual", "present", "", fmt.Sprintf("Verified at %s", expanded), e.name)
+		switch item.Status {
+		case "pass":
 			verifyPass++
-		} else {
-			emitter.EmitItem(e.app.ID, "manual", "failed", "missing", fmt.Sprintf("Missing at %s", expanded), e.name)
+		case "skip":
+			verifySkipped++
+		default:
 			verifyFail++
 		}
 	}
@@ -191,7 +191,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	verifyPass += brewPass
 	verifyFail += brewVerifyFail
 	verifyUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
-	verifySkipped := brewVerifySkip + len(unsupportedActions)
+	verifySkipped += brewVerifySkip
 	emitter.EmitSummary("verify", verifyPass+verifyFail+verifySkipped, verifyPass, verifySkipped, verifyFail)
 
 	return finish(nil)

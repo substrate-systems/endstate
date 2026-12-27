@@ -112,7 +112,7 @@ func runApplyDriverLanes(
 		}
 		entry := packageAppPlan{route: route}
 		if route.isManual {
-			action, envErr := planManualApp(app, app.DisplayName, flags.DryRun, emitter)
+			action, envErr := planManualApp(app, app.DisplayName, flags, emitter)
 			if envErr != nil {
 				return nil, envErr
 			}
@@ -258,12 +258,12 @@ func runApplyDriverLanes(
 		for i, entry := range planEntries {
 			route := entry.route
 			if route.isManual {
-				if entry.action.Status == driver.StatusPresent {
+				switch finishManualApp(&finalActions[i], &route.app, route.app.DisplayName, runID, emitter) {
+				case driver.StatusPresent, driver.StatusInstalled:
 					successCount++
-				} else {
-					finalActions[i].Status = driver.StatusSkipped
-					finalActions[i].Reason = "manual_required"
-					emitter.EmitItem(entry.route.app.ID, "manual", driver.StatusSkipped, "manual_required", finalActions[i].Message, entry.route.app.DisplayName)
+				case driver.StatusFailed:
+					failedCount++
+				default:
 					skippedCount++
 				}
 				continue
@@ -389,15 +389,19 @@ func runApplyDriverLanes(
 		for i, entry := range planEntries {
 			route := entry.route
 			if route.isManual {
-				expanded, exists, verifyPathErr := checkVerifyPathWithValidation(route.app.Manual.VerifyPath, currentValidationMode)
-				if verifyPathErr != nil {
-					return finish(), validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+				item, verifyErr := verifyManualApp(route.app, route.app.DisplayName, emitter)
+				if verifyErr != nil {
+					return finish(), verifyErr
 				}
-				if exists {
-					emitter.EmitItem(route.app.ID, "manual", driver.StatusPresent, "", fmt.Sprintf("Verified at %s", expanded), route.app.DisplayName)
+				switch item.Status {
+				case "pass":
 					verifyPass++
-				} else {
-					emitter.EmitItem(route.app.ID, "manual", driver.StatusFailed, driver.ReasonMissing, fmt.Sprintf("Missing at %s", expanded), route.app.DisplayName)
+				case "skip":
+					verifySkip++
+				default:
+					if finalActions[i].Status == driver.StatusInstalled {
+						finalActions[i].notFound()
+					}
 					verifyFail++
 				}
 				continue

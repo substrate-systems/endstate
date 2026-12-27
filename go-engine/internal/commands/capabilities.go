@@ -157,7 +157,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"apply": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--choices", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--links", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
 			},
 			"verify": {
 				Supported: true,
@@ -206,6 +206,10 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			"saves": {
 				Supported: runtime.GOOS != "darwin",
 				Flags:     []string{"--from", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
+			},
+			"links": {
+				Supported: runtime.GOOS == "windows",
+				Flags:     []string{"--confirm", "--json"},
 			},
 			"profile": {
 				Supported: true,

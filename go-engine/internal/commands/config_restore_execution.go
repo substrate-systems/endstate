@@ -1256,8 +1256,8 @@ func homeModulePlaces(sets map[int]bool, prepared []preparedConfigRestoreExecuti
 }
 
 // applyUnifiedConcreteConfigRestoreCollisions blocks every owner whose targets meet
-// those of another owner, of an interrupted restore that recovery set aside, or of a
-// desktop value that recovery kept. An entry without a module never blocks a module.
+// those of another owner, of an interrupted restore that recovery set aside, of a
+// desktop value that recovery kept, or of an app from a link. An entry without a module never blocks a module.
 func applyUnifiedConcreteConfigRestoreCollisions(
 	plan *planner.ConfigPlan,
 	prepared []preparedConfigRestoreExecution,
@@ -1335,6 +1335,11 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	}
 	for _, action := range kept {
 		hold(action, configRestoreBlock{reason: planner.ReasonSettingConflict, kept: action.Target})
+	}
+	for _, place := range linkedAppPlaces() {
+		for _, holds := range heldFileClaims(place, false) {
+			heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: holds.claim, kind: "held", block: linkedAppBlock(place)})
+		}
 	}
 	homeClaims, homeErr := homeManagerConfigRestoreClaims(append(slices.Clone(claims), heldClaims...), options)
 	if homeErr != nil {
@@ -1757,7 +1762,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 					Status: "failed", Error: block.text(), RestoreType: descriptor.RestoreType,
 					TargetExistedBefore: descriptor.TargetExisted, Label: descriptor.Label,
 				}
-				if block.reason == planner.ReasonTargetCollision {
+				if block.reason == planner.ReasonTargetCollision || block.reason == planner.ReasonLinkedAppProtected {
 					result.Reason = block.reason.String() // nothing tried to write it, so it is no restore_failed
 				}
 				ordinary = append(ordinary, result)

@@ -276,6 +276,14 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		}()
 	}
 
+	if unfinished := lookAtLinks(mf.Apps, hostOSFn(), linksHere); unfinished != nil {
+		defer func() {
+			if envErr == nil {
+				appendCommandWarnings(result, unfinished)
+			}
+		}()
+	}
+
 	// --- 2a. Realizer path (whole-set, e.g. Nix on linux/darwin) ---
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to
 	// the winget driver plan below, byte-identical to prior behavior.

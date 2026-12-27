@@ -5,7 +5,7 @@ on:
       run:
         description: What to try
         type: choice
-        options: [transfer, windows-updates, jetbrains-first-start]
+        options: [transfer, windows-updates, jetbrains-first-start, links-on-windows]
         default: transfer
   schedule:
     - cron: '17 5 * * 0'
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   source:
-    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
+    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'links-on-windows'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
-    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
+    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'links-on-windows'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -183,3 +183,16 @@ jobs:
           name: jetbrains-first-start
           path: ${{ runner.temp }}/evidence
           retention-days: 14
+
+  # Only by hand, and no required check. It is in this file because GitHub starts a workflow by hand on a
+  # branch only when the default branch has its file. See docs/testing/links-on-windows.md.
+  links-on-windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'links-on-windows'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *setup
+      - name: Install apps from links on this Windows, and check signatures
+        shell: pwsh
+        run: ./scripts/smoke/links-on-windows.ps1

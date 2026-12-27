@@ -102,7 +102,7 @@ func (p *page) fileWord() {
 }
 
 func (f ApplyFlags) command(goos string) *nextCommand {
-	return newCommand(goos, "apply").with("--manifest", f.Manifest).with("--choices", f.Choices).with("--only", f.Only).
+	return newCommand(goos, "apply").with("--manifest", f.Manifest).with("--choices", f.Choices).with("--links", f.Links).with("--only", f.Only).
 		on("--enable-restore", f.EnableRestore).with("--restore-filter", f.RestoreFilter).with("--restore-target", f.RestoreTargets...).with("--export", f.Export).
 		on("--prune", f.Prune).on("--repin", f.Repin).on("--confirm", f.Confirm).
 		on("--bootstrap-backends", f.BootstrapBackends).on("--no-bootstrap", f.NoBootstrap).
@@ -227,7 +227,18 @@ type lostHistory struct {
 	removed bool            // what --prune removed
 }
 
-func historyKey(a ApplyAction) string { return a.Driver + "\x00" + derefRef(a.Ref) }
+func historyKey(a ApplyAction) string {
+	backend, ref := a.inHistory()
+	return backend + "\x00" + ref
+}
+
+// inHistory gives the backend and the ref with which the history names the app.
+func (a ApplyAction) inHistory() (backend, ref string) {
+	if a.Link != nil {
+		return linksBackend, a.ID
+	}
+	return a.Driver, derefRef(a.Ref)
+}
 
 // added says that the run brought the app. An app that was there and changed its version stays.
 func (a ApplyAction) added() bool {
@@ -242,8 +253,9 @@ func (r *ApplyResult) compareWithHistory(run string) {
 		all = nil
 	}
 	recorded := func(a ApplyAction) bool {
+		backend, ref := a.inHistory()
 		return slices.ContainsFunc(all, func(g *provision.Generation) bool {
-			return g.RunID == run && (a.Driver == "" || a.Driver == g.Backend) && slices.Contains(g.AddedRefs, derefRef(a.Ref))
+			return g.RunID == run && (backend == "" || backend == g.Backend) && slices.Contains(g.AddedRefs, ref)
 		})
 	}
 	for _, a := range r.Actions {

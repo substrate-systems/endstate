@@ -58,6 +58,9 @@ func checkVerifyPathWithValidation(verifyPath string, context *validationmode.Co
 // the path leads to a network share, because a look contacts the server. Behind a link that
 // cannot be followed there is nothing. A validation run confines the path itself.
 func lookForManualApp(verifyPath string, preview bool) (expanded string, exists, onShare bool, err error) {
+	if verifyPath == "" { // an app with a download can have none
+		return "", false, false, nil
+	}
 	if preview && currentValidationMode == nil {
 		expanded = planner.ExpandVerifyPath(verifyPath)
 		if share, err := safepath.LeadsToShare("", modules.WithoutWildcards(expanded)); err != nil || share != "" {
@@ -74,9 +77,14 @@ func networkPathNotCheckedMessage(path string) string {
 
 // planManualApp returns the plan row of a manual app and emits its item event.
 // The run looks at the verify path; a dry run leaves one on a network share.
-func planManualApp(app manifest.App, name string, dryRun bool, emitter *events.Emitter) (ApplyAction, *envelope.Error) {
-	action := ApplyAction{ID: app.ID, Driver: "manual", Name: name, Manual: app.Manual}
-	expanded, exists, onShare, err := lookForManualApp(app.Manual.VerifyPath, dryRun)
+func planManualApp(app manifest.App, name string, flags ApplyFlags, emitter *events.Emitter) (ApplyAction, *envelope.Error) {
+	action := ApplyAction{ID: app.ID, Driver: "manual", Name: name, Manual: app.Manual, Link: app.Link}
+	if app.Link != nil && app.Link.State != manifest.LinkNotSupported {
+		action = flags.planLinkedApp(app, action)
+		emitter.EmitItem(app.ID, "manual", action.Status, action.Reason, action.Message, name)
+		return action, nil
+	}
+	expanded, exists, onShare, err := lookForManualApp(app.VerifyPath(), flags.DryRun)
 	switch {
 	case err != nil:
 		return ApplyAction{}, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
@@ -85,8 +93,10 @@ func planManualApp(app manifest.App, name string, dryRun bool, emitter *events.E
 	case exists:
 		action.Status, action.Reason, action.Message = driver.StatusPresent, driver.ReasonAlreadyInstalled, "Verified at "+expanded
 		action.Manual = nil
+	case app.Link != nil:
+		action.Status, action.Reason, action.Message = "to_install", reasonManualRequired, app.Link.Message+pageOf(app.Link)
 	default:
-		action.Status, action.Reason, action.Message = "to_install", "manual_required", "Not found at "+expanded
+		action.Status, action.Reason, action.Message = "to_install", reasonManualRequired, "Not found at "+expanded
 	}
 	emitter.EmitItem(app.ID, "manual", action.Status, action.Reason, action.Message, name)
 	return action, nil
@@ -105,6 +115,9 @@ func resolveModuleDisplayName(mod *modules.Module) string {
 type ApplyFlags struct {
 	bundleOS *string
 	Choices  string
+	// Links is the file that names the apps from links which the person approved.
+	Links    string
+	approved map[linkApproval]bool // what Links says
 	// Manifest is the path to the .jsonc manifest file.
 	Manifest string
 	// DryRun previews the plan without making any changes.
@@ -452,7 +465,7 @@ func arrivingApps(actions []ApplyAction, afterSetup bool) map[string]bool {
 }
 
 func (a ApplyAction) arrives(afterSetup bool) bool {
-	return a.Status == "to_install" && a.Reason != "manual_required" || afterSetup && a.Reason == "backend_unavailable"
+	return a.Status == "to_install" && a.Reason != reasonManualRequired || afterSetup && a.Reason == "backend_unavailable"
 }
 
 // manifestFile is the manifest whose folder has the files of the setup.
@@ -491,6 +504,7 @@ type ApplyAction struct {
 	Version        string              `json:"version,omitempty"` // installed version (best-effort; backend-provided), or the requested one of a package that is not there
 	RebootRequired bool                `json:"rebootRequired,omitempty"`
 	Manual         *manifest.ManualApp `json:"manual"`
+	Link           *manifest.LinkRow   `json:"link,omitempty"`      // of an app with a download
 	StandsFor      string              `json:"standsFor,omitempty"` // manifest.App.StandsFor of the app of the row
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
@@ -577,6 +591,9 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	}
 
 	// EnableRestore is handled after the install phase (before verify).
+	if flags.approved, envErr = readApprovals(flags.Links); envErr != nil {
+		return nil, envErr
+	}
 
 	// ----------------------------------------------------------------
 	// Phase 1: Plan
@@ -717,6 +734,12 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Choices, flags.DryRun)
 	if choiceErr != nil {
 		return nil, choiceErr
+	}
+	if ended := flags.recoverLinks(hostOSFn(), runID); len(ended) > 0 {
+		notes.add(ended...)
+		lookAtLinks(mf.Apps, hostOSFn(), linksHere) // and what is still unfinished is said already
+	} else {
+		notes.add(lookAtLinks(mf.Apps, hostOSFn(), linksHere)...)
 	}
 	if flags.DryRun {
 		configRuntime.installs = mf.Apps

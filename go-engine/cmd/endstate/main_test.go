@@ -949,7 +949,7 @@ func TestACommandThatWritesAndHasNoDryRunRefusesIt(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"capture"}, {"capture", "--out", filepath.Join(t.TempDir(), "example.endstate")}, {"import", "--from", "unigetui"}, {"bootstrap"},
-		{"backup", "logout"}, {"account", "delete", "--confirm"}, {"schedule", "disable"},
+		{"backup", "logout"}, {"account", "delete", "--confirm"}, {"schedule", "disable"}, {"links", "remove", "1"},
 	} {
 		for _, flag := range []string{"--dry-run", "--dry-run=true"} {
 			line := append(slices.Clone(args), flag)
@@ -970,7 +970,7 @@ func TestACommandThatWritesAndHasNoDryRunRefusesIt(t *testing.T) {
 		t.Fatal(eerr)
 	}
 	for command, supported := range data.(commands.CapabilitiesData).Commands {
-		writes := slices.Contains([]string{"capture", "import", "bootstrap", "backup", "account", "schedule"}, command)
+		writes := slices.Contains([]string{"capture", "import", "bootstrap", "backup", "account", "schedule", "links"}, command)
 		if refused := unusableFlag(parseArgs([]string{command, "--dry-run"})) != ""; refused != writes || refused && slices.Contains(supported.Flags, "--dry-run") {
 			t.Errorf("%s --dry-run: refused %v, want %v", command, refused, writes)
 		}
@@ -981,7 +981,7 @@ func TestACommandThatWritesAndHasNoDryRunRefusesIt(t *testing.T) {
 // without it.
 func TestAnOptionTakesItsValueAfterAnEqualsSign(t *testing.T) {
 	for _, flag := range []string{
-		"--choices", "--driver", "--interval", "--time", "--root", "--state-root", "--events", "--manifest", "--bundle", "--out", "--name",
+		"--choices", "--links", "--driver", "--interval", "--time", "--root", "--state-root", "--events", "--manifest", "--bundle", "--out", "--name",
 		"--profile", "--last", "--run-id", "--export", "--restore-target", "--from", "--path", "--email", "--token", "--backup-id",
 		"--artifact-sha256", "--version-id", "--to", "--save-recovery-to",
 	} {
@@ -1611,6 +1611,30 @@ func TestSavesReachesTheCommand(t *testing.T) {
 	}
 	if !strings.Contains(usageText, "\n  saves ") || !strings.HasPrefix(commandUsage("saves"), "Usage: endstate saves <subcommand>") {
 		t.Error("the help does not name the command")
+	}
+}
+
+func TestLinksGetsTheNumberAndTheConfirmation(t *testing.T) {
+	orig := runLinksFn
+	defer func() { runLinksFn = orig }()
+	var got []commands.LinksFlags
+	runLinksFn = func(flags commands.LinksFlags) (interface{}, *envelope.Error) {
+		got = append(got, flags)
+		return &commands.LinksResult{}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	for _, args := range [][]string{{"links", "--json"}, {"links", "remove", "3"}, {"links", "--confirm", "remove", "3"}, {"links", "forget", "3"}} {
+		if code := runCLI(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%q: exit code %d, stderr %q", args, code, stderr.String())
+		}
+	}
+	remove := []string{"remove", "3"}
+	want := []commands.LinksFlags{{}, {Args: remove}, {Args: remove, Confirm: true}, {Args: []string{"forget", "3"}}}
+	if !reflect.DeepEqual(got, want) || !strings.Contains(stdout.String(), `"command":"links"`) {
+		t.Errorf("flags = %+v, answer %s", got, stdout.String())
+	}
+	if code := runCLI([]string{"links", "remove", "3", "--confrim"}, &stdout, &stderr); code != 1 || len(got) != len(want) {
+		t.Error("a misspelt option reached the command")
 	}
 }
 
