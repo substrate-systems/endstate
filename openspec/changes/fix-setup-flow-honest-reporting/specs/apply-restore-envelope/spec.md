@@ -2,7 +2,7 @@
 
 ### Requirement: JSON Envelope Restore Extensions and Journal
 
-The apply command SHALL extend its JSON envelope with `restoreItems[]` whenever the manifest carries config payloads, whether or not restore is enabled, and SHALL write a restore journal for revert support when restore is enabled.
+The apply command SHALL extend its JSON envelope with `restoreItems[]` whenever the manifest carries config payloads, whether or not restore is enabled, and SHALL write a restore journal for revert support when a restore changed a target.
 
 The app-result array in the apply envelope is named `actions[]`, matching `docs/contracts/cli-json-contract.md` and the engine's `ApplyResult`. Earlier wording in this spec referred to it as `items[]`; `items[]` is the `generations` command's field and has never existed on the apply envelope.
 

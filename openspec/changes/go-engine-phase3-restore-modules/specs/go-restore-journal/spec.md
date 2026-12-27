@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Restore journal is written after non-dry-run restore
-The Go engine SHALL write a restore journal file at logs/restore-journal-<runId>.json after every non-dry-run restore. The journal SHALL be written even if some restore steps fail. The journal SHALL include: runId, timestamp, manifestPath, manifestDir, exportRoot (nullable), and an entries array. Each entry SHALL include: resolvedSourcePath, targetPath, targetExistedBefore, backupRequested, backupCreated, backupPath (nullable), action, and error (nullable). The journal SHALL use atomic write (temp file + rename).
+The Go engine SHALL write a restore journal file at logs/restore-journal-<runId>.json after every non-dry-run restore that changed a target. The journal SHALL be written even if some restore steps fail. The journal SHALL include: runId, timestamp, manifestPath, manifestDir, exportRoot (nullable), and an entries array. Each entry SHALL include: resolvedSourcePath, targetPath, targetExistedBefore, backupRequested, backupCreated, backupPath (nullable), action, and error (nullable). The journal SHALL use atomic write (temp file + rename).
 
 #### Scenario: Journal written after successful restore
 - **WHEN** a non-dry-run restore completes successfully

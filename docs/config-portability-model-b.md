@@ -86,7 +86,7 @@ Safety: before the revert replaces or deletes a target, it copies the target as 
 
 ## Restore Journaling
 
-Every non-dry-run restore writes a journal to `./logs/restore-journal-<RunId>.json`:
+Every non-dry-run restore that changes a target writes a journal to `./logs/restore-journal-<RunId>.json`:
 
 ```json
 {
