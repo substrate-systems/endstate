@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "inventory": {
-    "moduleCount": 399,
-    "scenarioCount": 411,
-    "sha256": "33479d5951dd5b9f01854faeea851df05492546258e49497a08793fef8f36331",
+    "moduleCount": 403,
+    "scenarioCount": 416,
+    "sha256": "690430acb5dfe42c9b2290e65ce713f7b503d68d9dd0ca4a7ebd4ead30de9363",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -64,6 +64,16 @@
         "moduleId": "apps.anki",
         "scenarioId": "install-v1",
         "kind": "install-contract"
+      },
+      {
+        "moduleId": "apps.antidupl",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.antigravity-ide",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.anydesk",
@@ -466,6 +476,11 @@
         "kind": "install-contract"
       },
       {
+        "moduleId": "apps.equalizer-apo",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      {
         "moduleId": "apps.espanso",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -606,6 +621,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.ghidra",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      {
         "moduleId": "apps.ghostty",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -617,8 +637,13 @@
       },
       {
         "moduleId": "apps.gimp-3",
-        "scenarioId": "install-v1",
-        "kind": "install-contract"
+        "scenarioId": "generation-brushes-g1-e95962bd420e",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.gimp-3",
+        "scenarioId": "generation-palettes-g1-ebf23fd3a1a7",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.git",
@@ -667,8 +692,8 @@
       },
       {
         "moduleId": "apps.google-antigravity",
-        "scenarioId": "install-v1",
-        "kind": "install-contract"
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.google-chrome",
@@ -3207,22 +3232,6 @@
         "kind": "config-roundtrip-v1"
       },
       "reason": "apps.gimp becomes the settings of the folder 2.10 alone, on each system. With settings for each platform the module has a declared capture contract, which replaces the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.gimp-3",
-        "scenarioId": "install-v1",
-        "kind": "install-contract"
-      },
-      "reason": "apps.gimp-3 finds the settings folder of each GIMP 3 version and saves it with a config set. A config-generation-v2 scenario replaces the install contract."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.google-antigravity",
-        "scenarioId": "install-v1",
-        "kind": "install-contract"
-      },
-      "reason": "apps.google-antigravity saves the rules, custom agents and skills that a person writes for the agents. With capture entries the module needs a config round trip, which replaces the install contract."
     },
     {
       "identity": {

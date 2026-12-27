@@ -17,6 +17,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -318,8 +319,12 @@ func compileV2FixtureAt(repoRoot string, mod *modules.Module, scenario validatio
 		if shape.Kind == fixtureKindFile && (isV2InstanceRoot(capture.Source) || isV2InstanceRoot(restore.Target)) {
 			return unsupported(shape.CaptureCoordinate, "instance-root capture must declare a directory tree")
 		}
-		if shape.Kind == fixtureKindDirectory && !withinV2InstanceRoot(capture.Source) {
-			return unsupported(shape.CaptureCoordinate, "directory tree fixture must be anchored by the production instance root")
+		if shape.Kind == fixtureKindDirectory {
+			usesCoordinate := source.SourceSchemaVersion == 3 && detector.Type == "path" &&
+				config.IsEngineCoordinatePath(capture.Source) && config.IsEngineCoordinatePath(restore.Target)
+			if !withinV2InstanceRoot(capture.Source) && !usesCoordinate {
+				return unsupported(shape.CaptureCoordinate, "directory tree fixture must be anchored by the production instance root")
+			}
 		}
 		entry := v2CompiledEntry{Shape: shape, Capture: capture, Restore: restore}
 		captureSet := stringSet(generation.Capture.ExcludeGlobs)
@@ -482,6 +487,9 @@ func v2PathValidationWitnessed(shape v2FixtureEntry, root string, validation mod
 			return false
 		}
 		return validation.Type == "json-parse" && shape.Format == v2FormatJSON || validation.Type == "ini-parse" && shape.Format == v2FormatINI || validation.Type == "file-exists" && shape.Format == v2FormatFile
+	}
+	if validation.Type == "directory-exists" {
+		return path == destination
 	}
 	for _, member := range shape.Members {
 		if path != strings.TrimSuffix(destination, "/")+"/"+filepath.ToSlash(member.Path) {

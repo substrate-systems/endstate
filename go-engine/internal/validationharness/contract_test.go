@@ -213,8 +213,8 @@ func TestTrackedSchemaV1NonCopyFixturePartition(t *testing.T) {
 			registryFailures++
 		}
 	}
-	if len(mergeIDs) != 9 || mergeTargets != 10 || copyTargets != 6 || registryFailures != 28 {
-		t.Fatalf("non-copy partition = %d modules, %d merge + %d copy targets, %d registry; want 9, 10, 6, 28", len(mergeIDs), mergeTargets, copyTargets, registryFailures)
+	if len(mergeIDs) != 9 || mergeTargets != 10 || copyTargets != 6 || registryFailures != 29 {
+		t.Fatalf("non-copy partition = %d modules, %d merge + %d copy targets, %d registry; want 9, 10, 6, 29", len(mergeIDs), mergeTargets, copyTargets, registryFailures)
 	}
 }
 

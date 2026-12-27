@@ -124,6 +124,10 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 		if err != nil {
 			return bad(entry.Shape.RestoreCoordinate, "restore target did not resolve inside detector authority")
 		}
+		if entry.Shape.Kind == fixtureKindDirectory &&
+			(!fixtureContained(instance.Root, source) || !fixtureContained(targetInstance.Root, target)) {
+			return bad(entry.Shape.CaptureCoordinate, "directory fixture is outside the detected instance")
+		}
 		if compiled.Migration == nil && filepath.Clean(target) != filepath.Clean(source) {
 			return bad(entry.Shape.RestoreCoordinate, "direct capture/restore targets did not resolve identically")
 		}
@@ -275,9 +279,14 @@ func discoverV2FixtureInstances(context *validationmode.Context, mod *modules.Mo
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return bad("instanceLocator", "materialize detector root")
 	}
-	instances, err := modules.DiscoverInstances(mod, nil, modules.DiscoveryOptions{Glob: func(_ string) ([]string, error) {
-		return context.GlobSandboxPattern(pattern)
-	}})
+	instances, err := modules.DiscoverInstances(mod, nil, modules.DiscoveryOptions{
+		Glob: func(_ string) ([]string, error) {
+			return context.GlobSandboxPattern(pattern)
+		},
+		ResolveHostPath: func(authored string) (string, error) {
+			return context.ResolveHostPattern(authored, validationmode.HostPathPolicy{AllowRoot: true})
+		},
+	})
 	if err != nil {
 		return bad("detector", "production path detector rejected fixture root")
 	}
