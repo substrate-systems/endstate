@@ -46,7 +46,7 @@ Source provenance comes from the bundle and remains immutable. Target discovery,
 
 Every result preserves a portable, non-secret `sourceInstance` and a non-null `targetCandidates[]` containing portable target identity and version evidence. Host-local target roots and locators remain internal engine data. The engine authors `label`, `message`, nullable `remediation`, and all technical detail; GUI consumers render those values verbatim and never reconstruct them from application versions, candidates, module rules, or bundle data. The one exception is the summary line for rows that need no decision, defined in `gui-integration-contract.md`, "Locked Default Labels".
 
-Stable per-set reasons include compatibility causes plus `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `home_files_would_be_removed`, `desktop_change_refused`, `setting_conflict`, `app_running`, `process_observation_failed`, and `already_up_to_date`. A missing reason or remediation is serialized as `null`.
+Stable per-set reasons include compatibility causes plus `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `home_files_would_be_removed`, `desktop_change_refused`, `setting_conflict`, `linked_app_protected`, `app_running`, `process_observation_failed`, and `already_up_to_date`. A missing reason or remediation is serialized as `null`.
 
 Preflight rejects selected config sets whose concrete target paths are equal or overlap by parent/child containment, and rejects multiple captured sets competing for one target instance/config set. Neither colliding set mutates its target.
 
@@ -59,6 +59,13 @@ stays in the setup. `--restore-filter _manifest` restores it, with every other e
 that can write over the settings of a module. What the run refuses to restore of a module, such as a file
 that is too large or missing, holds back no entry. Two modules that meet stop each other as before, and so do
 two entries that name no module.
+
+On Windows no restore writes into an app from a link, because the engine trusts what it checked. A target
+is left out when it is the folder `%LOCALAPPDATA%\Programs\Endstate Apps`, an entry in the start menu that
+Endstate made for one of these apps, or `links.json` in the state folder, and also when it is in one of them
+or around it. When `links.json` cannot be read, no restore writes into the programs of the start menu. The
+config set is `skipped`, and an entry that names no module is `failed`, both with the reason
+`linked_app_protected`. A warning names the target of the entry. The app itself installs. This holds before the first such app too.
 
 The engine joins flat Home Manager placements and direct targets in that same
 collision check. It compares lexical paths and resolved ancestor aliases before
@@ -221,7 +228,7 @@ Each restore entry emits a result with:
 | `source` | string | Source of the entry. For an archive it is the path as the setup has it, for a manifest file the path on this computer. A file of a saved set has the path below the `payloadRoot` of the set, or that root when a migration made the file |
 | `target` | string | Target path on system |
 | `status` | string | `restored`, `skipped_up_to_date`, `skipped_missing_source`, or `failed`. `cli-json-contract.md` defines each meaning under "Restore item status meanings". |
-| `reason` | string | Optional. `target_collision` for a `failed` entry that names no module and met a place that another part of the setup writes. In a dry run only: `network_path_not_checked` when the source leads to a network share or the target names one, where a dry run does not look |
+| `reason` | string | Optional. `target_collision` for a `failed` entry that names no module and met a place that another part of the setup writes, `linked_app_protected` for one that would change an app from a link. In a dry run only: `network_path_not_checked` when the source leads to a network share or the target names one, where a dry run does not look |
 | `targetExistedBefore` | boolean | Whether target existed before restore |
 | `backupCreated` | boolean | Whether a backup was created |
 | `backupPath` | string or null | Backup location if created |

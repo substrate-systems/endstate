@@ -81,7 +81,7 @@ A command refuses an option that the engine does not know, such as a misspelt `-
 
 `apply`, `capture`, `rebuild`, `restore`, `revert` and `export-config` also refuse `--only`, `--exclude` and `--restore-filter` where the command does not limit itself by them (`capture --restore-filter` is ignored). Every other option that the engine knows, but this command does not have, is ignored, except for those named below.
 
-`--dry-run` is refused with the same error by every command that writes and has no dry run: `capture`, `import`, `bootstrap`, `backup`, `account` and `schedule`. For the last three this holds for every subcommand. Commands that only read ignore it.
+`--dry-run` is refused with the same error by every command that writes and has no dry run: `capture`, `import`, `bootstrap`, `backup`, `account`, `schedule` and `links`. For the last four this holds for every subcommand. Commands that only read ignore it.
 
 `--target` belongs to `plan` alone. Every other command refuses it with the same error, because its answer would be about this computer.
 
@@ -132,7 +132,8 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `GENERATION_NOT_FOUND` | The `rollback --to <n>` target generation does not exist, or records no backend-native rollback anchor. Additive in schema 1.x. |
 | `ROLLBACK_FAILED` | The backend rollback failed (non-systemic). Raw backend text is confined to `error.detail`. Additive in schema 1.x. |
 | `CONVERGENCE_UNSUPPORTED` | `apply --prune` was requested on package-driver lanes that cannot safely remove installed-but-undeclared packages, or on a host with no realizer. Nothing is removed. Additive in schema 1.x. |
-| `CONFIRMATION_REQUIRED` | `rebuild` was invoked for a live run (restore on, not `--dry-run`) without `--confirm`. Raised before any mutation, so the refusal has no side effects. Additive in schema 1.x. |
+| `REMOVAL_FAILED` | [`links remove` or `links forget`](#command-links) left an app as it was, or finished only a part. `detail.reason` says why. Additive in schema 1.x. |
+| `CONFIRMATION_REQUIRED` | `rebuild` was invoked for a live run (restore on, not `--dry-run`) without `--confirm`. Or `links remove` cannot tell whether the app runs. Raised before any mutation, so the refusal has no side effects. Additive in schema 1.x. |
 | `NOT_SUPPORTED` | The requested operation is not supported on the current platform (e.g. schedule registration without a usable native backend), or the input mode is unsupported (e.g. `rebuild --from <URL>`, or `import --from <source>` for an unrecognised source). Additive in schema 1.x. |
 | `TASK_REGISTRATION_FAILED` | Native schedule registration or cleanup failed; detail identifies the stable phase and reason. Additive in schema 1.x. |
 | `PACKAGE_MANAGER_BUSY` | `schedule run` waited one hour for another run of Endstate that uses the package managers, or its drift check ended without a result. Additive in schema 1.x. |
@@ -270,6 +271,8 @@ The defined warning codes are:
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
 - `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs outside a graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY` is set), as over ssh or from a TTY, so it holds no desktop settings. A capture from any graphical session, also one of another desktop, does not give it. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
 - `setting_conflict` (`apply`, `restore`, `rollback`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. A dry run gives the same warning when a live run would keep the setting. A command that is refused or fails after this recovery names the setting in `error.message` too. On its own it is advisory. The command does not write that setting itself, see "Interrupted restore"; for an inline `restore` entry that would write it, a second warning with this code says that its target is not restored, and holds the cause and the next step. Additive in schema `1.0`.
+- `linked_app_protected` (`apply`, `restore`; Windows): a restore entry that names no module would change an app from a link, so it was not written. One warning per entry, which names its target. See `restore-safety-contract.md`. Additive in schema `1.0`.
+- `linked_app_unfinished` (`plan`, `apply`, `verify`, `links`; Windows): an installation or a removal of an app from a link was stopped before its end. One warning per app; `plan`, `apply` and `verify` give it for a setup that has an app from a link. The message names the app and its folder. An `apply` with an approval in `--links`, `links remove` and `links forget` finish it, or move the folder of an unfinished installation aside, and the message says which; every other command changes nothing. See *Apps from links* and [`links`](#command-links). Additive in schema `1.0`.
 - `setting_write_failed` (`rollback`): app preferences could not be written back. One warning per app, file and cause; `moduleId` names the app, and the message holds the preferences, the file or registry key, the cause and the next step. When the value changed in the meantime, the code is `setting_conflict`. Additive in schema `1.0`.
 - `interrupted_restore_undone` (`apply`, `restore`, `rollback`; for `rebuild` in `data.apply.warnings`): the command first undid what it could of an interrupted restore, and its own results do not list what that changed back. One warning names every file, registry value and desktop setting that has its earlier state again. In a dry run it names the ones that a live run would change back, and says that the preview shows them as they are now. A command that is refused or fails after this recovery says it in `error.message` too, also when the recovery itself stopped part way. It is advisory. Additive in schema `1.0`.
 - `restore_stopped_early` (`apply`, `restore`, `rollback`, `revert`; for `rebuild` in `data.apply.warnings`): an earlier restore stopped before it finished. One warning per restore, in the first live command after the stop and in each dry run before it. The message names the run, each target that may be unfinished, and the next step. It also names a registry value that cannot be undone, with the copy of its earlier value, and records that are damaged or of a newer Endstate, with their folder. A command that fails says it in `error.message`. It is advisory; see "Restores that stopped early". Additive in schema `1.0`.
@@ -328,7 +331,7 @@ endstate capabilities --json
       },
       "apply": {
         "supported": true,
-        "flags": ["--manifest", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"]
+        "flags": ["--manifest", "--links", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"]
       },
       "verify": {
         "supported": true,
@@ -1075,6 +1078,80 @@ It finds a file that changed. It is too short to hold off a person who prepares 
 
 `rebuild` sends it in `apply.manifest` and `verify.manifest`. Before engine versions with this section, `apply` sent an empty string, and `plan` and `verify` sent no `hash`. A client treats both as unknown.
 
+#### Apps from links (`--links`)
+
+An app with `download` in the setup (see "An App from a Link" in `profile-contract.md`) installs only with an approval of its own. `apply --links <path>` names a file with the approved apps:
+
+```json
+[{ "id": "example-tool", "name": "Example Tool", "url": "https://downloads.example.com/tool-1.2.zip", "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "program": "tool/Tool.exe" }]
+```
+
+- `name` is the display name of the row, or its ID when it has none. `url` is `link.url` as `plan` gives it.
+- An entry approves an app only when all five values are those of the setup. So a setup that changed after the person looked needs a new approval. Upper and lower case count, except in the checksum. An entry for an app that the setup does not have does nothing.
+- Without a full match the row is `skipped` with the reason `link_not_approved`, and the engine asks no server for the app. This holds for each way to install a setup: `apply` without `--links`, `rebuild`, which has no such option, and a run without a person. Nothing in a setup, a save or a choices file approves an app.
+- A file that is no such list, or that is larger than 1 MB, fails with `MANIFEST_VALIDATION_ERROR` before anything is looked up or installed.
+- `apply --dry-run` takes the option too, and downloads nothing. Every other command refuses it.
+
+`commands.apply.flags` in `capabilities` lists the option. `features.links` will say that a client can offer it to a person. While it is not there, this part is not proven on real computers: a client shows these apps as ones to install by hand, and no message of `plan` or `verify` says that Endstate can install them.
+
+**The object `link`.** `actions[]` of `plan` and `apply` and `results[]` of `verify` have it for each app with `download`, and all three say the same. The row keeps `driver: "manual"`. A message has each name, address and other text of the setup or of the archive in quotation marks, because a stranger can have written it. A client shows the fields of `link` in the same way, apart from its own words.
+
+| Field | Meaning |
+|---|---|
+| `state` | See the next table |
+| `url`, `host`, `program`, `sha256`, `version`, `signer` | What the setup says. `signer` is `""` for a program without a signature. With the state `not_supported` only `host` is there, when it can be read |
+| `page` | The page that the setup names, when it is a usable one. Nobody checked whose page it is |
+| `folder` | The folder of the app on this computer, when there is one |
+| `sameAs` | With `same_as`: the `id` of the row that counts |
+
+| `state` | Meaning |
+|---|---|
+| `can_install` | The one state in which the person can approve the app |
+| `present` | Endstate installed it from this file, and its program files are as they were |
+| `changed` | Endstate installed it, but its program files differ or are gone, an installation or a removal was not finished, or its record names a folder that is no place for this app. `message` names the command that helps |
+| `unclear` | Endstate installed another file or program under this ID, from this address, or with this checksum. `message` names both, each with its host. Or the record of these apps cannot be read |
+| `folder_exists` | Another folder is at the place for this app |
+| `same_as` | Another row of the setup is the same app |
+| `conflict` | Another row of the setup contradicts this one |
+| `other_system` | This computer does not have Windows |
+| `not_supported` | This engine cannot use the link |
+
+The state comes from all rows of the setup and from this computer. `--only` does not change it. With `plan --target windows` it says nothing of this computer.
+
+| `state` | `plan` | `apply` | `verify` |
+|---|---|---|---|
+| `present` | `present`, `skip` | `present`, `already_installed` | `pass` |
+| `other_system` | `skipped`, `skip` | `skipped`, `other_system` | `skip` |
+| `not_supported` | as an app to install by hand | as an app to install by hand | as an app to install by hand, but a program at `manual.verifyPath` gives `skip`, because nobody can say which one it is |
+| `can_install` | `missing`, `install` | `skipped`, `link_not_approved`; with an approval it is installed | `fail`, `missing` |
+| the others | `missing`, `install` | `skipped`, `link_not_approved`; with an approval `manual_required` | `fail`, and the state as the reason |
+
+**The installation.** The engine downloads the file, compares its checksum, unpacks it into a new folder below `%LOCALAPPDATA%\Programs\Endstate Apps`, gives each file the mark that Windows gives a file from the internet, and makes one entry in the start menu of the person. It starts no program and asks for no administrator rights. The run is in the history before the app has its place, so [`rollback`](#command-rollback) finds it. When the history cannot be written, the app is not installed. [`links remove`](#command-links) takes away one app. `message` of an `installed` row names the folder, says what Windows found about the signature of `program` alone, and says when there is no entry in the start menu and why.
+
+An app that the engine cannot bring ends with the status `failed` and one of these reasons. `message` names the cause and the page that the setup names, and the run goes on with the other apps. Nothing is at the place of the app then, except when the record could not be written at the end: `message` says so, and the next installation or removal of such an app finishes it. When something of a refused archive could not be deleted, because another program holds or changed it, `message` names it.
+
+| Reason | Meaning |
+|---|---|
+| `link_address_not_public` | The address, or one after a redirect, is not a public one |
+| `link_download_failed` | The server did not give the file |
+| `link_too_large` | The file has more than 2 GB |
+| `link_no_space` | Less than 1 GB would stay free on the disk |
+| `link_other_file` | The checksum is another one than in the setup |
+| `link_archive_refused` | The archive is damaged, breaks a limit, has a name that Windows cannot have or that leads out of the folder, a link, an encrypted entry or two names that Windows takes as one, or does not have `program` as a Windows program |
+| `link_no_mark` | The drive cannot hold the mark of a file from the internet |
+| `link_signature_invalid` | `program` has a signature that Windows refuses, or its certificate was revoked |
+| `link_other_publisher` | `program` is signed by somebody else than the setup says, or only one of the two has a publisher |
+| `link_folder_exists` | A folder appeared at the place while the engine worked. It stays as it is |
+| `install_failed` | Another cause, such as a file that cannot be written |
+
+The publisher of a program is the common name (CN) of the certificate that signed it, and it has to be the whole `signer`, letter for letter. A program can have several signatures. The first one decides, and each other one has to be valid with the same publisher. Windows checks the signature with only what it knows already, and asks no address for that. When it does not know the authority of the certificate or of the time stamp, Windows looks for that one at Microsoft, asks no address that `program` names, and checks once more. Only when the program passes and its publisher is the `signer`, Windows asks the lists of revoked certificates. When a list does not answer, the signature counts without it, and `message` says so.
+
+When Windows cannot check the signature, does not know its authority, or the signatures do not name one publisher that can be read, nothing is installed, and the row is `skipped` with `manual_required`. Its `message` starts with `Not checked`. This is another result than a program without a signature. Each `message` has the names of publishers in quotation marks, because they are texts of strangers.
+
+Every command that changes these apps holds the lock of the machine state. A second `apply` of the same person waits before that, see [One run of the package managers at a time](#one-run-of-the-package-managers-at-a-time). When another command still holds the lock after the wait, `apply` ends with `INTERNAL_ERROR` before it changes anything, and the message says that another command is at work.
+
+A message names a server after a redirect only by its host, because the rest of the address can hold a key.
+
 ### Apply result fields: `summary` and `actions`
 
 App results are carried by `actions[]`, aggregates by `summary`. The apply
@@ -1285,7 +1362,7 @@ When restore-capable input contains configuration payloads, apply, standalone re
 
 `sourceInstance` and every `targetCandidates[]` member carry portable, non-secret identity and version evidence. Host-local target roots and locators are internal engine data and never appear in command results. `targetCandidates[]`, `migrationPath[]`, `resolvedTargets[]`, and `restoreItems[]` are non-null arrays. The engine authors each row's distilled `label`, `message`, nullable `remediation`, and technical details. GUIs render those values verbatim and do not reconstruct them from versions, candidates, modules, or bundle data.
 
-`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `process_observation_failed`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `home_files_would_be_removed`, `desktop_change_refused`, `setting_conflict`, `other_version_chosen`, `only_another_folder_fits`, `first_start_needed`, `app_not_in_setup`, and `already_up_to_date`.
+`resolution` describes source/target compatibility and is exactly `direct`, `migrate`, `incompatible`, `unknown`, or `legacy_unverified`. Application versions are evidence for selecting config generations; they are not a pairwise compatibility result. Stable reasons include `downgrade_unsupported`, `migration_path_missing`, `ambiguous_target_instance`, `ambiguous_generation`, `target_not_detected`, `mapped_target_not_detected`, `mapped_target_incompatible`, `target_collision`, `app_running`, `process_observation_failed`, `payload_integrity_failed`, `unsupported_module_schema`, `catalog_module_missing`, `config_set_missing`, `source_generation_unknown`, `source_generation_definition_changed`, `recovery_required`, `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `home_files_would_be_removed`, `desktop_change_refused`, `setting_conflict`, `other_version_chosen`, `only_another_folder_fits`, `first_start_needed`, `app_not_in_setup`, `linked_app_protected`, and `already_up_to_date`.
 
 Four reasons are for an app with a settings folder for each version:
 
@@ -3583,7 +3660,7 @@ Lists recorded Provisioning Generations, newest first. Read-only. Additive in sc
 }
 ```
 
-`backend` is the stable backend name (`"nix"`, `"winget"`, `"chocolatey"`, or `"brew"`). `native` is the backend-native generation number (the Nix generation) or empty for non-atomic drivers. `partial` identifies an incomplete apply that committed state. A Nix package batch remains atomic when a later configuration stage fails. Mixed-driver applies write a separate backend-scoped generation per driver and give those generations the same apply `runId`; refs never cross backend records. `addedRefs` lists only refs installed in that run (status `installed`); additive `addedPackages` retains `{ref,source}` coordinates for source-aware WinGet rollback while keeping `addedRefs` for compatibility. Already-present refs appear in `items` but not the added arrays. A generation is recorded when at least one package was installed in the run **or** a home-manager configuration was activated by the config stage. `rollback` (optional, omitted when false; additive in schema 1.x) is `true` when the generation was produced by a `rollback` rather than an `apply`; such generations snapshot the now-active set and have an empty `addedRefs`. `homeManager` (optional, omitted when absent; additive in schema 1.x) records a home-manager configuration activated by `apply --enable-restore`: `{ "flake": "<flakeref>", "generation": <hm generation number> }`.
+`backend` is the stable backend name (`"nix"`, `"winget"`, `"chocolatey"`, `"brew"`, or `"link"` for an app from a link, whose ref is its ID in the setup). `native` is the backend-native generation number (the Nix generation) or empty for non-atomic drivers. `partial` identifies an incomplete apply that committed state. A Nix package batch remains atomic when a later configuration stage fails. Mixed-driver applies write a separate backend-scoped generation per driver and give those generations the same apply `runId`; refs never cross backend records. `addedRefs` lists only refs installed in that run (status `installed`); additive `addedPackages` retains `{ref,source}` coordinates for source-aware WinGet rollback while keeping `addedRefs` for compatibility. Already-present refs appear in `items` but not the added arrays. A generation is recorded when at least one package was installed in the run **or** a home-manager configuration was activated by the config stage. `rollback` (optional, omitted when false; additive in schema 1.x) is `true` when the generation was produced by a `rollback` rather than an `apply`; such generations snapshot the now-active set and have an empty `addedRefs`. `homeManager` (optional, omitted when absent; additive in schema 1.x) records a home-manager configuration activated by `apply --enable-restore`: `{ "flake": "<flakeref>", "generation": <hm generation number> }`.
 
 
 Provisioning records use schema `2.0`; legacy `1.0` records remain readable. This version is independent of the CLI envelope version.
@@ -3670,6 +3747,7 @@ Reverts the installed package set to a prior Provisioning Generation. Two strate
 
 - **Native** (the Nix realizer on Linux/macOS): an atomic rollback to the backend-native anchor (`native`) recorded in the target generation.
 - **Best-effort** (Winget, Chocolatey, and Brew drivers): there is no native rollback, so the engine uninstalls later `addedRefs` through the backend recorded on each generation. Per-package and non-atomic — it tolerates per-package failure (reporting `partial`), treats an already-absent package as removed, and **does not track package-manager-pulled transitive dependencies/co-installs** (which may remain — surfaced as a `warning`).
+- **Apps from links** (Windows): the engine moves the folder of the app aside, as [`links remove`](#command-links) does, and deletes nothing. It does so only with the installation that the selected run made, and only when every file is as in the archive and no other file is in the folder.
 
 A backend that cannot roll back or uninstall returns `ROLLBACK_UNSUPPORTED`.
 Without a selector, Endstate chooses the newest outstanding apply run.
@@ -3740,6 +3818,118 @@ The native path names what the undo removes, on `--dry-run` and after a live rol
 A live rollback that fails or stops part way lists only what it did. `removedRefs`, and `removedPackages` where the path has it, hold the packages that are gone, `failedRefs` the ones whose removal failed, and `settings[]` has status `reverted` only for a preference that has its earlier value again. `toNative` is there only when the package profile went back. A rollback that is refused before its first change has no `data`. One whose Home Manager step fails after the package step lists the packages that it removed, and `error.message` says that it switched the package profile when Endstate could read the profile before and after. When a package cannot be removed, `error.message` or `error.remediation` gives the next step. A preference that cannot be written back has status `failed` with reason `setting_write_failed`, or `setting_conflict` when its value changed in the meantime; a warning with that code names the preference, its app, its file or registry key and the next step. The rollback goes on with the other preferences, then removes no package and returns `ROLLBACK_FAILED`. The run stays open, so the same undo finishes later.
 
 With no `--to`, rollback finds the newest non-rollback generation and selects every generation sharing that generation's `runId`; this makes all backend generations written by one mixed-driver apply a single rollback unit. Backend groups run newest-generation first, with deterministic ref order inside each group. Each ref is sent only to the uninstaller named by its recorded `backend`; an unknown or unavailable recorded backend fails only that backend's refs, contributes to `partial`, and is never substituted with the platform default. Chocolatey rollback never requests recursive dependency removal. A result spanning more than one backend reports `backend: "mixed"`; `newGeneration` is the newest backend-scoped rollback generation written by that operation.
+
+### Response (apps from links)
+
+```json
+{
+  "command": "rollback",
+  "success": true,
+  "data": {
+    "dryRun": false,
+    "backend": "link",
+    "targetGeneration": 3,
+    "newGeneration": 5,
+    "links": [
+      {
+        "number": 3,
+        "id": "example-tool",
+        "name": "Example Tool",
+        "status": "removed",
+        "message": "Its folder is now \"C:\\Users\\me\\AppData\\Local\\Programs\\Endstate Apps\\Removed\\Example Tool-3\", with all that was in it. It can hold files of yours too, and Endstate never deletes it. Its entry in the start menu is there too. Its files have 12.3 MB together.",
+        "folder": "C:\\Users\\me\\AppData\\Local\\Programs\\Endstate Apps\\Removed\\Example Tool-3",
+        "size": 12897485
+      }
+    ]
+  }
+}
+```
+
+`links[]` has one entry for each app that the selected runs brought from a link, with the fields of [`links`](#command-links) and one of these statuses. Such an app is never in `removedRefs` or `failedRefs`. Absent without such an app.
+
+| `status` | Meaning | `reason` |
+|---|---|---|
+| `planned` | Only in a dry run: it would be removed | Absent, or `link_unfinished` when the rollback first finishes what a stop left |
+| `removed` | Its folder was moved to `folder` | Absent |
+| `kept` | It stays, because a file was changed or added. `message` names the folder and the command that removes it | `link_files_changed` |
+| `absent` | The installation of this run is not there any more. An app that was installed again later stays | `link_removed`, `link_forgotten`, `link_gone`, `link_folder_gone`, `link_not_finished`, `link_not_installed` |
+| `failed` | It stays for now, and the run stays open | `app_running`, `process_observation_failed`, `link_not_moved`, `link_unfinished`, `link_record_unusable` |
+
+The packages of the runs go first. When none of them can be uninstalled, or the rollback is refused, no app from a link is touched. An app that is `removed`, `kept` or `absent` counts as taken back, so the next rollback goes to an earlier run. With a `failed` one `partial` is `true`, and the same rollback finishes later. When every app of the runs failed, the command ends with `ROLLBACK_FAILED`.
+
+With a kept preference of the run (`packages_kept`) its apps from links stay too. `revert` never touches an app from a link.
+
+---
+
+## Command: `links`
+
+The apps that Endstate installed from a link, each with its folder. Only on Windows; elsewhere the command ends with `NOT_SUPPORTED`. Additive in schema 1.x.
+
+```
+endstate links [--json]
+endstate links remove <number> [--confirm] [--json]
+endstate links forget <number> [--json]
+```
+
+- `links` lists the apps and changes nothing. An app that was removed stays in the list with its new folder. An app that Endstate was told to forget is not in it.
+- `links remove` moves the folder of an app to `Removed\<name>-<number>` in the folder of these apps, with everything in it, and then the entry in the start menu when it is still the one that Endstate made. It deletes nothing. The folder can hold files of the person, and Endstate never empties `Removed`.
+- `links forget` is for an app whose folder is gone or is another one now. The app leaves the list and can be installed again. No file is moved or deleted.
+
+`remove` and `forget` first finish what a stop left of earlier installations and removals, with the warning `linked_app_unfinished` for each one. They hold the lock of the machine state. When another command holds it, they end with `INTERNAL_ERROR` and change nothing.
+
+```json
+{
+  "command": "links",
+  "success": true,
+  "data": {
+    "apps": [
+      {
+        "number": 3,
+        "id": "example-tool",
+        "name": "Example Tool",
+        "status": "removed",
+        "message": "Its folder is now \"C:\\Users\\me\\AppData\\Local\\Programs\\Endstate Apps\\Removed\\Example Tool-3\", with all that was in it. It can hold files of yours too, and Endstate never deletes it. Its entry in the start menu is there too. Its files have 12.3 MB together.",
+        "folder": "C:\\Users\\me\\AppData\\Local\\Programs\\Endstate Apps\\Removed\\Example Tool-3",
+        "size": 12897485
+      }
+    ]
+  }
+}
+```
+
+`remove` and `forget` give the one app. `id` and `name` are the ones of the setup, so a stranger can have written them. A message has them in quotation marks.
+
+| Field | Meaning |
+|---|---|
+| `number` | The number of the installation, for `remove` and `forget`. An app that comes back gets a new one |
+| `status` | See the next table |
+| `folder` | Where the folder is now. Absent when Endstate does not find it |
+| `size` | After a removal: the bytes of all files in the folder |
+| `reason` | Only in a [`rollback`](#command-rollback) |
+
+| `status` | Meaning |
+|---|---|
+| `installed` | The program files are as they were |
+| `changed` | They differ, the folder is gone or is another one, or the record names a folder that is no place for this app. `message` names the command that helps |
+| `unfinished` | An installation or a removal was stopped before its end |
+| `not_finished` | An installation was not finished. What was there of it is in `folder` |
+| `removed` | Endstate moved the folder to `folder`. When the record names a place that is not the one of this app, `folder` is absent, and `message` names where the folder went and an entry in the start menu that is still there |
+| `gone` | The folder was gone when Endstate wanted to move it |
+| `forgotten` | Only in the answer of `forget` |
+
+A refused command changes nothing of the app. An unknown number gives `NOT_FOUND`. When Windows does not say whether the app runs, `remove` ends with `CONFIRMATION_REQUIRED`, and with `--confirm` it goes on. Every other refusal is `REMOVAL_FAILED`, with `detail.number` and one of these reasons in `detail.reason`:
+
+| Reason | Meaning |
+|---|---|
+| `app_running` | A program of the folder runs. The person closes it and tries again |
+| `link_folder_gone` | The folder is gone, or another one is at its place. `forget` is for that |
+| `link_not_installed` | This installation was removed or forgotten before, or it is unfinished |
+| `link_not_moved` | Windows refused to move the folder, for example because a program holds a file in it. The app is installed as before |
+| `link_record_unusable` | The record of these apps cannot be read or written. Or it names a folder that is no place for this app: then `forget` helps, and every other app goes on |
+
+When only the entry in the start menu could not be moved, the app is `removed`, `message` says so, and the next command that changes these apps tries again.
+
+`links` in `capabilities` says that the engine has the command. It does not say that an app can be installed from a link: see `features.links` in [Apps from links](#apps-from-links---links).
 
 ---
 

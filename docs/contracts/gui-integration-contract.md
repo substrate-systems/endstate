@@ -260,6 +260,8 @@ When `commands.plan.flags` and `commands.apply.flags` list `--show-left-out`, th
 
 When `commands.apply.flags` lists `--expect-manifest-hash`, the GUI passes the `manifest.hash` of the answer that the person saw to the run that follows. On `MANIFEST_CHANGED` nothing happened: it shows the setup again. The hash does not cover the saved settings files; the CLI contract lists what it covers.
 
+A row with `link` is an app from a link; see "Apps from links" in the CLI contract. The GUI offers to approve one only when `commands.apply.flags` lists `--links` and `features.links` is true, and only with the state `can_install`. It writes the file of `--links` from the ticks of the person for this one run, and keeps no approval.
+
 `features.profileInspection` is the canonical gate for `profile inspect <path> --json`. When `features.profileArchives` is true, the GUI gives the archive of a save to `plan`, `apply`, `verify`, `scan`, `profile validate` and `profile inspect`. The GUI MUST NOT unpack an archive or read an entry of it, with any engine. When that flag is absent or false, the GUI MUST refuse an archive and say that the engine is too old. When `features.profileInspection` is absent or false, the GUI MUST show an update-required state and MUST NOT parse manifests, catalog metadata, snapshots, or current-machine state to infer settings ownership. The engine alone resolves restricted includes, root-only exclusions, saved-profile ownership, catalog enrichment, association, grouping, labels, counts, and ordering.
 
 ### GUI Responsibilities
