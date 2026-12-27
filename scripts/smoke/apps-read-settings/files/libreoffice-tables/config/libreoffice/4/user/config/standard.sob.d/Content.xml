@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ooo:bitmap-table xmlns:ooo="http://openoffice.org/2004/office" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="http://www.w3.org/2000/svg">
+  <draw:fill-image draw:name="Invented picture" xlink:href="Pictures/invented.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+</ooo:bitmap-table>

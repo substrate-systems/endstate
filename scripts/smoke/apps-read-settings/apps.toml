@@ -73,6 +73,22 @@ see = [
 ]
 
 [[app]]
+id = "antigravity-ide"
+source = "nix-unfree:antigravity-ide"
+command = "antigravity-ide"
+args = "--password-store=basic --disable-gpu"
+title = "Antigravity IDE|invented-title"
+settle = 30
+keys = ["key F7", "sleep 2", "key F8", "sleep 2", "key F9", "sleep 6"]
+note = "Antigravity IDE asks for an account at its first start, and can hold back the keys until then."
+see = [
+  { file = "config/Antigravity IDE/User/settings.json", how = "title", text = "invented-title" },
+  { file = "config/Antigravity IDE/User/keybindings.json", how = "title", text = "invented-title Untitled" },
+  { file = "config/Antigravity IDE/User/snippets/plaintext.json", how = "title", text = "invented-snippet" },
+  { file = "config/Antigravity IDE/User/tasks.json", how = "ask", ask = "ls $HOME", text = "invented-task-ran" },
+]
+
+[[app]]
 id = "cursor"
 source = "nix-unfree:code-cursor"
 command = "cursor"
@@ -162,6 +178,33 @@ see = [
   { file = "config/libreoffice/4/user/config/soffice.cfg/modules/swriter/toolbar/custom_toolbar_invented.xml", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "toolbar: Invented bar" },
   { file = "config/libreoffice/4/user/config/standard.soc", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "colour: Invented colour" },
   { file = "config/libreoffice/4/user/wordbook/invented.dic", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice.py", text = "dictionary: invented.dic inventedword" },
+]
+
+[[app]]
+id = "libreoffice-options"
+source = "flatpak:org.libreoffice.LibreOffice"
+args = "--writer --norestore --nologo --accept=socket,host=127.0.0.1,port=2002;urp;"
+title = "LibreOffice Writer"
+settle = 20
+packages = ["python3-uno"]
+marks = { "config/libreoffice/4/user/registrymodifications.xcu" = "TimeIntervall\" oor:op=\"fuse\"><value>8</value>" }
+note = "Every option in the file differs from the default. The questions go to the running app through its programming interface. In the round before, LibreOffice finds only this file in its folder, as after a restore of an app that never started."
+see = [
+  { file = "config/libreoffice/4/user/registrymodifications.xcu", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice_options.py", text = "options as in the file: 44, others: 0" },
+]
+
+[[app]]
+id = "libreoffice-tables"
+source = "flatpak:org.libreoffice.LibreOffice"
+args = "--draw --norestore --nologo --accept=socket,host=127.0.0.1,port=2002;urp;"
+title = "LibreOffice Draw"
+settle = 20
+packages = ["python3-uno"]
+env = { SAL_USE_VCLPLUGIN = "gen" }
+note = "Draw reads its six tables when it opens a drawing. The side bar names the hatches and the pictures. For the other four the proof is that Draw reads their bytes, with the function that reads the table of colours."
+see = [
+  { file = "config/libreoffice/4/user/config/standard.soh", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice_tables.py", text = "hatch: Invented hatch", note = "in the side bar of a shape with a hatch" },
+  { file = "config/libreoffice/4/user/config/standard.sob", how = "ask_running", ask = "/usr/bin/python3 $HERE/ask/libreoffice_tables.py", text = "picture: Invented picture", note = "in the side bar of a shape with a picture" },
 ]
 
 [[app]]
@@ -729,3 +772,25 @@ settle = 30
 wake = { title = "Startup Wizard", after = 8, keys = ["mousemove 948 627", "click 1"] }
 keys = ["key Escape", "sleep 2", "shot main"]
 note = "The maker does not name the folder, so both ways to write it have the files. The files have no real content, because the maker does not describe it. So this row shows the place and nothing more."
+
+[[app]]
+id = "mkvtoolnix"
+source = "flatpak:org.bunkus.mkvtoolnix-gui"
+title = "MKVToolNix"
+settle = 20
+marks = { "config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini" = "minimumPlaylistDuration=777" }
+note = "Every option in the file differs from the default. The app writes the file anew from its memory at its end."
+see = [
+  { file = "config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", how = "ask", ask = "python3 $HERE/ask/options_kept.py $HERE/files/mkvtoolnix/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini $CONFIG/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", text = "options as in the file: 51, others: 0, the app wrote more of its own: yes" },
+]
+
+[[app]]
+id = "dbeaver"
+source = "flatpak:io.dbeaver.DBeaverCommunity"
+title = "DBeaver"
+settle = 60
+marks = { "data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs" = "resultset.maxrows=777" }
+note = "Every option in the file differs from the default. DBeaver can ask questions at its first start, and the check closes them. That the app keeps the options shows that it took the file. What each option does is in the source of the app."
+see = [
+  { file = "data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", how = "ask", ask = "F=DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs; python3 $HERE/ask/options_kept.py $HERE/files/dbeaver/data/$F $DATA/$F", text = "options as in the file: 33, others: 0" },
+]
