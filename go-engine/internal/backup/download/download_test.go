@@ -156,6 +156,60 @@ func TestUntarTo_LeavesOutOnlyWhatWindowsCannotHave(t *testing.T) {
 	}
 }
 
+// The caller replaces the person's target with what was unpacked.
+func TestUnpack_FailsWhenThisSystemCanHaveNoFile(t *testing.T) {
+	defer func(before bool) { windowsNames = before }(windowsNames)
+	windowsNames = true
+	stage := t.TempDir()
+	if leftOut, err := unpack(tarOf(t, "folder/", "folder/a:b.txt").Bytes(), stage); err == nil {
+		t.Errorf("an archive without a usable file was unpacked, left out: %q", leftOut)
+	}
+	leftOut, err := unpack(tarOf(t, "a:b.txt", "plain.txt").Bytes(), stage)
+	if err != nil || !slices.Equal(leftOut, []string{"a:b.txt"}) {
+		t.Errorf("left out %q, %v", leftOut, err)
+	}
+}
+
+// Two names of Linux can be one name on a disk of Windows or macOS. The first one stays and the second
+// is named, whether the disk of this test tells them apart or not.
+func TestUntarTo_NamesWhatHasTheNameOfAnotherFile(t *testing.T) {
+	target := t.TempDir()
+	leftOut, err := untarTo(tarOf(t, "both/", "both", "Notes.txt", "notes.txt"), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(leftOut, "both") || len(entries)+len(leftOut) != 4 {
+		t.Errorf("left out %q, on the disk %v", leftOut, entries)
+	}
+}
+
+func TestUntarTo_FillsAFolderThatIsReadOnly(t *testing.T) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, hdr := range []*tar.Header{
+		{Name: "folder/", Mode: 0o555, Typeflag: tar.TypeDir},
+		{Name: "folder/file.txt", Mode: 0o444, Typeflag: tar.TypeReg},
+	} {
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	target := t.TempDir()
+	if _, err := untarTo(&buf, target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(target, "folder", "file.txt")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestUntarTo_RejectsPathsThatLeaveTheTargetOnWindows(t *testing.T) {
 	defer func(before bool) { windowsNames = before }(windowsNames)
 	windowsNames = true
@@ -175,10 +229,14 @@ func tarOf(t *testing.T, names ...string) *bytes.Buffer {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	for _, name := range names {
-		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: 1, Typeflag: tar.TypeReg}); err != nil {
+		hdr, body := &tar.Header{Name: name, Mode: 0o644, Size: 1, Typeflag: tar.TypeReg}, []byte("x")
+		if strings.HasSuffix(name, "/") {
+			hdr, body = &tar.Header{Name: name, Mode: 0o755, Typeflag: tar.TypeDir}, nil
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tw.Write([]byte("x")); err != nil {
+		if _, err := tw.Write(body); err != nil {
 			t.Fatal(err)
 		}
 	}

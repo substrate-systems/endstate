@@ -436,6 +436,13 @@ func TestSessionStore_ForgetCanBeRepeatedAfterAFailedDelete(t *testing.T) {
 		if err := s.Forget(); (err != nil) != wantError {
 			t.Fatalf("Forget = %v, want an error: %v", err, wantError)
 		}
+		if wantError {
+			next := auth.NewSessionStore(stored)
+			_ = next.HydrateFromCurrent()
+			if !next.SignedIn() {
+				t.Fatal("the next command finds nobody signed in, so nobody signs out again")
+			}
+		}
 		flaky.failDelete = nil
 	}
 	if kept := keptFor(stored, "user-1"); len(kept) != 0 {

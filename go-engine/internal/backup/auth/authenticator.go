@@ -688,9 +688,9 @@ func (a *Authenticator) acceptIssuedTokens(ctx context.Context, userID, email, a
 	if claims.ExpiresAt != nil {
 		expiry = claims.ExpiresAt.Time
 	}
-	if err := a.session.ForgetAnother(userID); err != nil {
-		return fmt.Errorf("auth: remove the keys of the person who was signed in before: %w", err)
-	}
+	// Without this the keys of the person before would stay with nothing that points
+	// to them. A failure does not keep this person out of their own account.
+	_ = a.session.ForgetAnother(userID)
 	a.session.SetTokens(userID, email, access, refresh, subscription, expiry)
 	if err := a.session.Persist(); err != nil {
 		return err

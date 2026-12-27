@@ -18,8 +18,9 @@ type PullResult struct {
 	BackupID  string `json:"backupId"`
 	VersionID string `json:"versionId"`
 	WrittenTo string `json:"writtenTo"`
-	// LeftOut names the files and folders of the backup that Windows cannot have
-	// because of their names. Everything else was written.
+	// LeftOut names the files and folders of the backup that this system cannot
+	// have because of their names: Windows has no "a:b.txt", and most disks of
+	// Windows and macOS have one file for "Notes" and "notes". The rest was written.
 	LeftOut []string `json:"leftOut,omitempty"`
 }
 

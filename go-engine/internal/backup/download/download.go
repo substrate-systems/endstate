@@ -65,7 +65,7 @@ type PullResult struct {
 	VersionID string
 	WrittenTo string
 	// LeftOut names what the backup holds and this system cannot have, because
-	// of its name. The rest was written.
+	// of its name or beside another name. The rest was written.
 	LeftOut []string
 }
 
@@ -227,9 +227,9 @@ func PullVersion(ctx context.Context, deps Dependencies, backupID, versionID, to
 		return nil, envelope.NewError(envelope.ErrInternalError, "backup pull: create staging directory: "+err.Error())
 	}
 	defer os.RemoveAll(stage)
-	leftOut, err := untarTo(bytes.NewReader(concat), stage)
-	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup pull: untar: "+err.Error())
+	leftOut, uErr := unpack(concat, stage)
+	if uErr != nil {
+		return nil, uErr
 	}
 	if err := publishStage(stage, to, overwrite); err != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError, "backup pull: publish restored tree: "+err.Error())
@@ -575,14 +575,41 @@ func recoverPublicationBeforePull(target string) error {
 	return recoverPublishJournal(target)
 }
 
+// unpack writes the archive into stage and returns what this system cannot have.
+// Nothing written is an error: the pull would replace the person's target with
+// an empty folder.
+func unpack(archive []byte, stage string) ([]string, *envelope.Error) {
+	leftOut, err := untarTo(bytes.NewReader(archive), stage)
+	if err != nil {
+		return nil, envelope.NewError(envelope.ErrInternalError, "backup pull: untar: "+err.Error())
+	}
+	if len(leftOut) > 0 && !holdsFile(stage) {
+		return nil, envelope.NewError(envelope.ErrInternalError,
+			"backup pull: this system cannot have any file of this backup, because of their names").
+			WithDetail(map[string][]string{"leftOut": leftOut}).
+			WithRemediation("Pull it on the system that made it. Nothing was changed here.")
+	}
+	return leftOut, nil
+}
+
+func holdsFile(dir string) bool {
+	found := errors.New("found")
+	return errors.Is(filepath.WalkDir(dir, func(_ string, entry os.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			return found
+		}
+		return err
+	}), found)
+}
+
 func httpStatus(code int) string {
 	return fmt.Sprintf("%d", code)
 }
 
-// untarTo expands a tar stream into target. Existing files are
-// overwritten; missing parent directories are created with mode 0o755. It
-// returns the names that this system cannot have; one of them does not keep
-// the other files from the person.
+// untarTo expands a tar stream into target, a new directory; missing parent
+// directories are created with mode 0o755. It returns the names that this
+// system cannot have, or not beside another file of the archive; one of them
+// does not keep the other files from the person.
 func untarTo(r io.Reader, target string) (leftOut []string, err error) {
 	tr := tar.NewReader(r)
 
@@ -634,12 +661,18 @@ func untarTo(r io.Reader, target string) (leftOut []string, err error) {
 		full := filepath.Join(target, filepath.FromSlash(e.hdr.Name))
 		switch e.hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(full, mode(e.hdr.Mode, 0o755)); err != nil {
+			// Its owner can write into it here; otherwise its own files could not follow.
+			if err := os.MkdirAll(full, mode(e.hdr.Mode, 0o755)|0o700); err != nil {
 				return nil, err
 			}
 		case tar.TypeReg:
 			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 				return nil, err
+			}
+			if _, err := os.Lstat(full); err == nil {
+				// The names differ, but not on this disk: "Notes.txt" and "notes.txt".
+				leftOut = append(leftOut, e.hdr.Name)
+				continue
 			}
 			if err := os.WriteFile(full, e.body, mode(e.hdr.Mode, 0o644)); err != nil {
 				return nil, err

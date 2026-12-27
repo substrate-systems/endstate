@@ -268,18 +268,22 @@ func (s *SessionStore) personInKeychain() (string, error) {
 	return string(uid), err
 }
 
-// forgetPerson tries every entry and returns the first error.
+// forgetPerson tries every entry and returns the first error. The refresh token
+// goes last and only after the others: it is what makes the next command find the
+// person signed in, and offer a sign-out again.
 func (s *SessionStore) forgetPerson(uid string) error {
 	var firstErr error
 	for _, account := range []string{
-		keychain.AccountForUser(uid), keychain.AccountForDEK(uid),
-		keychain.AccountForWrappedDEK(uid), keychain.AccountForAccessToken(uid),
+		keychain.AccountForDEK(uid), keychain.AccountForWrappedDEK(uid), keychain.AccountForAccessToken(uid),
 	} {
 		if err := s.deleteIfThere(account); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
-	return firstErr
+	if firstErr != nil {
+		return firstErr
+	}
+	return s.deleteIfThere(keychain.AccountForUser(uid))
 }
 
 func (s *SessionStore) deleteIfThere(account string) error {
