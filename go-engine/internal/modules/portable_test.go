@@ -76,8 +76,28 @@ func TestChoiceSettingNeedsAClosedListOfPlainWords(t *testing.T) {
 	}
 }
 
-// Apply and undo find a running app by its process name, so a module that asks
-// for the app to be closed names that process for every OS it writes on.
+func TestOnlyALinuxTargetIsFixedBelowTheHomeFolder(t *testing.T) {
+	for name, c := range map[string]struct {
+		os, file string
+		ok       bool
+	}{
+		"follows XDG_CONFIG_HOME":  {"linux", ".config/app/a.json", true},
+		"fixed below home":         {"linux", "~/.config/app/a.json", true},
+		"fixed on Windows":         {"windows", "~/.config/app/a.json", false},
+		"another folder":           {"linux", "~/.app/a.json", false}, // that is .app/a.json
+		"the data folder":          {"linux", "~/.local/share/app/a.json", false},
+		"out of the configuration": {"linux", "~/.config/../a.json", false},
+		"the home folder twice":    {"linux", "~/~/.config/app/a.json", false},
+		"the configuration itself": {"linux", "~/.config/", false},
+	} {
+		m := &Module{PortableSettings: map[string]PortableSettingDef{"theme": {Type: "boolean",
+			Targets: map[string]SettingTarget{c.os: {Format: "jsonc", File: c.file, Key: "theme"}}}}}
+		if err := m.validatePortableSettings(); (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestRunningAppRuleNeedsAProcessNameOnEveryTargetOS(t *testing.T) {
 	for name, tc := range map[string]struct {
 		windows, linux []string
@@ -113,6 +133,12 @@ func TestOlderSettingsFileRuleNamesATargetAndAnotherFile(t *testing.T) {
 		ok    bool
 	}{
 		"a target's file":       {"app/user.ini", OlderSettingsFile{File: "app/global.ini"}, true},
+		"the folder of it":      {"app", OlderSettingsFile{File: "older"}, true},
+		"with a former name":    {"app", OlderSettingsFile{File: "older", Former: ".older"}, true},
+		"former is the target":  {"app", OlderSettingsFile{File: "older", Former: "app"}, false},
+		"former outside":        {"app", OlderSettingsFile{File: "older", Former: "../older"}, false},
+		"former and a version":  {"app/user.ini", OlderSettingsFile{File: "app/global.ini", Former: "app/a.ini", Section: "General", Key: "Version", Below: 31}, false},
+		"part of a folder name": {"ap", OlderSettingsFile{File: "older"}, false},
 		"moved below a version": {"app/user.ini", OlderSettingsFile{File: "app/global.ini", Section: "General", Key: "Version", Below: 31}, true},
 		"a version but no key":  {"app/user.ini", OlderSettingsFile{File: "app/global.ini", Section: "General", Below: 31}, false},
 		"a key but no version":  {"app/user.ini", OlderSettingsFile{File: "app/global.ini", Section: "General", Key: "Version"}, false},

@@ -48,13 +48,32 @@ func TestShippedAppsCarryPreferencesFromWindowsToLinux(t *testing.T) {
 		{"apps.obs-studio", "OBSProject.OBSStudio", "com.obsproject.Studio",
 			"AppData/Roaming/obs-studio/user.ini", ".var/app/com.obsproject.Studio/config/obs-studio/user.ini",
 			// libobs starts the file with a byte order mark on Windows.
-			"\xEF\xBB\xBF[General]\nName=local-only\n\n[BasicWindow]\nSnappingEnabled=false\nScreenSnapping=false\nSourceSnapping=false\nCenterSnapping=true\nStudioModeLabels=false\nSysTrayEnabled=true\nSysTrayWhenStarted=true\ngeometry=local-only\n\n[Appearance]\nTheme=com.obsproject.Yami.Acri\n",
+			"\xEF\xBB\xBF[General]\nName=local-only\n\n[BasicWindow]\nSnappingEnabled=false\nScreenSnapping=false\nSourceSnapping=false\nCenterSnapping=true\nStudioModeLabels=false\nSysTrayEnabled=true\nSysTrayWhenStarted=true\ngeometry=local-only\nExtraBrowserDocks=local-only\nMultiviewLayout=4\nRecordWhenStreaming=true\n\n[Appearance]\nTheme=com.obsproject.Yami.Acri\nDensity=-3\n\n[Accessibility]\nSelectRed=4278190335\n",
 			map[string]string{
 				"Appearance/Theme": `"com.obsproject.Yami.Acri"`, "BasicWindow/CenterSnapping": `true`,
 				"BasicWindow/ScreenSnapping": `false`, "BasicWindow/SnappingEnabled": `false`,
 				"BasicWindow/SourceSnapping": `false`, "BasicWindow/StudioModeLabels": `false`,
 				"BasicWindow/SysTrayEnabled": `true`, "BasicWindow/SysTrayWhenStarted": `true`,
+				"BasicWindow/MultiviewLayout": `4`, "BasicWindow/RecordWhenStreaming": `true`,
+				"Appearance/Density": `-3`, "Accessibility/SelectRed": `4278190335`,
 			}, "obs64.exe,obs"},
+		{"apps.dbeaver", "DBeaver.DBeaver.Community", "io.dbeaver.DBeaverCommunity",
+			// Eclipse writes the file without a section and only what differs from its default.
+			"AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs",
+			".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs",
+			"SQLEditor.ContentAssistant.insert.case=1\r\nSQLEditor.Folding.enabled=false\r\nSQLEditor.autoSaveOnClose=true\r\nSQLEditor.closeBrackets=false\r\nSQLEditor.script.commit.type=local-only\r\neclipse.preferences.version=1\r\nnavigator.sort.forlers.first=false\r\nresultset.maxrows=500\r\nui.proxy.host=local-only\r\nui.proxy.password=local-only\r\nui.proxy.user=local-only\r\n",
+			map[string]string{
+				"/SQLEditor.ContentAssistant.insert.case": `1`, "/SQLEditor.Folding.enabled": `false`,
+				"/SQLEditor.autoSaveOnClose": `true`, "/SQLEditor.closeBrackets": `false`,
+				"/navigator.sort.forlers.first": `false`, "/resultset.maxrows": `500`,
+			}, "dbeaver.exe,dbeaver"},
+		{"apps.mkvtoolnix", "MoritzBunkus.MKVToolNix", "org.bunkus.mkvtoolnix-gui",
+			"AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini", ".var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini",
+			"[info]\r\nguiVersion=104.0\r\n\r\n[settings]\r\nclearMergeSettings=1\r\nfixedOutputDir=local-only\r\nmediaInfoExe=local-only\r\nmergeAttachmentsAlwaysSkipForExistingName=false\r\nminimumPlaylistDuration=300\r\noftenUsedLanguages=eng, fre\r\noutputFileNamePolicy=4\r\nprobeRangePercentage=0.5\r\nremoveOldJobsDays=30\r\nuiPalette=2\r\nupdates\\checkForUpdates=false\r\nwarnBeforeOverwriting=true\r\n",
+			map[string]string{
+				"settings/clearMergeSettings": `1`, "settings/minimumPlaylistDuration": `300`, "settings/outputFileNamePolicy": `"4"`,
+				"settings/removeOldJobsDays": `30`, "settings/uiPalette": `2`, "settings/warnBeforeOverwriting": `true`,
+			}, "mkvtoolnix-gui.exe,mkvmerge.exe,mkvtoolnix-gui"},
 		{"apps.vlc", "VideoLAN.VLC", "org.videolan.VLC",
 			// Qt names the file .ini on Windows and .conf on Linux.
 			"AppData/Roaming/vlc/vlc-qt-interface.ini", ".var/app/org.videolan.VLC/config/vlc/vlc-qt-interface.conf",
@@ -336,6 +355,35 @@ func TestAppThatWouldStillMigrateGetsNoNewFile(t *testing.T) {
 	}
 }
 
+// The Flatpak of DBeaver copies the data below ~/.local/share only while its own
+// folder is not there. A file that Endstate made first would hide the person's
+// connections. The first start of the app does not make its preference file, so that
+// file says nothing about the copy.
+func TestDBeaverDataBelowLocalShareIsNotHidden(t *testing.T) {
+	catalog := shippedCatalog(t)
+	const own = ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/"
+	apps := []manifest.App{{ID: "app", Driver: "flatpak", Refs: map[string]string{"linux": "io.dbeaver.DBeaverCommunity"}}}
+	setting := manifest.PortableSetting{AppID: "app", ModuleID: "apps.dbeaver", ID: "results.maxRows", SourceOS: "windows", Value: json.RawMessage("500")}
+	if r, change := catalog.Inspect(t.TempDir(), "linux", apps, setting); change == nil {
+		t.Fatalf("waits on a computer without DBeaver data: %+v", r)
+	}
+	for _, older := range []string{
+		"DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs",
+		"DBeaverData/workspace6/General/.dbeaver/data-sources.json",
+		".DBeaverData/workspace6/General/.dbeaver/data-sources.json",
+	} {
+		home := t.TempDir()
+		putSettings(t, home, ".local/share/"+older, "older\n")
+		if r, change := catalog.Inspect(home, "linux", apps, setting); change != nil || r.Reason != "app_migration_pending" {
+			t.Errorf("%s: would write before DBeaver copied its data: %+v", older, r)
+		}
+		putSettings(t, home, own+".metadata/.plugins/org.eclipse.core.runtime/.settings/org.eclipse.core.resources.prefs", "version=1\n")
+		if r, change := catalog.Inspect(home, "linux", apps, setting); change == nil {
+			t.Errorf("%s: waits although DBeaver copied its data: %+v", older, r)
+		}
+	}
+}
+
 // KeePassXC on Windows moves its file from Local to Roaming only while Roaming
 // has none, whatever its version. A file that Endstate made first would leave
 // the person's settings behind.
@@ -373,7 +421,15 @@ func TestLibreOfficeCarriesPreferencesFromWindowsToLinux(t *testing.T) {
 		Common/Help/ExtendedTip=true Common/Misc/ShowTipOfTheDay=false
 		Common/Save/Document/CreateBackup=false Common/Save/Document/EditProperty=true Common/Save/Document/WarnAlienFormat=false
 		Impress/Misc/NewDoc/AutoPilot=false Recovery/AutoSave/Enabled=false Recovery/AutoSave/TimeIntervall=60
-		Writer/Content/NonprintingCharacter/MetaCharacters=true Writer/Layout/Window/SmoothScroll=true Writer/Layout/Window/VerticalRuler=true`) {
+		Writer/Content/NonprintingCharacter/MetaCharacters=true Writer/Layout/Window/SmoothScroll=true Writer/Layout/Window/VerticalRuler=true
+		Common/AutoCorrect/ChangeUnderlineWeight=true Common/AutoCorrect/ReplaceDoubleQuote=false Common/AutoCorrect/ChangeOrdinalNumber=false
+		Common/AutoCorrect/ReplaceSingleQuote=false Linguistic/SpellChecking/IsSpellAuto=false
+		Linguistic/SpellChecking/IsSpellUpperCase=false Linguistic/SpellChecking/IsSpellWithDigits=true Linguistic/GrammarChecking/IsAutoCheck=false
+		Writer/AutoFunction/Format/ByInput/ApplyNumbering/Enable=true Writer/AutoFunction/Completion/Enable=false Writer/Content/NonprintingCharacter/Break=false
+		Writer/Content/NonprintingCharacter/ParagraphEnd=false Writer/Content/NonprintingCharacter/ProtectedSpace=false Writer/Content/NonprintingCharacter/Space=false
+		Writer/Content/NonprintingCharacter/Tab=false Calc/Input/EnterPasteMode=false Calc/Input/ExpandFormatting=true
+		Calc/Input/ExpandReference=true Calc/Input/ReplaceCellsWarning=false Calc/Layout/Line/GridLine=false
+		Calc/Content/Display/ZeroValue=false`) {
 		address, value, _ := strings.Cut(line, "=")
 		want[address] = value
 	}

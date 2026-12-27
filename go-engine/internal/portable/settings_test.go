@@ -91,7 +91,7 @@ func TestZedReturnTransferKeepsFalseAndPreservesUnrelatedWindowsEdits(t *testing
 	}
 	source := []manifest.App{{ID: "editor", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "dev.zed.Zed"}}}
 	put(filepath.Join(home, ".var/app/dev.zed.Zed/config/zed/settings.json"),
-		`{"hard_tabs":false,"tab_size":2,"show_wrap_guides":true,"theme":"local"}`)
+		`{"hard_tabs":false,"tab_size":2,"show_wrap_guides":true,"ui_font_family":"local"}`)
 	values, problems := catalog.Capture(home, "linux", source, nil)
 	if len(problems) != 0 || len(values) != 3 {
 		t.Fatalf("capture: %+v, issues: %+v", values, problems)

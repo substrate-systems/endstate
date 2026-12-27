@@ -387,82 +387,82 @@ func TestLook(t *testing.T) {
 		want   []Difference
 	}{
 		{"the same", Content{Apps: []App{paint, chess}}, []App{chess, paint}, works, Content{}, nil, nil},
-		{"new, moved and gone", Content{Apps: []App{paint, chess}}, []App{entry("chess", "chess1", "2"), tool11}, works, Content{}, nil, []Difference{{0, -1, Gone}, {1, 0, ""}, {-1, 1, ""}}},
-		{"held", Content{Apps: []App{held}}, []App{newChess}, works, Content{}, nil, []Difference{{0, 0, Held}}},
-		{"a new key", Content{Apps: []App{chess}}, []App{newChess}, works, Content{}, nil, []Difference{{0, 0, ""}}},
-		{"another version beside it", Content{Apps: []App{tool11}}, []App{tool11, tool12}, works, Content{}, nil, []Difference{{-1, 1, ""}}},
-		{"two entries fit", Content{Apps: []App{tool11}}, []App{entry("tool", "a", "3.11"), entry("tool", "b", "3.12")}, works, Content{}, nil, []Difference{{0, -1, Uncertain}, {-1, 0, Uncertain}, {-1, 1, Uncertain}}},
-		{"one entry for two that are gone", Content{Apps: []App{tool11, tool12}}, []App{entry("tool", "a", "3.13")}, works, Content{}, nil, []Difference{{0, -1, Uncertain}, {1, -1, Uncertain}, {-1, 0, Uncertain}}},
-		{"its source fails", Content{Apps: []App{paint}}, []App{entry("paint", "paint1", "2"), tool11}, fails, Content{}, nil, []Difference{{-1, 1, NeedFullLook}}},
-		{"it changes its source", Content{Apps: []App{entry("paint", "paint1", "1")}}, []App{paint}, works, Content{}, nil, []Difference{{0, 0, ""}}},
-		{"it is there under both sources", Content{Apps: []App{entry("paint", "paint1", "1"), paint}}, []App{paint}, works, Content{}, nil, []Difference{{0, -1, Gone}}},
-		{"its entry belongs to another one", Content{Apps: []App{tool11, winget("Example.Tool.11", "tool", "t11", "3.11")}}, []App{winget("Example.Tool.11", "tool", "t11", "3.11"), tool12}, works, Content{}, nil, []Difference{{0, -1, Gone}, {-1, 1, ""}}},
+		{"new, moved and gone", Content{Apps: []App{paint, chess}}, []App{entry("chess", "chess1", "2"), tool11}, works, Content{}, nil, []Difference{{0, -1, Gone, false}, {1, 0, "", false}, {-1, 1, "", false}}},
+		{"held", Content{Apps: []App{held}}, []App{newChess}, works, Content{}, nil, []Difference{{0, 0, Held, true}}},
+		{"a new key", Content{Apps: []App{chess}}, []App{newChess}, works, Content{}, nil, []Difference{{0, 0, "", true}}},
+		{"another version beside it", Content{Apps: []App{tool11}}, []App{tool11, tool12}, works, Content{}, nil, []Difference{{-1, 1, "", false}}},
+		{"two entries fit", Content{Apps: []App{tool11}}, []App{entry("tool", "a", "3.11"), entry("tool", "b", "3.12")}, works, Content{}, nil, []Difference{{0, -1, Uncertain, false}, {-1, 0, Uncertain, false}, {-1, 1, Uncertain, false}}},
+		{"one entry for two that are gone", Content{Apps: []App{tool11, tool12}}, []App{entry("tool", "a", "3.13")}, works, Content{}, nil, []Difference{{0, -1, Uncertain, false}, {1, -1, Uncertain, false}, {-1, 0, Uncertain, false}}},
+		{"its source fails", Content{Apps: []App{paint}}, []App{entry("paint", "paint1", "2"), tool11}, fails, Content{}, nil, []Difference{{-1, 1, NeedFullLook, false}}},
+		{"it changes its source", Content{Apps: []App{entry("paint", "paint1", "1")}}, []App{paint}, works, Content{}, nil, []Difference{{0, 0, "", false}}},
+		{"it is there under both sources", Content{Apps: []App{entry("paint", "paint1", "1"), paint}}, []App{paint}, works, Content{}, nil, []Difference{{0, -1, Gone, false}}},
+		{"its entry belongs to another one", Content{Apps: []App{tool11, winget("Example.Tool.11", "tool", "t11", "3.11")}}, []App{winget("Example.Tool.11", "tool", "t11", "3.11"), tool12}, works, Content{}, nil, []Difference{{0, -1, Gone, false}, {-1, 1, "", false}}},
 		{"its entry is not known now", Content{Apps: []App{paint}}, []App{{Source: "winget", Ref: "Example.Paint", Version: "1"}}, works, Content{}, nil, nil},
-		{"its entry was not known", Content{Apps: []App{{Source: "winget", Ref: "Example.Paint", Version: "1"}}}, []App{paint}, works, Content{}, nil, []Difference{{0, 0, ""}}},
+		{"its entry was not known", Content{Apps: []App{{Source: "winget", Ref: "Example.Paint", Version: "1"}}}, []App{paint}, works, Content{}, nil, []Difference{{0, 0, "", false}}},
 		{"left out", Content{LeftOut: []App{paint}}, []App{entry("paint", "paint1", "2")}, works, Content{}, nil, nil},
-		{"left out, and a new key", Content{LeftOut: []App{chess}}, []App{newChess}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"left out after the save that they went back to", Content{}, []App{chess}, works, Content{LeftOut: []App{chess}}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"in the save that they went back to", Content{Apps: []App{chess}}, []App{entry("chess", "chess1", "2")}, works, Content{LeftOut: []App{chess}}, nil, []Difference{{0, 0, ""}}},
+		{"left out, and a new key", Content{LeftOut: []App{chess}}, []App{newChess}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"left out after the save that they went back to", Content{}, []App{chess}, works, Content{LeftOut: []App{chess}}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"in the save that they went back to", Content{Apps: []App{chess}}, []App{entry("chess", "chess1", "2")}, works, Content{LeftOut: []App{chess}}, nil, []Difference{{0, 0, "", false}}},
 		{"left out, and another package has its entry", Content{Apps: []App{chocoPaint()}, LeftOut: []App{paint}}, []App{paint, chocoPaint()}, works, Content{}, nil, nil},
-		{"left out, and the other package with its entry is gone", Content{Apps: []App{chocoPaint()}, LeftOut: []App{paint}}, []App{paint}, works, Content{}, nil, []Difference{{0, -1, Gone}}},
-		{"left out after the save that has the other package with its entry", Content{Apps: []App{chocoPaint()}}, []App{paint}, works, Content{LeftOut: []App{paint}}, nil, []Difference{{0, -1, Gone}}},
-		{"left out, and the save has only its entry", Content{Apps: []App{entry("paint", "paint1", "1")}, LeftOut: []App{paint}}, []App{paint}, works, Content{}, nil, []Difference{{0, -1, Gone}}},
-		{"undone", Content{}, []App{chess}, works, Content{}, []App{chess}, []Difference{{-1, 0, Undone}}},
-		{"undone, and a new key", Content{}, []App{newChess}, works, Content{}, []App{chess}, []Difference{{-1, 0, Undone}}},
-		{"undone, and another version beside it", Content{}, []App{tool11, tool12}, works, Content{}, []App{tool11}, []Difference{{-1, 0, Undone}, {-1, 1, ""}}},
-		{"left out, and a new name with a new key", Content{LeftOut: []App{magic}}, []App{newMagic}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"undone, and a new name with a new key", Content{}, []App{newMagic}, works, Content{}, []App{magic}, []Difference{{-1, 0, Undone}}},
-		{"a new name with a new key takes no place", Content{Apps: []App{magic}}, []App{newMagic}, works, Content{}, nil, []Difference{{0, -1, Uncertain}, {-1, 0, Uncertain}}},
-		{"a new app of the publisher of a left-out one", Content{LeftOut: []App{chess}}, []App{tool11}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"the same while the left-out one is there", Content{LeftOut: []App{chess}}, []App{chess, tool11}, works, Content{}, nil, []Difference{{-1, 1, ""}}},
-		{"left out, and another publisher with its key", Content{LeftOut: []App{chess}}, []App{by("Other", entry("go", "chess1", "2"))}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"left out, and another publisher with its name", Content{LeftOut: []App{chess}}, []App{by("Other", newChess)}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"left out, and Winget has another one", Content{LeftOut: []App{paint}}, []App{winget("Example.Go", "go", "go1", "1")}, works, Content{}, nil, []Difference{{-1, 0, ""}}},
-		{"left out in the save that they went back to, and taken in later", Content{LeftOut: []App{chess}}, []App{chess}, works, Content{Apps: []App{chess}}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
+		{"left out, and the other package with its entry is gone", Content{Apps: []App{chocoPaint()}, LeftOut: []App{paint}}, []App{paint}, works, Content{}, nil, []Difference{{0, -1, Gone, false}}},
+		{"left out after the save that has the other package with its entry", Content{Apps: []App{chocoPaint()}}, []App{paint}, works, Content{LeftOut: []App{paint}}, nil, []Difference{{0, -1, Gone, false}}},
+		{"left out, and the save has only its entry", Content{Apps: []App{entry("paint", "paint1", "1")}, LeftOut: []App{paint}}, []App{paint}, works, Content{}, nil, []Difference{{0, -1, Gone, false}}},
+		{"undone", Content{}, []App{chess}, works, Content{}, []App{chess}, []Difference{{-1, 0, Undone, false}}},
+		{"undone, and a new key", Content{}, []App{newChess}, works, Content{}, []App{chess}, []Difference{{-1, 0, Undone, false}}},
+		{"undone, and another version beside it", Content{}, []App{tool11, tool12}, works, Content{}, []App{tool11}, []Difference{{-1, 0, Undone, false}, {-1, 1, "", false}}},
+		{"left out, and a new name with a new key", Content{LeftOut: []App{magic}}, []App{newMagic}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"undone, and a new name with a new key", Content{}, []App{newMagic}, works, Content{}, []App{magic}, []Difference{{-1, 0, Undone, false}}},
+		{"a new name with a new key takes no place", Content{Apps: []App{magic}}, []App{newMagic}, works, Content{}, nil, []Difference{{0, -1, Uncertain, false}, {-1, 0, Uncertain, false}}},
+		{"a new app of the publisher of a left-out one", Content{LeftOut: []App{chess}}, []App{tool11}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"the same while the left-out one is there", Content{LeftOut: []App{chess}}, []App{chess, tool11}, works, Content{}, nil, []Difference{{-1, 1, "", false}}},
+		{"left out, and another publisher with its key", Content{LeftOut: []App{chess}}, []App{by("Other", entry("go", "chess1", "2"))}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"left out, and another publisher with its name", Content{LeftOut: []App{chess}}, []App{by("Other", newChess)}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"left out, and Winget has another one", Content{LeftOut: []App{paint}}, []App{winget("Example.Go", "go", "go1", "1")}, works, Content{}, nil, []Difference{{-1, 0, "", false}}},
+		{"left out in the save that they went back to, and taken in later", Content{LeftOut: []App{chess}}, []App{chess}, works, Content{Apps: []App{chess}}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
 		{"left out in both", Content{LeftOut: []App{chess}}, []App{chess}, works, Content{LeftOut: []App{chess}}, nil, nil},
-		{"left out later under its own key", Content{Apps: []App{tool11}}, []App{tool12}, works, Content{LeftOut: []App{tool12}}, nil, []Difference{{0, -1, Gone}, {-1, 0, MayBeLeftOut}}},
-		{"a new key while a left-out app of the publisher is gone", Content{Apps: []App{chess}, LeftOut: []App{tool11}}, []App{newChess}, works, Content{}, nil, []Difference{{0, 0, MayBeLeftOut}}},
-		{"another version in the same moment", Content{Apps: []App{chess}, LeftOut: []App{tool11}}, []App{entry("chess", "chess1", "2")}, works, Content{}, []App{tool12}, []Difference{{0, 0, ""}}},
-		{"undone as an entry of the publisher that bought it", Content{Apps: []App{paint}}, []App{winget("Example.Paint", "paint", "paint2", "3")}, works, Content{}, []App{by("Other", entry("paint", "paint1", "2"))}, []Difference{{0, 0, Undone}}},
-		{"its key belongs to another publisher now", Content{Apps: []App{chess}}, []App{by("Other", entry("go", "chess1", "2")), newChess}, works, Content{}, nil, []Difference{{0, -1, Uncertain}, {-1, 0, Uncertain}, {-1, 1, Uncertain}}},
-		{"no publisher", Content{Apps: []App{by("", chess)}}, []App{by("", entry("go", "chess1", "2"))}, works, Content{}, nil, []Difference{{0, 0, ""}}},
+		{"left out later under its own key", Content{Apps: []App{tool11}}, []App{tool12}, works, Content{LeftOut: []App{tool12}}, nil, []Difference{{0, -1, Gone, false}, {-1, 0, MayBeLeftOut, false}}},
+		{"a new key while a left-out app of the publisher is gone", Content{Apps: []App{chess}, LeftOut: []App{tool11}}, []App{newChess}, works, Content{}, nil, []Difference{{0, 0, MayBeLeftOut, true}}},
+		{"another version in the same moment", Content{Apps: []App{chess}, LeftOut: []App{tool11}}, []App{entry("chess", "chess1", "2")}, works, Content{}, []App{tool12}, []Difference{{0, 0, "", false}}},
+		{"undone as an entry of the publisher that bought it", Content{Apps: []App{paint}}, []App{winget("Example.Paint", "paint", "paint2", "3")}, works, Content{}, []App{by("Other", entry("paint", "paint1", "2"))}, []Difference{{0, 0, Undone, false}}},
+		{"its key belongs to another publisher now", Content{Apps: []App{chess}}, []App{by("Other", entry("go", "chess1", "2")), newChess}, works, Content{}, nil, []Difference{{0, -1, Uncertain, false}, {-1, 0, Uncertain, false}, {-1, 1, Uncertain, false}}},
+		{"no publisher", Content{Apps: []App{by("", chess)}}, []App{by("", entry("go", "chess1", "2"))}, works, Content{}, nil, []Difference{{0, 0, "", false}}},
 		{"no publisher in the save", Content{Apps: []App{by("", chess)}}, []App{chess}, works, Content{}, nil, nil},
-		{"no publisher, and two that use the key", Content{Apps: []App{by("", chess)}}, []App{chess, by("Other", chess)}, works, Content{}, nil, []Difference{{0, -1, Uncertain}, {-1, 0, Uncertain}, {-1, 1, Uncertain}}},
-		{"no publisher takes no place under a new key", Content{Apps: []App{by("", chess)}}, []App{by("", newChess)}, works, Content{}, nil, []Difference{{0, -1, Uncertain}, {-1, 0, Uncertain}}},
-		{"two entries fit while its source fails", Content{Apps: []App{paint}}, []App{entry("paint", "a", "2"), entry("paint", "b", "2")}, fails, Content{}, nil, []Difference{{-1, 0, Uncertain}, {-1, 1, Uncertain}}},
+		{"no publisher, and two that use the key", Content{Apps: []App{by("", chess)}}, []App{chess, by("Other", chess)}, works, Content{}, nil, []Difference{{0, -1, Uncertain, false}, {-1, 0, Uncertain, false}, {-1, 1, Uncertain, false}}},
+		{"no publisher takes no place under a new key", Content{Apps: []App{by("", chess)}}, []App{by("", newChess)}, works, Content{}, nil, []Difference{{0, -1, Uncertain, false}, {-1, 0, Uncertain, false}}},
+		{"two entries fit while its source fails", Content{Apps: []App{paint}}, []App{entry("paint", "a", "2"), entry("paint", "b", "2")}, fails, Content{}, nil, []Difference{{-1, 0, Uncertain, false}, {-1, 1, Uncertain, false}}},
 		{"a new key that Winget does not know", Content{Apps: []App{paint}}, []App{entry("paint", "paint2", "2")}, works, Content{}, nil, nil},
 		{"a new key while its source fails", Content{Apps: []App{paint}}, []App{entry("paint", "paint2", "2")}, fails, Content{}, nil, nil},
-		{"two apps of Winget with one name", Content{Apps: []App{paint}}, []App{winget("Example.Paint.Beta", "paint", "paint2", "2")}, works, Content{}, nil, []Difference{{0, -1, Gone}, {-1, 0, ""}}},
-		{"two apps of one name without an uninstall list", Content{Apps: []App{{Source: "dnf", Ref: "paint", Title: "paint"}}}, []App{{Source: "flatpak", Ref: "org.example.Paint", Title: "paint"}}, works, Content{}, nil, []Difference{{0, -1, Gone}, {-1, 0, ""}}},
-		{"a left-out one of the same name is gone too", Content{Apps: []App{tool11}, LeftOut: []App{tool12}}, []App{entry("tool", "t13", "3.13")}, works, Content{}, nil, []Difference{{0, -1, Uncertain}, {-1, 0, MayBeLeftOut}}},
-		{"a left-out one has another key and the publisher that bought it", Content{Apps: []App{chess}}, []App{by("Other", chess), newChess}, works, Content{LeftOut: []App{by("Other", chess)}}, nil, []Difference{{0, -1, Uncertain}, {-1, 0, MayBeLeftOut}, {-1, 1, Uncertain}}},
-		{"a left-out one of another source has a new key", Content{Apps: []App{entry("paint", "paint1", "1")}}, []App{winget("Example.Paint", "paint", "paint3", "3")}, works, Content{LeftOut: []App{winget("Example.Paint", "paint", "paint2", "2")}}, nil, []Difference{{0, -1, Uncertain}, {-1, 0, MayBeLeftOut}}},
-		{"one of two with one name is gone", Content{Apps: []App{entry("paint", "paint0", "1"), paint}}, []App{paint}, works, Content{}, nil, []Difference{{0, -1, Gone}}},
-		{"a saved one of another source has a new key", Content{Apps: []App{entry("paint", "paint0", "1"), paint}}, []App{winget("Example.Paint", "paint", "paint2", "1")}, works, Content{}, nil, []Difference{{0, -1, Uncertain}, {1, 0, ""}}},
+		{"two apps of Winget with one name", Content{Apps: []App{paint}}, []App{winget("Example.Paint.Beta", "paint", "paint2", "2")}, works, Content{}, nil, []Difference{{0, -1, Gone, false}, {-1, 0, "", false}}},
+		{"two apps of one name without an uninstall list", Content{Apps: []App{{Source: "dnf", Ref: "paint", Title: "paint"}}}, []App{{Source: "flatpak", Ref: "org.example.Paint", Title: "paint"}}, works, Content{}, nil, []Difference{{0, -1, Gone, false}, {-1, 0, "", false}}},
+		{"a left-out one of the same name is gone too", Content{Apps: []App{tool11}, LeftOut: []App{tool12}}, []App{entry("tool", "t13", "3.13")}, works, Content{}, nil, []Difference{{0, -1, Uncertain, false}, {-1, 0, MayBeLeftOut, false}}},
+		{"a left-out one has another key and the publisher that bought it", Content{Apps: []App{chess}}, []App{by("Other", chess), newChess}, works, Content{LeftOut: []App{by("Other", chess)}}, nil, []Difference{{0, -1, Uncertain, false}, {-1, 0, MayBeLeftOut, false}, {-1, 1, Uncertain, false}}},
+		{"a left-out one of another source has a new key", Content{Apps: []App{entry("paint", "paint1", "1")}}, []App{winget("Example.Paint", "paint", "paint3", "3")}, works, Content{LeftOut: []App{winget("Example.Paint", "paint", "paint2", "2")}}, nil, []Difference{{0, -1, Uncertain, false}, {-1, 0, MayBeLeftOut, false}}},
+		{"one of two with one name is gone", Content{Apps: []App{entry("paint", "paint0", "1"), paint}}, []App{paint}, works, Content{}, nil, []Difference{{0, -1, Gone, false}}},
+		{"a saved one of another source has a new key", Content{Apps: []App{entry("paint", "paint0", "1"), paint}}, []App{winget("Example.Paint", "paint", "paint2", "1")}, works, Content{}, nil, []Difference{{0, -1, Uncertain, false}, {1, 0, "", false}}},
 		{"the same version in another text", Content{Apps: []App{paint}}, []App{winget("Example.Paint", "paint", "paint1", "1.0")}, works, Content{}, nil, nil},
 		{"nobody can say the version of now", Content{Apps: []App{paint}}, []App{winget("Example.Paint", "paint", "paint1", "")}, works, Content{}, nil, nil},
-		{"twice in the save and once here", Content{Apps: []App{nixTool("1"), nixTool("2")}}, []App{nixTool("2")}, works, Content{}, nil, []Difference{{0, -1, Gone}}},
+		{"twice in the save and once here", Content{Apps: []App{nixTool("1"), nixTool("2")}}, []App{nixTool("2")}, works, Content{}, nil, []Difference{{0, -1, Gone, false}}},
 		{"twice here and once in the save", Content{Apps: []App{nixTool("2")}}, []App{nixTool("1"), nixTool("2")}, works, Content{}, nil, nil},
-		{"twice here and new", Content{}, []App{nixTool("1"), nixTool("2")}, works, Content{}, nil, []Difference{{-1, 0, ""}}},
+		{"twice here and new", Content{}, []App{nixTool("1"), nixTool("2")}, works, Content{}, nil, []Difference{{-1, 0, "", false}}},
 		// A limit: the save keeps the name of the package that it had, also when its source gives the entry to
 		// another package of its own.
 		{"another package of its source has its entry now", Content{Apps: []App{winget("Example.Tool.11", "tool", "t12", "3.12")}}, []App{winget("Example.Tool.12", "tool", "t12", "3.12")}, works, Content{}, nil, nil},
 		// The same limit with both packages in the save: no package is saved twice, and none becomes another.
-		{"one of two packages is gone, and the other one has its entry now", Content{Apps: []App{winget("Example.Tool.11", "tool", "t12", "3.12"), winget("Example.Tool.12", "tool", "", "3.12")}}, []App{winget("Example.Tool.12", "tool", "t12", "3.12")}, works, Content{}, nil, []Difference{{1, -1, Gone}}},
+		{"one of two packages is gone, and the other one has its entry now", Content{Apps: []App{winget("Example.Tool.11", "tool", "t12", "3.12"), winget("Example.Tool.12", "tool", "", "3.12")}}, []App{winget("Example.Tool.12", "tool", "t12", "3.12")}, works, Content{}, nil, []Difference{{1, -1, Gone, false}}},
 		// An app that waits: the person left out the entry t12 while Winget gave no answer.
 		// A limit: once the left-out entry is gone, only a likeness is left, and the app goes on waiting.
-		{"it waits, and has its own entry again while the left-out one is gone", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{waitingTool}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"it waits, and has its own entry beside the left-out one", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{waitingTool, tool12}, works, Content{}, nil, []Difference{{-1, 0, ""}}},
+		{"it waits, and has its own entry again while the left-out one is gone", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{waitingTool}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"it waits, and has its own entry beside the left-out one", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{waitingTool, tool12}, works, Content{}, nil, []Difference{{-1, 0, "", false}}},
 		{"it waits, and has the entry that the person left out", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{winget("Example.Tool.11", "tool", "t12", "3.12")}, works, Content{}, nil, nil},
-		{"it waits, and has a third key beside the left-out one", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{winget("Example.Tool.11", "tool", "t13", "3.13"), tool12}, works, Content{}, nil, []Difference{{-1, 0, ""}}},
-		{"it waits, and has a third key while the left-out one is gone", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{winget("Example.Tool.11", "tool", "t13", "3.13")}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"it waits because of its own entry, which is gone", Content{LeftOut: []App{tool11}, Waiting: []Waiting{{waitingTool, tool11}}}, []App{winget("Example.Tool.11", "tool", "t13", "3.13")}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"it waits, and only the uninstall list shows its own entry", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{unsure(tool11)}, map[string]bool{"winget": true}, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
+		{"it waits, and has a third key beside the left-out one", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{winget("Example.Tool.11", "tool", "t13", "3.13"), tool12}, works, Content{}, nil, []Difference{{-1, 0, "", false}}},
+		{"it waits, and has a third key while the left-out one is gone", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{winget("Example.Tool.11", "tool", "t13", "3.13")}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"it waits because of its own entry, which is gone", Content{LeftOut: []App{tool11}, Waiting: []Waiting{{waitingTool, tool11}}}, []App{winget("Example.Tool.11", "tool", "t13", "3.13")}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"it waits, and only the uninstall list shows its own entry", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{unsure(tool11)}, map[string]bool{"winget": true}, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
 		{"it waits, and its source answers without it", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{tool12}, works, Content{}, nil, nil},
-		{"it waits, the left-out one is gone, and the person undid it: the doubt comes first", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{waitingTool}, works, Content{}, []App{waitingTool}, []Difference{{-1, 0, MayBeLeftOut}}},
-		{"it waits, has its own entry beside the left-out one, and the person undid it", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{waitingTool, tool12}, works, Content{}, []App{waitingTool}, []Difference{{-1, 0, Undone}}},
-		{"it waits, and the entry that it could be is not left out any more", Content{Waiting: []Waiting{{waitingTool, tool12}}}, []App{winget("Example.Tool.11", "tool", "t13", "3.13")}, works, Content{}, nil, []Difference{{-1, 0, ""}}},
-		{"left out by an older save, and a part of it", Content{LeftOut: []App{{Source: "winget", Ref: "Example.Paint", Title: "paint"}}}, []App{by("Other", entry("paint helper", "paint3", "1"))}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}},
+		{"it waits, the left-out one is gone, and the person undid it: the doubt comes first", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{waitingTool}, works, Content{}, []App{waitingTool}, []Difference{{-1, 0, MayBeLeftOut, false}}},
+		{"it waits, has its own entry beside the left-out one, and the person undid it", Content{LeftOut: []App{tool12}, Waiting: []Waiting{{waitingTool, tool12}}}, []App{waitingTool, tool12}, works, Content{}, []App{waitingTool}, []Difference{{-1, 0, Undone, false}}},
+		{"it waits, and the entry that it could be is not left out any more", Content{Waiting: []Waiting{{waitingTool, tool12}}}, []App{winget("Example.Tool.11", "tool", "t13", "3.13")}, works, Content{}, nil, []Difference{{-1, 0, "", false}}},
+		{"left out by an older save, and a part of it", Content{LeftOut: []App{{Source: "winget", Ref: "Example.Paint", Title: "paint"}}}, []App{by("Other", entry("paint helper", "paint3", "1"))}, works, Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Look(tt.save, tt.found, tt.failed, tt.last, tt.undone); !reflect.DeepEqual(got, tt.want) {
@@ -496,22 +496,22 @@ func TestLocalLook(t *testing.T) {
 		is     []App // what the entry is
 	}{
 		{"the same", of(paint), listed("paint1", "1"), Content{}, nil, nil, same},
-		{"another version", of(paint), listed("paint1", "2"), Content{}, nil, []Difference{{0, 0, ""}}, []App{now("paint1", "2")}},
-		{"another key", of(paint), listed("paint2", "1"), Content{}, nil, []Difference{{0, 0, ""}}, []App{now("paint2", "1")}},
-		{"both", of(paint), listed("paint2", "2"), Content{}, nil, []Difference{{0, 0, ""}}, []App{now("paint2", "2")}},
+		{"another version", of(paint), listed("paint1", "2"), Content{}, nil, []Difference{{0, 0, "", false}}, []App{now("paint1", "2")}},
+		{"another key", of(paint), listed("paint2", "1"), Content{}, nil, []Difference{{0, 0, "", true}}, []App{now("paint2", "1")}},
+		{"both", of(paint), listed("paint2", "2"), Content{}, nil, []Difference{{0, 0, "", true}}, []App{now("paint2", "2")}},
 		{"two texts for one version", of(at("1.0.0.77", paint)), listed("paint1", "2.0.0.12"), Content{}, nil, nil, same},
-		{"1 and 1.0", of(at("1.0", paint)), listed("paint1", "2.0"), Content{}, nil, []Difference{{0, 0, ""}}, []App{now("paint1", "2.0")}},
+		{"1 and 1.0", of(at("1.0", paint)), listed("paint1", "2.0"), Content{}, nil, []Difference{{0, 0, "", false}}, []App{now("paint1", "2.0")}},
 		{"the save has no version of the entry", of(at("", winget("Example.Paint", "paint", "paint1", ""))), listed("paint1", "2"), Content{}, nil, nil, same},
 		{"the entry has none now", of(paint), listed("paint2", ""), Content{}, nil, nil, same},
-		{"held", of(held), listed("paint1", "2"), Content{}, nil, []Difference{{0, 0, Held}}, []App{now("paint1", "2")}},
-		{"undone", of(paint), listed("paint1", "2"), Content{}, []App{paint}, []Difference{{0, 0, Undone}}, []App{now("paint1", "2")}},
-		{"it can be one that they left out", Content{Apps: []App{paint}, LeftOut: []App{entry("tool", "t11", "1")}}, listed("paint2", "2"), Content{}, nil, []Difference{{0, 0, MayBeLeftOut}}, []App{now("paint2", "2")}},
-		{"a package of Chocolatey with the same entry", of(paint), choco, Content{}, nil, []Difference{{0, 0, ""}}, []App{now("paint1", "2")}},
-		{"a new entry", Content{}, listed("paint1", "1"), Content{}, nil, []Difference{{-1, 0, NeedFullLook}}, same},
-		{"a new package", Content{}, choco, Content{}, nil, []Difference{{-1, 0, ""}}, same},
-		{"an entry that can be one that they left out", Content{LeftOut: []App{chess}}, listed("paint1", "1"), Content{}, nil, []Difference{{-1, 0, MayBeLeftOut}}, same},
-		{"an app without a package", of(chess), entry("chess", "chess1", "2"), Content{}, nil, []Difference{{0, 0, ""}}, same},
-		{"the app has gone", of(paint, chess), entry("tool", "t1", "1"), Content{}, nil, []Difference{{1, -1, Gone}, {-1, 0, NeedFullLook}}, same},
+		{"held", of(held), listed("paint1", "2"), Content{}, nil, []Difference{{0, 0, Held, false}}, []App{now("paint1", "2")}},
+		{"undone", of(paint), listed("paint1", "2"), Content{}, []App{paint}, []Difference{{0, 0, Undone, false}}, []App{now("paint1", "2")}},
+		{"it can be one that they left out", Content{Apps: []App{paint}, LeftOut: []App{entry("tool", "t11", "1")}}, listed("paint2", "2"), Content{}, nil, []Difference{{0, 0, MayBeLeftOut, true}}, []App{now("paint2", "2")}},
+		{"a package of Chocolatey with the same entry", of(paint), choco, Content{}, nil, []Difference{{0, 0, "", false}}, []App{now("paint1", "2")}},
+		{"a new entry", Content{}, listed("paint1", "1"), Content{}, nil, []Difference{{-1, 0, NeedFullLook, false}}, same},
+		{"a new package", Content{}, choco, Content{}, nil, []Difference{{-1, 0, "", false}}, same},
+		{"an entry that can be one that they left out", Content{LeftOut: []App{chess}}, listed("paint1", "1"), Content{}, nil, []Difference{{-1, 0, MayBeLeftOut, false}}, same},
+		{"an app without a package", of(chess), entry("chess", "chess1", "2"), Content{}, nil, []Difference{{0, 0, "", false}}, same},
+		{"the app has gone", of(paint, chess), entry("tool", "t1", "1"), Content{}, nil, []Difference{{1, -1, Gone, false}, {-1, 0, NeedFullLook, false}}, same},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.is == nil {
@@ -537,22 +537,22 @@ func TestChange(t *testing.T) {
 	paint := winget("Example.Paint", "paint", "paint1", "1")
 	save := Content{Apps: []App{entry("paint", "paint1", "1"), entry("paint", "paint1", "0")}}
 	want := Change{Source: "winget", Ref: "Example.Paint", Name: "paint 1", Key: "paint1", Publisher: "Example", Title: "paint", Change: "moved"}
-	if got := (Difference{0, 0, ""}).Change(save, []App{paint}); got != want {
+	if got := (Difference{0, 0, "", false}).Change(save, []App{paint}); got != want {
 		t.Errorf("another source = %+v", got)
 	}
 	want.From, want.To = "0", "1"
-	if got := (Difference{1, 0, ""}).Change(save, []App{paint}); got != want {
+	if got := (Difference{1, 0, "", false}).Change(save, []App{paint}); got != want {
 		t.Errorf("another version = %+v", got)
 	}
 	want.Change, want.From = "new", ""
-	if got := (Difference{-1, 0, ""}).Change(save, []App{paint}); got != want {
+	if got := (Difference{-1, 0, "", false}).Change(save, []App{paint}); got != want {
 		t.Errorf("new = %+v", got)
 	}
 	want.Change = "not_checked"
-	if got := (Difference{-1, 0, Uncertain}).Change(save, []App{paint}); got != want {
+	if got := (Difference{-1, 0, Uncertain, false}).Change(save, []App{paint}); got != want {
 		t.Errorf("perhaps new = %+v", got)
 	}
-	if got := (Difference{1, -1, Uncertain}).Change(save, nil).Change; got != "not_checked" {
+	if got := (Difference{1, -1, Uncertain, false}).Change(save, nil).Change; got != "not_checked" {
 		t.Errorf("perhaps gone = %q", got)
 	}
 }
@@ -580,7 +580,12 @@ func TestCompare(t *testing.T) {
 	held := winget("Example.Paint", "paint", "paint1", "2")
 	held.Held = true
 	word := func(app App, change, from, to string) Change {
-		return Change{app.Source, app.Ref, app.Name, app.Key, app.Publisher, app.Title, change, from, to}
+		return Change{app.Source, app.Ref, app.Name, app.Key, app.Publisher, app.Title, change, from, to, ""}
+	}
+	byLikeness := func(now, before App) Change {
+		change := word(now, "moved", before.Version, now.Version)
+		change.Likeness = LikenessMessage(before.Name)
+		return change
 	}
 	from, to := Content{Apps: []App{paint, chess, music}}, Content{Apps: []App{held, entry("chess", "chess2", "2")}, LeftOut: []App{music}}
 	for _, tt := range []struct {
@@ -589,12 +594,12 @@ func TestCompare(t *testing.T) {
 		want     []Change
 	}{
 		{"the same", from, from, nil},
-		{"there", from, to, []Change{word(held, "moved", "1", "2"), word(held, "held", "", ""), word(to.Apps[1], "moved", "1", "2"), word(music, "left_out", "1", "")}},
-		{"and back", to, from, []Change{word(paint, "moved", "2", "1"), word(paint, "not_held", "", ""), word(chess, "moved", "2", "1"), word(music, "new", "", "1")}},
+		{"there", from, to, []Change{word(held, "moved", "1", "2"), word(held, "held", "", ""), byLikeness(to.Apps[1], chess), word(music, "left_out", "1", "")}},
+		{"and back", to, from, []Change{word(paint, "moved", "2", "1"), word(paint, "not_held", "", ""), byLikeness(chess, to.Apps[1]), word(music, "new", "", "1")}},
 		{"one of two packages with one entry is left out", Content{Apps: []App{chocoPaint(), paint}}, Content{LeftOut: []App{paint}}, []Change{word(chocoPaint(), "gone", "1", ""), word(paint, "left_out", "1", "")}},
 		{"a save that does not know them", from, Content{}, []Change{word(paint, "gone", "1", ""), word(chess, "gone", "1", ""), word(music, "gone", "1", "")}},
 		// An app that waits is in no list. The row for it has the key, the publisher and the title of the entry that it can be.
-		{"an app waits in the other save", Content{Apps: []App{paint, chess}}, Content{Apps: []App{chess}, Waiting: []Waiting{{paint, entry("paint", "paint2", "2")}}}, []Change{{"winget", "Example.Paint", "paint 1", "paint2", "Example", "paint", MayBeLeftOut, "1", "2"}}},
+		{"an app waits in the other save", Content{Apps: []App{paint, chess}}, Content{Apps: []App{chess}, Waiting: []Waiting{{paint, entry("paint", "paint2", "2")}}}, []Change{{"winget", "Example.Paint", "paint 1", "paint2", "Example", "paint", MayBeLeftOut, "1", "2", ""}}},
 		{"and it is back", Content{Apps: []App{chess}, Waiting: []Waiting{{paint, entry("paint", "paint2", "2")}}}, Content{Apps: []App{paint, chess}}, []Change{word(paint, "new", "", "1")}},
 		{"it waits in both", Content{Apps: []App{chess}, Waiting: []Waiting{{paint, entry("paint", "paint2", "2")}}}, Content{Apps: []App{chess}, Waiting: []Waiting{{paint, entry("paint", "paint2", "2")}}}, nil},
 		{"it waited, and the other save does not know it", Content{Apps: []App{chess}, Waiting: []Waiting{{paint, entry("paint", "paint2", "2")}}}, Content{Apps: []App{chess}}, []Change{word(paint, "gone", "1", "")}},
@@ -623,16 +628,16 @@ func TestRenewal(t *testing.T) {
 		undone, updated  []App
 		want, wantBehind []Difference
 	}{
-		{"the updated app, and one that updated itself", of(paint1, chess1), of(paint1, chess1), []App{paint2, chess2}, works, Content{}, nil, []App{paint2}, []Difference{{0, 0, ""}, {1, 1, ""}}, []Difference{{0, 0, ""}, {1, 1, ""}}},
-		{"a new one stays out, and a gone one stays", of(paint1, chess1), of(paint1), []App{paint2, music1}, works, Content{}, nil, []App{paint2}, []Difference{{0, 0, ""}}, []Difference{{0, 0, ""}}},
-		{"a new one that only the newest save has", of(paint1, music1), of(paint1), []App{paint2, music2}, works, Content{}, nil, []App{paint2}, []Difference{{0, 0, ""}, {1, 1, ""}}, []Difference{{0, 0, ""}}},
+		{"the updated app, and one that updated itself", of(paint1, chess1), of(paint1, chess1), []App{paint2, chess2}, works, Content{}, nil, []App{paint2}, []Difference{{0, 0, "", false}, {1, 1, "", true}}, []Difference{{0, 0, "", false}, {1, 1, "", true}}},
+		{"a new one stays out, and a gone one stays", of(paint1, chess1), of(paint1), []App{paint2, music1}, works, Content{}, nil, []App{paint2}, []Difference{{0, 0, "", false}}, []Difference{{0, 0, "", false}}},
+		{"a new one that only the newest save has", of(paint1, music1), of(paint1), []App{paint2, music2}, works, Content{}, nil, []App{paint2}, []Difference{{0, 0, "", false}, {1, 1, "", false}}, []Difference{{0, 0, "", false}}},
 		{"held", of(held), of(held), []App{paint2}, works, Content{}, nil, []App{paint2}, nil, nil},
-		{"undone", of(music1, chess1), of(music1, chess1), []App{music2, chess2}, works, Content{}, []App{chess1}, []App{music2}, []Difference{{0, 0, ""}}, []Difference{{0, 0, ""}}},
-		{"undone, and updated by the run", of(paint1), of(paint1), []App{paint2}, works, Content{}, []App{paint1}, []App{paint2}, []Difference{{0, 0, ""}}, []Difference{{0, 0, ""}}},
+		{"undone", of(music1, chess1), of(music1, chess1), []App{music2, chess2}, works, Content{}, []App{chess1}, []App{music2}, []Difference{{0, 0, "", false}}, []Difference{{0, 0, "", false}}},
+		{"undone, and updated by the run", of(paint1), of(paint1), []App{paint2}, works, Content{}, []App{paint1}, []App{paint2}, []Difference{{0, 0, "", false}}, []Difference{{0, 0, "", false}}},
 		{"it can be one that they left out", Content{Apps: []App{chess1}, LeftOut: []App{entry("tool", "tool1", "1")}}, of(chess1), []App{chess2}, works, Content{}, nil, nil, nil, nil},
-		{"its source fails", of(paint1, chess1), of(paint1, chess1), []App{entry("paint", "paint2", "2"), entry("chess", "chess1", "2")}, fails, Content{}, nil, nil, []Difference{{1, 1, ""}}, []Difference{{1, 1, ""}}},
+		{"its source fails", of(paint1, chess1), of(paint1, chess1), []App{entry("paint", "paint2", "2"), entry("chess", "chess1", "2")}, fails, Content{}, nil, nil, []Difference{{1, 1, "", false}}, []Difference{{1, 1, "", false}}},
 		{"another source", of(listed), of(listed), []App{paint2}, works, Content{}, nil, nil, nil, nil},
-		{"another source, and updated by the run", of(listed), of(listed), []App{winget("Example.Paint", "paint", "paint1", "2")}, works, Content{}, nil, []App{paint2}, []Difference{{0, 0, ""}}, []Difference{{0, 0, ""}}},
+		{"another source, and updated by the run", of(listed), of(listed), []App{winget("Example.Paint", "paint", "paint1", "2")}, works, Content{}, nil, []App{paint2}, []Difference{{0, 0, "", false}}, []Difference{{0, 0, "", false}}},
 		{"left out", Content{LeftOut: []App{paint1}}, Content{LeftOut: []App{paint1}}, []App{paint2}, works, Content{}, nil, []App{paint2}, nil, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -662,9 +667,9 @@ func TestLookGivesNoSavedAppTheEntryOfALeftOutOne(t *testing.T) {
 		leftOut []App
 		want    []Difference
 	}{
-		{"its entry is left out", noKey(paint), []App{entry("paint", "paint1", "1")}, []Difference{{0, 0, MayBeLeftOut}}},
-		{"nothing is left out", noKey(paint), nil, []Difference{{0, 0, ""}}},
-		{"another package with that entry is left out", noKey(paint), []App{chocoPaint()}, []Difference{{0, 0, ""}}},
+		{"its entry is left out", noKey(paint), []App{entry("paint", "paint1", "1")}, []Difference{{0, 0, MayBeLeftOut, false}}},
+		{"nothing is left out", noKey(paint), nil, []Difference{{0, 0, "", false}}},
+		{"another package with that entry is left out", noKey(paint), []App{chocoPaint()}, []Difference{{0, 0, "", false}}},
 		{"the save knew the entry", paint, []App{entry("paint", "paint1", "1")}, nil},
 	} {
 		if got := Look(Content{Apps: []App{tt.saved}, LeftOut: tt.leftOut}, []App{paint}, works, Content{}, nil); !reflect.DeepEqual(got, tt.want) {

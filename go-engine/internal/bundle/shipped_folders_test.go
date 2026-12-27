@@ -80,6 +80,10 @@ var scriptFolderRows = []scriptFolderRow{
 	{"claude-code", `%USERPROFILE%\.claude\commands`, []portableFile{
 		{`tools\example.md`, "Claude Code documentation, slash commands: Markdown files, also in subfolders"},
 	}},
+	{"claude-code", `%USERPROFILE%\.claude\skills`, []portableFile{
+		{`example\SKILL.md`, "code.claude.com/docs/en/skills: a skill is a folder with SKILL.md"},
+		{`example\scripts\example.py`, "code.claude.com/docs/en/skills: supporting files such as scripts"},
+	}},
 	{"clink", `%LOCALAPPDATA%\clink`, []portableFile{
 		{`clink_settings`, "chrisant996/clink docs/clink.md: the settings file of a profile"},
 		{`.inputrc`, "chrisant996/clink docs/clink.md:341: key bindings"},
@@ -128,6 +132,10 @@ var scriptFolderRows = []scriptFolderRow{
 	}},
 	{"freeplane", `%APPDATA%\Freeplane\1.13.x\lib`, []portableFile{
 		{`example.jar`, "freeplane/freeplane ScriptingRegistration.java:345: the user libraries"},
+	}},
+	{"ghidra", `%USERPROFILE%\ghidra_scripts`, []portableFile{
+		{`Example.java`, "NationalSecurityAgency/ghidra JavaScriptProvider.java: a script in Java"},
+		{`example.py`, "NationalSecurityAgency/ghidra AbstractPythonScriptProvider.java:97: a script in Python"},
 	}},
 	{"gimp", `%APPDATA%\GIMP\2.10\scripts`, []portableFile{
 		{`example.scm`, "GIMP manual, Script-Fu: .scm"},
@@ -334,6 +342,9 @@ var scriptFolderNames = []string{
 // app gives its files names that no list can know, and a source says what they hold.
 var dataFilesWithASource = map[string]string{
 	"after-effects ModifiedWorkspaces *.xml": "helpx.adobe.com/after-effects/using/workspaces-panels-viewers.html: workspaces are XML files in this folder",
+	"antidupl *.xml":                         "ermig1979/AntiDupl src/AntiDupl.NET.WinForms/CoreOptions.cs: a profile. It is no folder of scripts",
+	"equalizer-apo *.txt":                    "Equalizer APO Editor/MainWindow.cpp: the filters. It is no folder of scripts",
+	"equalizer-apo *.csv":                    "Equalizer APO Editor: a frequency response for the filter GraphicEQ",
 	"fences *.xml":                           "medovanx/shelves crates/shelves-core/src/model/fences_import.rs: the snapshots of the desktop. It is no folder of scripts, and the licence is License.sig",
 }
 
@@ -379,6 +390,26 @@ func TestShippedScriptFoldersNameTheFilesThatTravel(t *testing.T) {
 	}
 	for id, module := range shipped {
 		lists := map[string][]string{}
+		for _, capture := range captureDefinitions(module) {
+			// One physical folder can split into separate payloads. Compare the
+			// union of its types, keeping different generations independent.
+			bySource := map[string][]string{}
+			for _, file := range capture.Files {
+				if len(file.IncludeGlobs) > 0 {
+					source := strings.ToLower(strings.ReplaceAll(file.Source, `\`, "/"))
+					bySource[source] = append(bySource[source], file.IncludeGlobs...)
+				}
+			}
+			for source, globs := range bySource {
+				name := path.Base(source)
+				slices.Sort(globs)
+				globs = slices.Compact(globs)
+				if other, seen := lists[name]; seen && !slices.Equal(other, globs) {
+					t.Errorf("%s: %s names other files than the folder of another version", id, source)
+				}
+				lists[name] = globs
+			}
+		}
 		for _, file := range everyCapturedFile(module) {
 			segments := strings.Split(strings.ReplaceAll(file.Source, `\`, "/"), "/")
 			name := strings.ToLower(segments[len(segments)-1])
@@ -388,12 +419,6 @@ func TestShippedScriptFoldersNameTheFilesThatTravel(t *testing.T) {
 			}
 			if file.IncludeGlobs != nil && len(file.IncludeGlobs) == 0 {
 				t.Errorf("%s: %s has an empty includeGlobs, so its whole folder travels", id, file.Source)
-			}
-			if len(file.IncludeGlobs) > 0 {
-				if other, seen := lists[name]; seen && !slices.Equal(other, file.IncludeGlobs) {
-					t.Errorf("%s: %s names other files than the folder of another version", id, file.Source)
-				}
-				lists[name] = file.IncludeGlobs
 			}
 			for _, glob := range file.IncludeGlobs {
 				portable := strings.ReplaceAll(glob, `\`, "/")
@@ -435,6 +460,14 @@ func loadShippedCatalogue(t *testing.T) map[string]*modules.Module {
 // everyCapturedFile returns the captured places of module for every system and
 // every generation.
 func everyCapturedFile(module *modules.Module) []modules.CaptureFile {
+	var files []modules.CaptureFile
+	for _, capture := range captureDefinitions(module) {
+		files = append(files, capture.Files...)
+	}
+	return files
+}
+
+func captureDefinitions(module *modules.Module) []*modules.CaptureDef {
 	if module == nil {
 		return nil
 	}
@@ -454,13 +487,7 @@ func everyCapturedFile(module *modules.Module) []modules.CaptureFile {
 			}
 		}
 	}
-	var files []modules.CaptureFile
-	for _, capture := range captures {
-		if capture != nil {
-			files = append(files, capture.Files...)
-		}
-	}
-	return files
+	return slices.DeleteFunc(captures, func(capture *modules.CaptureDef) bool { return capture == nil })
 }
 
 // onOneMachine makes paths below a folder of a module into paths on a machine:

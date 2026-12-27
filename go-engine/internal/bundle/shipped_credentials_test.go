@@ -180,6 +180,16 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "antidupl",
+		portableFiles: []portableFile{
+			{`%LOCALAPPDATA%\AntiDupl.NET\user\profiles\default.xml`, "ermig1979/AntiDupl src/AntiDupl.NET.WinForms/CoreOptions.cs: how it compares, and the folders"},
+		},
+		namedFolders: []string{
+			`%LOCALAPPDATA%\AntiDupl.NET\user`,
+			`%LOCALAPPDATA%\AntiDupl.NET\user\profiles`,
+		},
+	},
+	{
 		module: "anydesk",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\AnyDesk\user.conf`, "gist.github.com/oropesa/a058c813ffb25ee696104d660cca6e5a: ad.anynet.auth_tokens"},
@@ -419,6 +429,10 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		portableFiles: []portableFile{
 			{`%USERPROFILE%\.claude\CLAUDE.md`, "Claude Code documentation, memory: instructions that a person writes for the assistant"},
+			{`%USERPROFILE%\.claude\keybindings.json`, "code.claude.com/docs/en/keybindings: actions and their keys"},
+			{`%USERPROFILE%\.claude\rules\example.md`, "code.claude.com/docs/en/memory: a rule for every project"},
+			{`%USERPROFILE%\.claude\agents\example.md`, "code.claude.com/docs/en/sub-agents: the instructions of a subagent; it can hold mcpServers and hooks of its own, which the warning says"},
+			{`%USERPROFILE%\.claude\output-styles\example.md`, "code.claude.com/docs/en/output-styles: instructions that adjust the answers"},
 		},
 		namedFolders: []string{
 			`%USERPROFILE%\.claude`,
@@ -581,7 +595,7 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{`%APPDATA%\DBeaverData\workspace6\General\.dbeaver\credentials-config.json`, "dbeaver/dbeaver plugins/org.jkiss.dbeaver.registry/src/org/jkiss/dbeaver/registry/DataSourceSerializerModern.java:346: the user names and passwords"},
 		},
 		portableFiles: []portableFile{
-			{`%APPDATA%\DBeaverData\workspace6\General\Scripts\example.sql`, "DBeaver documentation, script management: an SQL script"},
+			{`%APPDATA%\DBeaverData\workspace6\General\Scripts\example.sql`, "DBeaver documentation, script management: an SQL script; what a person typed there comes as it is"},
 		},
 	},
 	{
@@ -722,6 +736,24 @@ var shippedCredentialRows = []shippedCredentialRow{
 		namedFolders: []string{
 			`%APPDATA%\.emacs.d`,
 		},
+	},
+	{
+		module: "equalizer-apo",
+		portableFiles: []portableFile{
+			{`%ProgramFiles%\EqualizerAPO\config\config.txt`, "Equalizer APO Editor/MainWindow.cpp: the filters"},
+			{`%ProgramFiles%\EqualizerAPO\config\example.wav`, "Equalizer APO Editor: an impulse response for the filter Convolution"},
+		},
+		portableValues: []portableValue{
+			{registryValue{`HKCU\Software\EqualizerAPO\Configuration Editor`, "language"}, "Equalizer APO Editor/MainWindow.cpp:805: the language"},
+			{registryValue{`HKCU\Software\EqualizerAPO\Configuration Editor`, "instantMode"}, "Equalizer APO Editor/MainWindow.cpp:1061: save each change at once"},
+			{registryValue{`HKCU\Software\EqualizerAPO\Configuration Editor\analysis`, "startFrom"}, "Equalizer APO Editor/MainWindow.cpp:1067: where the analysis starts"},
+			{registryValue{`HKCU\Software\EqualizerAPO\Configuration Editor\analysis`, "resolution"}, "Equalizer APO Editor/MainWindow.cpp:1069: the resolution of the analysis"},
+		},
+		namedFolders: []string{
+			`%ProgramFiles%\EqualizerAPO`,
+			`%ProgramFiles%\EqualizerAPO\config`,
+		},
+		namedKeys: []string{`HKCU\Software\EqualizerAPO\Configuration Editor`, `HKCU\Software\EqualizerAPO\Configuration Editor\analysis`},
 	},
 	{
 		module: "espanso",
@@ -927,6 +959,21 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		namedFolders: []string{
 			`%APPDATA%\Gajim`,
+		},
+	},
+	{
+		module: "ghidra",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\ghidra\ghidra_12.2_PUBLIC\preferences`, "NationalSecurityAgency/ghidra DefaultProjectManager.java: ServerInfo, and the path of the keystore"},
+			{`%APPDATA%\ghidra\ghidra_12.2_PUBLIC\tools\_code_browser.tool`, "NationalSecurityAgency/ghidra TraceRmiLauncherServicePlugin.java:438 and kernel-dbgeng.bat: the last arguments of the debugger, with the string of a kernel connection"},
+			{`%APPDATA%\ghidra\ghidra_12.2_PUBLIC\bsim\example.server.properties`, "NationalSecurityAgency/ghidra BSimServerManager.java: a server and its account"},
+		},
+		portableFiles: []portableFile{
+			{`%USERPROFILE%\ghidra_scripts\Example.java`, "NationalSecurityAgency/ghidra GhidraScriptUtil.java:50: a script of the person"},
+		},
+		namedFolders: []string{
+			`%APPDATA%\ghidra\ghidra_12.2_PUBLIC`,
+			`%USERPROFILE%\ghidra_scripts`,
 		},
 	},
 	{

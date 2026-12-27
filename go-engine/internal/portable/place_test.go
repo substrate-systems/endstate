@@ -29,11 +29,17 @@ func TestNoShippedPreferenceMoves(t *testing.T) {
 					if goos != modules.PlatformLinux {
 						return file, file
 					}
+					if rest, found := strings.CutPrefix(file, "~/.config/"); found {
+						return ".config/" + rest, ".config/" + rest // for an app that does not ask for XDG_CONFIG_HOME
+					}
 					if rest, found := strings.CutPrefix(file, ".config/"); found {
 						return "${xdg.config}/" + rest, "${xdg.config}/" + rest
 					}
-					if parts := strings.SplitN(file, "/", 5); len(parts) == 5 && parts[0] == ".var" && parts[1] == "app" && parts[3] == "config" {
-						return file, "${xdg.config}/" + parts[4]
+					if parts := strings.SplitN(file, "/", 5); len(parts) == 5 && parts[0] == ".var" && parts[1] == "app" && (parts[3] == "config" || parts[3] == "data") {
+						return file, "${xdg." + parts[3] + "}/" + parts[4]
+					}
+					if file == ".local/share/DBeaverData" || file == ".local/share/.DBeaverData" {
+						return file, file // the start script of the Flatpak reads this folder, whatever the environment says
 					}
 					t.Errorf("%s %s: %s is at a place that no released version had", id, setting, file)
 					return file, file
@@ -42,10 +48,13 @@ func TestNoShippedPreferenceMoves(t *testing.T) {
 				var got []string
 				for _, p := range placements(m, goos, target) {
 					got = append(got, p.target.File)
-					if older := m.PortableSettingsOlderFiles[target.File].File; older != "" {
-						olderOwn, olderPersonal := old(older)
-						if p.older.File != olderOwn && p.older.File != olderPersonal {
-							t.Errorf("%s %s: older file is at %s", id, setting, p.older.File)
+					_, declared := m.OlderSettings(target.File)
+					for got, older := range map[string]string{p.older.File: declared.File, p.older.Former: declared.Former} {
+						if older == "" {
+							continue
+						}
+						if olderOwn, olderPersonal := old(older); got != olderOwn && got != olderPersonal {
+							t.Errorf("%s %s: the older place is %s", id, setting, got)
 						}
 					}
 					needs := p.target.AppMakesFile() && !strings.HasPrefix(p.target.File, "${xdg.config}/")

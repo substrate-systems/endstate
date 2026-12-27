@@ -177,6 +177,7 @@ var programOfDefaultInstall = map[string]string{
 	"conemu":           `%ProgramFiles%\ConEmu\ConEmu64.exe`,
 	"em-client":        `%ProgramFiles(x86)%\eM Client\MailClient.exe`,
 	"emacs":            `%ProgramFiles%\Emacs`,
+	"equalizer-apo":    `%ProgramFiles%\EqualizerAPO\Editor.exe`,
 	"espanso":          `%LOCALAPPDATA%\Programs\Espanso\espansod.exe`,
 	"everything":       `%ProgramFiles%\Everything\Everything.exe`,
 	"fences":           `%ProgramFiles(x86)%\Stardock\Fences\Fences.exe`,
@@ -219,6 +220,7 @@ var checksKeptForEarlierSaves = map[string]string{
 // person or of all, so no path of the program is sure.
 var fileThatTheAppWrites = map[string]string{
 	"okular":             `%LOCALAPPDATA%\okularrc`,
+	"ghidra":             `%APPDATA%\ghidra`,
 	"freefilesync":       `%APPDATA%\FreeFileSync\GlobalSettings.xml`,
 	"marktext":           `%APPDATA%\marktext\preferences.json`,
 	"sigma-file-manager": `%APPDATA%\com.sigma-file-manager.app\user-data\user-settings.json`,

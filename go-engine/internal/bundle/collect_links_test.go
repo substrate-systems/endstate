@@ -176,7 +176,7 @@ func TestCaptureKeepsTheRestBesideALinkedFolder(t *testing.T) {
 	saved, _ := savedSettings(t, mod)
 	wantSettings(t, saved, "app/settings.json", "app/sub/more.json")
 
-	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil)
+	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestCaptureOfALinkedFolderAlone(t *testing.T) {
 		legacy, err := collectLegacyCaptureLanes([]*modules.Module{{ID: "apps.demo",
 			Capture: &modules.CaptureDef{Files: []modules.CaptureFile{{Source: filepath.Join(base, "app"), Dest: "app", Optional: optional}}},
 			Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/demo/app", Target: base}},
-		}}, t.TempDir(), false, nil)
+		}}, t.TempDir(), false, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +228,7 @@ func TestCaptureNamesALinkToAFileWithAnotherName(t *testing.T) {
 	}
 	saved, _ := savedSettings(t, mod)
 	wantSettings(t, saved, "app/settings.lua")
-	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil)
+	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
