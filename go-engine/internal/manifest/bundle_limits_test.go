@@ -195,12 +195,12 @@ func TestABundleIndexFindsPathsAndReadsFiles(t *testing.T) {
 
 // "configs/a-b" and "configs/a.b" sort between "configs/a" and what lies below it.
 func TestABundleIndexGivesTheFilesBelowAFolder(t *testing.T) {
-	index, err := IndexBundle(writeEntries(t, entry{"manifest.jsonc", "{}"}, entry{"configs/a/one", "1"}, entry{"configs/a/in/two", "22"},
+	index, err := IndexBundle(writeEntries(t, entry{"manifest.jsonc", "{}"}, entry{"configs/a/one", "1"}, entry{"configs/a/In/Two.Txt", "22"},
 		entry{"configs/a-b", "no"}, entry{"configs/a.b/three", "no"}, entry{"configs/a0/four", "no"}, entry{"configs/b/", ""}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for folder, want := range map[string]map[string]int64{"configs/a": {"one": 1, "in/two": 2}, "./configs/a": {"one": 1, "in/two": 2},
+	for folder, want := range map[string]map[string]int64{"configs/a": {"one": 1, "In/Two.Txt": 2}, "./configs/a": {"one": 1, "In/Two.Txt": 2},
 		"configs/a/one": {"": 1}, "configs/b": {}, "configs/c": {}, "configs/a0": {"four": 2}} {
 		got := map[string]int64{}
 		index.Files(folder, func(inside string, size int64) bool { got[inside] = size; return true })

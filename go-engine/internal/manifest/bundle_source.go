@@ -238,13 +238,20 @@ func (i *BundleIndex) Holds(path string) bool {
 	return held
 }
 
-// Files calls each with the path of every file below folder, relative to it, and its size, until
-// each returns false. The path is "" when folder is a file itself.
+// Files calls each with the path of every file below folder, relative to it and in the letters of the
+// bundle, and its size, until each returns false. The path is "" when folder is a file itself.
 func (i *BundleIndex) Files(folder string, each func(inside string, size int64) bool) {
 	folder = foldedPath(bundleEntryPath(runtime.GOOS, filepath.ToSlash(folder)))
 	visit := func(name, inside string) bool {
 		file := i.paths[name]
-		return file == nil || file.FileInfo().IsDir() || each(inside, file.FileInfo().Size())
+		if file == nil || file.FileInfo().IsDir() {
+			return true
+		}
+		if given, err := BundleEntryPath(file.Name); err == nil && inside != "" { // IndexBundle refuses an error
+			parts := strings.Split(filepath.ToSlash(given), "/")
+			inside = strings.Join(parts[len(parts)-1-strings.Count(inside, "/"):], "/")
+		}
+		return each(inside, file.FileInfo().Size())
 	}
 	if !visit(folder, "") {
 		return
