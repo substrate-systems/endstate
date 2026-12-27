@@ -6,6 +6,7 @@ package commands
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -124,6 +125,13 @@ func TestMain(m *testing.M) {
 		_ = os.Unsetenv(name)
 	}
 
+	// The Winget of this computer is not part of a test. Its list takes seconds each time.
+	snapshot.ExecCommand = func(context.Context, string, ...string) ([]byte, error) {
+		return nil, &exec.Error{Name: "winget", Err: exec.ErrNotFound}
+	}
+	snapshot.ExecCommandWithFile = func(context.Context, string, string, ...string) (string, error) {
+		return "", &exec.Error{Name: "winget", Err: exec.ErrNotFound}
+	}
 	// Winget says nothing more about the packages that a test gives.
 	takeSnapshotSourceFn = func(snapshot.Reader, string) ([]snapshot.SnapshotApp, error) { return nil, snapshot.ErrNoSource }
 	wingetDetailsSourceFn = func(snapshot.Reader, string) (map[string]snapshot.SnapshotApp, error) {
