@@ -97,6 +97,13 @@ type SourceDriver interface {
 	InstallSource(ref, source string) (*InstallResult, error)
 }
 
+// GroupChanger is a driver whose changes need the rights of an administrator. Together names the packages
+// that the caller installs or removes next, each with a call of its own. The first of these calls can then
+// change them all, so that the person answers one permission window.
+type GroupChanger interface {
+	Together(refs []string)
+}
+
 // Status values for UninstallResult.
 const (
 	// StatusUninstalled means the package was uninstalled this call.
@@ -114,6 +121,8 @@ type UninstallResult struct {
 	Status string
 	// Message is a human-readable description of what happened.
 	Message string
+	// Refused: Windows asked for the rights of an administrator and did not get them.
+	Refused bool
 }
 
 // Uninstaller is an optional interface that drivers can implement to remove a

@@ -33,8 +33,6 @@ const (
 	BackendChocolatey Backend = "chocolatey"
 )
 
-const chocolateyInstallScript = `Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iwr https://community.chocolatey.org/install.ps1 -UseBasicParsing | iex`
-
 // Outcome is the per-backend result of Provision (install + verify).
 type Outcome int
 
@@ -77,6 +75,8 @@ type Bootstrapper struct {
 	// NixSetup describes the host's Nix setup on Linux. Nil means the official
 	// installer that InstallerCommand names.
 	NixSetup func() Setup
+	// ChocolateySetup does the same for Chocolatey on this computer.
+	ChocolateySetup func() Setup
 }
 
 // New returns a Bootstrapper wired to the real detect/install/verify seams.
@@ -87,6 +87,7 @@ func New() *Bootstrapper {
 		InstallerStdin:  os.Stdin,
 		InstallerStdout: os.Stderr,
 		InstallerStderr: os.Stderr,
+		ChocolateySetup: chocolateySetup,
 	}
 	bs.Install = func(b Backend) error {
 		return realInstallWithIO(b, bs.InstallerStdin, bs.InstallerStdout, bs.InstallerStderr)
@@ -125,6 +126,9 @@ func (bs *Bootstrapper) useLinuxNix(host *linuxNixHost) {
 func (bs *Bootstrapper) Setup(b Backend) Setup {
 	if b == BackendNix && bs.NixSetup != nil {
 		return bs.NixSetup()
+	}
+	if b == BackendChocolatey && bs.ChocolateySetup != nil {
+		return bs.ChocolateySetup()
 	}
 	command := InstallerCommand(b)
 	return Setup{Command: command, TerminalCommand: command}
@@ -199,8 +203,13 @@ func (bs *Bootstrapper) ProvisionError(b Backend) error {
 // ("Nix"/"Homebrew") — the concepts stay invisible — while staying honest about
 // the privileged footprint (an administrator password, a background helper, a
 // dedicated storage area) and pointing at the inspectable details for the exact
-// commands. The product names live only in the Details (InstallerCommand).
+// commands. The product names live only in the Details (InstallerCommand). Chocolatey
+// alone, which only Windows has, needs neither a helper nor a storage area.
 func ConsentMessage(absent []Backend) string {
+	if len(absent) == 1 && absent[0] == BackendChocolatey {
+		return "Endstate needs to set up the tool it uses to install some of your software. " +
+			"Windows asks for an administrator's permission. See the details for the exact command that will run."
+	}
 	noun := "the tool it uses"
 	if len(absent) > 1 {
 		noun = "the tools it uses"
@@ -226,9 +235,8 @@ func InstallerCommand(b Backend) string {
 		// engine owns the single up-front consent.
 		return `curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install --no-confirm`
 	case BackendChocolatey:
-		// The official Chocolatey PowerShell bootstrap command
-		// (https://docs.chocolatey.org/en-us/choco/setup/).
-		return `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "` + chocolateyInstallScript + `"`
+		// One of the ways that Chocolatey documents (https://docs.chocolatey.org/en-us/choco/setup/).
+		return chocolateyCommand()
 	default:
 		return ""
 	}
@@ -281,7 +289,7 @@ func realInstallWithIO(b Backend, stdin io.Reader, stdout, stderr io.Writer) err
 		cmd = exec.Command("/bin/sh", "-c",
 			`curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install --no-confirm`)
 	case BackendChocolatey:
-		cmd = exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", chocolateyInstallScript)
+		return installChocolatey(stdin, stdout, stderr)
 	default:
 		return os.ErrInvalid
 	}

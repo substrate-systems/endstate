@@ -20,6 +20,12 @@ const (
 // switch is intentionally omitted so rollback cannot recursively remove shared
 // dependencies.
 func (c *ChocolateyDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
+	if !OnePackage(ref) {
+		return nil, fmt.Errorf("%q is not the name of one package", ref)
+	}
+	if c.resolveErr == nil && !c.isAdministrator() {
+		return c.uninstallAsAdministrator(ref)
+	}
 	result, err := c.run("uninstall", ref, "--yes", "--no-progress", "--limit-output")
 	if err != nil {
 		return nil, err

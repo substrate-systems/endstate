@@ -156,6 +156,9 @@ var (
 	architectureInName = regexp.MustCompile(`(?i)\b(x86[-_]64|x64|x86|amd64|arm64|win64|win32|(64|32)[- ]?bit)\b`)
 	versionInName      = regexp.MustCompile(`(?i)\b(version\s*|v)?\d+(\.\d+)+\S*`)
 	numberInName       = regexp.MustCompile(`\bv?\d+(\.\d+)*\b`)
+	languageInName     = regexp.MustCompile(`\b[a-z]{2,3}-[A-Z]{2}\b`)
+	wholeNumberInName  = regexp.MustCompile(`(?i)(\s(version\s*|v)?\d+([-+]\S*)?)+(\s|$)`) // not at the start, where it is a part of the name
+	emptyInName        = regexp.MustCompile(`\([\s,]*\)`)
 	noLetter           = regexp.MustCompile(`[^\pL\pN+#]+`)
 )
 
@@ -177,6 +180,23 @@ func NameWithoutVersion(name, version string) string {
 // WithoutArchitecture is name without words such as x64.
 func WithoutArchitecture(name string) string {
 	return architectureInName.ReplaceAllString(name, " ")
+}
+
+// ProgramName is the name of an entry without its version, its architecture and its language.
+func ProgramName(name string) string {
+	name = WithoutVersionNumber(WithoutArchitecture(languageInName.ReplaceAllString(name, " ")))
+	name = emptyInName.ReplaceAllString(wholeNumberInName.ReplaceAllString(name, " "), " ")
+	return strings.Join(strings.Fields(name), " ")
+}
+
+// MajorVersion is the first number of the name of an entry, else of its version.
+func MajorVersion(name, version string) string {
+	number := numberInName.FindString(WithoutArchitecture(name))
+	if number == "" {
+		number = numberInName.FindString(version)
+	}
+	major, _, _ := strings.Cut(strings.TrimPrefix(number, "v"), ".")
+	return major
 }
 
 // plainName leaves out the architecture. Another source can name the app without it.

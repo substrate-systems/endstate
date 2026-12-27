@@ -41,6 +41,10 @@ const (
 	// SetupAccountUnknown: the system gives no name for the account of the person, and
 	// the setup needs one. Nobody was asked for authorization.
 	SetupAccountUnknown SetupFailure = "account_unknown"
+	// SetupNoWinget: Endstate sets Chocolatey up through WinGet, and this computer has none. Nobody was asked.
+	SetupNoWinget SetupFailure = "no_winget"
+	// SetupFoundBroken: Chocolatey is on this computer and does not answer. Nobody was asked.
+	SetupFoundBroken SetupFailure = "found_broken"
 	// SetupFailed: the authorized step itself failed.
 	SetupFailed SetupFailure = "failed"
 )
@@ -63,6 +67,8 @@ type Setup struct {
 	TerminalCommand string
 	// NeedsTerminal means the engine cannot run the setup from this process.
 	NeedsTerminal bool
+	// Failure is why this computer cannot start the setup before the person did something else, or "".
+	Failure SetupFailure
 	// Undo has the commands that take back the rights that the setup gives to the
 	// account of the person. They last, so the person reads of them before. It is empty
 	// for a setup that gives none.

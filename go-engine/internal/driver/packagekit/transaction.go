@@ -16,11 +16,13 @@ const (
 	service              = "org.freedesktop.PackageKit"
 	servicePath          = "/org/freedesktop/PackageKit"
 	transactionInterface = service + ".Transaction"
+	refreshCacheMethod   = "RefreshCache"
 	probeTimeout         = 5 * time.Second
 	transactionTimeout   = 30 * time.Second
 
 	// Bitfields and enum values from PackageKit's lib/pk-enum.h.
 	roleInstall  uint64 = 1 << 11
+	roleRefresh  uint64 = 1 << 13
 	roleRemove   uint64 = 1 << 14
 	roleResolve  uint64 = 1 << 17
 	filterNone   uint64 = 1 << 1
@@ -172,6 +174,18 @@ func transact(ctx context.Context, method string, args ...any) (transactionRepor
 	}
 	defer conn.Close()
 
+	if method == refreshCacheMethod {
+		var roles dbus.Variant
+		err := conn.Object(owner, servicePath).CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", 0, service, "Roles").Store(&roles)
+		if err != nil {
+			return transactionReport{}, callError("read roles", err)
+		}
+		bits, ok := roles.Value().(uint64)
+		if !ok || bits&roleRefresh == 0 {
+			return transactionReport{}, ErrUnsupported
+		}
+	}
+
 	var path dbus.ObjectPath
 	err = conn.Object(owner, servicePath).CallWithContext(ctx, service+".CreateTransaction", 0).Store(&path)
 	if err != nil {
@@ -185,7 +199,11 @@ func transact(ctx context.Context, method string, args ...any) (transactionRepor
 		return transactionReport{}, callError("subscribe to transaction", err)
 	}
 	tx := conn.Object(owner, path)
-	hints := []string{"interactive=false", "cache-age=2147483647", "supports-plural-signals=true"}
+	hints := []string{"interactive=false", "supports-plural-signals=true"}
+	if method != refreshCacheMethod {
+		// Lookups and simulations accept cached lists of any age.
+		hints = append(hints, "cache-age=2147483647")
+	}
 	if err := tx.CallWithContext(ctx, transactionInterface+".SetHints", 0, hints).Err; err != nil {
 		return transactionReport{}, callError("set transaction hints", err)
 	}

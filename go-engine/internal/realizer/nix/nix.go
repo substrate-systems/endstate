@@ -381,6 +381,13 @@ func isPresent(set realizer.Set, ref string) bool {
 // adds the rest, so a run still makes at most one generation. Otherwise
 // Result.Err carries the classified engine code for the whole set.
 func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error) {
+	return b.RealizeThen(toAdd, func(realizer.Result) {})
+}
+
+var _ realizer.CommitReporter = (*Backend)(nil)
+
+// RealizeThen is Realize, and calls committed between the switch and the reading of the new profile.
+func (b *Backend) RealizeThen(toAdd []realizer.Installable, committed func(realizer.Result)) (realizer.Result, error) {
 	res := realizer.Result{FromGeneration: -1, ToGeneration: -1}
 	if len(toAdd) == 0 {
 		cur, _ := b.Current()
@@ -452,6 +459,7 @@ func (b *Backend) Realize(toAdd []realizer.Installable) (realizer.Result, error)
 	}
 
 	if res.Advanced {
+		committed(res)
 		for _, position := range remaining {
 			if err := b.observeOutputs(toAdd[position].Resolution); err != nil {
 				res.Err = &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: "output-provenance", Stage: "commit", Raw: err.Error()}

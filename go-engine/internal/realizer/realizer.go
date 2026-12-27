@@ -202,7 +202,7 @@ type Result struct {
 	Advanced       bool
 	FromGeneration int // -1 if unknown
 	ToGeneration   int // -1 if unknown
-	After          Set // installed set after the operation
+	After          Set // installed set after Realize; Remove does not read it
 	// Err is non-nil on failure, carrying the already-classified engine code.
 	Err *Error
 	// Failed holds, by position in the requested list, the packages excluded
@@ -280,6 +280,28 @@ func Current(ctx context.Context, r Realizer) (Set, error) {
 		return r.Current()
 	}
 	return timed.CurrentWithin(ctx)
+}
+
+// CommitReporter is an OPTIONAL realizer capability: saying that the new generation is active
+// before the backend reads it back. Something can end the engine in between, and then only a
+// caller that recorded the change can undo it.
+type CommitReporter interface {
+	// RealizeThen is Realize, and calls committed directly after the switch. That result has no
+	// After yet, and no Err of the reading.
+	RealizeThen(toAdd []Installable, committed func(Result)) (Result, error)
+}
+
+// RealizeThen is r.Realize, and calls committed once when a new generation became active, as soon
+// as r can say so.
+func RealizeThen(r Realizer, toAdd []Installable, committed func(Result)) (Result, error) {
+	if reporter, ok := r.(CommitReporter); ok {
+		return reporter.RealizeThen(toAdd, committed)
+	}
+	res, err := r.Realize(toAdd)
+	if err == nil && res.Advanced {
+		committed(res)
+	}
+	return res, err
 }
 
 // Pruner is an OPTIONAL realizer capability: whole-set convergence by removing
