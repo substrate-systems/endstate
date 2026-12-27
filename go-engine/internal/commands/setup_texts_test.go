@@ -326,7 +326,7 @@ func setupCommands() map[string]func(path string) (any, *envelope.Error) {
 // command has a ceiling, also for a field that Manifest gets later: the fields come from its type.
 func TestEveryTextOfASetupHasTheLimit(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("it takes minutes, and no limit of a text depends on the system")
+		t.Skip("it takes minutes; TestTheMemoryForTheLargestSaveHasABound runs on each system")
 	}
 	const (
 		limit   = 8 << 20 // maxManifestTexts
@@ -418,11 +418,7 @@ func TestEveryTextOfASetupHasTheLimit(t *testing.T) {
 		return most
 	}
 
-	host := func(f func()) { withFakeRealizer(&fakeRealizer{}, f) }
-	if runtime.GOOS == "windows" {
-		host = func(f func()) { withMockDriver(&mockDriver{installed: map[string]bool{}}, f) }
-	}
-	host(func() {
+	withFakeRealizer(&fakeRealizer{}, func() {
 		var never []string
 		var groups [][]string
 		need := map[string]uint64{}

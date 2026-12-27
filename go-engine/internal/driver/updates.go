@@ -122,6 +122,5 @@ func readable(text string) string {
 // ellipsis or a broken character, also one that another program replaced, is the sign of a column that was cut.
 func plainText(s string) bool {
 	return s != "" && len(s) <= 255 && !strings.ContainsRune(s, utf8.RuneError) &&
-
 		strings.IndexFunc(s, func(r rune) bool { return r == '…' || !unicode.IsPrint(r) }) < 0
 }
