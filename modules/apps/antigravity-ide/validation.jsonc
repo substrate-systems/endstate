@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.antigravity-ide",
+  "moduleRevision": "92dae49cf228c62111fa2d1f10a6656fbec67a1cf30e80e5cf89fd738417b400",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

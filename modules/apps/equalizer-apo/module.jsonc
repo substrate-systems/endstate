@@ -1,0 +1,62 @@
+{
+  // Config Module: Equalizer APO
+  // Provides verify/restore/capture configuration for Equalizer APO (system-wide equalizer)
+  // The filters are text files in the folder "config" of the program
+
+  "id": "apps.equalizer-apo",
+  "displayName": "Equalizer APO",
+  "sensitivity": "low",
+
+  "matches": {
+    // Winget has no package of it
+    "winget": [],
+    "chocolatey": ["equalizerapo"],
+    "uninstallDisplayName": ["^Equalizer APO"],
+    "pathExists": [
+      "%ProgramFiles%\\EqualizerAPO\\Editor.exe",
+      "%ProgramFiles%\\EqualizerAPO\\config\\config.txt"
+    ]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\EqualizerAPO\\Editor.exe" }
+  ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker. After the installation, open the Device Selector of Equalizer APO once, tick your sound device and restart the computer. Without that, nothing is equalised.",
+      "install": { "ref": "equalizerapo", "driver": "chocolatey" }
+    }
+  },
+
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/equalizer-apo/config",
+      "target": "%ProgramFiles%\\EqualizerAPO\\config",
+      "backup": true,
+      "optional": true
+    },
+    { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "language", "reason": "Language of the Configuration Editor" },
+    { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "instantMode", "reason": "Save each change at once" },
+    { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis", "valueName": "startFrom", "reason": "File from which the analysis starts" },
+    { "type": "registry-set", "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis", "valueName": "resolution", "reason": "Resolution of the analysis" }
+  ],
+
+  "capture": {
+    "files": [
+      // The filters, the impulse responses and the frequency responses
+      { "source": "%ProgramFiles%\\EqualizerAPO\\config", "dest": "apps/equalizer-apo/config", "optional": true, "includeGlobs": ["*.txt", "*.wav", "*.flac", "*.ogg", "*.csv"] }
+    ],
+    "registryValues": [
+      // The same key holds the window, the open files, the recent files and the sound device, which stay behind
+      { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "language", "optional": true },
+      { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor", "valueName": "instantMode", "optional": true },
+      { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis", "valueName": "startFrom", "optional": true },
+      { "key": "HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis", "valueName": "resolution", "optional": true }
+    ]
+  },
+
+  "notes": "Captures the text files with the filters, the impulse responses (.wav, .flac, .ogg) and the frequency responses (.csv) from %ProgramFiles%\\EqualizerAPO\\config, and four options of the Configuration Editor: language, instant mode, and the start file and resolution of the analysis. Open the Device Selector once on a new PC, tick your sound device and restart. The save cannot do this, because the choice belongs to the sound devices of one computer. The files travel as they are: a line that begins with Device: names the sound device of the old PC, and a file that you included from another folder does not come with them. VST plug-ins do not travel either: install them again. The window, the open and recent files, the chosen device and everything in HKEY_LOCAL_MACHINE stay behind, and so do the copies that the program makes of the driver settings (backup_*.reg). Confidence: high - source of Equalizer APO."
+}

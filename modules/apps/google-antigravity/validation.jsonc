@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.google-antigravity",
-  "moduleRevision": "feec4d28b6ef6d0cbdfb3633a1ae6286b92da0cf1d4319241e784db131f02c83",
+  "moduleRevision": "18828fa208a1b755bba360e2419e6f1a30642ff691fa3e5a5601f953bcb0bd17",
   "synthetic": {
     "scenarios": [
       {
-        "id": "install-v1",
-        "mode": "install-contract"
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
       }
     ]
   },

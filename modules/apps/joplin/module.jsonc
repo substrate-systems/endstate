@@ -24,7 +24,212 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "net.cozic.joplin_desktop", "driver": "flatpak" }
+      "install": { "ref": "net.cozic.joplin_desktop", "driver": "flatpak" },
+      "matches": { "exe": ["joplin"] }
+    }
+  },
+
+  // Single preferences that a save can hold, by the names of Joplin's own list (builtInMetadata.ts). The file
+  // itself stays out (see "secrets"). Joplin keeps it in memory and writes it as a whole, so it must be closed.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "ocr.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "ocr.enabled" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "ocr.enabled" }
+      }
+    },
+    "themeAutoDetect": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "themeAutoDetect" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "themeAutoDetect" }
+      }
+    },
+    "editor.autoMatchingBraces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.autoMatchingBraces" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.autoMatchingBraces" }
+      }
+    },
+    "editor.autocompleteMarkup": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.autocompleteMarkup" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.autocompleteMarkup" }
+      }
+    },
+    "editor.enableHtmlToMarkdownBanner": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.enableHtmlToMarkdownBanner" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.enableHtmlToMarkdownBanner" }
+      }
+    },
+    "editor.pastePreserveColors": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.pastePreserveColors" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.pastePreserveColors" }
+      }
+    },
+    "editor.enableTextPatterns": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.enableTextPatterns" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.enableTextPatterns" }
+      }
+    },
+    "editor.inlineRendering": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.inlineRendering" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.inlineRendering" }
+      }
+    },
+    "editor.tableEditing": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.tableEditing" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.tableEditing" }
+      }
+    },
+    "editor.imageRendering": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.imageRendering" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.imageRendering" }
+      }
+    },
+    "editor.highlightActiveLine": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.highlightActiveLine" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.highlightActiveLine" }
+      }
+    },
+    "notes.sortOrder.buttonsVisible": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "notes.sortOrder.buttonsVisible" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "notes.sortOrder.buttonsVisible" }
+      }
+    },
+    "notes.showCheckboxCompletionChart": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "notes.showCheckboxCompletionChart" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "notes.showCheckboxCompletionChart" }
+      }
+    },
+    "notes.showNoteLinkIcon": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "notes.showNoteLinkIcon" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "notes.showNoteLinkIcon" }
+      }
+    },
+    "noteLock.lockOnNoteSwitch": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "noteLock.lockOnNoteSwitch" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "noteLock.lockOnNoteSwitch" }
+      }
+    },
+    "theme": {
+      "type": "integer", "minimum": 1, "maximum": 22,
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "theme" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "theme" }
+      }
+    },
+    "preferredLightTheme": {
+      "type": "integer", "minimum": 1, "maximum": 22,
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "preferredLightTheme" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "preferredLightTheme" }
+      }
+    },
+    "preferredDarkTheme": {
+      "type": "integer", "minimum": 1, "maximum": 22,
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "preferredDarkTheme" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "preferredDarkTheme" }
+      }
+    },
+    "timeFormat": {
+      "type": "choice", "values": ["HH:mm", "h:mm A", "HH.mm"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "timeFormat" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "timeFormat" }
+      }
+    },
+    "newTodoFocus": {
+      "type": "choice", "values": ["title", "body"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "newTodoFocus" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "newTodoFocus" }
+      }
+    },
+    "newNoteFocus": {
+      "type": "choice", "values": ["title", "body"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "newNoteFocus" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "newNoteFocus" }
+      }
+    },
+    "imageResizing": {
+      "type": "choice", "values": ["alwaysAsk", "alwaysResize", "neverResize"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "imageResizing" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "imageResizing" }
+      }
+    },
+    "ocr.pdfMode": {
+      "type": "choice", "values": ["normal", "accessible"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "ocr.pdfMode" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "ocr.pdfMode" }
+      }
+    },
+    "editor.keyboardMode": {
+      "type": "choice", "values": ["emacs", "vim"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "editor.keyboardMode" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "editor.keyboardMode" }
+      }
+    },
+    "style.editor.fontSize": {
+      "type": "integer", "minimum": 4, "maximum": 50,
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "style.editor.fontSize" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "style.editor.fontSize" }
+      }
+    },
+    // Joplin writes this number as a text ("type: SettingItemType.String").
+    "style.scrollbarSize": {
+      "type": "choice", "values": ["7", "12", "24"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "style.scrollbarSize" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "style.scrollbarSize" }
+      }
+    },
+    // Not below the 90 days of Joplin itself: Joplin deletes what is older, and an undo cannot bring it back.
+    "revisionService.ttlDays": {
+      "type": "integer", "minimum": 90, "maximum": 99999,
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "revisionService.ttlDays" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "revisionService.ttlDays" }
+      }
+    },
+    "trash.ttlDays": {
+      "type": "integer", "minimum": 90, "maximum": 300,
+      "targets": {
+        "windows": { "format": "jsonc", "file": ".config/joplin-desktop/settings.json", "key": "trash.ttlDays" },
+        "linux": { "format": "jsonc", "file": "~/.config/joplin-desktop/settings.json", "key": "trash.ttlDays" }
+      }
     }
   },
 
@@ -93,9 +298,9 @@
       // api.token: the key of the local web clipper service opens every note
       "%USERPROFILE%\\.config\\joplin-desktop\\settings.json"
     ],
-    "warning": "settings.json can hold the token of the local web clipper service (api.token), and this token opens every note. database.sqlite holds the notes with the sync passwords and the master keys, and log.txt can hold a sync password. None of them is captured or restored. Your notes come back through the sync of Joplin.",
+    "warning": "settings.json can hold the token of the local web clipper service (api.token), and this token opens every note. Only the listed single preferences of settings.json are saved. database.sqlite holds the notes with the sync passwords and the master keys, and log.txt can hold a sync password. None of these files is captured or restored. Your notes come back through the sync of Joplin.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the shortcuts (keymap-desktop.json), the two style sheets (userstyle.css, userchrome.css) and the installed plugins (plugins) of Joplin from %USERPROFILE%\\.config\\joplin-desktop. The options file settings.json is not captured, because it can hold the token of the local web clipper service (api.token), and this token opens every note. Set the options again on a new PC. The notes database (database.sqlite), the attachments, the caches and the logs are never captured. The notes come back through the sync of Joplin. From the folder plugins only the plugins themselves (.jpl) travel. An older save can hold more of this folder, and only the plugins of it come to Linux. A save from Windows brings these files to Linux, to the same folder ~/.config/joplin-desktop (https://github.com/laurent22/joplin/blob/a0341e1787/readme/dev/spec/user_profile.md#L9-L29). The Flatpak opens this folder of the person and not its own (https://github.com/flathub/net.cozic.joplin_desktop/blob/f0a252825a/net.cozic.joplin_desktop.yml#L20). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. What it makes beside them (settings.json, database.sqlite, ipc_secret_key.txt, internal) stays behind. Confidence: high - Joplin documentation and source."
+  "notes": "Captures the shortcuts (keymap-desktop.json), the two style sheets (userstyle.css, userchrome.css) and the installed plugins (plugins) of Joplin from %USERPROFILE%\\.config\\joplin-desktop. The options file settings.json is not captured, because it can hold the token of the local web clipper service (api.token), and this token opens every note. A save holds only the listed single preferences of it: the look, the editor, the notes, the history and the bin (source of 3.7.27: packages/lib/models/settings/builtInMetadata.ts and FileHandler.ts). Set the other options again on a new PC: the sync and its addresses, the encryption, the proxy, AI services, the fonts, the external editor, the date format, the language, which Joplin takes from the system at its first start, and the tray, which has another default on Linux. The notes database (database.sqlite), the attachments, the caches and the logs are never captured. The notes come back through the sync of Joplin. From the folder plugins only the plugins themselves (.jpl) travel. An older save can hold more of this folder, and only the plugins of it come to Linux. A save from Windows brings these files to Linux, to the same folder ~/.config/joplin-desktop (https://github.com/laurent22/joplin/blob/a0341e1787/readme/dev/spec/user_profile.md#L9-L29). The Flatpak opens this folder of the person and not its own (https://github.com/flathub/net.cozic.joplin_desktop/blob/f0a252825a/net.cozic.joplin_desktop.yml#L20). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. What it makes beside them (settings.json, database.sqlite, ipc_secret_key.txt, internal) stays behind. Confidence: high - Joplin documentation and source."
 }

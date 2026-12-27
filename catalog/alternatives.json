@@ -32,6 +32,12 @@
       "note": "Performance overlay only. It comes from Nix, and outside NixOS a program from Nix often cannot use the graphics driver. A game launcher that is a Flatpak cannot reach it by itself. Game patches and graphics presets do not transfer."
     },
     {
+      "id": "lact", "name": "LACT", "platform": "linux",
+      "from": ["winget:Guru3D.Afterburner"],
+      "install": {"driver": "flatpak", "ref": "io.github.ilya_zlobintsev.LACT"},
+      "note": "Sets fan curves, power limits and clock settings on AMD and NVIDIA cards. Your MSI Afterburner values do not come along. LACT may ask to install a service with full access to the system. On AMD, overclocking must be switched on first. NVIDIA needs its own driver. Intel cards stay within their normal limits."
+    },
+    {
       "id": "gamescope", "name": "Gamescope", "platform": "linux",
       "from": ["winget:SpecialK.SpecialK"],
       "install": {"ref": "gamescope"},

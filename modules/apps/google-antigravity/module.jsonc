@@ -1,9 +1,11 @@
 {
-  // The app for agents. The editor is another program of the same maker: Google.AntigravityIDE in
-  // Winget and antigravity-ide in nixpkgs, which still has "antigravity" as an earlier name of it
+  // Config Module: Google Antigravity
+  // The app for agents. The editor is another program with its own module, apps.antigravity-ide.
+  // This module saves what a person writes for the agents: rules, custom agents and skills.
+
   "id": "apps.google-antigravity",
   "displayName": "Google Antigravity",
-  "sensitivity": "none",
+  "sensitivity": "low",
 
   "matches": {
     "winget": ["Google.Antigravity"]
@@ -13,8 +15,50 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\121a0be4-63bd-531e-acf8-fc3924c7e984" }
   ],
 
-  "restore": [],
-  "capture": { "files": [] },
+  "restore": [
+    { "type": "copy", "source": "./payload/apps/google-antigravity/GEMINI.md", "target": "%USERPROFILE%\\.gemini\\GEMINI.md", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/google-antigravity/AGENTS.md", "target": "%USERPROFILE%\\.gemini\\AGENTS.md", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/google-antigravity/config-GEMINI.md", "target": "%USERPROFILE%\\.gemini\\config\\GEMINI.md", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/google-antigravity/config-AGENTS.md", "target": "%USERPROFILE%\\.gemini\\config\\AGENTS.md", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/google-antigravity/rules", "target": "%USERPROFILE%\\.gemini\\config\\rules", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/google-antigravity/agents", "target": "%USERPROFILE%\\.gemini\\config\\agents", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/google-antigravity/skills", "target": "%USERPROFILE%\\.gemini\\config\\skills", "backup": true, "optional": true }
+  ],
+
+  "capture": {
+    "files": [
+      // The rules for every project
+      { "source": "%USERPROFILE%\\.gemini\\GEMINI.md", "dest": "apps/google-antigravity/GEMINI.md", "optional": true, "across": { "linux": "~/.gemini/GEMINI.md" } },
+      { "source": "%USERPROFILE%\\.gemini\\AGENTS.md", "dest": "apps/google-antigravity/AGENTS.md", "optional": true, "across": { "linux": "~/.gemini/AGENTS.md" } },
+      { "source": "%USERPROFILE%\\.gemini\\config\\GEMINI.md", "dest": "apps/google-antigravity/config-GEMINI.md", "optional": true, "across": { "linux": "~/.gemini/config/GEMINI.md" } },
+      { "source": "%USERPROFILE%\\.gemini\\config\\AGENTS.md", "dest": "apps/google-antigravity/config-AGENTS.md", "optional": true, "across": { "linux": "~/.gemini/config/AGENTS.md" } },
+      { "source": "%USERPROFILE%\\.gemini\\config\\rules", "dest": "apps/google-antigravity/rules", "optional": true, "includeGlobs": ["*.md"], "across": { "linux": "~/.gemini/config/rules" } },
+      // The custom agents
+      { "source": "%USERPROFILE%\\.gemini\\config\\agents", "dest": "apps/google-antigravity/agents", "optional": true, "includeGlobs": ["*.md"], "across": { "linux": "~/.gemini/config/agents" } },
+      // The skills with their scripts. Data files of a skill (.json, .yaml, .env) stay, because they can be a login.
+      { "source": "%USERPROFILE%\\.gemini\\config\\skills", "dest": "apps/google-antigravity/skills", "optional": true, "includeGlobs": ["*.md", "*.py", "*.js", "*.mjs", "*.cjs", "*.ts", "*.rb", "*.sh", "*.bash", "*.ps1", "*.bat", "*.cmd", "*.html", "*.css", "*.png", "*.svg"], "across": { "linux": "~/.gemini/config/skills" } }
+    ],
+    "excludeGlobs": [
+      "**\\node_modules\\**",
+      "**\\.venv\\**",
+      "**\\.git\\**"
+    ]
+  },
+
+  "secrets": {
+    "files": [
+      // MCP servers with their keys and headers
+      "%USERPROFILE%\\.gemini\\config\\mcp_config.json",
+      // The sign-ins of the MCP servers
+      "%USERPROFILE%\\.gemini\\antigravity\\mcp_oauth_tokens.json",
+      // Commands that run by themselves, with the environment that they get
+      "%USERPROFILE%\\.gemini\\config\\hooks.json",
+      // The plug-ins, each with its own MCP servers and hooks
+      "%USERPROFILE%\\.gemini\\config\\plugins"
+    ],
+    "warning": "The files with the MCP servers (mcp_config.json), their sign-ins (mcp_oauth_tokens.json) and the hooks (hooks.json), and the plug-ins, can hold a key and are never saved. Add them and sign in again after a rebuild. A custom agent can hold MCP servers of its own, and it is saved as it is, with a key that stands there. So is a script of a skill.",
+    "restorer": "warn-only"
+  },
 
   "platforms": {
     "linux": {
@@ -22,5 +66,7 @@
       "install": { "ref": "antigravity-hub", "requiresUnfree": true },
       "note": "The Linux package requires approval for nonfree software."
     }
-  }
+  },
+
+  "notes": "Captures what a person writes for the agents of Google Antigravity: the rules for every project (GEMINI.md and AGENTS.md in %USERPROFILE%\\.gemini and in its folder config, and the folder rules), the custom agents and the skills. Antigravity IDE and the command line program agy read the same files. The maker names these places for every system, with ~ as the user folder on Windows (read on 27 December 2026, app 2.43.1): https://antigravity.google/docs/customization-discovery, https://antigravity.google/docs/rules and https://antigravity.google/docs/skills. A save from Windows brings all of them to the same places on Linux. No run of the app proves that yet, because it asks for an account before it starts an agent. A rule or a skill can name a folder or a program of the old computer. From the skills only .md files, scripts and pictures travel. A data file of a skill (.json, .yaml, .env) stays behind, because it can be a login. The lists that name more folders (rules.json, skills.json, agents.json, plugins.json) stay behind, because they hold paths. The files with the MCP servers and the hooks, and the plug-ins, stay behind, because they can hold a key: https://antigravity.google/docs/mcp and https://antigravity.google/docs/hooks. A custom agent can name MCP servers of its own, which come with it: https://antigravity.google/docs/subagents. The maker names no file for the options in the settings window of the app, so set them again. Skills in %USERPROFILE%\\.agents\\skills belong to every agent on the computer and are not captured."
 }

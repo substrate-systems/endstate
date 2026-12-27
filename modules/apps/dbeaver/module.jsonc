@@ -40,9 +40,9 @@
   "capture": {
     "files": [
       // Global settings
-      { "source": "%APPDATA%\\DBeaverData\\settings\\global-settings.ini", "dest": "apps/dbeaver/global-settings.ini", "optional": true },
+      { "source": "%APPDATA%\\DBeaverData\\settings\\global-settings.ini", "dest": "apps/dbeaver/global-settings.ini", "optional": true, "across": { "linux": "~/.var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/settings/global-settings.ini" } },
       // Saved SQL scripts
-      { "source": "%APPDATA%\\DBeaverData\\workspace6\\General\\Scripts", "dest": "apps/dbeaver/Scripts", "optional": true, "includeGlobs": ["*.sql"] }
+      { "source": "%APPDATA%\\DBeaverData\\workspace6\\General\\Scripts", "dest": "apps/dbeaver/Scripts", "optional": true, "includeGlobs": ["*.sql"], "across": { "linux": "~/.var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/General/Scripts" } }
     ],
     "excludeGlobs": [
       // Never capture credentials (encrypted password store)
@@ -57,6 +57,241 @@
       "**\\configuration\\**",
       "**\\p2\\**"
     ]
+  },
+
+  // The app writes its options at its end, so it has to be closed.
+  "portableSettingsRequireAppClosed": true,
+  // The Flatpak of October 2026 and later copies the folder below ~/.local/share at its next
+  // start, but only while its own folder is not there. Versions before 6.1.3 named that folder
+  // .DBeaverData. Until then no preference and no file is written.
+  "portableSettingsOlderFiles": {
+    ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData": { "file": ".local/share/DBeaverData", "former": ".local/share/.DBeaverData" }
+  },
+  "portableSettings": {
+    "sql.autoSaveOnChange": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.autoSaveOnChange" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.autoSaveOnChange" }
+      }
+    },
+    "sql.autoSaveOnClose": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.autoSaveOnClose" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.autoSaveOnClose" }
+      }
+    },
+    "sql.autoSaveOnExecute": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.autoSaveOnExecute" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.autoSaveOnExecute" }
+      }
+    },
+    "sql.closeBrackets": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.closeBrackets" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.closeBrackets" }
+      }
+    },
+    "sql.closeDoubleQuotes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.closeDoubleQuotes" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.closeDoubleQuotes" }
+      }
+    },
+    "sql.closeSingleQuotes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.closeSingleQuotes" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.closeSingleQuotes" }
+      }
+    },
+    "sql.folding": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.Folding.enabled" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.Folding.enabled" }
+      }
+    },
+    "sql.keywordCaseAuto": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.format.keywordCaseAuto" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.format.keywordCaseAuto" }
+      }
+    },
+    "sql.markOccurrences": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.markOccurrences" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.markOccurrences" }
+      }
+    },
+    "sql.markSelection": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.markOccurrences.forSelection" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.markOccurrences.forSelection" }
+      }
+    },
+    "sql.problemMarkers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.problemMarkers.enabled" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.problemMarkers.enabled" }
+      }
+    },
+    "completion.auto": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.auto.activation.enable" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.auto.activation.enable" }
+      }
+    },
+    "completion.onKeystroke": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.auto.keystrokes.activation" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.auto.keystrokes.activation" }
+      }
+    },
+    "completion.insertCase": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.insert.case" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.insert.case" }
+      }
+    },
+    "completion.insertSingle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.insert.single.proposal" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.insert.single.proposal" }
+      }
+    },
+    "completion.insertSpace": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.insert.space.after.proposal" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.insert.space.after.proposal" }
+      }
+    },
+    "completion.matchContains": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.matching.fuzzy" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.matching.fuzzy" }
+      }
+    },
+    "completion.replaceWord": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.replace.word" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.replace.word" }
+      }
+    },
+    "completion.sortAlphabetically": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.proposals.sort.alphabetically" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.ContentAssistant.proposals.sort.alphabetically" }
+      }
+    },
+    "results.booleanAsCheckbox": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.boolean.checkbox" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.boolean.checkbox" }
+      }
+    },
+    "results.cellIcons": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.cellIcons" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.cellIcons" }
+      }
+    },
+    "results.colorizeDataTypes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.colorizeDataTypes" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.colorizeDataTypes" }
+      }
+    },
+    "results.columnDescription": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.columnDescription" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.columnDescription" }
+      }
+    },
+    "results.maxRows": {
+      "type": "integer", "minimum": 1, "maximum": 1000000,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.maxrows" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.maxrows" }
+      }
+    },
+    "results.oddRows": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.oddRows" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.oddRows" }
+      }
+    },
+    "results.replaceCurrentTab": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.resultSet.replaceCurrentTab" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "SQLEditor.resultSet.replaceCurrentTab" }
+      }
+    },
+    "results.rightJustifyNumbers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.rightJustifyNumbers" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.rightJustifyNumbers" }
+      }
+    },
+    "results.whitespace": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.whitespace.characters" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "resultset.show.whitespace.characters" }
+      }
+    },
+    "tree.expandOnConnect": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "navigator.expand.on.connect" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "navigator.expand.on.connect" }
+      }
+    },
+    "tree.groupByDriver": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "navigator.group.by.driver" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "navigator.group.by.driver" }
+      }
+    },
+    "tree.sortAlphabetically": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "navigator.sort.case.insensitive" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "navigator.sort.case.insensitive" }
+      }
+    },
+    "tree.sortFoldersFirst": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "navigator.sort.forlers.first" },
+        "linux": { "format": "ini", "file": ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.jkiss.dbeaver.core.prefs", "key": "navigator.sort.forlers.first" }
+      }
+    }
   },
 
   "secrets": {
@@ -74,11 +309,12 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "io.dbeaver.DBeaverCommunity", "driver": "flatpak" }
+      "install": { "ref": "io.dbeaver.DBeaverCommunity", "driver": "flatpak" },
+      "matches": { "exe": ["dbeaver"] }
     }
   },
 
-  "notes": "Captures the global options (global-settings.ini) and the SQL scripts of the project General of DBeaver from %APPDATA%\\DBeaverData. The connections (data-sources.json) are not captured, because a driver option, an address or the lock of a connection can hold a password there. The saved passwords (credentials-config.json, secure) are never captured. Create the connections again on a new PC, or move an export from DBeaver yourself. A login that you type into a script is saved as it is. From the folder Scripts only .sql files travel, without the .dbeaver settings beside them. Confidence: high - DBeaver source (DataSourceSerializerModern).",
+  "notes": "Captures the global options (global-settings.ini) and the SQL scripts of the project General of DBeaver from %APPDATA%\\DBeaverData. The connections (data-sources.json) are not captured, because a driver option, an address or the lock of a connection can hold a password there. The saved passwords (credentials-config.json, secure) are never captured. Create the connections again on a new PC, or move an export from DBeaver yourself. A login that you type into a script is saved as it is. From the folder Scripts only .sql files travel, without the .dbeaver settings beside them, so a script asks for its connection again. Of the options (org.jkiss.dbeaver.core.prefs) only the listed single values travel, because the file can hold the user and the password of a proxy. The font, the theme, the keyboard shortcuts, the text editor's options and what a script does after an error stay. On Linux the scripts and the global options, which hold only the language, come from Windows too. The Flatpak keeps its data in its own folder since October 2026, as its start script says: DBeaver takes the data of an older version over at its next start, and the files wait for it. The first start makes the project General around the scripts that are there. Confidence: high - DBeaver source 26.3.0 (DataSourceSerializerModern, DBeaverLauncher.getWorkingDirectory, DBeaverActivator, TipOfTheDayInitializer, GlobalSettings, EclipseWorkspaceImpl.createDefaultProject, SQLPreferenceConstants, ResultSetPreferences) and run.sh of the Flatpak.",
 
   "curation": {
     "snapshotRoots": [

@@ -1,12 +1,40 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.gimp-3",
-  "moduleRevision": "f131ec255307af18d83e9e2ef1591ace2f70d734e41d03f837ab08c0a63215b8",
+  "moduleRevision": "be73bf37b7f91f6a540b79526ec00854523742cca29e8dabc5b0a5fd33f9318d",
   "synthetic": {
     "scenarios": [
       {
-        "id": "install-v1",
-        "mode": "install-contract"
+        "id": "generation-brushes-g1-e95962bd420e",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/gimp-3/validation-fixtures/generation-brushes-g1.jsonc",
+          "sha256": "bb0742972c5c4e989f4bd027b722ba138f8bc1fdda599e97b342c2f7ef51b13e"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "profiles",
+          "configSetId": "brushes",
+          "generationId": "g1",
+          "fingerprint": "e95962bd420ec29887f93175c656eeb6da8f144ddf950cc907a61e12798d0bd5"
+        }
+      },
+      {
+        "id": "generation-palettes-g1-ebf23fd3a1a7",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/gimp-3/validation-fixtures/generation-palettes-g1.jsonc",
+          "sha256": "54c2647ae7c1f768db454e18f26f14608e858df64739c7d540e945181f34c7ad"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "profiles",
+          "configSetId": "palettes",
+          "generationId": "g1",
+          "fingerprint": "ebf23fd3a1a72e565e6a9fa6b81ad7b3b5b67dc3f0c43d691e29c176eeab6159"
+        }
       }
     ]
   },
