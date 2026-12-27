@@ -94,12 +94,14 @@ func (n *TargetNames) identity(target string) (string, error) {
 	}
 	volume := filepath.VolumeName(abs)
 	rest := strings.TrimPrefix(abs, volume)
-	rest = strings.TrimLeftFunc(rest, func(r rune) bool { return os.IsPathSeparator(uint8(r)) })
+	// Windows accepts '/' as well as its native separator.
+	isSeparator := func(r rune) bool { return r == '/' || r == filepath.Separator }
+	rest = strings.TrimLeftFunc(rest, isSeparator)
 	root := string(filepath.Separator)
 	if volume != "" {
 		root = volume + string(filepath.Separator)
 	}
-	components := strings.FieldsFunc(rest, func(r rune) bool { return os.IsPathSeparator(uint8(r)) })
+	components := strings.FieldsFunc(rest, isSeparator)
 	current := filepath.Clean(root)
 	caseInsensitive := runtime.GOOS == "windows"
 	caseKnown := caseInsensitive

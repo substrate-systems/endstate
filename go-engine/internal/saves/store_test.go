@@ -1467,12 +1467,15 @@ func TestAWriteThatIsRefusedForAMoment(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a folder has no such mode")
 	}
-	refuseFor := func(s *Store, meanwhile func()) {
+	refuseFor := func(t *testing.T, s *Store, meanwhile func()) {
+		t.Helper()
 		ok(t, os.Chmod(s.dir, 0o500))
+		restoredMode := make(chan error, 1)
 		time.AfterFunc(100*time.Millisecond, func() {
 			meanwhile()
-			_ = os.Chmod(s.dir, 0o700)
+			restoredMode <- os.Chmod(s.dir, 0o700)
 		})
+		t.Cleanup(func() { ok(t, <-restoredMode) })
 	}
 	first := func(t *testing.T) (*Store, List) {
 		s := newStore(t)
@@ -1482,7 +1485,7 @@ func TestAWriteThatIsRefusedForAMoment(t *testing.T) {
 		s, list := first(t)
 		s.hook = func(step string) {
 			if step == "before the new list" {
-				refuseFor(s, func() {})
+				refuseFor(t, s, func() {})
 			}
 		}
 		_, err := s.Add(list, NewSave{Kind: Update, At: minute(2), File: source(t, "two")}, Notes{})
@@ -1497,7 +1500,7 @@ func TestAWriteThatIsRefusedForAMoment(t *testing.T) {
 		ok(t, err)
 		s.hook = func(step string) {
 			if step == "before the new list" {
-				refuseFor(s, func() { _ = os.WriteFile(filepath.Join(s.dir, indexName), text, 0o600) })
+				refuseFor(t, s, func() { _ = os.WriteFile(filepath.Join(s.dir, indexName), text, 0o600) })
 			}
 		}
 		_, err = s.Note(list, Notes{})
@@ -1508,7 +1511,7 @@ func TestAWriteThatIsRefusedForAMoment(t *testing.T) {
 		s, _ := first(t)
 		on := true
 		ok(t, s.prepare())
-		refuseFor(s, func() {})
+		refuseFor(t, s, func() {})
 		data := Switches{SaveChanges: &on}
 		ok(t, s.SetSwitches(data))
 		switches, err := s.Switches()

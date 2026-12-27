@@ -293,6 +293,11 @@ func buildV2ConfigRestoreInputs(
 // configPayloadRootLookup gives a function that names the first config payload root which a restore source is
 // in, or which is in that source.
 func configPayloadRootLookup(manifestValue *manifest.Manifest) func(source string) (string, bool) {
+	return indexConfigPayloadRoots(manifestValue, nil)
+}
+
+// indexConfigPayloadRoots can count index operations for the scaling test.
+func indexConfigPayloadRoots(manifestValue *manifest.Manifest, probes *int) func(source string) (string, bool) {
 	normalized := func(text string) string {
 		return strings.ToLower(strings.TrimSuffix(path.Clean(strings.ReplaceAll(text, `\`, "/")), "/"))
 	}
@@ -305,6 +310,9 @@ func configPayloadRootLookup(manifestValue *manifest.Manifest) func(source strin
 	}
 	at, within := map[string]int{}, map[string]int{} // the first root with that path, and the first in that folder
 	add := func(places map[string]int, place string, index int) {
+		if probes != nil {
+			(*probes)++
+		}
 		if _, known := places[place]; !known {
 			places[place] = index
 		}
@@ -326,6 +334,9 @@ func configPayloadRootLookup(manifestValue *manifest.Manifest) func(source strin
 		source = normalized(strings.TrimPrefix(strings.ReplaceAll(source, `\`, "/"), "./"))
 		first := len(roots)
 		look := func(places map[string]int, place string) {
+			if probes != nil {
+				(*probes)++
+			}
 			if index, known := places[place]; known {
 				first = min(first, index)
 			}

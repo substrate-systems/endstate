@@ -18,6 +18,7 @@ import (
 //	  "email":               string?,
 //	  "userId":              string?,
 //	  "subscriptionStatus":  string?,
+//	  "graceEndsAt":         string?,
 //	  "issuerUrl":           string,
 //	  "lastBackupAt":        string?,
 //	  "quotaUsedBytes":      number?,
@@ -37,6 +38,7 @@ type StatusResult struct {
 	Email              string `json:"email,omitempty"`
 	UserID             string `json:"userId,omitempty"`
 	SubscriptionStatus string `json:"subscriptionStatus,omitempty"`
+	GraceEndsAt        string `json:"graceEndsAt,omitempty"`
 	IssuerURL          string `json:"issuerUrl"`
 	LastBackupAt       string `json:"lastBackupAt,omitempty"`
 	QuotaUsedBytes     int64  `json:"quotaUsedBytes,omitempty"`
@@ -73,6 +75,7 @@ func runBackupStatus(flags BackupFlags) (interface{}, *envelope.Error) {
 	res.Email = me.Email
 	res.UserID = me.UserID
 	res.SubscriptionStatus = me.SubscriptionStatus
+	res.GraceEndsAt = me.GracePeriodEndsAt
 	// Backup freshness + quota (issue #59) for the GUI's last-sync indicator +
 	// quota meter. Absent against an older substrate → zero values → omitted.
 	res.LastBackupAt = me.LastBackupAt

@@ -525,6 +525,7 @@ type MeResponse struct {
 	Email              string `json:"email"`
 	SubscriptionStatus string `json:"subscriptionStatus"`
 	CreatedAt          string `json:"createdAt"`
+	GracePeriodEndsAt  string `json:"gracePeriodEndsAt"`
 	// Backup freshness + quota (issue #59). Populated by substrate; decode to
 	// zero values against an older substrate that doesn't send them yet.
 	LastBackupAt    string `json:"lastBackupAt"`

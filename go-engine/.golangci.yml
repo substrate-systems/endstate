@@ -1,0 +1,28 @@
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - durationcheck
+    - gosec
+    - govet
+    - ineffassign
+    - nilerr
+    - staticcheck
+  settings:
+    govet:
+      enable: [nilness]
+    staticcheck:
+      checks: ["SA*"]
+    gosec:
+      includes: [G115]
+  exclusions:
+    rules:
+      # Start with character conversions. Numeric casts produced unrelated findings.
+      - linters: [gosec]
+        text: "integer overflow conversion u?int"
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

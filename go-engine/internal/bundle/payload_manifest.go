@@ -198,6 +198,11 @@ func VerifyPayloadManifest(payloadRoot string, entries []manifest.PayloadManifes
 // validatePortablePayloadPathSet refuses two paths that are one file in any letter case, and a file that
 // is a folder of another path. It goes through the names of each path once, along a tree of folders.
 func validatePortablePayloadPathSet(paths []string) error {
+	return checkPortablePayloadPathSet(paths, nil)
+}
+
+// checkPortablePayloadPathSet can count collision probes for the scaling test.
+func checkPortablePayloadPathSet(paths []string, probes *int) error {
 	type place struct { // the first path that ends here, and the first one that goes on below, from 1
 		file, below int
 	}
@@ -209,6 +214,9 @@ func validatePortablePayloadPathSet(paths []string) error {
 	for index, current := range paths {
 		at, first, way := 0, 0, []int{}
 		earlier := func(other int) {
+			if probes != nil {
+				(*probes)++
+			}
 			if other > 0 && (first == 0 || other < first) {
 				first = other
 			}

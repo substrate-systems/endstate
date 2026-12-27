@@ -63,6 +63,21 @@ func expectedIdentity(name string) string {
 	return name
 }
 
+func TestFilesystemTargetIdentityKeepsUnicodeComponents(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The low bytes of į and ɜ are '/' and '\\' respectively.
+	for _, component := range []string{"įprefs", "withįin", "ɜprefs", "withɜin"} {
+		name := filepath.Join(root, component, "settings.json")
+		got, err := FilesystemTargetIdentity(name)
+		if want := expectedIdentity(name); err != nil || got != want {
+			t.Errorf("identity of %q = %q, %v, want %q", name, got, err, want)
+		}
+	}
+}
+
 func TestFilesystemIdentityKeepsHomeManagerSymlinkLeaf(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
