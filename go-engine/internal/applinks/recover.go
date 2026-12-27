@@ -95,13 +95,18 @@ func (n Installer) moveAway(i Installation, from string) error {
 	if err == nil && identity(id) != i.Folder {
 		return nil
 	}
+	removed := filepath.Dir(i.away())
+	_, before := os.Lstat(removed)
 	if err == nil {
-		err = os.MkdirAll(filepath.Dir(i.away()), 0o755)
+		err = os.MkdirAll(removed, 0o755)
 	}
 	if err == nil {
 		err = moveNew(folder, i.away())
 	}
 	if err != nil {
+		if errors.Is(before, fs.ErrNotExist) {
+			_ = deleteEmpty(removed) // this move made it for nothing
+		}
 		return fmt.Errorf("its folder %s cannot be moved: %w", Shown(from), err)
 	}
 	checkpoint.Reached("link taken away", i.away())

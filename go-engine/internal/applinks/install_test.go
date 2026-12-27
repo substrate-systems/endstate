@@ -165,6 +165,22 @@ func (b *box) files(folders ...string) map[string]string {
 	return found
 }
 
+// changed names what is another between two looks of files.
+func changed(before, after map[string]string) (names []string) {
+	for path, was := range before {
+		if is, there := after[path]; !there || is != was {
+			names = append(names, path)
+		}
+	}
+	for path := range after {
+		if _, there := before[path]; !there {
+			names = append(names, path)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 func identityOf(t *testing.T, path string) Identity {
 	t.Helper()
 	id, err := safepath.IdentityOf(path)

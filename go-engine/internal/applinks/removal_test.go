@@ -172,8 +172,8 @@ func TestARemovalThatMustNotBeChangesNothing(t *testing.T) {
 		if reasonOf(err) != test.want {
 			t.Errorf("%s: %+v, %v", name, app, err)
 		}
-		if !maps.Equal(before, b.files(b.computer.root, b.startMenu)) || record() != recorded {
-			t.Errorf("%s: something changed", name)
+		if other := changed(before, b.files(b.computer.root, b.startMenu)); len(other) != 0 || record() != recorded {
+			t.Errorf("%s: something changed: %q", name, other)
 		}
 		if test.want == ReasonCannotTell {
 			if _, err := b.Remove(1, programs, true); err != nil || b.installed()[0].Step != StepRemoved {

@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -110,8 +109,8 @@ func TestAnAppThatRunsOrHasAnOpenFileStays(t *testing.T) {
 		if app, err := b.Remove(1, Programs{List: proclist.List, File: proclist.Path}, false); reasonOf(err) != want {
 			t.Errorf("%+v, %v, want %s", app, err, want)
 		}
-		if !maps.Equal(before, b.files(b.computer.root, b.startMenu)) || b.installed()[0].Step != StepInstalled {
-			t.Errorf("%s: something changed", want)
+		if other := changed(before, b.files(b.computer.root, b.startMenu)); len(other) != 0 || b.installed()[0].Step != StepInstalled {
+			t.Errorf("%s: something changed: %q, and the step is %s", want, other, b.installed()[0].Step)
 		}
 	}
 
