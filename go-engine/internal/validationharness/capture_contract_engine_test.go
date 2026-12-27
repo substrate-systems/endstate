@@ -6,8 +6,10 @@ package validationharness
 import (
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +148,10 @@ func proveCaptureContractWithEngine(t *testing.T, runtime *scenarioRuntime, want
 	}
 	if module := captured.LegacyModules[0]; module.FilesCaptured != wantTargets || !exactStrings(module.Paths, captureContractPayloadPaths(runtime)) {
 		t.Fatalf("captured module = %+v, want %v", module, captureContractPayloadPaths(runtime))
+	}
+	declared := captured.Saved[runtime.Module.ID]
+	if files := slices.Sorted(maps.Keys(declared.Files)); declared.Entries != len(runtime.CapturePlan.Restores) || !exactStrings(files, captureContractDestinations(runtime)) {
+		t.Fatalf("the capture names %d entries and %v, want %d and %v", declared.Entries, files, len(runtime.CapturePlan.Restores), captureContractDestinations(runtime))
 	}
 	evidence, failure := inspectCaptureContractArtifact(runtime, artifact)
 	if failure != nil {
