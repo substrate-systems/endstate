@@ -75,7 +75,7 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused, ReasonStagingValidationFailed:
 			projected.Message += " Cause: " + set.CauseDetail
 		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict, ReasonHomeFilesWouldBeRemoved, ReasonConfigSetMissing,
-			ReasonOtherVersionChosen, ReasonOnlyAnotherFolderFits, ReasonFirstStartNeeded:
+			ReasonOtherVersionChosen, ReasonOnlyAnotherFolderFits, ReasonFirstStartNeeded, ReasonLinkedAppProtected:
 			projected.Message = set.CauseDetail
 		}
 	}
@@ -232,6 +232,9 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonSettingConflict:
 		message = "A desktop setting of this config set changed after an interrupted restore, so this command leaves it as it is."
 		remediation = "To write over the setting, run the command again after this one."
+	case ReasonLinkedAppProtected:
+		message = "These settings would change an app that Endstate installs from a link, so they stay out."
+		remediation = "Copy the files that you want to use yourself."
 	case ReasonStagingValidationFailed:
 		message = "The staged settings failed validation before target changes began."
 		remediation = "Review the staging validation failure, resolve its cause, and retry."

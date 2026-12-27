@@ -168,6 +168,9 @@ func ValidateManifestApps(m *Manifest) []ValidationError {
 	var errs []ValidationError
 	for i := range m.Apps {
 		app := m.Apps[i]
+		if app.Download != nil {
+			continue // settleDownloads says what is wrong with it, and the setup stays readable
+		}
 		canonicalDriver, known := normalizeAppDriver(app.Driver)
 		if !known || strings.EqualFold(strings.TrimSpace(app.Driver), "nix") && (app.Refs["linux"] == "" && app.Refs["darwin"] == "" || app.Source != "") {
 			errs = append(errs, ValidationError{

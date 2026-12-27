@@ -91,6 +91,9 @@ const (
 	// ReasonAppNotInSetup is for the settings of an app that the setup does not install and
 	// that was not found.
 	ReasonAppNotInSetup ResolutionReason = "app_not_in_setup"
+	// ReasonLinkedAppProtected is for settings that would write into an app from a link, onto its
+	// entry in the start menu, or onto the record of these apps.
+	ReasonLinkedAppProtected ResolutionReason = "linked_app_protected"
 )
 
 func (r ResolutionReason) String() string { return string(r) }

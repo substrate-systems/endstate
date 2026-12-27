@@ -40,6 +40,8 @@ type PlanAction struct {
 	Icon  string `json:"icon,omitempty"`
 	// StandsFor is manifest.App.StandsFor of the app of the row.
 	StandsFor string `json:"standsFor,omitempty"`
+	// Link is of an app with a download.
+	Link *manifest.LinkRow `json:"link,omitempty"`
 	// Reason is a stable code for an app that the plan skips.
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`

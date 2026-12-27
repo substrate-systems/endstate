@@ -90,34 +90,49 @@ func OpenBundle(path string) (*Bundle, error) {
 }
 
 func readBundle(file *os.File) (*Bundle, error) {
-	info, err := file.Stat()
+	archive, reader, size, err := openArchive(file, maxDirectoryBytes)
 	if err != nil {
 		return nil, err
 	}
-	limited := &directoryReader{file: file, left: maxDirectoryBytes}
-	archive, err := zip.NewReader(limited, info.Size())
+	objects, err := checkBundleEntries(archive.File, size)
 	if err != nil {
 		return nil, err
 	}
-	limited.opened = true
-	objects, err := checkBundleEntries(archive.File, uint64(info.Size()))
-	if err != nil {
-		return nil, err
-	}
-	return &Bundle{Reader: archive, Objects: objects, reader: limited}, nil
+	return &Bundle{Reader: archive, Objects: objects, reader: reader}, nil
 }
 
-// directoryReader refuses to read more than left bytes until the archive is opened.
+// OpenArchive reads the list of the entries of a zip, and gives the size of the file. It refuses a list
+// of more than most bytes, and checks nothing else.
+func OpenArchive(file *os.File, most int64) (*zip.Reader, uint64, error) {
+	archive, _, size, err := openArchive(file, most)
+	return archive, size, err
+}
+
+func openArchive(file *os.File, most int64) (*zip.Reader, *directoryReader, uint64, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	limited := &directoryReader{file: file, left: most, most: most}
+	archive, err := zip.NewReader(limited, info.Size())
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	limited.opened = true
+	return archive, limited, uint64(info.Size()), nil
+}
+
+// directoryReader refuses to read more than most bytes until the archive is opened.
 type directoryReader struct {
-	file   *os.File
-	left   int64
-	opened bool
+	file       *os.File
+	left, most int64
+	opened     bool
 }
 
 func (r *directoryReader) ReadAt(data []byte, offset int64) (int, error) {
 	if !r.opened {
 		if r.left -= int64(len(data)); r.left < 0 {
-			return 0, fmt.Errorf("%w: the list of its entries has more than %d bytes", ErrBundleDamaged, maxDirectoryBytes)
+			return 0, fmt.Errorf("%w: the list of its entries has more than %d bytes", ErrBundleDamaged, r.most)
 		}
 	}
 	return r.file.ReadAt(data, offset)

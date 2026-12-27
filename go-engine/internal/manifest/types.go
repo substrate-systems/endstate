@@ -578,6 +578,8 @@ type App struct {
 	Source      string              `json:"source,omitempty"`
 	Version     string              `json:"version,omitempty"`
 	Manual      *ManualApp          `json:"manual,omitempty"`
+	Download    *Download           `json:"download,omitempty"`
+	Link        *LinkRow            `json:"-"` // what the engine found out about Download on this computer
 	DisplayName string              `json:"displayName,omitempty"`
 	Fingerprint *InstallFingerprint `json:"fingerprint,omitempty"`
 	// SeenVersion is the version that a capture found installed, and SeenSource
