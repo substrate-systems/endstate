@@ -264,7 +264,7 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 		} else if len(definition.TargetExclude) != 0 {
 			return nil, fail(CodeUnsupportedFixture, "fixture", definition.Coordinate, "target-specific exclude glob requires a directory capture")
 		}
-		if !directory && mod.Secrets != nil && bundle.CapturePathMatchesSecrets(definition.Source, mod.Secrets.Files) {
+		if !directory && namedAsSecret(mod, definition.Source) {
 			plan.Withheld = append(plan.Withheld, target)
 			continue
 		}
@@ -283,6 +283,14 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 		return nil, failure
 	}
 	return plan, nil
+}
+
+// namedAsSecret reports that the module names this same path as a secret, which keeps the file out on
+// purpose. A file that a wider pattern reaches is still expected in the save, so its row fails.
+func namedAsSecret(mod *modules.Module, source string) bool {
+	return mod.Secrets != nil && slices.ContainsFunc(mod.Secrets.Files, func(secret string) bool {
+		return strings.EqualFold(catalogPath(secret), catalogPath(source))
+	})
 }
 
 func retainedCaptureAncestorDirs(target FixtureTarget) []string {
