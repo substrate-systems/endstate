@@ -43,7 +43,7 @@ Windows SHALL check the signature of `program`. A valid signature SHALL be the o
 
 ### Requirement: A new Windows refuses no good program
 
-When the first check says that Windows does not know the authority of the certificate or of its time stamp, the engine SHALL let Windows load that authority once, and SHALL repeat the check. The loading SHALL ask no address that the program names. When Windows does not know the authority after that, the program SHALL count as one that Windows could not check. The same SHALL hold when Windows still says that the certificate has expired, and the program has a time stamp.
+When the first check says that Windows does not know the authority of the certificate or of its time stamp, the engine SHALL let Windows load that authority once, and SHALL repeat the check. The loading SHALL ask no address that the program names. When Windows does not know the authority after that, the program SHALL count as one that Windows could not check.
 
 #### Scenario: An authority that is not loaded yet
 
@@ -53,11 +53,25 @@ When the first check says that Windows does not know the authority of the certif
 #### Scenario: An authority that Windows does not know
 
 - **WHEN** Windows still does not know the authority of a program after that
-- **THEN** nothing is installed, and the row says "Not checked" and that no authority that this Windows knows vouches for the program
+- **THEN** nothing is installed, and the row says "Not checked" and that this Windows could not find an authority that vouches for the program
+
+### Requirement: An expired certificate refuses the app
+
+When Windows says that the certificate of a program has expired, the engine SHALL refuse the app, except when Windows could not check the time stamp of the program. Then the program SHALL count as one that Windows could not check.
+
+#### Scenario: Windows could check the time stamp
+
+- **WHEN** Windows says that the certificate has expired, and it could check the time stamp
+- **THEN** the app is refused as one with a signature that Windows refuses
+
+#### Scenario: Windows could not check the time stamp
+
+- **WHEN** Windows says that the certificate has expired, and it does not know the authority of the time stamp
+- **THEN** nothing is installed, and the row says "Not checked"
 
 ### Requirement: A revoked certificate refuses the app
 
-Windows SHALL first check the signature with only what it knows already, and SHALL ask no address for that. Only when it trusts the program and the publisher is the `signer` of the setup SHALL it ask the lists of revoked certificates. A list that has the certificate SHALL refuse the app. When a list does not answer, the check without the lists SHALL decide. The result SHALL say which of the two checks it was.
+Windows SHALL first check the signature with only what it knows already, and SHALL ask no address for that. Only when it trusts the program and the publisher is the `signer` of the setup SHALL it ask the lists of revoked certificates. A list that has the certificate SHALL refuse the app, except when Windows accepts the signature because its time stamp is older than the revocation.
 
 #### Scenario: A program of a stranger that names addresses
 
@@ -68,6 +82,15 @@ Windows SHALL first check the signature with only what it knows already, and SHA
 
 - **WHEN** a list has the certificate that signed the program
 - **THEN** the app is refused as one with a signature that Windows refuses
+
+#### Scenario: The certificate was revoked after the program was signed
+
+- **WHEN** a list has the certificate, and Windows accepts the signature because its time stamp is older than the revocation
+- **THEN** the app installs, and the result says only that the lists gave Windows no reason to refuse the program
+
+### Requirement: The result says whether the lists answered
+
+When Windows has no answer about one of the certificates below the root, the check without the lists SHALL decide. The result SHALL say which of the two checks it was.
 
 #### Scenario: No list answers
 

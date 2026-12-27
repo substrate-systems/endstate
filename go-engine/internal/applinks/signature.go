@@ -149,7 +149,7 @@ func (s Signature) fits(program, signer string) (string, error) {
 	case s.State == Signed && s.Name == "": // nobody can compare it
 		return "", failure(ReasonNotChecked, "Not checked: %q has a signature that Windows accepts, and Endstate cannot read whose it is. The setup says %s.", program, said)
 	case s.State == Signed && s.Name == signer:
-		list := "No list of revoked certificates has its certificate."
+		list := "The lists of revoked certificates gave Windows no reason to refuse it."
 		if s.NoList {
 			list = "The list of revoked certificates did not answer, so nobody knows whether the certificate is on it."
 		}
@@ -162,7 +162,7 @@ func (s Signature) fits(program, signer string) (string, error) {
 		return "", failure(ReasonOtherPublisher, "%q is not signed, and the setup says %s.", program, said)
 	}
 	if errors.Is(s.Cause, errNoAuthority) {
-		cause += ". No authority that this Windows knows vouches for this program"
+		cause += ". This Windows could not find an authority that vouches for this program"
 	}
 	return "", failure(ReasonNotChecked, "Not checked: Endstate got no clear answer about the signature of %q: %s.", program, cause)
 }

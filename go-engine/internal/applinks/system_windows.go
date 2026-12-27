@@ -103,10 +103,9 @@ func checkSignature(file *os.File, path *uint16, number uint32, how look) (resul
 		runtime.KeepAlive(file)
 	}()
 	answer := verifyTrust(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, data)
-	result = resultOf(answer, len(chainOf(data.StateData, ofTheTimeStamp)) > 0)
+	result = resultOf(answer, how == listed, chainOf(data.StateData, ofTheProgram), chainOf(data.StateData, ofTheTimeStamp))
 	if result.State == Signed {
 		result.Name = publisherOf(signingCertificate(data.StateData))
-		result.NoList = how == listed && noAnswer(chainOf(data.StateData, ofTheProgram))
 	}
 	if how == loading && result.again {
 		loadAuthorities(data.StateData)
@@ -183,14 +182,31 @@ func chainOf(check windows.Handle, signer uintptr) (chain []*providerCertificate
 	return chain
 }
 
-// noAnswer says whether a list of revoked certificates did not answer for one of these certificates. Windows
-// trusts a program then, as its usual policy says, and gives the same answer as for a program that no list has.
-// Only the status of each certificate tells the two apart. A root has no list, because the store of Windows
-// decides about it.
-func noAnswer(chain []*providerCertificate) bool {
-	const unknown = windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN | windows.CERT_TRUST_IS_OFFLINE_REVOCATION
+// noAnswer is the status of a certificate about which no list of revoked certificates said anything.
+const noAnswer = windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN | windows.CERT_TRUST_IS_OFFLINE_REVOCATION
+
+// has says whether Windows gave one of these faults to a certificate of the chain.
+func has(chain []*providerCertificate, faults uint32) bool {
 	return slices.ContainsFunc(chain, func(one *providerCertificate) bool {
-		return one.selfSigned == 0 && (one.element == nil || one.element.TrustStatus.ErrorStatus&unknown != 0)
+		return one.element != nil && one.element.TrustStatus.ErrorStatus&faults != 0
+	})
+}
+
+// whole says whether the chain leads up to a certificate without an authority above it, and Windows gave a
+// status to each one.
+func whole(chain []*providerCertificate) bool {
+	return len(chain) > 0 && chain[len(chain)-1].selfSigned != 0 &&
+		!slices.ContainsFunc(chain, func(one *providerCertificate) bool { return one.element == nil })
+}
+
+// listsAnswered says whether Windows has an answer about each certificate below the root. A root has no list,
+// because the store of Windows decides about it. The usual policy of Windows trusts a program whose list did
+// not answer. Its answer is then the same as for a good one, and a look that asks no list gives no fault
+// either. So only the result of each certificate counts, and one without a result has no answer.
+func listsAnswered(chain []*providerCertificate) bool {
+	return whole(chain) && !slices.ContainsFunc(chain, func(one *providerCertificate) bool {
+		info := one.element.RevocationInfo
+		return one.selfSigned == 0 && (one.element.TrustStatus.ErrorStatus&noAnswer != 0 || info == nil || info.RevocationResult != 0)
 	})
 }
 
@@ -239,12 +255,16 @@ func loadAuthorities(check windows.Handle) {
 	}
 }
 
-// resultOf is what an answer of Windows says of a program. stamped says that the program has a time stamp.
-func resultOf(answer error, stamped bool) Signature {
+// resultOf is what an answer of Windows says of a program, with the chains of its certificate and of its time
+// stamp. lists says that Windows was to ask the lists of revoked certificates.
+func resultOf(answer error, lists bool, program, stamp []*providerCertificate) Signature {
+	if answer == nil && has(program, windows.CERT_TRUST_IS_REVOKED) {
+		answer = syscall.Errno(uint32(windows.CERT_E_REVOKED))
+	}
 	code, ok := answer.(syscall.Errno)
 	switch {
 	case answer == nil:
-		return Signature{State: Signed}
+		return Signature{State: Signed, NoList: lists && !listsAnswered(program)}
 	case !ok:
 		return Signature{State: NotChecked, Cause: answer}
 	case windows.Handle(uint32(code)) == windows.TRUST_E_NOSIGNATURE:
@@ -258,8 +278,9 @@ func resultOf(answer error, stamped bool) Signature {
 	case windows.TRUST_E_TIME_STAMP:
 		return Signature{State: NotChecked, Cause: fmt.Errorf("this Windows does not know the authority behind its time stamp, or the time stamp is damaged: %w", answer), again: true}
 	case windows.CERT_E_EXPIRED: // without a time stamp that Windows can check, the time of today counts
-		if stamped {
-			return Signature{State: NotChecked, Cause: fmt.Errorf("its certificate has expired, and this Windows cannot tell from the time stamp that the signature is older: %w", answer), again: true}
+		const notChecked = windows.CERT_TRUST_IS_UNTRUSTED_ROOT | windows.CERT_TRUST_IS_PARTIAL_CHAIN | noAnswer
+		if len(stamp) > 0 && (!whole(stamp) || has(stamp, notChecked)) {
+			return Signature{State: NotChecked, Cause: fmt.Errorf("its certificate has expired, and this Windows could not check the time stamp that says when it was signed: %w", answer), again: true}
 		}
 		return Signature{State: Invalid, Cause: answer, again: true}
 	}

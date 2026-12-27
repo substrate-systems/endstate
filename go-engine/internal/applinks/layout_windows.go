@@ -21,6 +21,7 @@ func _() {
 		cert  windows.CertContext
 		found providerCertificate // CRYPT_PROVIDER_CERT
 		state windows.CertChainElement
+		lists windows.CertRevocationInfo
 	)
 	const (
 		dataFits = unsafe.Sizeof(data) == 88 &&
@@ -42,6 +43,7 @@ func _() {
 			unsafe.Offsetof(found.selfSigned) == 24 && unsafe.Offsetof(found.element) == 80
 		stateFits = unsafe.Sizeof(state) == 56 && unsafe.Offsetof(state.CertContext) == 8 && unsafe.Offsetof(state.TrustStatus) == 16 &&
 			unsafe.Offsetof(state.TrustStatus.ErrorStatus) == 0 && unsafe.Offsetof(state.RevocationInfo) == 24
+		listsFit = unsafe.Sizeof(lists) == 40 && unsafe.Offsetof(lists.RevocationResult) == 4
 	)
-	_ = map[bool]struct{}{false: {}, dataFits && aboutFits && whichFits && certFits && foundFits && stateFits: {}}
+	_ = map[bool]struct{}{false: {}, dataFits && aboutFits && whichFits && certFits && foundFits && stateFits && listsFit: {}}
 }

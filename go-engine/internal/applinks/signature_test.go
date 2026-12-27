@@ -130,7 +130,7 @@ func TestTheListsOfRevokedCertificatesAreAskedLast(t *testing.T) {
 	noAuthority := Signature{State: NotChecked, Cause: fmt.Errorf("%w: no way to it.", errNoAuthority), again: true}
 	expired := Signature{State: Invalid, Cause: errors.New("expired"), again: true}
 	stamped := Signature{State: NotChecked, Cause: errors.New("the time stamp"), again: true}
-	const nobody = "no way to it. No authority that this Windows knows vouches for this program."
+	const nobody = "no way to it. This Windows could not find an authority that vouches for this program."
 	type all = []Signature // of one program
 	for name, test := range map[string]struct {
 		known, listed all    // the answers without the lists, and with them
@@ -138,7 +138,7 @@ func TestTheListsOfRevokedCertificatesAreAskedLast(t *testing.T) {
 		want, says    string
 		first         all // the answers before Windows loaded an authority, when they are others
 	}{
-		"a list answers":                 {all{works}, all{works}, "f0 l0", Signed, "No list of revoked certificates has its certificate.", nil},
+		"a list answers":                 {all{works}, all{works}, "f0 l0", Signed, "The lists of revoked certificates gave Windows no reason to refuse it.", nil},
 		"a list has the certificate":     {all{works}, all{revoked}, "f0 l0", Invalid, "revoked", nil},
 		"no list answers":                {all{works}, all{silent}, "f0 l0 k0", Signed, "did not answer", nil},
 		"no answer for another cause":    {all{works}, all{noProvider}, "f0 l0", NotChecked, "no provider", nil},
@@ -151,11 +151,11 @@ func TestTheListsOfRevokedCertificatesAreAskedLast(t *testing.T) {
 		"a list has the second one":      {all{works, works}, all{works, revoked}, "f0 f1 l0 l1", NotChecked, "several signatures", nil},
 		"no list for the second one":     {all{works, works}, all{works, silent}, "f0 f1 l0 l1 k1", Signed, "did not answer", nil},
 		"no list for one, a list has it": {all{works, works}, all{silent, revoked}, "f0 f1 l0 k0 l1", NotChecked, "several signatures", nil},
-		"an authority not loaded yet":    {all{works}, all{works}, "f0 k0 l0", Signed, "No list of revoked", all{noAuthority}},
+		"an authority not loaded yet":    {all{works}, all{works}, "f0 k0 l0", Signed, "no reason to refuse it", all{noAuthority}},
 		"one that nobody knows":          {all{noAuthority}, all{works}, "f0 k0", NotChecked, nobody, nil},
 		"another publisher after that":   {all{other}, all{works}, "f0 k0", Signed, `"Somebody Else" signed`, all{noAuthority}},
-		"the one of the second one":      {all{works, works}, all{works, works}, "f0 f1 k1 l0 l1", Signed, "No list of revoked", all{works, noAuthority}},
-		"the one of a time stamp":        {all{works}, all{works}, "f0 k0 l0", Signed, "No list of revoked", all{expired}},
+		"the one of the second one":      {all{works, works}, all{works, works}, "f0 f1 k1 l0 l1", Signed, "no reason to refuse it", all{works, noAuthority}},
+		"the one of a time stamp":        {all{works}, all{works}, "f0 k0 l0", Signed, "no reason to refuse it", all{expired}},
 		"one that expired":               {all{expired}, all{works}, "f0 k0", Invalid, "expired", nil},
 		"one with a time stamp":          {all{stamped}, all{works}, "f0 k0", NotChecked, "the time stamp", nil},
 	} {

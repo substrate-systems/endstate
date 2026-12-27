@@ -422,7 +422,7 @@ func TestAnAuthorityThatIsNotLoadedYetRefusesNoGoodProgram(t *testing.T) {
 		"the one of the stamp":    {windows.TRUST_E_TIME_STAMP, 1, Signed, true},
 		"no time to compare with": {windows.CERT_E_EXPIRED, 1, Signed, true},
 		"nobody knows it":         {windows.CERT_E_UNTRUSTEDROOT, 9, NotChecked, true},
-		"nobody knows the stamp":  {windows.CERT_E_EXPIRED, 9, NotChecked, true},
+		"too old, with its stamp": {windows.CERT_E_EXPIRED, 9, Invalid, true}, // Windows can check the stamp of this program
 		"another fault":           {windows.TRUST_E_BAD_DIGEST, 1, Invalid, false},
 	} {
 		looks, loaded := 0, []string{}
@@ -484,26 +484,74 @@ func TestACertificateThatWindowsDoesNotGiveIsNoName(t *testing.T) {
 	}
 }
 
-// Windows trusts a program whose list did not answer, and only the status of each certificate says it.
-func TestAListThatDidNotAnswerIsInTheStatusOfACertificate(t *testing.T) {
-	one := func(status uint32, selfSigned int32) *providerCertificate {
-		return &providerCertificate{selfSigned: selfSigned, element: &windows.CertChainElement{TrustStatus: windows.CertTrustStatus{ErrorStatus: status}}}
-	}
-	good, root := one(0, 0), one(windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN, 1)
+// certificateWith is a certificate of a chain with this status, and with what the lists said of it.
+func certificateWith(status uint32, lists *windows.CertRevocationInfo) *providerCertificate {
+	return &providerCertificate{element: &windows.CertChainElement{TrustStatus: windows.CertTrustStatus{ErrorStatus: status}, RevocationInfo: lists}}
+}
+
+// rootWith is the end of a chain, with this status.
+func rootWith(status uint32) *providerCertificate {
+	root := certificateWith(status, nil)
+	root.selfSigned = 1
+	return root
+}
+
+// Windows trusts a program whose list did not answer, and one whose lists nobody asked. Only the status and the
+// result of each certificate say it.
+func TestOnlyAnAnswerAboutEachCertificateCountsAsOne(t *testing.T) {
+	const unknown, offline = windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN, windows.CERT_TRUST_IS_OFFLINE_REVOCATION
+	answer := &windows.CertRevocationInfo{}
+	other := &windows.CertRevocationInfo{RevocationResult: uint32(windows.CRYPT_E_NO_REVOCATION_CHECK)}
+	good, root := certificateWith(0, answer), rootWith(0)
+	type chain = []*providerCertificate
 	for name, test := range map[string]struct {
-		chain []*providerCertificate
-		want  bool
+		chain  chain
+		state  string
+		noList bool
 	}{
-		"each list answered":    {[]*providerCertificate{good, good, root}, false},
-		"no list for the first": {[]*providerCertificate{one(windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN, 0), good, root}, true},
-		"no list for the next":  {[]*providerCertificate{good, one(windows.CERT_TRUST_IS_OFFLINE_REVOCATION, 0), root}, true},
-		"an old list":           {[]*providerCertificate{one(windows.CERT_TRUST_IS_OFFLINE_REVOCATION|windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN, 0), root}, true},
-		"no status":             {[]*providerCertificate{{}, root}, true},
-		"only a root":           {[]*providerCertificate{root}, false},
-		"another fault":         {[]*providerCertificate{one(windows.CERT_TRUST_IS_NOT_TIME_VALID, 0), root}, false},
+		"each list answered":             {chain{good, good, root}, Signed, false},
+		"a root without a list":          {chain{good, rootWith(unknown)}, Signed, false},
+		"no list for the first":          {chain{certificateWith(unknown, answer), good, root}, Signed, true},
+		"no list for the next":           {chain{good, certificateWith(offline, answer), root}, Signed, true},
+		"an old list":                    {chain{certificateWith(unknown|offline, other), root}, Signed, true},
+		"nobody asked":                   {chain{certificateWith(0, nil), root}, Signed, true},
+		"nobody asked for the next":      {chain{good, certificateWith(0, nil), root}, Signed, true},
+		"another result":                 {chain{certificateWith(0, other), root}, Signed, true},
+		"no status":                      {chain{{}, root}, Signed, true},
+		"no chain":                       {nil, Signed, true},
+		"a chain without its end":        {chain{good, good}, Signed, true},
+		"a list has it, and Windows not": {chain{certificateWith(windows.CERT_TRUST_IS_REVOKED, answer), root}, Invalid, false},
+		"a list has the authority":       {chain{good, certificateWith(windows.CERT_TRUST_IS_REVOKED, answer), root}, Invalid, false},
 	} {
-		if got := noAnswer(test.chain); got != test.want {
-			t.Errorf("%s: %v", name, got)
+		if got := resultOf(nil, true, test.chain, nil); got.State != test.state || got.NoList != test.noList || (got.Cause == nil) != (test.state == Signed) {
+			t.Errorf("%s: %+v", name, got)
+		}
+		if got := resultOf(nil, false, test.chain, nil); got.State != test.state || got.NoList {
+			t.Errorf("%s, and no list was to be asked: %+v", name, got)
+		}
+	}
+}
+
+// A certificate that expired refuses the program, except when Windows could not check the time stamp. Then the
+// program can be a good one, and nobody knows it.
+func TestAnExpiredCertificateIsRefusedWhenItsTimeStampWasChecked(t *testing.T) {
+	good := certificateWith(0, nil)
+	type chain = []*providerCertificate
+	for name, test := range map[string]struct {
+		stamp chain
+		want  string
+	}{
+		"no time stamp":               {nil, Invalid},
+		"one that is good":            {chain{good, good, rootWith(0)}, Invalid},
+		"one that is bad":             {chain{certificateWith(windows.CERT_TRUST_IS_NOT_SIGNATURE_VALID, nil), rootWith(0)}, Invalid},
+		"an authority not known":      {chain{good, rootWith(windows.CERT_TRUST_IS_UNTRUSTED_ROOT)}, NotChecked},
+		"no way to an authority":      {chain{certificateWith(windows.CERT_TRUST_IS_PARTIAL_CHAIN, nil)}, NotChecked},
+		"a chain without its end":     {chain{good, good}, NotChecked},
+		"a certificate with no state": {chain{{}, rootWith(0)}, NotChecked},
+	} {
+		got := resultOf(syscall.Errno(uint32(windows.CERT_E_EXPIRED)), false, chain{good, rootWith(0)}, test.stamp)
+		if got.State != test.want || !got.again || got.Cause == nil {
+			t.Errorf("%s: %+v, want %s", name, got, test.want)
 		}
 	}
 }
@@ -521,16 +569,11 @@ func TestEachAnswerOfWindowsHasAResult(t *testing.T) {
 		if noList {
 			want = NotChecked
 		}
-		for _, stamped := range []bool{false, true} {
-			if stamped && answer == windows.CERT_E_EXPIRED { // the authority of the time stamp can be missing
-				want = NotChecked
-			}
-			if got := resultOf(syscall.Errno(uint32(answer)), stamped); got.State != want || got.Cause == nil || got.NoList != noList {
-				t.Errorf("%x, with a time stamp %v: %+v, want %s", uint32(answer), stamped, got, want)
-			}
+		if got := resultOf(syscall.Errno(uint32(answer)), false, nil, nil); got.State != want || got.Cause == nil || got.NoList != noList {
+			t.Errorf("%x: %+v, want %s", uint32(answer), got, want)
 		}
 	}
-	if got := resultOf(nil, false); got.State != Signed || got.Name != "" {
+	if got := resultOf(nil, false, nil, nil); got.State != Signed || got.Name != "" || got.NoList {
 		t.Errorf("no error: %+v", got)
 	}
 }
