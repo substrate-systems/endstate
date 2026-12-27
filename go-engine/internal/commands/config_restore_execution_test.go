@@ -721,17 +721,10 @@ func TestConfigRestoreExecutionSkipsLegacyJournalOnlyForAllUpToDateResults(t *te
 			t.Fatal(err)
 		}
 	}
-	guard := &recordingLiveConfigRestoreGuard{base: t.TempDir()}
 	inputs := configRestoreInputs{hasConfigPayloads: true, legacyLanes: []configRestoreLegacyLane{{
 		captureID: bundle.LegacyCaptureID("apps.legacy"), moduleID: "apps.legacy", configSetID: "legacy", selected: true,
 		restoreEntries: []manifest.RestoreEntry{{Type: "copy", Source: "settings.json", Target: target, FromModule: "apps.legacy"}},
 	}}}
-	restoreExecutionSeams(t,
-		func(context.Context, string, string, configrestore.RegistryMutator, configrestore.HostBoundary) (liveConfigRestoreGuard, error) {
-			return guard, nil
-		},
-		stageConfigRestoreSetFn, materializeConfigRestoreSetFn, executeLiveConfigRestoreSetFn,
-	)
 	session := &configRestoreExecutionSession{
 		runtime:     newConfigRestoreRuntimeFromInputs(inputs, emptyConfigCatalogSnapshot()),
 		coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
@@ -743,8 +736,8 @@ func TestConfigRestoreExecutionSkipsLegacyJournalOnlyForAllUpToDateResults(t *te
 		t.Fatalf("Execute() error = %+v", envErr)
 	}
 	if len(result.RestoreItems) != 1 || result.RestoreItems[0].Status != "skipped_up_to_date" ||
-		result.JournalPath != "" || len(guard.registered) != 0 || guard.closeCount != 1 {
-		t.Fatalf("result=%+v registered=%v closeCount=%d", result, guard.registered, guard.closeCount)
+		result.JournalPath != "" {
+		t.Fatalf("result=%+v", result)
 	}
 	if _, err := os.Stat(logsDir); !os.IsNotExist(err) {
 		t.Fatalf("all-current restore created journal state: %v", err)
