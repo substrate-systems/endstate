@@ -185,12 +185,15 @@ func TestAnAuthorityThatThisWindowsHasNotLoaded(t *testing.T) {
 		first[at], _ = checkSignature(file, path, 0, known)
 		file.Close()
 	}
-	shown := 0
+	needed, shown := 0, 0
 	for at, program := range programs {
 		got := signatureAt(t, program, "")
 		t.Logf("%s: at first %+v, and with the step of the engine %+v", filepath.Base(program), first[at], got)
+		if !first[at].again {
+			continue // Windows has its authorities in itself
+		}
+		needed++
 		switch {
-		case !first[at].again: // Windows has its authorities in itself
 		case got.State == Signed:
 			shown++
 		case got.again || got.State == Invalid:
@@ -198,6 +201,6 @@ func TestAnAuthorityThatThisWindowsHasNotLoaded(t *testing.T) {
 		}
 	}
 	if shown == 0 {
-		t.Errorf("this Windows knows the authorities of all %d programs already, so the run shows nothing", len(programs))
+		t.Errorf("of %d programs, %d needed an authority that this Windows does not know, and Windows loaded none", len(programs), needed)
 	}
 }

@@ -309,9 +309,11 @@ func TestADownloadGetsMoreTimeForWhatArrived(t *testing.T) {
 		io.WriteString(w, text[9*slowest:])
 	})
 	n.start = 1500 * time.Millisecond
-	if _, err := n.get("https://downloads.example.com/tool.zip", text); err != nil {
-		t.Error(err)
+	file, err := n.get("https://downloads.example.com/tool.zip", text)
+	if err != nil {
+		t.Fatal(err)
 	}
+	file.Close() // Windows deletes no folder with an open file
 }
 
 func TestAProxyOfTheEnvironmentIsFound(t *testing.T) {

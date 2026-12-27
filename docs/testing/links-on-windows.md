@@ -14,7 +14,7 @@ It is a job of `cross-os-transfer.yml` because GitHub [starts a workflow by hand
 
 ## What it shows
 
-The page of the run has a table with each point, its test and the result. The job fails when a test failed or did not run.
+The page of the run has a table with each point, its test and the result. The job fails when a test failed or did not run, and its last lines name each of them.
 
 - Each step of an installation, a stop after it, and what the next command makes of it.
 - The mark on each unpacked file, and none on the entry in the start menu.
@@ -42,10 +42,10 @@ The page of the run has a table with each point, its test and the result. The jo
 | A certificate from an authority that Windows does not know | not checked, and no address of the certificate was asked |
 | A public authority that Windows has not loaded yet | signed, with the name of the publisher |
 
-The certificates that name an address come from authorities of the test, and a server of the test on the same computer gives the lists.
+The certificates that name an address come from authorities of the test, and a server of the test on the same computer gives the lists. Windows takes a list that it has for [every certificate of the same authority](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/ee619754(v=ws.10)), so each list has an authority of its own.
 
 - **Who is asked, and when.** `TestTheListsOfRevokedCertificates` notes each address that Windows asks. The first look at a program asks none and still gives the publisher. Only a program that Windows trusts, with the publisher of the setup, asks its list. A program from an authority that Windows does not know also has to reach the step that loads one. At its end the log has the same programs, and Windows may ask then: these lines show which addresses the engine spares. The line about `authority-not-known` can be missing, when `signtool` does not sign a program without its authority.
-- **An authority that Windows has not loaded yet.** A new Windows gets the certificate of a public authority only when a program needs it. So the script copies up to twelve signed programs of the runner, each from another pair of authorities: the one of its certificate, and the one of its time stamp. At its end it takes all of them away, with the certificates that Windows keeps from earlier. Windows has some authorities in itself, and taking those away changes nothing. So `TestAnAuthorityThatThisWindowsHasNotLoaded` first checks each program without the step of the engine. Only a program that Windows cannot check then shows something, and without one the test fails. The log has the first answer for each program, and with it whether the authority of the certificate was missing or only the one of the time stamp.
+- **An authority that Windows has not loaded yet.** A new Windows gets the certificate of a public authority only when a program needs it. So the script copies up to twelve signed programs of the runner, each from another pair of authorities: the one of its certificate, and the one of its time stamp. At its end it takes all of them away, with the certificates that Windows keeps from earlier. A runner has all public authorities, and its [policy `DisableRootAutoUpdate`](https://github.com/actions/runner-images/blob/main/images/windows/scripts/build/Install-RootCA.ps1) keeps Windows from loading one. A usual Windows has no such policy, so the script takes it away too. Windows has some authorities in itself, and taking those away changes nothing. So `TestAnAuthorityThatThisWindowsHasNotLoaded` first checks each program without the step of the engine. Only a program that Windows cannot check then shows something, and without one the test fails. The log has the first answer for each program, and with it whether the authority of the certificate was missing or only the one of the time stamp. When the test fails, the log also has the addresses that Windows asked, and what Windows says of the same programs when it may ask every address.
 
 ## What it cannot show
 
