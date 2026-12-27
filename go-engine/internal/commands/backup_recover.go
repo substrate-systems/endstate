@@ -6,7 +6,6 @@ package commands
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
 	"io"
 	"os"
 	"strings"
@@ -108,18 +107,10 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 			WithRemediation("Verify the recovery phrase matches the one shown at signup. If you no longer have it, your data is unrecoverable per the contract's structural guarantee.")
 	}
 
-	// Generate a fresh salt for the new passphrase derivation. The new
-	// salt is sent to the server as `newSalt` so future logins can derive
-	// the same serverPassword + masterKey from the new passphrase.
-	newSaltBytes := make([]byte, crypto.SaltSize)
-	if _, sErr := rand.Read(newSaltBytes); sErr != nil {
-		for i := range dek {
-			dek[i] = 0
-		}
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup recover: generate new salt: "+sErr.Error())
-	}
-
-	derived, kerr := crypto.DeriveKeys(newPass, newSaltBytes, pre.KDFParams)
+	// The account keeps its salt. The server's proof and copy of the data key for the
+	// recovery phrase belong to that salt, and nothing renews them here: with another
+	// salt the same phrase would not work a second time.
+	derived, kerr := crypto.DeriveKeys(newPass, saltBytes, pre.KDFParams)
 	if kerr != nil {
 		for i := range dek {
 			dek[i] = 0
@@ -140,7 +131,7 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 	newWrappedDEKB64 := loginBase64.EncodeToString(newWrappedDEK)
 	finResp, envErr := a.RecoverFinalize(ctx, recResp.RecoveryToken, flags.Email, auth.RecoverFinalizeBody{
 		NewServerPassword: loginBase64.EncodeToString(derived.ServerPassword[:]),
-		NewSalt:           loginBase64.EncodeToString(newSaltBytes),
+		NewSalt:           loginBase64.EncodeToString(saltBytes),
 		NewKDFParams:      pre.KDFParams,
 		NewWrappedDEK:     newWrappedDEKB64,
 	})

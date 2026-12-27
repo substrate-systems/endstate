@@ -33,11 +33,15 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gofrs/flock"
 
@@ -60,6 +64,9 @@ type PullResult struct {
 	BackupID  string
 	VersionID string
 	WrittenTo string
+	// LeftOut names what the backup holds and this system cannot have, because
+	// of its name or beside another name. The rest was written.
+	LeftOut []string
 }
 
 // Dependencies are the moving pieces a pull operation needs.
@@ -220,8 +227,9 @@ func PullVersion(ctx context.Context, deps Dependencies, backupID, versionID, to
 		return nil, envelope.NewError(envelope.ErrInternalError, "backup pull: create staging directory: "+err.Error())
 	}
 	defer os.RemoveAll(stage)
-	if err := untarTo(bytes.NewReader(concat), stage); err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup pull: untar: "+err.Error())
+	leftOut, uErr := unpack(concat, stage)
+	if uErr != nil {
+		return nil, uErr
 	}
 	if err := publishStage(stage, to, overwrite); err != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError, "backup pull: publish restored tree: "+err.Error())
@@ -233,6 +241,7 @@ func PullVersion(ctx context.Context, deps Dependencies, backupID, versionID, to
 		BackupID:  backupID,
 		VersionID: resolvedVersionID,
 		WrittenTo: to,
+		LeftOut:   leftOut,
 	}, nil
 }
 
@@ -296,6 +305,9 @@ func LatestManifest(ctx context.Context, deps Dependencies, backupID string) (*m
 	if structureErr := validateManifest(mf); structureErr != nil {
 		return nil, structureErr
 	}
+	// The manifest is sealed before the server gives the version its id. Everything
+	// else, such as a pull, knows the version by the id of the server.
+	mf.VersionID = latest.VersionID
 	return mf, nil
 }
 
@@ -563,13 +575,42 @@ func recoverPublicationBeforePull(target string) error {
 	return recoverPublishJournal(target)
 }
 
+// unpack writes the archive into stage and returns what this system cannot have.
+// Nothing written is an error: the pull would replace the person's target with
+// an empty folder.
+func unpack(archive []byte, stage string) ([]string, *envelope.Error) {
+	leftOut, err := untarTo(bytes.NewReader(archive), stage)
+	if err != nil {
+		return nil, envelope.NewError(envelope.ErrInternalError, "backup pull: untar: "+err.Error())
+	}
+	if len(leftOut) > 0 && !holdsFile(stage) {
+		return nil, envelope.NewError(envelope.ErrInternalError,
+			"backup pull: this system cannot have any file of this backup, because of their names").
+			WithDetail(map[string][]string{"leftOut": leftOut}).
+			WithRemediation("Pull it on the system that made it. Nothing was changed here.")
+	}
+	return leftOut, nil
+}
+
+func holdsFile(dir string) bool {
+	found := errors.New("found")
+	return errors.Is(filepath.WalkDir(dir, func(_ string, entry os.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			return found
+		}
+		return err
+	}), found)
+}
+
 func httpStatus(code int) string {
 	return fmt.Sprintf("%d", code)
 }
 
-// untarTo expands a tar stream into target. Existing files are
-// overwritten; missing parent directories are created with mode 0o755.
-func untarTo(r io.Reader, target string) error {
+// untarTo expands a tar stream into target, a new directory; missing parent
+// directories are created with mode 0o755. It returns the names that this
+// system cannot have, or not beside another file of the archive; one of them
+// does not keep the other files from the person.
+func untarTo(r io.Reader, target string) (leftOut []string, err error) {
 	tr := tar.NewReader(r)
 
 	// Collect header order so directories are created before files (the
@@ -585,16 +626,21 @@ func untarTo(r io.Reader, target string) error {
 			break
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err := validateTarEntry(hdr); err != nil {
-			return err
+		cannotHave, err := checkTarEntry(hdr)
+		if err != nil {
+			return nil, err
+		}
+		if cannotHave {
+			leftOut = append(leftOut, hdr.Name)
+			continue
 		}
 		var body []byte
 		if hdr.Typeflag == tar.TypeReg {
 			b, rerr := io.ReadAll(tr)
 			if rerr != nil {
-				return rerr
+				return nil, rerr
 			}
 			body = b
 		}
@@ -615,43 +661,67 @@ func untarTo(r io.Reader, target string) error {
 		full := filepath.Join(target, filepath.FromSlash(e.hdr.Name))
 		switch e.hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(full, mode(e.hdr.Mode, 0o755)); err != nil {
-				return err
+			// Its owner can write into it here; otherwise its own files could not follow.
+			if err := os.MkdirAll(full, mode(e.hdr.Mode, 0o755)|0o700); err != nil {
+				return nil, err
 			}
 		case tar.TypeReg:
 			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-				return err
+				return nil, err
+			}
+			if _, err := os.Lstat(full); err == nil {
+				// The names differ, but not on this disk: "Notes.txt" and "notes.txt".
+				leftOut = append(leftOut, e.hdr.Name)
+				continue
 			}
 			if err := os.WriteFile(full, e.body, mode(e.hdr.Mode, 0o644)); err != nil {
-				return err
+				return nil, err
 			}
 		default:
-			return fmt.Errorf("unsupported tar entry type %d", e.hdr.Typeflag)
+			return nil, fmt.Errorf("unsupported tar entry type %d", e.hdr.Typeflag)
 		}
 	}
-	return nil
+	return leftOut, nil
 }
 
-func validateTarEntry(hdr *tar.Header) error {
+// checkTarEntry refuses an entry that is no plain file or folder, or that would
+// leave the target. cannotHave says that the entry is harmless, but that Windows
+// has no such name: a backup of another system can hold it.
+func checkTarEntry(hdr *tar.Header) (cannotHave bool, err error) {
 	if hdr.Typeflag != tar.TypeDir && hdr.Typeflag != tar.TypeReg {
-		return fmt.Errorf("unsafe tar entry %q: links and special files are not supported", hdr.Name)
+		return false, fmt.Errorf("unsafe tar entry %q: links and special files are not supported", hdr.Name)
 	}
-	name := filepath.FromSlash(hdr.Name)
-	clean := filepath.Clean(name)
-	if clean == "." || !filepath.IsLocal(name) || strings.HasPrefix(hdr.Name, "/") || strings.HasPrefix(hdr.Name, "\\") || filepath.IsAbs(name) || filepath.VolumeName(name) != "" || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || hasUnsafeWindowsPathComponent(name) {
-		return fmt.Errorf("unsafe tar entry path %q", hdr.Name)
+	name := hdr.Name
+	if windowsNames {
+		name = strings.ReplaceAll(name, `\`, "/")
 	}
-	return nil
+	if path.IsAbs(name) || path.Clean(name) == "." || slices.Contains(strings.Split(name, "/"), "..") {
+		return false, fmt.Errorf("unsafe tar entry path %q", hdr.Name)
+	}
+	if windowsNames && (name != hdr.Name || hasUnsafeWindowsPathComponent(name)) {
+		return true, nil
+	}
+	if !filepath.IsLocal(filepath.FromSlash(name)) {
+		return false, fmt.Errorf("unsafe tar entry path %q", hdr.Name)
+	}
+	return false, nil
 }
+
+// windowsNames says that this system has the file names of Windows. A test sets it.
+var windowsNames = runtime.GOOS == "windows"
 
 func hasUnsafeWindowsPathComponent(name string) bool {
-	for _, component := range strings.FieldsFunc(filepath.ToSlash(name), func(r rune) bool { return r == '/' || r == '\\' }) {
-		if strings.Contains(component, ":") {
+	for _, component := range strings.Split(strings.TrimSuffix(name, "/"), "/") {
+		if strings.ContainsAny(component, `<>:"|?*`) || strings.ContainsFunc(component, func(r rune) bool { return r < ' ' }) ||
+			strings.HasSuffix(component, ".") || strings.HasSuffix(component, " ") {
 			return true
 		}
 		base := strings.ToUpper(strings.TrimRight(strings.Split(component, ".")[0], " "))
 		switch base {
-		case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+			return true
+		}
+		if number, isPort := strings.CutPrefix(strings.Replace(base, "LPT", "COM", 1), "COM"); isPort && utf8.RuneCountInString(number) == 1 && strings.Contains("123456789¹²³", number) {
 			return true
 		}
 	}

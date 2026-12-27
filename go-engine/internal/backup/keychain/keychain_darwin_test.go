@@ -8,6 +8,7 @@ package keychain
 import (
 	"bytes"
 	"errors"
+	"os/exec"
 	"testing"
 
 	"github.com/zalando/go-keyring"
@@ -108,5 +109,14 @@ func TestDarwin_StoreOverwrites(t *testing.T) {
 	}
 	if string(got) != "second" {
 		t.Errorf("Load = %q, want %q", got, "second")
+	}
+}
+
+// security says that an entry is missing in the language of the Mac; its exit code is the same in all.
+func TestDarwin_AMissingEntryIsKnownByItsExitCode(t *testing.T) {
+	for script, want := range map[string]bool{"exit 44": true, "exit 1": false} {
+		if got := errors.Is(mapKeyringErr("load", exec.Command("/bin/sh", "-c", script).Run()), ErrNotFound); got != want {
+			t.Errorf("%s: not found = %v, want %v", script, got, want)
+		}
 	}
 }

@@ -502,7 +502,7 @@ endstate account delete --confirm
 | `backup logout` | Clear refresh token + DEK from keychain | — |
 | `backup status [--json]` | Report session state | — |
 | `backup push --profile <path> [--backup-id <id>] [--name <label>]` | Encrypt and upload | — |
-| `backup pull --backup-id <id> --to <path> [--version-id <id>] [--overwrite]` | Download and restore | — |
+| `backup pull --backup-id <id> --to <path> [--version-id <id>] [--overwrite]` | Download and restore. `leftOut` names the files that this system cannot have because of their names, such as `a:b.txt` on Windows; the others are written | — |
 | `backup list [--json]` | List backups | — |
 | `backup versions --backup-id <id> [--json]` | List versions of one backup | — |
 | `backup delete --backup-id <id> --confirm` | Permanently delete a backup | — |

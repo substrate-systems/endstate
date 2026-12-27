@@ -213,11 +213,12 @@ func (s *SessionStore) LastHydrateError() error {
 	return s.lastHydrateErr
 }
 
-// Forget clears the in-memory session and removes both the refresh token
-// and the cached DEK from the keychain. Idempotent: returns nil even if
-// no entries were present. If both deletes fail, the first error is
-// returned and the second is silently dropped — local state is what
-// matters and we want callers to be able to retry without surprises.
+// Forget clears the in-memory session and removes the keys and tokens of the
+// signed-in person from the keychain. Idempotent: returns nil when nothing was
+// there. The person comes from the keychain when the session has none, because a
+// session is empty too after a failed read. An error means that something can
+// still be there; the pointer to the person then stays, so that a retry finds
+// the rest.
 func (s *SessionStore) Forget() error {
 	s.mu.Lock()
 	uid := s.userID
@@ -229,40 +230,67 @@ func (s *SessionStore) Forget() error {
 	s.subscription = ""
 	s.mu.Unlock()
 	if uid == "" {
-		// No userID in memory but the current-user pointer may still be
-		// set from a prior process (e.g. user invoked `logout` without
-		// any preceding command in this process). Clear it best-effort
-		// so a subsequent process doesn't see a stale pointer.
-		if err := s.keychainClient.Delete(keychain.AccountForCurrentUser()); err != nil && err != keychain.ErrNotFound {
+		var err error
+		if uid, err = s.personInKeychain(); err != nil {
 			return err
 		}
+	}
+	if uid != "" {
+		if err := s.forgetPerson(uid); err != nil {
+			return err
+		}
+	}
+	return s.deleteIfThere(keychain.AccountForCurrentUser())
+}
+
+// ForgetAnother removes the keys and tokens of the person who is signed in on
+// this computer, unless it is userID. Without it they would stay in the keychain
+// after a second person signs in, and nothing would point to them any more.
+func (s *SessionStore) ForgetAnother(userID string) error {
+	s.mu.Lock()
+	same := s.userID == userID
+	s.mu.Unlock()
+	if same {
 		return nil
 	}
+	uid, err := s.personInKeychain()
+	if err != nil || uid == "" || uid == userID {
+		return err
+	}
+	return s.forgetPerson(uid)
+}
+
+func (s *SessionStore) personInKeychain() (string, error) {
+	uid, err := s.keychainClient.Load(keychain.AccountForCurrentUser())
+	if err == keychain.ErrNotFound {
+		return "", nil
+	}
+	return string(uid), err
+}
+
+// forgetPerson tries every entry and returns the first error. The refresh token
+// goes last and only after the others: it is what makes the next command find the
+// person signed in, and offer a sign-out again.
+func (s *SessionStore) forgetPerson(uid string) error {
 	var firstErr error
-	if err := s.keychainClient.Delete(keychain.AccountForUser(uid)); err != nil && err != keychain.ErrNotFound {
-		firstErr = err
-	}
-	if err := s.keychainClient.Delete(keychain.AccountForDEK(uid)); err != nil && err != keychain.ErrNotFound {
-		if firstErr == nil {
+	for _, account := range []string{
+		keychain.AccountForDEK(uid), keychain.AccountForWrappedDEK(uid), keychain.AccountForAccessToken(uid),
+	} {
+		if err := s.deleteIfThere(account); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
-	if err := s.keychainClient.Delete(keychain.AccountForWrappedDEK(uid)); err != nil && err != keychain.ErrNotFound {
-		if firstErr == nil {
-			firstErr = err
-		}
+	if firstErr != nil {
+		return firstErr
 	}
-	if err := s.keychainClient.Delete(keychain.AccountForAccessToken(uid)); err != nil && err != keychain.ErrNotFound {
-		if firstErr == nil {
-			firstErr = err
-		}
+	return s.deleteIfThere(keychain.AccountForUser(uid))
+}
+
+func (s *SessionStore) deleteIfThere(account string) error {
+	if err := s.keychainClient.Delete(account); err != nil && err != keychain.ErrNotFound {
+		return err
 	}
-	if err := s.keychainClient.Delete(keychain.AccountForCurrentUser()); err != nil && err != keychain.ErrNotFound {
-		if firstErr == nil {
-			firstErr = err
-		}
-	}
-	return firstErr
+	return nil
 }
 
 // StoreDEK persists the unwrapped DEK to the keychain under the canonical

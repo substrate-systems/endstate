@@ -2,7 +2,7 @@
 
 **Status:** Locked
 **Schema Version:** 2.1
-**Last Updated:** 2026-10-03
+**Last Updated:** 2026-12-27
 
 This document is the canonical specification for Endstate Hosted Backup — the optional paid tier, publicly named Endstate Cloud, that allows users to upload encrypted profile backups to Endstate-operated infrastructure and restore Endstate-managed applications and supported non-secret settings on another supported Windows PC.
 
@@ -282,9 +282,9 @@ See Section 5. Recovery key is not involved.
 4. Server returns `{ recoveryToken, recoveryKeyWrappedDEK, ttlSeconds }`. The `recoveryToken` is single-use, audience-bound, and is the bearer credential for finalize. `ttlSeconds` is currently `600` (10 minutes); the server is authoritative for expiry but clients may surface this hint to the user.
 5. Client unwraps DEK with `recoveryKey` (using `recoveryKeyWrappedDEK`).
 6. User is prompted to set a new passphrase.
-7. Client generates a fresh 16-byte salt, derives new `serverPassword` and `masterKey` from the new passphrase + fresh salt, re-wraps the DEK as `newWrappedDEK`, and posts to `POST /api/auth/recover/finalize` with:
+7. Client derives new `serverPassword` and `masterKey` from the new passphrase and the account's existing salt and kdfParams (from pre-handshake), re-wraps the DEK as `newWrappedDEK`, and posts to `POST /api/auth/recover/finalize` with:
    - Header: `Authorization: Bearer <recoveryToken>`
-   - Body: `{ newServerPassword, newSalt, newKdfParams, newWrappedDEK }`
+   - Body: `{ newServerPassword, newSalt, newKdfParams, newWrappedDEK }`. `newSalt` and `newKdfParams` repeat the account's present values: `recoveryKeyVerifier` and `recoveryKeyWrappedDEK` depend on them and are not renewed here, so the recovery key keeps working after a recovery. Older clients sent a fresh salt. For an account that such a client recovered, the recovery key has no effect until new recovery material is stored.
 8. Server verifies the bearer token, atomically updates password hash and wrappedDEK, **invalidates the recoveryToken** (replays return `RECOVERY_TOKEN_EXPIRED`), and returns `{ userId, accessToken, refreshToken, subscriptionStatus }`.
 
 **Recovery token semantics.** The token is single-use: a successful finalize burns it. Replays return `RECOVERY_TOKEN_EXPIRED`. The `ttlSeconds` field is advisory — the server is authoritative for expiry — but lets clients show the user a sensible "you have N minutes" hint without parsing the JWT. The token's audience claim is distinct from the access-token audience, preventing cross-use.
@@ -483,6 +483,12 @@ aside. On restart, the journal restores the old tree when the target is absent,
 or retains the new target and removes the old tree when both exist. Journal
 paths are restricted to validated siblings of the target; links, special tar
 entries, and traversal paths are rejected before any local write.
+
+A backup can hold names that another system does not have (`a:b.txt` on Windows), or
+not beside each other (`Notes` and `notes` where a disk does not tell them apart). The
+client leaves such files out, writes the others, and names the missing ones
+(`backup pull` returns them in `leftOut`). When it could write no file at all, the pull
+fails and the present target stays.
 
 After the last blob is stored, a client whose create response has
 `requiresCommit: true` commits the version (§7). That call is what makes that
@@ -863,6 +869,7 @@ A schema bump triggers the breaking-change protocol from Section 11.
 
 ## Changelog
 
+- **2026-12-27 — recovery keeps the salt** (no wire change; Schema Version stays `2.1`). §6: a client sends the account's present salt and KDF parameters when it finishes a recovery, so that the same recovery key works again. §8: a client leaves out files whose names its system does not have, and names them.
 - **2026-10-03 — documentation reconciliation** (no wire change; Schema Version stays `2.1`). The canonical file and the substrate mirror had drifted; both were checked against the server and engine code and merged. Added or corrected: full `GET /api/account/me` response shape including `retentionEndsAt`; create-version `operationId` / `alreadyCommitted` and the replay, fence and error semantics (§7); server-side staging-URL signing and the 2.0/absent/malformed vs 2.1+ negotiation table (§7); every-version-starts-pending in §8, the Release-A migration bridge, and quota reservation counting pending generations; the replay-capability rollout flag (§9).
 - **2026-08-08 — v2.1** (additive; minor bump).
   - **§7 API surface.** New endpoint `POST /api/backups/:backupId/versions/:versionId/commit`. Idempotent; sets `committed_at` only after R2 verifies the manifest and all expected chunks. Every new generation begins pending; `X-Endstate-API-Version` selects explicit client commit (2.1+) or bounded server reconciliation (older callers). `X-Endstate-Operation-ID` is the stable create-retry identity. `X-Endstate-API-Version` is now a request header as well as a response header.

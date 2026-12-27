@@ -76,6 +76,9 @@ func TestBackupPush_IfChanged_SkipsUnchanged(t *testing.T) {
 	if !res.Skipped {
 		t.Errorf("Skipped = false, want true (content unchanged)")
 	}
+	if res.VersionID != "v-1" {
+		t.Errorf("VersionID = %q, want v-1: the server knows the version by that id only", res.VersionID)
+	}
 	if got := atomic.LoadInt32(&creates); got != 1 {
 		t.Errorf("createVersion called %d times, want 1 (no upload on skip)", got)
 	}

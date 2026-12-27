@@ -7,6 +7,7 @@ package keychain
 
 import (
 	"errors"
+	"os/exec"
 
 	"github.com/zalando/go-keyring"
 )
@@ -58,11 +59,17 @@ func (*keyringKeychain) Delete(account string) error {
 	return nil
 }
 
-// mapKeyringErr translates go-keyring's not-found sentinel to the package's
+// itemNotFound is the exit code of /usr/bin/security for a missing entry
+// (errSecItemNotFound). go-keyring knows it by its English text only, and
+// security speaks the language of the Mac.
+const itemNotFound = 44
+
+// mapKeyringErr translates a missing entry to the package's
 // ErrNotFound and wraps every other error with a "keychain:" prefix
 // consistent with the existing backends.
 func mapKeyringErr(op string, err error) error {
-	if errors.Is(err, keyring.ErrNotFound) {
+	var exit *exec.ExitError
+	if errors.Is(err, keyring.ErrNotFound) || (errors.As(err, &exit) && exit.ExitCode() == itemNotFound) {
 		return ErrNotFound
 	}
 	return errors.New("keychain: " + op + ": " + err.Error())
