@@ -102,9 +102,11 @@ func checkSignature(file *os.File, path *uint16, number uint32, how look) (resul
 		held.Unpin()
 		runtime.KeepAlive(file)
 	}()
-	result = resultOf(verifyTrust(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, data))
+	answer := verifyTrust(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, data)
+	result = resultOf(answer, len(chainOf(data.StateData, ofTheTimeStamp)) > 0)
 	if result.State == Signed {
 		result.Name = publisherOf(signingCertificate(data.StateData))
+		result.NoList = how == listed && noAnswer(chainOf(data.StateData, ofTheProgram))
 	}
 	if how == loading && result.again {
 		loadAuthorities(data.StateData)
@@ -122,10 +124,19 @@ var toCertificate = func(names ...string) (functions []*windows.LazyProc) {
 	return functions
 }("WTHelperProvDataFromStateData", "WTHelperGetProvSignerFromChain", "WTHelperGetProvCertFromChain")
 
-// providerCertificate is the start of CRYPT_PROVIDER_CERT. The rest of it is not used.
+// providerCertificate is CRYPT_PROVIDER_CERT. The fields without a name are not used.
 type providerCertificate struct {
 	size        uint32
 	certificate *windows.CertContext
+	_, _        int32 // fCommercial, fTrustedRoot
+	selfSigned  int32
+	_           int32     // fTestCert
+	_, _, _     uint32    // dwRevokedReason, dwConfidence, dwError
+	_           uintptr   // pTrustListContext
+	_           int32     // fTrustListSignerCert
+	_           uintptr   // pCtlContext
+	_           [2]uint32 // dwCtlError, fIsCyclic
+	element     *windows.CertChainElement
 }
 
 // signingCertificate copies the certificate that signed out of a check that has not ended, or gives nothing.
@@ -170,6 +181,17 @@ func chainOf(check windows.Handle, signer uintptr) (chain []*providerCertificate
 		chain = append(chain, one)
 	}
 	return chain
+}
+
+// noAnswer says whether a list of revoked certificates did not answer for one of these certificates. Windows
+// trusts a program then, as its usual policy says, and gives the same answer as for a program that no list has.
+// Only the status of each certificate tells the two apart. A root has no list, because the store of Windows
+// decides about it.
+func noAnswer(chain []*providerCertificate) bool {
+	const unknown = windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN | windows.CERT_TRUST_IS_OFFLINE_REVOCATION
+	return slices.ContainsFunc(chain, func(one *providerCertificate) bool {
+		return one.selfSigned == 0 && (one.element == nil || one.element.TrustStatus.ErrorStatus&unknown != 0)
+	})
 }
 
 // usual says whether Windows gave a certificate of the size and the kind that the engine knows.
@@ -217,7 +239,8 @@ func loadAuthorities(check windows.Handle) {
 	}
 }
 
-func resultOf(answer error) Signature {
+// resultOf is what an answer of Windows says of a program. stamped says that the program has a time stamp.
+func resultOf(answer error, stamped bool) Signature {
 	code, ok := answer.(syscall.Errno)
 	switch {
 	case answer == nil:
@@ -231,10 +254,13 @@ func resultOf(answer error) Signature {
 	case windows.CERT_E_REVOCATION_FAILURE, windows.CRYPT_E_REVOCATION_OFFLINE, windows.CRYPT_E_NO_REVOCATION_CHECK:
 		return Signature{State: NotChecked, Cause: answer, NoList: true}
 	case windows.CERT_E_UNTRUSTEDROOT, windows.CERT_E_CHAINING:
-		return Signature{State: NotChecked, Cause: fmt.Errorf("this Windows does not know the authority behind it: %w", answer), again: true}
+		return Signature{State: NotChecked, Cause: fmt.Errorf("%w: %w", errNoAuthority, answer), again: true}
 	case windows.TRUST_E_TIME_STAMP:
 		return Signature{State: NotChecked, Cause: fmt.Errorf("this Windows does not know the authority behind its time stamp, or the time stamp is damaged: %w", answer), again: true}
 	case windows.CERT_E_EXPIRED: // without a time stamp that Windows can check, the time of today counts
+		if stamped {
+			return Signature{State: NotChecked, Cause: fmt.Errorf("its certificate has expired, and this Windows cannot tell from the time stamp that the signature is older: %w", answer), again: true}
+		}
 		return Signature{State: Invalid, Cause: answer, again: true}
 	}
 	for _, bad := range []windows.Handle{

@@ -422,6 +422,7 @@ func TestAnAuthorityThatIsNotLoadedYetRefusesNoGoodProgram(t *testing.T) {
 		"the one of the stamp":    {windows.TRUST_E_TIME_STAMP, 1, Signed, true},
 		"no time to compare with": {windows.CERT_E_EXPIRED, 1, Signed, true},
 		"nobody knows it":         {windows.CERT_E_UNTRUSTEDROOT, 9, NotChecked, true},
+		"nobody knows the stamp":  {windows.CERT_E_EXPIRED, 9, NotChecked, true},
 		"another fault":           {windows.TRUST_E_BAD_DIGEST, 1, Invalid, false},
 	} {
 		looks, loaded := 0, []string{}
@@ -483,6 +484,30 @@ func TestACertificateThatWindowsDoesNotGiveIsNoName(t *testing.T) {
 	}
 }
 
+// Windows trusts a program whose list did not answer, and only the status of each certificate says it.
+func TestAListThatDidNotAnswerIsInTheStatusOfACertificate(t *testing.T) {
+	one := func(status uint32, selfSigned int32) *providerCertificate {
+		return &providerCertificate{selfSigned: selfSigned, element: &windows.CertChainElement{TrustStatus: windows.CertTrustStatus{ErrorStatus: status}}}
+	}
+	good, root := one(0, 0), one(windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN, 1)
+	for name, test := range map[string]struct {
+		chain []*providerCertificate
+		want  bool
+	}{
+		"each list answered":    {[]*providerCertificate{good, good, root}, false},
+		"no list for the first": {[]*providerCertificate{one(windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN, 0), good, root}, true},
+		"no list for the next":  {[]*providerCertificate{good, one(windows.CERT_TRUST_IS_OFFLINE_REVOCATION, 0), root}, true},
+		"an old list":           {[]*providerCertificate{one(windows.CERT_TRUST_IS_OFFLINE_REVOCATION|windows.CERT_TRUST_REVOCATION_STATUS_UNKNOWN, 0), root}, true},
+		"no status":             {[]*providerCertificate{{}, root}, true},
+		"only a root":           {[]*providerCertificate{root}, false},
+		"another fault":         {[]*providerCertificate{one(windows.CERT_TRUST_IS_NOT_TIME_VALID, 0), root}, false},
+	} {
+		if got := noAnswer(test.chain); got != test.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 // Only an answer that says the signature is bad refuses a program as one with a bad signature.
 func TestEachAnswerOfWindowsHasAResult(t *testing.T) {
 	for answer, want := range map[windows.Handle]string{
@@ -496,11 +521,16 @@ func TestEachAnswerOfWindowsHasAResult(t *testing.T) {
 		if noList {
 			want = NotChecked
 		}
-		if got := resultOf(syscall.Errno(uint32(answer))); got.State != want || got.Cause == nil || got.NoList != noList {
-			t.Errorf("%x: %+v, want %s", uint32(answer), got, want)
+		for _, stamped := range []bool{false, true} {
+			if stamped && answer == windows.CERT_E_EXPIRED { // the authority of the time stamp can be missing
+				want = NotChecked
+			}
+			if got := resultOf(syscall.Errno(uint32(answer)), stamped); got.State != want || got.Cause == nil || got.NoList != noList {
+				t.Errorf("%x, with a time stamp %v: %+v, want %s", uint32(answer), stamped, got, want)
+			}
 		}
 	}
-	if got := resultOf(nil); got.State != Signed || got.Name != "" {
+	if got := resultOf(nil, false); got.State != Signed || got.Name != "" {
 		t.Errorf("no error: %+v", got)
 	}
 }

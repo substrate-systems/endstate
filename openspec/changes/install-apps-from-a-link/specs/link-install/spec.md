@@ -43,7 +43,7 @@ Windows SHALL check the signature of `program`. A valid signature SHALL be the o
 
 ### Requirement: A new Windows refuses no good program
 
-When the first check says that Windows does not know the authority of the certificate or of its time stamp, the engine SHALL let Windows load that authority once, and SHALL repeat the check. The loading SHALL ask no address that the program names. When Windows does not know the authority after that, the program SHALL count as one that Windows could not check.
+When the first check says that Windows does not know the authority of the certificate or of its time stamp, the engine SHALL let Windows load that authority once, and SHALL repeat the check. The loading SHALL ask no address that the program names. When Windows does not know the authority after that, the program SHALL count as one that Windows could not check. The same SHALL hold when Windows still says that the certificate has expired, and the program has a time stamp.
 
 #### Scenario: An authority that is not loaded yet
 
@@ -53,7 +53,7 @@ When the first check says that Windows does not know the authority of the certif
 #### Scenario: An authority that Windows does not know
 
 - **WHEN** Windows still does not know the authority of a program after that
-- **THEN** nothing is installed, and the row says "Not checked" and that this Windows does not know the authority
+- **THEN** nothing is installed, and the row says "Not checked" and that no authority that this Windows knows vouches for the program
 
 ### Requirement: A revoked certificate refuses the app
 

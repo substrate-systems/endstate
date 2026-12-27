@@ -127,8 +127,10 @@ func TestTheListsOfRevokedCertificatesAreAskedLast(t *testing.T) {
 	silent := Signature{State: NotChecked, Cause: errors.New("offline"), NoList: true}
 	revoked, bad := Signature{State: Invalid, Cause: errors.New("revoked")}, Signature{State: Invalid, Name: "Example Works", Cause: errors.New("bad")}
 	noProvider := Signature{State: NotChecked, Cause: errors.New("no provider")}
-	noAuthority := Signature{State: NotChecked, Cause: errors.New("no authority"), again: true}
+	noAuthority := Signature{State: NotChecked, Cause: fmt.Errorf("%w: no way to it.", errNoAuthority), again: true}
 	expired := Signature{State: Invalid, Cause: errors.New("expired"), again: true}
+	stamped := Signature{State: NotChecked, Cause: errors.New("the time stamp"), again: true}
+	const nobody = "no way to it. No authority that this Windows knows vouches for this program."
 	type all = []Signature // of one program
 	for name, test := range map[string]struct {
 		known, listed all    // the answers without the lists, and with them
@@ -150,11 +152,12 @@ func TestTheListsOfRevokedCertificatesAreAskedLast(t *testing.T) {
 		"no list for the second one":     {all{works, works}, all{works, silent}, "f0 f1 l0 l1 k1", Signed, "did not answer", nil},
 		"no list for one, a list has it": {all{works, works}, all{silent, revoked}, "f0 f1 l0 k0 l1", NotChecked, "several signatures", nil},
 		"an authority not loaded yet":    {all{works}, all{works}, "f0 k0 l0", Signed, "No list of revoked", all{noAuthority}},
-		"one that nobody knows":          {all{noAuthority}, all{works}, "f0 k0", NotChecked, "no authority", nil},
+		"one that nobody knows":          {all{noAuthority}, all{works}, "f0 k0", NotChecked, nobody, nil},
 		"another publisher after that":   {all{other}, all{works}, "f0 k0", Signed, `"Somebody Else" signed`, all{noAuthority}},
 		"the one of the second one":      {all{works, works}, all{works, works}, "f0 f1 k1 l0 l1", Signed, "No list of revoked", all{works, noAuthority}},
 		"the one of a time stamp":        {all{works}, all{works}, "f0 k0 l0", Signed, "No list of revoked", all{expired}},
 		"one that expired":               {all{expired}, all{works}, "f0 k0", Invalid, "expired", nil},
+		"one with a time stamp":          {all{stamped}, all{works}, "f0 k0", NotChecked, "the time stamp", nil},
 	} {
 		var asked []string
 		got := checked("Example Works", func(number uint32, how look) (Signature, uint32) {
@@ -174,7 +177,7 @@ func TestTheListsOfRevokedCertificatesAreAskedLast(t *testing.T) {
 		if err != nil {
 			text = err.Error()
 		}
-		if strings.Join(asked, " ") != test.asked || got.State != test.want || !strings.Contains(text, test.says) {
+		if strings.Join(asked, " ") != test.asked || got.State != test.want || !strings.Contains(text, test.says) || strings.Contains(text, "vouches") != (test.says == nobody) {
 			t.Errorf("%s: %+v after %v: %s", name, got, asked, text)
 		}
 	}

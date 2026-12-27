@@ -35,6 +35,9 @@ type Signature struct {
 	again bool
 }
 
+// errNoAuthority is the cause when nobody whom this Windows knows stands behind the certificate that signed.
+var errNoAuthority = errors.New("this Windows does not know the authority behind it")
+
 // look is how Windows checks a signature.
 type look int
 
@@ -139,9 +142,10 @@ func (s Signature) fits(program, signer string) (string, error) {
 	if signer != "" {
 		said = fmt.Sprintf("that %q signed it", signer)
 	}
+	cause := strings.TrimSuffix(fmt.Sprint(s.Cause), ".") // Windows ends its texts with one
 	switch {
 	case s.State == Invalid:
-		return "", failure(ReasonBadSignature, "Windows refuses the signature of %q: %v.", program, s.Cause)
+		return "", failure(ReasonBadSignature, "Windows refuses the signature of %q: %s.", program, cause)
 	case s.State == Signed && s.Name == "": // nobody can compare it
 		return "", failure(ReasonNotChecked, "Not checked: %q has a signature that Windows accepts, and Endstate cannot read whose it is. The setup says %s.", program, said)
 	case s.State == Signed && s.Name == signer:
@@ -157,5 +161,8 @@ func (s Signature) fits(program, signer string) (string, error) {
 	case s.State == NotSigned:
 		return "", failure(ReasonOtherPublisher, "%q is not signed, and the setup says %s.", program, said)
 	}
-	return "", failure(ReasonNotChecked, "Not checked: Endstate got no clear answer about the signature of %q: %v.", program, s.Cause)
+	if errors.Is(s.Cause, errNoAuthority) {
+		cause += ". No authority that this Windows knows vouches for this program"
+	}
+	return "", failure(ReasonNotChecked, "Not checked: Endstate got no clear answer about the signature of %q: %s.", program, cause)
 }

@@ -19,7 +19,8 @@ func _() {
 		about windows.WinTrustFileInfo
 		which windows.WinTrustSignatureSettings
 		cert  windows.CertContext
-		found providerCertificate // the start of CRYPT_PROVIDER_CERT, which has 88 bytes
+		found providerCertificate // CRYPT_PROVIDER_CERT
+		state windows.CertChainElement
 	)
 	const (
 		dataFits = unsafe.Sizeof(data) == 88 &&
@@ -37,7 +38,10 @@ func _() {
 		certFits = unsafe.Sizeof(cert) == 40 &&
 			unsafe.Offsetof(cert.EncodingType) == 0 && unsafe.Offsetof(cert.EncodedCert) == 8 && unsafe.Offsetof(cert.Length) == 16 &&
 			unsafe.Offsetof(cert.CertInfo) == 24 && unsafe.Offsetof(cert.Store) == 32
-		foundFits = unsafe.Sizeof(found) == 16 && unsafe.Offsetof(found.size) == 0 && unsafe.Offsetof(found.certificate) == 8
+		foundFits = unsafe.Sizeof(found) == 88 && unsafe.Offsetof(found.size) == 0 && unsafe.Offsetof(found.certificate) == 8 &&
+			unsafe.Offsetof(found.selfSigned) == 24 && unsafe.Offsetof(found.element) == 80
+		stateFits = unsafe.Sizeof(state) == 56 && unsafe.Offsetof(state.CertContext) == 8 && unsafe.Offsetof(state.TrustStatus) == 16 &&
+			unsafe.Offsetof(state.TrustStatus.ErrorStatus) == 0 && unsafe.Offsetof(state.RevocationInfo) == 24
 	)
-	_ = map[bool]struct{}{false: {}, dataFits && aboutFits && whichFits && certFits && foundFits: {}}
+	_ = map[bool]struct{}{false: {}, dataFits && aboutFits && whichFits && certFits && foundFits && stateFits: {}}
 }
