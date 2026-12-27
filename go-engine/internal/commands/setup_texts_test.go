@@ -325,6 +325,9 @@ func setupCommands() map[string]func(path string) (any, *envelope.Error) {
 // A setup file has a limit for all its texts together, whichever field has them. So the memory of a
 // command has a ceiling, also for a field that Manifest gets later: the fields come from its type.
 func TestEveryTextOfASetupHasTheLimit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("it takes minutes, and no limit of a text depends on the system")
+	}
 	const (
 		limit   = 8 << 20 // maxManifestTexts
 		above   = limit * 11 / 10
