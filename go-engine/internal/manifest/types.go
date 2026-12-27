@@ -88,17 +88,19 @@ type Manifest struct {
 }
 
 // CaptureRecord is what a capture says about itself, so that a later comparison
-// knows which app is new and which one was left out. apply and verify ignore it.
+// knows which app is new and which one was left out. It asks for no setup actions.
 type CaptureRecord struct {
 	// LeftOut holds the apps that the capture found and that an option kept out.
 	LeftOut []LeftOutApp `json:"leftOut,omitempty"`
 	// ReadSources holds the sources that the capture knows all apps of.
 	ReadSources []string `json:"readSources,omitempty"`
+	// UnreadSources holds the sources that failed or returned only part of their list.
+	UnreadSources []string `json:"unreadSources,omitempty"`
 	// UnreadSettings holds the modules whose settings the capture could not read. AllSettings
 	// stands for all of them.
 	UnreadSettings []string `json:"unreadSettings,omitempty"`
 	// UnreadApps holds the apps that are on the computer and that the save has not, because their
-	// source could not read them, or because an app of a source that failed can own them. Only source and reference are known.
+	// source could not read them, or because an app of a source that failed can own them.
 	UnreadApps []LeftOutApp `json:"unreadApps,omitempty"`
 	// WaitingApps holds the apps that a save by hand has in no list: the person left out an entry of the
 	// uninstall list that can be the app, while the source of the app gave no answer. A later reading
@@ -130,7 +132,8 @@ const ChoicesVersion = 3
 
 // HasChoices says that the record has an app which is left out or which waits, so that its save needs
 // ChoicesVersion. UnreadApps needs none: it only names apps that the save does not have, and an engine that
-// drops it drops ReadSources too, so its save says of no source that it was read.
+// drops it drops ReadSources too, so its save says of no source that it was read. UnreadSources is
+// likewise descriptive and does not need ChoicesVersion.
 func (r CaptureRecord) HasChoices() bool { return len(r.LeftOut)+len(r.WaitingApps) > 0 }
 
 // MarshalJSON writes a save with the version that its content needs: version 3 and its form while an
@@ -164,6 +167,8 @@ type LeftOutApp struct {
 	// By says who gave this name to the entry of leftOut: ByPerson or BySource. Without it, or with a word
 	// that this version does not know, the save does not say.
 	By string `json:"by,omitempty"`
+	// Unmatched marks an unread uninstall entry that could belong to a package.
+	Unmatched bool `json:"unmatched,omitempty"`
 }
 
 // The words of LeftOutApp.By. There is no word for a name that only looks like the app: such a name is
@@ -193,8 +198,10 @@ func (app LeftOutApp) Names() []LeftOutApp {
 	return names
 }
 
-// SavedElsewhere is what a save of another system has of its configuration.
+// SavedElsewhere holds what a save had before placement on another system.
 type SavedElsewhere struct {
+	Apps              []App        // original identities for the report of capture gaps
+	LeftOut           []LeftOutApp // original choices for the same report
 	Restore           []RestoreEntry
 	ConfigCaptures    []ConfigCapture
 	LegacyConfigLanes []LegacyConfigLane
@@ -205,6 +212,8 @@ type SavedElsewhere struct {
 
 // The reasons of Staying.
 const (
+	// StaysKeptOnly is a file kept in a personal save for reference.
+	StaysKeptOnly = "kept_only"
 	// StaysNoPlace is a decision: no module names a place for it on this system.
 	StaysNoPlace = "no_place_on_this_system"
 	// StaysNotSaved is a file that a save of today leaves out too, by the rules of its module.
@@ -598,6 +607,11 @@ type App struct {
 	// StandsFor is the module that this app is a row for, when the file has its
 	// settings and names no app for them.
 	StandsFor string `json:"-"`
+	// OwnPackage is the package that the one module of this app names, such as
+	// "chocolatey:example", when the file names no package of the app.
+	OwnPackage string `json:"-"`
+	// NoPackage says for a person why the app does not get that package.
+	NoPackage string `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.
 	ChoiceKey        string        `json:"-"`
 	Copy             InstalledCopy `json:"-"`

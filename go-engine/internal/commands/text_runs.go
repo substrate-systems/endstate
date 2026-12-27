@@ -95,6 +95,7 @@ func (r *ApplyResult) text(stopped bool) string {
 	}
 	p.line(title + label(cmp.Or(r.Manifest.Name, r.Manifest.Path), r.Manifest.Path))
 	p.stopped(stopped)
+	p.unread(r.Unread)
 	f := ApplyFlags{Manifest: r.Manifest.Path, EnableRestore: r.restoreOn}
 	if r.flags != nil {
 		f = *r.flags
@@ -362,8 +363,12 @@ func (b *byReason) count() (n int) {
 // setupComes says that the package manager is not set up yet and that the run after a preview has
 // it: that run sets it up, or the person does it first.
 func setupComes(warnings []CommandWarning, noBootstrap bool) bool {
-	code := setupThatWaits(warnings)
-	return code == WarningBackendSetupManual || code == WarningBackendSetupRequired && !noBootstrap
+	return setupThatWaits(warnings) == WarningBackendSetupManual || runSetsUpNix(warnings, noBootstrap)
+}
+
+// runSetsUpNix says that Nix is not set up yet and that the run after a preview can do it itself.
+func runSetsUpNix(warnings []CommandWarning, noBootstrap bool) bool {
+	return !noBootstrap && setupThatWaits(warnings) == WarningBackendSetupRequired
 }
 
 // What the settings of a preview wait for. An app that waits for the setup can be installed already
@@ -652,6 +657,7 @@ func (r *RebuildResult) text(stopped bool) string {
 		p.line("Rebuild from " + r.From)
 	}
 	p.stopped(stopped)
+	p.unread(r.Unread)
 	// The setup of a rebuild can lie in a folder that is gone now, so the commands name From.
 	f := RebuildFlags{From: r.From, NoRestore: r.Restore == "disabled"}
 	if r.flags != nil {

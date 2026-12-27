@@ -41,6 +41,7 @@ type KeptFile struct {
 	Newest      bool        `json:"newest"` // false when a newer save stays the newest one
 	NotChecked  *NotChecked `json:"notChecked,omitempty"`
 	StartedOver bool        `json:"startedOver,omitempty"`
+	Likenesses  []string    `json:"likenesses,omitempty"`
 	// NotSaved are the apps that the save has in no list: each can be an entry that the person left out,
 	// and nobody could say so. The history has them as changes of the save.
 	NotSaved []NotSavedApp `json:"notSaved,omitempty"`
@@ -55,7 +56,9 @@ type NotSavedApp struct {
 // waitingRows gives the rows of a save by hand in the history as an answer names them.
 func waitingRows(changes []saves.Change) (rows []NotSavedApp) {
 	for _, change := range changes {
-		rows = append(rows, NotSavedApp{change, keep.MayBeLeftOut})
+		if change.Change == keep.MayBeLeftOut {
+			rows = append(rows, NotSavedApp{change, keep.MayBeLeftOut})
+		}
 	}
 	return rows
 }
@@ -277,7 +280,7 @@ func (f *personFile) keepIn(store *saves.Store) (*KeptFile, error) {
 				return nil, err
 			}
 		}
-		return &KeptFile{Status: "saved", ID: save.ID, Newest: save.ID == list.Current, NotChecked: notCheckedOf(list, save), NotSaved: waitingRows(save.Changes)}, nil
+		return &KeptFile{Status: "saved", ID: save.ID, Newest: save.ID == list.Current, NotChecked: notCheckedOf(list, save), Likenesses: likenesses(save.Changes), NotSaved: waitingRows(save.Changes)}, nil
 	}
 
 	older, err := store.ForHistory(list, f.hash, f.at, f.now)
@@ -290,7 +293,7 @@ func (f *personFile) keepIn(store *saves.Store) (*KeptFile, error) {
 	}
 	before, missedBefore := f.readBefore(store, list, older)
 
-	path, missing, left, err := f.merge(before, last)
+	path, missing, changes, err := f.merge(before, last)
 	if err != nil {
 		return nil, err
 	}
@@ -306,9 +309,25 @@ func (f *personFile) keepIn(store *saves.Store) (*KeptFile, error) {
 	} else {
 		missing = nil
 	}
+	content := keptContent(saved)
+	if slices.Contains(f.save.ReadSources, "uninstall_list") {
+		for _, change := range keep.Compare(keptContent(before.save), content) {
+			if change.Likeness != "" {
+				changes = append(changes, change)
+			}
+		}
+	}
+	for i := range changes { // a row never shows an address that holds a login
+		row := &changes[i]
+		for _, text := range []*string{&row.Source, &row.Ref, &row.Name, &row.Key, &row.Publisher, &row.Title, &row.From, &row.To, &row.Likeness} {
+			if addresses.HoldsLogin(*text) {
+				*text = ""
+			}
+		}
+	}
 	fresh := saves.NewSave{
 		Kind: saves.ByHand, At: f.at, Now: f.now, File: path, Apps: len(saved.Apps), PersonFile: f.from, PersonHash: f.hash,
-		NotChecked: notChecked, Keeps: keeps, Content: keptContent(saved), Changes: left,
+		NotChecked: notChecked, Keeps: keeps, Content: content, Changes: changes,
 	}
 	notes := list.Notes
 	if captureGOOSFn() == "windows" && allRead && !older {
@@ -327,7 +346,7 @@ func (f *personFile) keepIn(store *saves.Store) (*KeptFile, error) {
 		return nil, err
 	}
 	kept, _ := list.OfFile(f.hash)
-	return &KeptFile{Status: "saved", ID: kept.ID, Newest: kept.ID == list.Current, NotChecked: missing, StartedOver: startOver, NotSaved: waitingRows(kept.Changes)}, nil
+	return &KeptFile{Status: "saved", ID: kept.ID, Newest: kept.ID == list.Current, NotChecked: missing, StartedOver: startOver, Likenesses: likenesses(kept.Changes), NotSaved: waitingRows(kept.Changes)}, nil
 }
 
 // readBefore reads the save that this one builds on. One that nobody can read must not stop a new save, and
@@ -480,14 +499,6 @@ func (f *personFile) merge(before keptSave, last keep.Content) (path string, mis
 	}
 	if len(waiting)+len(f.save.WaitingApps) > 0 {
 		record("waitingApps", waiting, len(waiting) == 0)
-	}
-	for i := range left { // a row never shows an address that holds a login
-		row := &left[i]
-		for _, text := range []*string{&row.Source, &row.Ref, &row.Name, &row.Key, &row.Publisher, &row.Title, &row.From, &row.To} {
-			if addresses.HoldsLogin(*text) {
-				*text = ""
-			}
-		}
 	}
 
 	if len(failed)+len(f.save.UnreadApps) > 0 || kept.OutChanged {

@@ -78,12 +78,28 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	restoreOff := envelope.NewError(envelope.ErrRestoreFailed, "Restore entries found but --enable-restore not specified.").
 		WithRemediation("Add --enable-restore to enable restore operations.")
 	archive := bundle.IsBundle(flags.Manifest)
+	mf.Verify = nil // a restore runs no check, so it has none to leave out
+	repoRoot := resolveRepoRootFn()
+	placementCatalog := placementCatalogOf(mf, "", repoRoot, placementGOOS())
+	whole := placementCatalog
+	if len(mf.Restore) > 0 { // an older or hand-made setup does not say what its apps only keep
+		whole = hostCatalog(whole, repoRoot)
+	}
+	leaveKeptOnly(mf, whole)
+	takeSaved(mf, placementCatalog, placementGOOS(), newRestoreEntryOwners(placementCatalog, flags.Manifest, flags.Export))
+	if needsHostConfigProjection(mf) {
+		notes.add(projectHostConfig(mf, placementCatalog)...)
+	}
+	brings := "apply"
+	if archive { // apply does not unpack one
+		brings = "rebuild"
+	}
+	notes.add(leftToApply(mf, placementCatalog, flags.RestoreFilter, placementGOOS(), brings)...)
 	if archive && !flags.EnableRestore && len(mf.ConfigCaptures) > 0 {
 		return nil, restoreOff // only the unpacked files could say more about these sets
 	}
-	// From here to the first write, the steps and their order are those of rebuild: wait, unpack,
-	// adapt to this system, warn. The sources of a save are in the save. A person who stops the
-	// wait must not leave the extracted files, so the wait comes first.
+	// Placement identifies the saved files and config sets this restore can use.
+	// Wait before extracting their archive.
 	if archive && flags.EnableRestore && len(mf.Restore)+len(mf.ConfigCaptures)+len(mf.LegacyConfigLanes) > 0 {
 		release, busy := usePackageManagers(emitter, "restore")
 		if busy != nil {
@@ -97,18 +113,6 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		defer remove()
 		flags.Manifest = extracted
 	}
-	mf.Verify = nil // a restore runs no check, so it has none to leave out
-	repoRoot := resolveRepoRootFn()
-	placementCatalog := placementCatalogOf(mf, "", repoRoot, placementGOOS())
-	takeSaved(mf, placementCatalog, placementGOOS(), newRestoreEntryOwners(placementCatalog, flags.Manifest, flags.Export))
-	if needsHostConfigProjection(mf) {
-		notes.add(projectHostConfig(mf, placementCatalog)...)
-	}
-	brings := "apply"
-	if archive { // apply does not unpack one
-		brings = "rebuild"
-	}
-	notes.add(leftToApply(mf, placementCatalog, flags.RestoreFilter, placementGOOS(), brings)...)
 	configRuntime, configInputErr := newConfigRestoreRuntime(configRestoreBuildRequest{
 		Manifest:       mf,
 		ManifestPath:   flags.Manifest,
@@ -205,12 +209,17 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	listed.HomeManager = nil
 	catalog := configRuntime.catalog.ModuleCatalog()
 	if len(catalog) == 0 {
-		catalog = hostCatalog(nil, repoRoot)
+		catalog = hostCatalog(whole, repoRoot)
 	}
 	restoreRows := hostRestoreRows(&listed, configRuntime.inputs.entryOwners(catalog, flags.Manifest, flags.Export),
 		newRestoreSelection(configRuntime.inputs, flags.RestoreFilter, nil, nil))
 	for i := range restoreRows {
 		restoreRows[i].OtherTarget = "" // only a run that installs the app moves its files
+	}
+	if flags.EnableRestore && !flags.DryRun {
+		if ended := nobodyWatches(emitter, "restore"); ended != nil {
+			return nil, ended
+		}
 	}
 	execution, executeErr := session.Execute(context.Background(), options)
 	var configFields *ConfigResultFields

@@ -6,10 +6,12 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -129,12 +131,19 @@ func runRollback(notes *commandNotes, flags RollbackFlags) (interface{}, *envelo
 	if flags.RunID != "" && flags.To != "" {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Choose either a run or a generation.")
 	}
-	release, busy := usePackageManagers(events.NewEmitter(buildRunID("rollback"), flags.Events == "jsonl"), "restore")
+	emitter := events.NewEmitter(buildRunID("rollback"), flags.Events == "jsonl")
+	release, busy := usePackageManagers(emitter, "restore")
 	if busy != nil {
 		return nil, busy
 	}
 	defer release()
-	if !flags.DryRun && flags.Confirm && currentValidationMode == nil {
+	changes := !flags.DryRun && flags.Confirm
+	if changes && emitter.Waits() { // a rollback that did not wait sends no events
+		if ended := nobodyWatches(emitter, "restore"); ended != nil {
+			return nil, ended
+		}
+	}
+	if changes && currentValidationMode == nil {
 		unlock, e := lockMachineState()
 		if e != nil {
 			return nil, e
@@ -385,7 +394,6 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 			hasPackageTarget = false
 		}
 	}
-	sideRefs := sideRollbackRefs(sideLanes)
 	// The native switch removes what its generations installed; the preview and
 	// the live result name the same packages.
 	var nativeRefs []string
@@ -398,7 +406,7 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 	// package-only "no native anchor" rejection while letting a config-only
 	// generation be reverted under --enable-restore and a side-lane-only target
 	// uninstall its later refs.
-	if !hasPackageTarget && homeRef == nil && len(sideRefs) == 0 {
+	if !hasPackageTarget && homeRef == nil && len(sideLanes) == 0 {
 		return nil, envelope.NewError(envelope.ErrGenerationNotFound,
 			fmt.Sprintf("Generation %d has no native rollback anchor.", targetGen)).
 			WithRemediation("Only generations committed by a native-rollback backend can be rolled back to.")
@@ -458,13 +466,17 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 		// The preview names every package the undo removes: the native switch
 		// takes the packages its generations installed, and each side lane
 		// uninstalls its own refs.
-		removing := append(append([]string(nil), nativeRefs...), sideRefs...)
-		if len(removing) > 0 {
-			res.RemovedRefs = removing
-			res.RemovedPackages = namedRollbackPackages(removing, selection.pending)
+		res.RemovedRefs = append([]string(nil), nativeRefs...)
+		for _, lane := range sideLanes {
+			preview := runSideRollbackLane("", lane, "", true)
+			res.RemovedRefs = append(res.RemovedRefs, preview.removed...)
+			appendCommandWarnings(res, preview.left)
+			if len(preview.removed) > 0 {
+				res.Warning = untrackedDepsWarning
+			}
 		}
-		if len(sideRefs) > 0 {
-			res.Warning = untrackedDepsWarning
+		if len(res.RemovedRefs) > 0 {
+			res.RemovedPackages = namedRollbackPackages(res.RemovedRefs, selection.pending)
 		}
 		return res, nil
 	}
@@ -685,18 +697,23 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 	if hasPackageTarget {
 		res.RemovedRefs = append([]string(nil), nativeRefs...)
 	}
-	if len(sideRefs) > 0 {
+	var recordErr error
+	if len(sideLanes) > 0 {
 		var removed, failed []string
 		for i, lane := range sideLanes {
 			var reverting string
 			if i == len(sideLanes)-1 && len(failed) == 0 && !nativeCommitted && newHomeRef == nil {
 				reverting = flags.reverting
 			}
-			laneRemoved, laneFailed, laneGen := runSideRollbackLane(rollbackRunID, lane, reverting)
-			removed = append(removed, laneRemoved...)
-			failed = append(failed, laneFailed...)
-			if laneGen > res.NewGeneration {
-				res.NewGeneration = laneGen
+			out := runSideRollbackLane(rollbackRunID, lane, reverting, false)
+			removed = append(removed, out.removed...)
+			failed = append(failed, out.failed...)
+			notes.addChanged(out.left...)
+			if out.newGeneration > res.NewGeneration {
+				res.NewGeneration = out.newGeneration
+			}
+			if out.recordErr != nil {
+				recordErr = out.recordErr
 			}
 		}
 		res.RemovedRefs = append(res.RemovedRefs, removed...)
@@ -705,41 +722,46 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 		if len(removed) == 0 && len(failed) > 0 && !hasPackageTarget && newHomeRef == nil {
 			return res, noPackageUninstalled(failed)
 		}
-		res.Warning = untrackedDepsWarning
+		if len(removed)+len(failed) > 0 {
+			res.Warning = untrackedDepsWarning
+		}
 	}
 	if len(res.RemovedRefs) > 0 {
 		res.RemovedPackages = namedRollbackPackages(res.RemovedRefs, selection.pending)
 	}
+	if recordErr != nil {
+		res.Partial = true
+		return res, envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Endstate cannot record this undo in %s: %v. Check that Endstate can write that folder, then undo again.", provision.Dir(), recordErr))
+	}
 	return res, nil
 }
 
-// sideRollbackBackends are the per-package lanes apply runs beside the
-// realizer: Brew on macOS, Flatpak on Linux. Each records its own
-// backend-scoped generations, and rollback reverts each through its own driver.
-// The factories are read at call time so tests can replace the seams.
-var sideRollbackBackends = []struct {
+type sideRollbackBackend struct {
 	backend  string
 	driverFn func() (driver.Driver, error)
-}{
+	check    func(string, *provision.Generation) (absent bool, left CommandWarning)
+}
+
+// Side lanes write backend-scoped generations and undo through their own driver.
+// The factories are read at call time so tests can replace them.
+var sideRollbackBackends = []sideRollbackBackend{
 	{backend: "brew", driverFn: func() (driver.Driver, error) { return newBrewDriverFn() }},
-	{backend: "flatpak", driverFn: func() (driver.Driver, error) { return newFlatpakDriverFn() }},
+	{backend: "flatpak", driverFn: func() (driver.Driver, error) { return newFlatpakDriverFn() }, check: flatpakRollbackCopy},
 }
 
 // sideRollbackLane is one side lane's de-duplicated refs to uninstall.
 type sideRollbackLane struct {
-	backend  string
-	driverFn func() (driver.Driver, error)
-	refs     []string
+	sideRollbackBackend
+	refs    []string
+	addedBy map[string]*provision.Generation
 }
 
-// sideRollbackLanes collects, per side backend, the refs the given generations
-// added. Nix and winget generations are ignored: the native lane owns them.
-// Lanes with nothing to remove are dropped. Ref order follows gens.
+// sideRollbackLanes collects refs added by each side backend in generation order.
 func sideRollbackLanes(gens []*provision.Generation) []sideRollbackLane {
 	var lanes []sideRollbackLane
 	for _, side := range sideRollbackBackends {
-		if refs := addedRefs(gens, side.backend, nil); len(refs) > 0 {
-			lanes = append(lanes, sideRollbackLane{backend: side.backend, driverFn: side.driverFn, refs: refs})
+		if refs, addedBy := addedRefs(gens, side.backend, nil); len(refs) > 0 {
+			lanes = append(lanes, sideRollbackLane{sideRollbackBackend: side, refs: refs, addedBy: addedBy})
 		}
 	}
 	return lanes
@@ -749,27 +771,28 @@ func sideRollbackLanes(gens []*provision.Generation) []sideRollbackLane {
 // selected generation of the realizer's own backend newly installed. A package
 // the run found already present stays installed after the undo.
 func nativeRollbackRefs(backend string, gens []*provision.Generation) []string {
-	return addedRefs(gens, backend, func(g *provision.Generation) bool { return g.Native != "" })
+	refs, _ := addedRefs(gens, backend, func(g *provision.Generation) bool { return g.Native != "" })
+	return refs
 }
 
 // addedRefs lists, once each and in generation order, the refs that the
-// generations of one backend added. A non-nil keep drops the generations it
-// rejects.
-func addedRefs(gens []*provision.Generation, backend string, keep func(*provision.Generation) bool) []string {
+// generations of one backend added. It keeps the newest selected addition for
+// each ref because provisioning history is newest first.
+func addedRefs(gens []*provision.Generation, backend string, keep func(*provision.Generation) bool) ([]string, map[string]*provision.Generation) {
 	var refs []string
-	seen := map[string]bool{}
+	addedBy := map[string]*provision.Generation{}
 	for _, g := range gens {
 		if !strings.EqualFold(strings.TrimSpace(g.Backend), backend) || (keep != nil && !keep(g)) {
 			continue
 		}
 		for _, ref := range g.AddedRefs {
-			if ref != "" && !seen[ref] {
-				seen[ref] = true
+			if ref != "" && addedBy[ref] == nil {
+				addedBy[ref] = g
 				refs = append(refs, ref)
 			}
 		}
 	}
-	return refs
+	return refs, addedBy
 }
 
 // namedRollbackPackages pairs each ref with the app the generations recorded as
@@ -790,14 +813,6 @@ func namedRollbackPackages(refs []string, gens []*provision.Generation) []Rollba
 	return packages
 }
 
-func sideRollbackRefs(lanes []sideRollbackLane) []string {
-	var refs []string
-	for _, lane := range lanes {
-		refs = append(refs, lane.refs...)
-	}
-	return refs
-}
-
 // realizerRollbackBackend names the rollback's backend: the realizer alone,
 // one side lane alone, or "mixed" when more than one lane reverts.
 func realizerRollbackBackend(realizerName string, nativeSelected bool, lanes []sideRollbackLane) string {
@@ -811,41 +826,65 @@ func realizerRollbackBackend(realizerName string, nativeSelected bool, lanes []s
 	}
 }
 
-// runSideRollbackLane uninstalls one side lane's refs best-effort through its
-// driver and records a rollback generation under the lane's backend. It mirrors
-// runDriverRollback's per-ref, failure-tolerant loop. Because any native
-// rollback has already committed when this runs, an unavailable driver or a
-// per-ref infrastructure error is tolerated (the refs are reported failed)
-// rather than aborting. Uninstalls are non-destructive (Brew never passes
-// --zap; Flatpak touches only the user installation). A generation is recorded
-// only when at least one ref was actually removed (an all-failed lane records
-// none, matching the winget path's "nothing removed → no generation").
-func runSideRollbackLane(runID string, lane sideRollbackLane, reverting string) (removed, failed []string, newGeneration int) {
-	d, derr := lane.driverFn()
-	if derr != nil {
-		return nil, lane.refs, 0
-	}
-	un, ok := d.(driver.Uninstaller)
-	if !ok {
-		return nil, lane.refs, 0
-	}
+type sideRollbackResult struct {
+	removed, failed []string
+	left            []CommandWarning
+	newGeneration   int
+	recordErr       error
+}
+
+// runSideRollbackLane checks the same copies for preview and execution. Only
+// execution asks the driver to uninstall, and it records the committed work
+// even if a different uninstall failed.
+func runSideRollbackLane(runID string, lane sideRollbackLane, reverting string, dryRun bool) (out sideRollbackResult) {
+	var un driver.Uninstaller
+	resolved := false
 	for _, ref := range lane.refs {
-		res, uerr := un.Uninstall(ref)
-		if uerr != nil || res == nil {
-			failed = append(failed, ref)
+		if lane.check != nil {
+			absent, left := lane.check(ref, lane.addedBy[ref])
+			if left.Code != "" {
+				out.left = append(out.left, left)
+				continue
+			}
+			if absent {
+				out.removed = append(out.removed, ref)
+				continue
+			}
+		}
+		if dryRun {
+			out.removed = append(out.removed, ref)
 			continue
 		}
-		switch res.Status {
-		case driver.StatusUninstalled, driver.StatusAbsent:
-			removed = append(removed, ref)
-		default:
-			failed = append(failed, ref)
+		if !resolved {
+			resolved = true
+			if d, err := lane.driverFn(); err == nil {
+				un, _ = d.(driver.Uninstaller)
+			}
+		}
+		if un == nil {
+			out.failed = append(out.failed, ref)
+			continue
+		}
+		res, uerr := un.Uninstall(ref)
+		if uerr == nil && res != nil && (res.Status == driver.StatusUninstalled || res.Status == driver.StatusAbsent) {
+			out.removed = append(out.removed, ref)
+		} else {
+			out.failed = append(out.failed, ref)
 		}
 	}
-	if len(removed) > 0 {
-		newGeneration = appendRollbackGenerationRemoved(runID, lane.backend, removed, len(failed) > 0, reverting)
+	if dryRun {
+		return out
 	}
-	return removed, failed, newGeneration
+	// An undo that only left packages still has to retire this run from history.
+	closeRun := reverting != "" && len(out.failed) == 0
+	if len(out.removed) > 0 || (closeRun && len(out.left) > 0) {
+		var err error
+		out.newGeneration, err = appendRollbackGenerationRemoved(runID, lane.backend, out.removed, len(out.failed) > 0, reverting)
+		if closeRun && len(out.left) > 0 {
+			out.recordErr = err
+		}
+	}
+	return out
 }
 
 // rollbackHomeConfig re-activates the home-manager config recorded by the target
@@ -1022,7 +1061,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 			d, un = defaultDriver, defaultUninstaller
 			backend = rollbackResultBackend(groups, d)
 		}
-		return &RollbackResult{DryRun: flags.DryRun, Backend: backend, TargetGeneration: targetGen}, nil
+		return &RollbackResult{DryRun: flags.DryRun, Backend: backend, TargetGeneration: targetGen, Warning: "There is nothing to roll back."}, nil
 	}
 
 	if flags.DryRun {
@@ -1031,7 +1070,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 			Backend:          backend,
 			TargetGeneration: targetGen,
 			RemovedRefs:      removeRefs, // would-remove preview
-			Warning:          untrackedDepsWarning,
+			Warning:          driverRollbackWarning(groups, false),
 		}, nil
 	}
 
@@ -1046,6 +1085,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	// exception is a single Winget lane whose infrastructure disappears: preserve
 	// WINGET_NOT_AVAILABLE for that established wire behavior.
 	var removed, failed []string
+	refused := false
 	runID := buildRunID("rollback")
 	newGen := 0
 	for _, group := range groups {
@@ -1062,6 +1102,13 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 
 		var groupRemoved, groupFailed []string
 		var groupRemovedPackages []provision.PackageRecord
+		if together, ok := groupUninstaller.(driver.GroupChanger); ok {
+			var refs []string
+			for _, pkg := range group.packages {
+				refs = append(refs, pkg.Ref)
+			}
+			together.Together(refs)
+		}
 		for _, pkg := range group.packages {
 			var res *driver.UninstallResult
 			var uerr error
@@ -1087,6 +1134,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 				groupRemoved = append(groupRemoved, pkg.Ref)
 				groupRemovedPackages = append(groupRemovedPackages, pkg)
 			default:
+				refused = refused || res.Refused
 				groupFailed = append(groupFailed, pkg.Ref)
 			}
 		}
@@ -1098,7 +1146,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 			if group.backend == groups[len(groups)-1].backend && len(failed) == 0 {
 				reverting = flags.reverting
 			}
-			newGen = appendRollbackGenerationRemoved(runID, group.backend, groupRemoved, len(groupFailed) > 0, reverting, groupRemovedPackages)
+			newGen, _ = appendRollbackGenerationRemoved(runID, group.backend, groupRemoved, len(groupFailed) > 0, reverting, groupRemovedPackages)
 		}
 	}
 
@@ -1106,6 +1154,9 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	var envErr *envelope.Error
 	if len(removed) == 0 {
 		envErr = noPackageUninstalled(failed)
+		if refused {
+			envErr = envErr.WithRemediation(rightsRefused + " Undo again and agree when Windows asks.")
+		}
 	}
 	return &RollbackResult{
 		DryRun:           false,
@@ -1115,8 +1166,29 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 		FailedRefs:       failed,
 		Partial:          len(failed) > 0,
 		NewGeneration:    newGen,
-		Warning:          untrackedDepsWarning,
+		Warning:          driverRollbackWarning(groups, refused),
 	}, envErr
+}
+
+const rightsRefused = "Windows asked for an administrator's permission and did not get it."
+
+// driverRollbackWarning says what an undo leaves on the computer. Chocolatey is the service that brought
+// the apps, and other programs can need it, so it goes only by hand.
+func driverRollbackWarning(groups []rollbackDriverGroup, refused bool) string {
+	warning := untrackedDepsWarning
+	if refused {
+		warning = rightsRefused + " " + warning
+	}
+	// A save can have Chocolatey as an app of its own. Then this undo removes it too.
+	asApp := slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool {
+		return g.backend == "winget" && slices.ContainsFunc(g.packages, func(p provision.PackageRecord) bool {
+			return strings.EqualFold(p.Ref, "Chocolatey.Chocolatey")
+		})
+	})
+	if !asApp && slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool { return g.backend == string(bootstrap.BackendChocolatey) }) {
+		warning += " Chocolatey itself stays on this computer."
+	}
+	return warning
 }
 
 func noPackageUninstalled(failed []string) *envelope.Error {
@@ -1234,9 +1306,8 @@ func wingetRollbackUnavailable(err error) *envelope.Error {
 // appendRollbackGenerationRemoved writes a rollback-marked Provisioning
 // Generation recording the refs a best-effort rollback uninstalled. AddedRefs is
 // empty; RemovedRefs carries what was removed; Partial is set when any targeted
-// uninstall failed. Best-effort: a write error never fails the rollback. Returns
-// the assigned generation number, or 0 on write failure.
-func appendRollbackGenerationRemoved(runID, backend string, removed []string, partial bool, reverting string, sourceAware ...[]provision.PackageRecord) int {
+// uninstall failed. Returns the assigned generation number, or the write error.
+func appendRollbackGenerationRemoved(runID, backend string, removed []string, partial bool, reverting string, sourceAware ...[]provision.PackageRecord) (int, error) {
 	if partial {
 		reverting = ""
 	}
@@ -1256,9 +1327,9 @@ func appendRollbackGenerationRemoved(runID, backend string, removed []string, pa
 		Partial: partial,
 	}
 	if err := provision.Write(g); err != nil {
-		return 0
+		return 0, err
 	}
-	return g.Number
+	return g.Number, nil
 }
 
 // rollbackError maps a backend rollback failure to an envelope error. Systemic

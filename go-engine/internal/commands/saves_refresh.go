@@ -190,7 +190,7 @@ func (r *savesRefresh) once() (*SavesRefresh, error) {
 	}
 	notes.Seen = look.seen(notes.Seen, is)
 	result.Status = refreshUnchanged
-	if len(changes) > 0 || r.byHand && len(open) > 0 {
+	if next.path != newest.path || r.byHand && len(open) > 0 {
 		result.Status = refreshSaved
 	}
 	notes.LastLook = lastLook(*result)

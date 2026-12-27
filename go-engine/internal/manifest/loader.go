@@ -346,7 +346,10 @@ func hashManifest(data []byte, included string) string {
 //     emit the line ending so JSON line numbers remain stable.
 //   - '/*' starts a block comment: skip until '*/'.
 //   - All other bytes are copied verbatim.
+//
+// It also takes away the byte order mark that Windows PowerShell and some editors put before the text.
 func StripJsoncComments(src []byte) []byte {
+	src = bytes.TrimPrefix(src, []byte("\xEF\xBB\xBF"))
 	out := make([]byte, 0, len(src))
 	inString := false
 	escaped := false

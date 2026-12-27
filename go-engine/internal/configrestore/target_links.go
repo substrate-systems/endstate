@@ -14,10 +14,13 @@ import (
 // rejectExistingTargetLinks verifies every existing component from the volume
 // root through target. Missing suffixes are safe to materialize; links and
 // reparse points are not, because lexical containment would no longer prove
-// the concrete host target identity.
+// the concrete host target identity. A name of a stream is refused for the same reason.
 func rejectExistingTargetLinks(target string) error {
 	clean := filepath.Clean(target)
-	var err error
+	err := safepath.RefuseStream(clean)
+	if err != nil {
+		return err
+	}
 	clean, err = safepath.CanonicalizePlatformRootAlias(clean)
 	if err != nil {
 		return err

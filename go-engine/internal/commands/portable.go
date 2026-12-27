@@ -37,7 +37,11 @@ import (
 // Package and setting generations share one ordered history. Serialize writers
 // from the first inventory read through the final rollback marker.
 func lockMachineState() (func(), *envelope.Error) {
-	return lockStateDir(state.StateDir())
+	unlock, busy := lockStateDir(state.StateDir())
+	if busy == nil {
+		provision.RemoveUnfinished()
+	}
+	return unlock, busy
 }
 
 func lockStateDir(root string) (func(), *envelope.Error) {

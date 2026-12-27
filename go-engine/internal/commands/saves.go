@@ -46,6 +46,16 @@ type SavesList struct {
 	History     []SavedState    `json:"history"`
 }
 
+// likenesses gives the sentences that go with moves by likeness.
+func likenesses(changes []saves.Change) (messages []string) {
+	for _, change := range changes {
+		if change.Likeness != "" && !slices.Contains(messages, change.Likeness) {
+			messages = append(messages, change.Likeness)
+		}
+	}
+	return messages
+}
+
 // NewestSave is the save that holds everything.
 type NewestSave struct {
 	ID     string    `json:"id"`

@@ -99,6 +99,16 @@ func validateOne(target string, definition modules.ValidationDef) error {
 		return nil
 	case "file-exists":
 		return checkRegularFile(target)
+	case "directory-exists":
+		info, err := os.Lstat(target)
+		if err != nil {
+			code, mapped := mapPathError(err)
+			return fail(code, mapped)
+		}
+		if !info.IsDir() {
+			return fail(CodeUnsupportedFileType, fmt.Errorf("validation target is not a directory"))
+		}
+		return nil
 	case "json-parse":
 		data, err := readRegularFile(target, configdoc.OwnJSON)
 		if err != nil {
@@ -165,7 +175,7 @@ func validateDefinition(definition modules.ValidationDef) error {
 			return fail(CodeUnsupportedValidation, fmt.Errorf("settings-codec validation requires a rejecting codec and no foreign fields"))
 		}
 		return nil
-	case "file-exists", "json-parse", "ini-parse":
+	case "file-exists", "directory-exists", "json-parse", "ini-parse":
 		return nil
 	case "json-path-exists":
 		if err := configdoc.ValidateJSONPath(definition.JSONPath); err != nil {

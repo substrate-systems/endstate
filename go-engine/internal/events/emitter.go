@@ -23,6 +23,7 @@ type Emitter struct {
 	enabled       bool
 	writer        io.Writer
 	closed        bool // a write failed
+	waits         bool // the last event says that the run waits
 	emittedPhases map[string]bool
 	// itemNotes appends a note to the message of every item event with that
 	// ID, so a fact decided before the lanes run (such as a lossy cross-OS
@@ -121,6 +122,7 @@ func (e *Emitter) emit(v interface{}) {
 	if _, err := e.writer.Write(append(b, '\n')); err != nil {
 		e.closed = true
 	}
+	_, e.waits = v.(WaitingEvent)
 }
 
 // base constructs a BaseEvent with the emitter's runID and a fresh timestamp.
@@ -150,6 +152,26 @@ func (e *Emitter) EmitPhase(phase string) {
 		BaseEvent: e.base("phase"),
 		Phase:     phase,
 	})
+}
+
+// StillRead emits phase and says whether somebody reads the events. A run asks this before its first
+// change. Only a write shows that the reader went away while the run waited, so directly after a wait
+// the phase event comes again.
+func (e *Emitter) StillRead(phase string) bool {
+	e.mu.Lock()
+	if e.waits {
+		delete(e.emittedPhases, phase)
+	}
+	e.mu.Unlock()
+	e.EmitPhase(phase)
+	return !e.Closed()
+}
+
+// Waits says that the run waits, or waited and sent nothing since.
+func (e *Emitter) Waits() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.waits
 }
 
 // EmitProgress emits an additive schema-v1 stage marker. Stage values are

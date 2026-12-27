@@ -265,15 +265,32 @@ func renewed(was manifest.App, now capturedApp) map[string]any {
 	return fields
 }
 
-// write puts a save with the entries of differences into folder and reads it back. Without any, it is
-// the save itself.
+// write records app changes and clears the marks of the sources that answered now. It adds no mark: the
+// save holds what an earlier capture read of a source that fails today. Without a change it returns the
+// same save.
 func (l *savesLook) write(folder, name string, save keptSave, differences []keep.Difference) (keptSave, error) {
-	if len(differences) == 0 {
+	held := map[string]bool{}
+	for _, app := range save.save.Apps {
+		held[sourceOf(app.SeenSource, app.Driver)] = true
+	}
+	unread := l.states.stillUnread(save.save.UnreadSources, held)
+	isCleared := len(unread) < len(save.save.UnreadSources)
+	if len(differences) == 0 && !isCleared {
 		return save, nil
 	}
 	changes, err := l.changes(save.save, differences)
 	if err != nil {
 		return keptSave{}, err
+	}
+	if isCleared {
+		text, err := jsontext.Marshal(unread)
+		if err != nil {
+			return keptSave{}, err
+		}
+		if changes.Record == nil {
+			changes.Record = map[string]json.RawMessage{}
+		}
+		changes.Record["unreadSources"] = text
 	}
 	next := keptSave{path: filepath.Join(folder, name+manifest.BundleExt)}
 	if err := bundle.ReplaceApps(save.path, next.path, changes); err != nil {
