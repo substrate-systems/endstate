@@ -34,7 +34,7 @@ The app-result array in the apply envelope is named `actions[]`, matching `docs/
 
 #### Scenario: Restore journal written from apply
 
-- **WHEN** `apply --EnableRestore` completes (non-dry-run)
+- **WHEN** `apply --EnableRestore` completes (non-dry-run) and changed a target
 - **THEN** a file `logs/restore-journal-{runId}.json` is written
 - **AND** the journal uses the same schema as standalone restore's journal
 - **AND** the journal is written even if some restore steps fail

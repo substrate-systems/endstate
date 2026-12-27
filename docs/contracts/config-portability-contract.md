@@ -169,7 +169,7 @@ Generation-aware payloads resolve only from their declared `configs/<captureId>/
 
 ## 5. Restore journaling (required)
 
-Every **non-dry-run** restore must write a journal file.
+Every **non-dry-run** restore that changes a target must write a journal file. A restore that changes none writes no journal, so `revert` undoes the restore before it.
 
 **Journal path**
 
@@ -178,7 +178,7 @@ Every **non-dry-run** restore must write a journal file.
 **Journal guarantees**
 
 * Written only for non-dry-run restores
-* Written even if some restore steps fail
+* Written even if some restore steps fail after another step changed a target
 * Deterministic and machine-readable
 
 Each journal records:
