@@ -793,6 +793,28 @@ func (plan *FixturePlan) files() []FixtureTarget {
 	return slices.Concat(plan.Targets, plan.Withheld)
 }
 
+// withoutWithheld gives rows without those of the withheld files. The setup still names each of these files, so
+// each has one row, and idle must say of it that nothing was written.
+func withoutWithheld[T any](plan *FixturePlan, rows []T, target func(T) string, idle func(T) bool) ([]T, bool) {
+	left := map[string]bool{}
+	for _, file := range plan.Withheld {
+		left[strings.ToLower(file.Authored)] = true
+	}
+	var rest []T
+	for _, row := range rows {
+		key := strings.ToLower(target(row))
+		if !left[key] {
+			rest = append(rest, row)
+			continue
+		}
+		if !idle(row) {
+			return nil, false
+		}
+		delete(left, key)
+	}
+	return rest, len(left) == 0
+}
+
 func (plan *FixturePlan) MaterializeCaptured() *Failure {
 	for _, target := range plan.files() {
 		if failure := plan.materialize(&target, target.Captured, true); failure != nil {

@@ -5,6 +5,7 @@ package portable
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -68,6 +69,9 @@ func TestNoShippedPreferenceMoves(t *testing.T) {
 }
 
 func TestAFileOfAFlatpakHasOnePlaceForEveryOtherCopy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the folders of the XDG specification have no place on Windows")
+	}
 	home, elsewhere := t.TempDir(), t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", elsewhere)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
@@ -89,6 +93,9 @@ func TestAFileOfAFlatpakHasOnePlaceForEveryOtherCopy(t *testing.T) {
 
 // The new pairs hold for a preference too, with its undo.
 func TestAPreferenceInTheDataFolderFollowsTheCopy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the folders of the XDG specification have no place on Windows")
+	}
 	m := &modules.Module{ID: "apps.sample", Platforms: map[string]modules.PlatformVariant{"linux": {
 		Install: &modules.PlatformInstall{Ref: "org.example.Sample", Driver: "flatpak"}, Equivalents: map[string][]string{"apt": {"sample"}},
 	}}, PortableSettings: map[string]modules.PortableSettingDef{}}

@@ -38,7 +38,7 @@ func TestRunCatalogMatrixFreshBuiltEngineProductionBundles(t *testing.T) {
 	if result.Status != ResultStatusPassed || result.Failure != nil || len(result.ProofLevels) != 1 || result.ProofLevels[0] != validationmatrix.ProofCatalog {
 		t.Fatalf("result = %+v", result)
 	}
-	if result.CatalogCount != 12 || result.Attempted != 12 || result.Passed != 12 || result.Failed != 0 || result.MembershipCount != 315 || result.UniqueModules != 313 {
+	if result.CatalogCount != 12 || result.Attempted != 12 || result.Passed != 12 || result.Failed != 0 || result.MembershipCount != 314 || result.UniqueModules != 312 {
 		t.Fatalf("counts = %+v", result)
 	}
 	wantReuse := []CatalogReuse{

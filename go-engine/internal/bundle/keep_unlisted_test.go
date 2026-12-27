@@ -5,6 +5,7 @@ package bundle
 
 import (
 	"archive/zip"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -38,7 +39,7 @@ func TestAnUpdateTakesOnlyTheListedFilesOfASet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer saved.Close()
+	defer saved.Close() // also after a failure
 	strange, err := os.Create(filepath.Join(dir, "strange.zip"))
 	if err != nil {
 		t.Fatal(err)
@@ -62,8 +63,10 @@ func TestAnUpdateTakesOnlyTheListedFilesOfASet(t *testing.T) {
 	if _, err := added.Write([]byte("a login")); err != nil {
 		t.Fatal(err)
 	}
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
+	for _, file := range []io.Closer{writer, strange, saved} { // Windows replaces no open file
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	module.Config.InstanceDetectors = []modules.InstanceDetectorDef{{ID: "path", Type: "path", Glob: filepath.Join(dir, "v*")}}

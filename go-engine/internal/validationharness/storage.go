@@ -158,7 +158,14 @@ func validateRebuildStorageEvidence(
 		return rebuildEvidenceBinding{}, after, fail(CodeIsolationFailure, "rebuild", "journal", "read pinned rebuild journal")
 	}
 	journal, err := restore.ParseJournal(journalData)
-	if err != nil || strings.TrimSpace(journal.RunID) == "" || len(journal.Entries) != runtime.Plan.OperationCount() {
+	exact := false
+	if err == nil {
+		journal.Entries, exact = withoutWithheld(runtime.Plan, journal.Entries, func(entry restore.JournalEntry) string { return entry.TargetPath },
+			func(entry restore.JournalEntry) bool {
+				return entry.Action == "skipped_missing_source" && !entry.BackupCreated && entry.BackupPath == ""
+			})
+	}
+	if !exact || strings.TrimSpace(journal.RunID) == "" || len(journal.Entries) != runtime.Plan.OperationCount() {
 		return rebuildEvidenceBinding{}, after, fail(CodeEnvelopeContract, "rebuild", "journal", "rebuild journal is malformed or incomplete")
 	}
 	if _, err := time.Parse(time.RFC3339, journal.Timestamp); err != nil {

@@ -301,7 +301,7 @@ func TestV2StandaloneVerifySummaryIsExact(t *testing.T) {
 	}
 }
 
-// The engine sorts the targets, begins with every file, commits once, and ends every file.
+// The engine sorts the targets, begins with every file, commits one after the other, and ends every file.
 func TestV2EvidenceOfSeveralFiles(t *testing.T) {
 	runtime, resolution, item := v2EvidenceFixture(t)
 	first := runtime.V2Plan.Targets[0]
@@ -339,7 +339,7 @@ func TestV2EvidenceOfSeveralFiles(t *testing.T) {
 	total := cloneV2EventMap(t, one[summary])
 	total["total"], total["success"] = json.Number("2"), json.Number("2")
 	join := func(start, end map[string]any) []map[string]any {
-		return slices.Concat(one[:starts+1], []map[string]any{start}, one[starts+1:ends+1], []map[string]any{end, total}, one[summary+1:])
+		return slices.Concat(one[:starts+1], []map[string]any{start}, one[starts+1:starts+3], one[starts+1:ends+1], []map[string]any{end, total}, one[summary+1:])
 	}
 	if failure := validateV2DirectRebuildEvents(join(two[starts], two[ends]), runtime, resolution, items, false); failure != nil {
 		t.Fatalf("two files: %+v", failure)

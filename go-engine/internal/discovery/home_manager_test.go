@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -212,6 +213,9 @@ func TestHomeManagerAdapterNamesTheModuleOfAFileThatItCannotTake(t *testing.T) {
 	}
 	adapter.MetadataOnly = false
 	for name, home := range map[string]string{"no home folder": "", "a home folder that cannot be looked into": putFile("plain")} {
+		if home != "" && runtime.GOOS == "windows" {
+			continue // Windows says of a file in a file that it is not there
+		}
 		adapter.Environment.Home = home
 		inventory, err := adapter.Inventory(context.Background())
 		if err != nil || len(inventory.UnreadSettings) == 0 || inventory.UnreadSettings[0].ModuleID != "apps.ripgrep" {

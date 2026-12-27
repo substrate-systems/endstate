@@ -266,7 +266,7 @@ func TestCaptureStopsBehindALinkToVeryMuch(t *testing.T) {
 	}
 	for name, limit := range map[string]func(){
 		"names": func() { maxNamesBehindLinks, maxTimeBehindLinks = 4, wait },
-		"time":  func() { maxNamesBehindLinks, maxTimeBehindLinks = names, 0 },
+		"time":  func() { maxNamesBehindLinks, maxTimeBehindLinks = names, -1 },
 	} {
 		limit()
 		saved, got := capture("**/login.json", true)
@@ -369,7 +369,10 @@ func TestMayaIsNotSearchedInItsProjects(t *testing.T) {
 	}
 	for _, name := range []string{"prefs", "ja_JP/prefs"} {
 		id, err := safepath.IdentityOf(filepath.Join(maya, "2026", filepath.FromSlash(name), "userPrefs.mel"))
-		if err != nil || !w.ids[id] {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if held, err := w.hold(filepath.Join(base, "another name"), id, 2); err != nil || !held {
 			t.Errorf("the options in %s are not known as withheld: %v", name, err)
 		}
 	}

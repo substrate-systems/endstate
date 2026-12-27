@@ -461,7 +461,11 @@ func validateCapturedProjection(runtime *scenarioRuntime, captured *manifest.Man
 
 func expectedCapturedRestoreSource(plan *FixturePlan, moduleID string, restore modules.RestoreDef) (string, bool) {
 	var rewritten string
-	for _, target := range plan.RestoreTargets() {
+	targets := plan.RestoreTargets()
+	for _, file := range plan.Withheld { // the setup names it, and the save does not have it
+		targets = append(targets, FixtureRestoreTarget{Authored: file.Authored, Destination: file.Destination})
+	}
+	for _, target := range targets {
 		if target.Authored != restore.Target || filepath.ToSlash(target.Destination) != payloadDestination(restore.Source) {
 			continue
 		}

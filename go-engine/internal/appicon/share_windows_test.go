@@ -95,7 +95,9 @@ func TestFromDisplayIconNeverContactsAShare(t *testing.T) {
 		},
 		"link to a file": func(t *testing.T, s *share) string {
 			path := filepath.Join(t.TempDir(), "app.ico")
-			if err := os.Symlink(shareFolder+`\`+s.name, path); err != nil {
+			// os.Symlink opens the target first, and that contacts the share.
+			const unprivileged = 0x2
+			if err := windows.CreateSymbolicLink(windows.StringToUTF16Ptr(path), windows.StringToUTF16Ptr(shareFolder+`\`+s.name), unprivileged); err != nil {
 				t.Skipf("this user may not make links: %v", err)
 			}
 			return path

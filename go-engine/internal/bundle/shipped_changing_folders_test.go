@@ -31,7 +31,7 @@ func TestShippedModulesFindEachChangingFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, notSaved, found := strings.Cut(string(page), "\n## Nothing is saved\n")
+	_, notSaved, found := strings.Cut(strings.ReplaceAll(string(page), "\r\n", "\n"), "\n## Nothing is saved\n")
 	notSaved, _, ended := strings.Cut(notSaved, "\n## ")
 	if !found || !ended {
 		t.Fatal("the page has no part about apps of which nothing is saved")

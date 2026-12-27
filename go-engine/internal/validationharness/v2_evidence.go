@@ -278,6 +278,11 @@ func v2BackupPathBindsRestoreItem(runtime *scenarioRuntime, item restore.Restore
 		len(itemParts) == 3 && itemParts[0] == "config" && itemParts[1] == item.CaptureID && parts[2] == itemParts[2]
 }
 
+type v2EventStage struct {
+	index         int
+	stage, status string
+}
+
 func validateV2DirectRebuildEvents(events []map[string]any, runtime *scenarioRuntime, resolution planner.ConfigResolution, items []restore.RestoreResult, repeat bool) *Failure {
 	if len(events) < 15 || len(items) == 0 {
 		return fail(CodeEventContract, "rebuild", "events", "direct event stream is incomplete")
@@ -302,7 +307,7 @@ func validateV2DirectRebuildEvents(events []map[string]any, runtime *scenarioRun
 	want = append(want, "config-resolution")
 	if !repeat {
 		want = append(want, slices.Repeat([]string{"restore-item"}, len(items))...)
-		want = append(want, "config-migration", "config-migration", "config-migration", "config-migration")
+		want = append(want, slices.Repeat([]string{"config-migration"}, 2*len(items)+2)...)
 	}
 	want = append(want, slices.Repeat([]string{"restore-item"}, len(items))...)
 	want = append(want, "summary")
@@ -315,16 +320,19 @@ func validateV2DirectRebuildEvents(events []map[string]any, runtime *scenarioRun
 			return fail(CodeEventContract, "rebuild", "restore", "direct restore event order differs")
 		}
 	}
-	stages := []struct {
-		index         int
-		stage, status string
-	}{{1, "staging", "started"}, {2, "staging", "completed"}, {3, "validation", "started"}, {4, "validation", "completed"}}
+	stages := []v2EventStage{{1, "staging", "started"}, {2, "staging", "completed"}, {3, "validation", "started"}, {4, "validation", "completed"}}
 	if !repeat {
-		stages = append(stages, []struct {
-			index         int
-			stage, status string
-		}{{6 + len(items), "commit", "started"}, {7 + len(items), "commit", "completed"},
-			{8 + len(items), "validation", "started"}, {9 + len(items), "validation", "completed"}}...)
+		index := 6 + len(items)
+		add := func(stage string) { // each file has its own commit
+			for _, status := range []string{"started", "completed"} {
+				stages = append(stages, v2EventStage{index, stage, status})
+				index++
+			}
+		}
+		for range items {
+			add("commit")
+		}
+		add("validation")
 	}
 	resolutionIndex := 5
 	for _, step := range stages {

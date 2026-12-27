@@ -700,7 +700,7 @@ func TestRunRestore_OptionalMissingSource(t *testing.T) {
 		{
 			Type:     "copy",
 			Source:   "/nonexistent/source.txt",
-			Target:   "/some/target.txt",
+			Target:   filepath.Join(t.TempDir(), "target.txt"),
 			Optional: true,
 			ID:       "optional-test",
 		},
@@ -2680,7 +2680,7 @@ func TestRunRestore_EmitsSkippedMissingOnOptionalMissingSource(t *testing.T) {
 		{
 			Type:     "copy",
 			Source:   "/nonexistent/source.json",
-			Target:   "/some/target.json",
+			Target:   filepath.Join(t.TempDir(), "target.json"),
 			Optional: true,
 			ID:       "evt-missing",
 		},
