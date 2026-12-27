@@ -12,4 +12,4 @@ Someone setting up a new computer needs to know what the old computer could not 
 
 The information comes from the save. The setup runs as before.
 
-A save made before this change gives no information about failed sources. Its silence leaves open whether every source was read. The desktop app does not show the new field yet.
+A save made before this change gives no information about failed sources. Its silence leaves open whether every source was read. The desktop app shows it from the release that takes this engine. It does not show the count of entries that cannot be named.
