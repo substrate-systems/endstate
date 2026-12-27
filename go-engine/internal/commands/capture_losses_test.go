@@ -243,6 +243,7 @@ func TestOnlySettingsThatShouldBeInTheSaveAreLost(t *testing.T) {
 	rows = append(rows, CaptureModuleResult{ID: "apps.error", Status: "error", Reason: bundle.CaptureReasonNotSupported}, CaptureModuleResult{ID: "apps.saved", Status: "captured"})
 	for reason, lost := range map[string]bool{
 		bundle.CaptureReasonNotReadable: true, bundle.CaptureReasonRequiredFileMissing: true, bundle.CaptureReasonUnsafeLocation: true, bundle.CaptureReasonFailed: true,
+		bundle.CaptureReasonTwoCopies: true, bundle.CaptureReasonBuildNotSupported: true,
 		bundle.CaptureReasonNotFound: false, bundle.CaptureReasonVersionNotSupported: false, bundle.CaptureReasonNotSupported: false, bundle.CaptureReasonWithheld: false,
 		bundle.CaptureReasonNoRestore: false, bundle.CaptureReasonAccountBound: false, bundle.CaptureReasonDuplicateSettings: false,
 	} {

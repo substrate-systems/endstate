@@ -240,13 +240,13 @@ func TestWhatThePersonLeftOutStaysOut(t *testing.T) {
 			{here: timer("4"), from: 3, exclude: "timer_4", has: []string{"ex-notes 1.0"}, out: []string{"uninstall_list:timer_1", "uninstall_list:timer_4"}},
 		},
 		// The person ends the question: the old entry leaves the list by its own name, and from then on the
-		// saved app follows to each next key without a word.
+		// saved app follows to each next key, and the update says that only a likeness led it there.
 		"each version has a new key, and the old entry is taken out of the list": {
 			{here: timer("1"), exclude: "timer_1", has: []string{"ex-notes 1.0"}, out: []string{"uninstall_list:timer_1"}},
 			{here: timer("2"), only: "timer_2", has: []string{"ex-notes 1.0", "timer_2 2.0"}, out: []string{"uninstall_list:timer_1"}},
 			{here: timer("3"), has: []string{"ex-notes 1.0", "timer_2 2.0"}, out: []string{"uninstall_list:timer_1"}, warned: []string{"uncertain_match timer_3"}},
 			{here: timer("3"), only: "uninstall_list:timer_1,timer_3", has: []string{"ex-notes 1.0", "timer_2 3.0"}},
-			{here: timer("4"), has: []string{"ex-notes 1.0", "timer_2 4.0"}},
+			{here: timer("4"), has: []string{"ex-notes 1.0", "timer_2 4.0"}, warned: []string{"matched_by_likeness timer_4"}},
 		},
 		"one of three like it is taken in": {
 			{here: jre("a", "b"), exclude: "jre_a,jre_b", has: []string{"ex-notes 1.0"}, out: []string{"uninstall_list:jre_a", "uninstall_list:jre_b"}},

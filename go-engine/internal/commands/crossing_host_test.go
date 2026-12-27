@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -222,6 +223,76 @@ func TestFilesFromAnotherSystemFollowTheirApp(t *testing.T) {
 			}
 			if left := written(); len(left) != 0 {
 				t.Errorf("revert left %v", left)
+			}
+		})
+	}
+}
+
+func TestSavedFilesPreviewFollowsNixSetup(t *testing.T) {
+	catalog := inventedCatalog(t)
+	for name, tc := range map[string]struct {
+		manual, noBootstrap bool
+		preview             string
+	}{
+		"setup in the run": {preview: "planned"},
+		"setup disabled":   {noBootstrap: true, preview: "target_not_detected"},
+		"separate setup":   {manual: true, preview: "target_not_detected"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := (linuxHost{catalog: catalog, nix: true}).use(t)
+			file := saveFromWindows(t, viewerApp, savedViewer, "", "")
+			previous, ensure := newBootstrapperFn, bootstrapBackendsFn
+			t.Cleanup(func() { newBootstrapperFn, bootstrapBackendsFn = previous, ensure })
+			ready := false
+			bootstraps := 0
+			bootstrapBackendsFn = realEnsureBackends
+			newBootstrapperFn = func() *bootstrap.Bootstrapper {
+				detect := func(bootstrap.Backend) (bool, error) { return ready, nil }
+				return &bootstrap.Bootstrapper{
+					Detect: detect, Verify: detect,
+					Install: func(bootstrap.Backend) error {
+						ready = true
+						bootstraps++
+						return nil
+					},
+					NixSetup: func() bootstrap.Setup {
+						return bootstrap.Setup{TerminalCommand: "setup-nix", NeedsTerminal: tc.manual}
+					},
+				}
+			}
+
+			const module = "apps.viewer"
+			p := runTargetPlan(t, PlanFlags{Manifest: file})
+			if warns := slices.ContainsFunc(p.Warnings, func(w CommandWarning) bool {
+				return w.ModuleID == module && w.Code == "target_not_detected"
+			}); warns != tc.manual {
+				t.Errorf("plan has target_not_detected = %t, want %t", warns, tc.manual)
+			}
+			flags := ApplyFlags{Manifest: file, EnableRestore: true, DryRun: true, NoBootstrap: tc.noBootstrap}
+			raw, err := RunApply(flags)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := resolutionOf(raw.(*ApplyResult), module); got != tc.preview {
+				t.Errorf("preview resolution = %q, want %q", got, tc.preview)
+			}
+			if bootstraps != 0 {
+				t.Fatalf("plan or preview started setup %d times", bootstraps)
+			}
+			if _, err := os.Stat(filepath.Join(home, "settings/viewer/config")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("plan or preview wrote the saved file: %v", err)
+			}
+			flags.DryRun, flags.BootstrapBackends = false, !tc.noBootstrap
+			raw, err = RunApply(flags)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := tc.preview
+			if want == "planned" {
+				want = "restored"
+			}
+			if got := resolutionOf(raw.(*ApplyResult), module); got != want {
+				t.Errorf("live resolution = %q, want %q", got, want)
 			}
 		})
 	}

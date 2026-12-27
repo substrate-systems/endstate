@@ -13,7 +13,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
@@ -33,6 +35,7 @@ func writeOutcomeCatalogue(t *testing.T, facts string) string {
 	module("fixture-exact", `"Example.Exact"`, `"linux":{"class":"exact","install":{"ref":"hello"}}`)
 	module("fixture-lossy", `"Example.Lossy"`, `"linux":{"class":"lossy","note":"Loses the skins.","install":{"ref":"jq"}}`)
 	module("fixture-native", `"Example.Native"`, `"linux":{"class":"exact","install":{"driver":"packagekit","ref":"fixture-native"}}`)
+	module("fixture-native-tool", `"Example.Tool"`, `"linux":{"class":"exact","install":{"driver":"packagekit","ref":"fixture-native-tool"}}`)
 	module("fixture-paint", `"Example.Paint"`, `"linux":{"class":"unsupported","note":"Not installed. It has no Linux version."}`)
 	module("fixture-twice", `"Example.TwiceOne","Example.TwiceTwo"`, `"linux":{"class":"exact","install":{"ref":"twice"}}`)
 	writeRepoFile(t, root, "catalog/native-packages.json", fmt.Sprintf(`{"version":1,"architectures":{"dnf":{%[1]q:"x86_64"},"pacman":{%[1]q:"x86_64"}},"variants":[]}`, runtime.GOARCH))
@@ -191,7 +194,7 @@ func TestOutcomeIsAbsentWhereSomethingElseExplainsTheRow(t *testing.T) {
 		"a note only":      {"linux", "", fixtureApp("Note"), "unsupported_on_linux"},
 		"left out":         {"linux", `"winget:Example.Viewer":{"skip":true}`, fixtureApp("Viewer"), "excluded_by_profile"},
 		"unlisted choice":  {"linux", `"winget:Example.Photo":{"alternative":"other"}`, fixtureApp("Photo"), "alternative_not_available"},
-		"two choices":      {"linux", `"winget:Example.Viewer":{"skip":true},"darwin:brew:viewer":{"allowLossy":true}`, `{"id":"viewer","refs":{"windows":"Example.Viewer","darwin":"viewer"},"driver":"brew"}`, "conflicting_choices"},
+		"two choices":      {"linux", `"winget:Example.Viewer":{"skip":true},"darwin:brew:viewer":{"allowLossy":true}`, `{"id":"viewer","refs":{"windows":"Example.Viewer","darwin":"viewer"},"driver":"brew"}`, "excluded_by_profile"},
 		"several packages": {"windows", "", `{"id":"twice","refs":{"linux":"twice"}}`, "ambiguous_install"},
 		"the same package": {"linux", "", `{"id":"first","refs":{"windows":"Example.TwiceOne"}},{"id":"twiceone","refs":{"windows":"Example.TwiceTwo"}}`, "duplicate_package"},
 	} {
@@ -246,13 +249,176 @@ func TestOutcomeOfANativePackage(t *testing.T) {
 		"native_preview_required":     {manager: distro.DNF, status: packagekit.Available, want: "same_app"},
 	} {
 		t.Run(reason, func(t *testing.T) {
+			refreshes := 0
+			stubNativeRefresh(t, func(context.Context) error {
+				refreshes++
+				return nil
+			})
 			hostReleaseFn = func() (distro.Release, error) {
 				return distro.Release{ID: "fixture-os", Version: "1", Manager: c.manager}, nil
 			}
 			packagekitResolveFn = answer(c.status, c.err)
-			a := outcomePlan(t, "", "", fixtureApp("Native")).row("native")
+			apps := []string{fixtureApp("Native")}
+			if reason == "native_missing" {
+				apps = append(apps, fixtureApp("Tool"))
+			}
+			plan := outcomePlan(t, "", "", apps...)
+			a := plan.row("native")
 			if a.Reason != reason || a.Mapping.Outcome != c.want {
 				t.Errorf("reason %q, outcome %q, want %q", a.Reason, a.Mapping.Outcome, c.want)
+			}
+			if reason == "native_missing" && (plan.row("tool").Reason != reason || refreshes != 1) {
+				t.Errorf("second reason %q, refreshes %d, want %q and one refresh", plan.row("tool").Reason, refreshes, reason)
+			}
+		})
+	}
+}
+
+func stubNativeRefresh(t *testing.T, refresh func(context.Context) error) {
+	t.Helper()
+	previous, once := packagekitRefreshFn, refreshNativeOnce
+	t.Cleanup(func() { packagekitRefreshFn, refreshNativeOnce = previous, once })
+	packagekitRefreshFn, refreshNativeOnce = refresh, sync.OnceValues(refreshNativeLists)
+}
+
+func TestNativePackageLookupRefreshesOnlyMisses(t *testing.T) {
+	writeOutcomeCatalogue(t, statedFacts)
+	newComputer(t, "linux")
+	var miss bool
+	refreshes, lookups := 0, 0
+	stubNativeRefresh(t, func(context.Context) error {
+		refreshes++
+		return nil
+	})
+	packagekitResolveFn = func(_ context.Context, asked []packagekit.Request) ([]packagekit.Resolution, error) {
+		lookups++
+		var answers []packagekit.Resolution
+		for _, r := range asked {
+			status := packagekit.Available
+			if miss && refreshes == 0 && r.Name == "fixture-native" {
+				status = packagekit.Missing
+			}
+			if refreshes > 0 && r.Name != "fixture-native" {
+				t.Errorf("looked up an already available package again: %s", r.Name)
+			}
+			answers = append(answers, packagekit.Resolution{Request: r, Status: status})
+		}
+		return answers, nil
+	}
+	for _, missing := range []bool{false, true} {
+		miss = missing
+		plan := outcomePlan(t, "", "", fixtureApp("Native"), fixtureApp("Tool"))
+		for _, id := range []string{"native", "tool"} {
+			if got := plan.row(id).Reason; got != "native_preview_required" {
+				t.Errorf("%s reason = %q, want native_preview_required", id, got)
+			}
+		}
+		if !missing && (refreshes != 0 || lookups != 1) {
+			t.Errorf("all packages found: %d refreshes and %d lookups, want zero and one", refreshes, lookups)
+		}
+	}
+	if refreshes != 1 || lookups != 3 {
+		t.Errorf("one package missed: %d refreshes and %d cumulative lookups, want one and three", refreshes, lookups)
+	}
+}
+
+// Without fresh lists a miss proves nothing, but the local package list knows what is installed.
+func TestUnconfirmedMissAsksTheLocalPackageList(t *testing.T) {
+	writeOutcomeCatalogue(t, statedFacts)
+	newComputer(t, "linux")
+	hostReleaseFn = func() (distro.Release, error) {
+		return distro.Release{ID: "fixture-os", Version: "1", Manager: distro.DNF}, nil
+	}
+	stubNativeRefresh(t, func(context.Context) error { return errors.New("not authorised") })
+	packagekitResolveFn = func(_ context.Context, asked []packagekit.Request) ([]packagekit.Resolution, error) {
+		return []packagekit.Resolution{{Request: asked[0], Status: packagekit.Missing}}, nil
+	}
+	file := writeTempManifest(t, `{"version":1,"name":"fixture","apps":[`+fixtureApp("Native")+`]}`)
+	for label, c := range map[string]struct {
+		host                 fakeHostPackages
+		planned, plan, check string
+	}{
+		"installed":     {fakeHostPackages{installed: map[string]bool{"fixture-native": true}}, "present", "", "pass host_provided"},
+		"not installed": {fakeHostPackages{}, "skipped", "native_unknown", "fail missing"},
+		"no answer":     {fakeHostPackages{installedErr: errors.New("no answer")}, "skipped", "native_unknown", "skipped native_unknown"},
+	} {
+		t.Run(label, func(t *testing.T) {
+			c.host.manager = distro.DNF
+			newHostPackagesFn = func() hostPackages { return c.host }
+			a := runTargetPlan(t, PlanFlags{Manifest: file}).row("native")
+			if a.CurrentStatus != c.planned || a.Reason != c.plan {
+				t.Errorf("plan: %s %q, want %s %q", a.CurrentStatus, a.Reason, c.planned, c.plan)
+			}
+			raw, e := RunVerify(VerifyFlags{Manifest: file})
+			if e != nil {
+				t.Fatal(e)
+			}
+			if rows := raw.(*VerifyResult).Results; len(rows) != 1 || rows[0].Status+" "+rows[0].Reason != c.check {
+				t.Errorf("verify: %+v, want %s", rows, c.check)
+			}
+		})
+	}
+}
+
+// Only a refresh that ran out of time can still go on, so only then a few minutes can help.
+func TestUnconfirmedMissSaysWhetherTheListsMayStillLoad(t *testing.T) {
+	writeOutcomeCatalogue(t, statedFacts)
+	newComputer(t, "linux")
+	limit := nativeRefreshTimeout
+	t.Cleanup(func() { nativeRefreshTimeout = limit })
+	nativeRefreshTimeout = time.Millisecond
+	packagekitResolveFn = func(_ context.Context, asked []packagekit.Request) ([]packagekit.Resolution, error) {
+		return []packagekit.Resolution{{Request: asked[0], Status: packagekit.Missing}}, nil
+	}
+	for label, c := range map[string]struct {
+		refresh func(context.Context) error
+		loading bool
+	}{
+		"out of time": {func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }, true},
+		"refused":     {func(context.Context) error { return errors.New("not authorised") }, false},
+	} {
+		t.Run(label, func(t *testing.T) {
+			if !c.loading {
+				nativeRefreshTimeout = limit
+			}
+			stubNativeRefresh(t, c.refresh)
+			a := outcomePlan(t, "", "", fixtureApp("Native")).row("native")
+			if a.Reason != "native_unknown" {
+				t.Fatalf("reason %q, want native_unknown", a.Reason)
+			}
+			for _, text := range []string{a.Message, placed(a.Message, a.Reason, a.Mapping)} {
+				if !strings.Contains(text, "could not find out whether the package exists") || strings.Contains(text, "may still be loading") != c.loading {
+					t.Errorf("lists still loading = %t: %q", c.loading, text)
+				}
+			}
+		})
+	}
+}
+
+func TestNativePackageLookupDoesNotRetryFailedRefresh(t *testing.T) {
+	writeOutcomeCatalogue(t, statedFacts)
+	newComputer(t, "linux")
+	for label, failure := range map[string]error{
+		"refused": errors.New("not authorised"), "unsupported": packagekit.ErrUnsupported, "timed out": context.DeadlineExceeded,
+	} {
+		t.Run(label, func(t *testing.T) {
+			refreshes, lookups := 0, 0
+			stubNativeRefresh(t, func(context.Context) error {
+				refreshes++
+				return failure
+			})
+			packagekitResolveFn = func(_ context.Context, asked []packagekit.Request) ([]packagekit.Resolution, error) {
+				lookups++
+				return []packagekit.Resolution{{Request: asked[0], Status: packagekit.Missing}}, nil
+			}
+			for range 2 {
+				a := outcomePlan(t, "", "", fixtureApp("Native")).row("native")
+				if a.Reason != "native_unknown" || a.Mapping.Native.Status != "unknown" {
+					t.Errorf("reason = %s, native status = %s, want native_unknown and unknown", a.Reason, a.Mapping.Native.Status)
+				}
+			}
+			if refreshes != 1 || lookups != 2 {
+				t.Errorf("got %d refreshes and %d lookups, want one and two", refreshes, lookups)
 			}
 		})
 	}

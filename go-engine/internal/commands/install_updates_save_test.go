@@ -235,7 +235,7 @@ func TestInstallUpdates_TheSaveCannotBeWritten(t *testing.T) {
 		}
 		result, _, err := liveRun(t, InstallUpdatesFlags{}, app("winget", "Example.Paint", "3.1", "3.2"))
 		test.mend()
-		if err != nil || *result.Save != (RunSave{Status: "failed", Reason: test.reason}) || result.Apps[0].Status != "updated" || result.AlsoChanged == nil || len(result.AlsoChanged) > 0 {
+		if err != nil || !reflect.DeepEqual(*result.Save, RunSave{Status: "failed", Reason: test.reason}) || result.Apps[0].Status != "updated" || result.AlsoChanged == nil || len(result.AlsoChanged) > 0 {
 			t.Errorf("%s: %+v, save %+v, %v", test.reason, result, result.Save, err)
 		}
 		if saved := result.Apps[0].InSave; (saved == nil) != test.noInSave || saved != nil && *saved {

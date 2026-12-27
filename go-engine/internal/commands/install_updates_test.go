@@ -225,7 +225,7 @@ func TestInstallUpdates_WhatADryRunSaysOfOneApp(t *testing.T) {
 			if app.Newest != (test.row.Source == "flatpak") || app.CanRetry || app.Version != test.row.Version || app.Available != test.row.Available {
 				t.Errorf("row = %+v", app)
 			}
-			if wantSave := test.computer.save == ""; (result.Save != nil) != wantSave || wantSave && *result.Save != (RunSave{Status: "no_save"}) {
+			if wantSave := test.computer.save == ""; (result.Save != nil) != wantSave || wantSave && !reflect.DeepEqual(*result.Save, RunSave{Status: "no_save"}) {
 				t.Errorf("save = %+v", result.Save)
 			}
 		})

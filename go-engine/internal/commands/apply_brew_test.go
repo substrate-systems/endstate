@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -24,12 +25,13 @@ import (
 // ---------------------------------------------------------------------------
 
 type fakeBrewDriver struct {
-	installed    map[string]bool   // ref -> currently present
-	versions     map[string]string // ref -> version reported by DetectBatch
-	installErr   error             // returned by Install for every call (infra failure)
-	installFails map[string]bool   // ref -> Install reports StatusFailed
-	installCalls []string          // refs passed to Install, in order
-	detectCalls  int               // DetectBatch call count
+	installed    map[string]bool      // ref -> currently present
+	installedAt  map[string]time.Time // set by fixtures that observe Flatpak folder times
+	versions     map[string]string    // ref -> version reported by DetectBatch
+	installErr   error                // returned by Install for every call (infra failure)
+	installFails map[string]bool      // ref -> Install reports StatusFailed
+	installCalls []string             // refs passed to Install, in order
+	detectCalls  int                  // DetectBatch call count
 
 	// --- uninstall (rollback lane) ---
 	uninstallResults map[string]*driver.UninstallResult // ref -> outcome (default: uninstalled)
@@ -67,6 +69,9 @@ func (f *fakeBrewDriver) Install(ref string) (*driver.InstallResult, error) {
 		f.installed = map[string]bool{}
 	}
 	f.installed[ref] = true
+	if f.installedAt != nil {
+		f.installedAt[ref] = time.Now()
+	}
 	return &driver.InstallResult{Status: driver.StatusInstalled, Message: "Installed successfully"}, nil
 }
 
@@ -84,6 +89,7 @@ func (f *fakeBrewDriver) Uninstall(ref string) (*driver.UninstallResult, error) 
 	if f.installed != nil {
 		delete(f.installed, ref)
 	}
+	delete(f.installedAt, ref)
 	return &driver.UninstallResult{Status: driver.StatusUninstalled}, nil
 }
 

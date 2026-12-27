@@ -7,15 +7,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
-	"github.com/Artexis10/endstate/go-engine/internal/configvalidate"
-	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
+	"github.com/Artexis10/endstate/go-engine/internal/configvalidate"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
@@ -175,6 +177,83 @@ func TestLinuxCaptureMappedRestoreAndRevert(t *testing.T) {
 		t.Fatalf("failed mapping did not restore prior bytes: %q, %v", got, err)
 	}
 
+}
+
+func TestMappedDirectoryRefusesAValidSourceMemberOutsideTheTargetList(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux capture with a Darwin host seam")
+	}
+	const id = "apps.mapping"
+	const layout = `{
+	  "instanceDetectors":[{"id":"default","type":"path","glob":"${home}"}],
+	  "sets":[{"id":"assets","generations":[{"id":"g1","order":1,
+	    "capture":{"files":[{"source":"${home}/assets","dest":"assets","includeGlobs":%s}]},
+	    "restore":[{"type":"copy","source":"assets","target":"${home}/assets","backup":true}],
+	    "validate":[{"type":"directory-exists","path":"assets"}]
+	  }]}]
+	}`
+	const declaration = `{"moduleSchemaVersion":3,"id":"apps.mapping","displayName":"Example",
+	  "sensitivity":"low","platforms":{%s}}`
+	sourceVariant := fmt.Sprintf(`"linux":{"realization":"endstate-restore","matches":{},"config":%s}`,
+		fmt.Sprintf(layout, `["*.xml","*.txt"]`))
+	source, err := modules.ParseModuleJSON([]byte(fmt.Sprintf(declaration, sourceVariant)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceModule := modules.ProjectModuleForPlatform(source, "linux")
+	fingerprint := sourceModule.Config.Sets[0].Generations[0].Fingerprint
+	targetVariant := fmt.Sprintf(`"darwin":{"realization":"endstate-restore","matches":{},"config":%s,"mappings":[{
+	  "id":"linux-assets","from":{"platform":"linux","configSetId":"assets","generationId":"g1"},
+	  "to":{"platform":"darwin","configSetId":"assets","generationId":"g1"},
+	  "acceptsSourceFingerprints":[%q],"operations":[],"validate":[{"type":"directory-exists","path":"assets"}]
+	}]}`, fmt.Sprintf(layout, `["*.xml"]`), fingerprint)
+	module, err := modules.ParseModuleJSON([]byte(fmt.Sprintf(declaration, sourceVariant+","+targetVariant)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	putHome(t, home, map[string]string{
+		"assets/allowed.xml":            "<example/>",
+		"assets/nested/source-only.txt": "valid only on source",
+	})
+	planned := planCaptureConfig(map[string]*modules.Module{id: sourceModule}, nil, nil)
+	setup := writeTempManifest(t, `{"version":1,"name":"fixture","captureOs":"linux","apps":[]}`)
+	archive := filepath.Join(t.TempDir(), "source.endstate")
+	result, err := bundle.CreateCaptureBundle(bundle.CaptureBundleRequest{
+		ManifestPath: setup, OutputPath: archive, OS: "linux", Modules: planned.Modules, GenerationPlans: planned.GenerationPlans,
+	})
+	if err != nil || len(result.ConfigCaptures) != 1 || len(result.ConfigCaptures[0].PayloadManifest) != 2 {
+		t.Fatalf("capture did not keep both source-allowed files: %+v, %v", result, err)
+	}
+
+	catalog := map[string]*modules.Module{id: module}
+	target := (linuxHost{catalog: catalog}).use(t)
+	placeOnHostOS(t, "darwin")
+	loader, platform := loadConfigRestoreCatalogFn, captureGOOSFn
+	t.Cleanup(func() { loadConfigRestoreCatalogFn, captureGOOSFn = loader, platform })
+	captureGOOSFn = func() string { return "darwin" }
+	loadConfigRestoreCatalogFn = func(string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
+		return modules.FilterCatalogForPlatform(catalog, "darwin"), nil, nil
+	}
+	putHome(t, target, map[string]string{"assets/allowed.xml": "<before/>"})
+	before := readTree(t, target)
+	restored, failure := RunRestore(RestoreFlags{Manifest: archive, EnableRestore: true})
+	data, _ := restored.(*RestoreData)
+	if data == nil || data.ConfigResultFields == nil || len(data.ConfigResolutions) != 1 {
+		t.Fatalf("missing mapping outcome: %+v, %+v", restored, failure)
+	}
+	row := data.ConfigResolutions[0]
+	if row.MappingID != "linux-assets" || row.Reason == nil || *row.Reason != planner.ReasonStagingValidationFailed {
+		t.Fatalf("target did not reject the file outside its list: %+v", row)
+	}
+	if got := readTree(t, target); !maps.Equal(got, before) {
+		t.Fatalf("the rejected mapping changed target files: %v", got)
+	}
+	records, err := filepath.Glob(filepath.Join(os.Getenv("ENDSTATE_ROOT"), "state", "config-restore", "v1", "transactions", "*", "journal", "intent.json"))
+	if err != nil || len(records) != 0 {
+		t.Fatalf("the rejected mapping left an undo record: %v, %v", records, err)
+	}
 }
 
 func TestConfigCatalogSnapshotPinsRegistryValueSecrets(t *testing.T) {

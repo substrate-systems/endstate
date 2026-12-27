@@ -643,6 +643,7 @@ func (u slowUpdater) Update(_ context.Context, request driver.UpdateRequest) (dr
 
 // runWithAClosedOutput is the other process.
 func runWithAClosedOutput(folder, from string) {
+	SurviveClosedOutput()
 	hostOSFn = func() string { return "windows" }
 	readARPInventoryFn = func() []arp.Entry { return nil }
 	keptSavesFn = func() *saves.Store { return saves.New(filepath.Join(folder, "saves")) }

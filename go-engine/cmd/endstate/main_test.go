@@ -41,6 +41,10 @@ func TestHostedAuthorityEnvironmentIsClearedForTests(t *testing.T) {
 }
 
 func TestMain(m *testing.M) {
+	if os.Getenv(playsEndstate) != "" { // this process is endstate for a test
+		os.Args = []string{"endstate", "version"}
+		main()
+	}
 	// Validation mode deliberately guards ambient hosted workspaces. Unit tests
 	// create their own disposable authority, so inherited runner workspaces are
 	// foreign host state rather than part of the fixture contract.
@@ -49,6 +53,26 @@ func TestMain(m *testing.M) {
 	// A state root that the caller names would come before the one of a test.
 	_ = os.Unsetenv("ENDSTATE_STATE_ROOT")
 	os.Exit(runWithOwnHome(m))
+}
+
+const playsEndstate = "ENDSTATE_TEST_PLAYS_ENDSTATE"
+
+// The first write to an output that nobody reads any more would end the process on Linux and macOS,
+// in the middle of whatever a command does. The tests of the commands show what they then do; only
+// main switches this on for all of them.
+func TestAClosedOutputDoesNotEndTheProcess(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = read.Close()
+	defer write.Close()
+	command := exec.Command(os.Args[0], "-test.run=^$")
+	command.Env = append(os.Environ(), playsEndstate+"=1")
+	command.Stdout = write
+	if err := command.Run(); err != nil {
+		t.Errorf("endstate version | (nobody) = %v", err)
+	}
 }
 
 // runWithOwnHome keeps every command of these tests away from the home folder of the
@@ -1221,6 +1245,34 @@ func TestCaptureOffersExclude(t *testing.T) {
 	for _, args := range [][]string{{"capture", "--exclude"}, {"capture", "--exclude", ""}, {"capture", "--exclude", " "}, {"capture", "--exclude", "--json"}, {"capture", "--exclude", "example-notes", "--exclude"}, {"capture", "--exclude="}, {"capture", "--exclude= "}} {
 		if _, eerr := dispatch(parseArgs(args)); eerr == nil || eerr.Code != envelope.ErrManifestValidationError || !strings.Contains(eerr.Message, "--exclude") || len(captured) != 0 {
 			t.Errorf("%v: %+v, want MANIFEST_VALIDATION_ERROR and no capture", args, eerr)
+		}
+	}
+}
+
+func TestCaptureOffersWithoutKept(t *testing.T) {
+	orig := runCaptureFn
+	t.Cleanup(func() { runCaptureFn = orig })
+	var captured []commands.CaptureFlags
+	runCaptureFn = func(flags commands.CaptureFlags) (interface{}, *envelope.Error) {
+		captured = append(captured, flags)
+		return struct{}{}, nil
+	}
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags := data.(commands.CapabilitiesData).Commands["capture"].Flags
+	if !slices.Contains(flags, "--without-kept") || !strings.Contains(commandUsage("capture"), "--without-kept") {
+		t.Error("capture does not advertise --without-kept")
+	}
+	args := []string{"capture", "--without-kept", "apps.first", "--without-kept=apps.second", "--json"}
+	if _, err := dispatch(parseArgs(args)); err != nil || len(captured) != 1 || captured[0].WithoutKept != "apps.first,apps.second" {
+		t.Fatalf("capture flags = %+v, %v", captured, err)
+	}
+	captured = nil
+	for _, args := range [][]string{{"capture", "--without-kept"}, {"capture", "--without-kept= "}, {"capture", "--without-kept", "--json"}} {
+		if _, err := dispatch(parseArgs(args)); err == nil || err.Code != envelope.ErrManifestValidationError || len(captured) != 0 {
+			t.Errorf("%v: capture ran or returned the wrong error: %+v", args, err)
 		}
 	}
 }

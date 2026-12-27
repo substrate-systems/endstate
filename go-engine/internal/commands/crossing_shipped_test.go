@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -26,13 +27,18 @@ import (
 // configs/<app>/. A folder ends with a separator, and the name follows it.
 var shippedCrossings = []struct{ app, names, windows, linux string }{
 	{"alacritty", "alacritty.toml themes/", `%APPDATA%\alacritty\`, "settings/alacritty/"},
+	{"antigravity-ide", "settings.json keybindings.json snippets/ tasks.json", `%APPDATA%\Antigravity IDE\User\`, "settings/Antigravity IDE/User/"},
 	{"arduino-ide", "keymaps.json", `%USERPROFILE%\.arduinoIDE\`, ".arduinoIDE/"},
 	{"bat", "config themes/ syntaxes/", `%APPDATA%\bat\`, "settings/bat/"},
+	{"bitwig-studio", "Controller Scripts/", `%USERPROFILE%\Documents\Bitwig Studio\Controller Scripts`, "Bitwig Studio/Controller Scripts"},
 	{"calibre", "shortcuts", `%APPDATA%\calibre\`, ".var/app/com.calibre_ebook.calibre/config/calibre/"},
 	{"cherrytree", "styles/", `%LOCALAPPDATA%\cherrytree\`, ".var/app/net.giuspen.cherrytree/config/cherrytree/"},
+	{"claude-code", "CLAUDE.md commands/ keybindings.json rules/ agents/ skills/ output-styles/", `%USERPROFILE%\.claude\`, ".claude/"},
 	{"copyq", "themes/", `%APPDATA%\copyq\`, ".var/app/com.github.hluk.copyq/config/copyq/"},
 	{"cursor", "settings.json keybindings.json snippets/", `%APPDATA%\Cursor\User\`, "settings/Cursor/User/"},
 	{"darktable", "shortcutsrc user.css luarc lua/", `%LOCALAPPDATA%\darktable\`, ".var/app/org.darktable.Darktable/config/darktable/"},
+	{"dbeaver", "global-settings.ini", `%APPDATA%\DBeaverData\settings\`, ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/settings/"},
+	{"dbeaver", "Scripts/", `%APPDATA%\DBeaverData\workspace6\General\`, ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/General/"},
 	{"dolphin-emulator", "documents-GameSettings", `%USERPROFILE%\Documents\Dolphin Emulator\GameSettings`, ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GameSettings"},
 	{"dolphin-emulator", "documents-Styles", `%USERPROFILE%\Documents\Dolphin Emulator\Styles`, ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Styles"},
 	{"dolphin-emulator", "documents-Themes", `%USERPROFILE%\Documents\Dolphin Emulator\Themes`, ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Themes"},
@@ -43,7 +49,12 @@ var shippedCrossings = []struct{ app, names, windows, linux string }{
 	{"gajim", "shortcuts.json theme/", `%APPDATA%\Gajim\`, ".var/app/org.gajim.Gajim/config/gajim/"},
 	{"github-cli", "config.yml", `%APPDATA%\GitHub CLI\`, "settings/gh/"},
 	{"godot", "text_editor_themes/ script_templates/ feature_profiles/", `%APPDATA%\Godot\`, ".var/app/org.godotengine.Godot/config/godot/"},
+	{"google-antigravity", "GEMINI.md AGENTS.md", `%USERPROFILE%\.gemini\`, ".gemini/"},
+	{"google-antigravity", "rules/ agents/ skills/", `%USERPROFILE%\.gemini\config\`, ".gemini/config/"},
+	{"google-antigravity", "config-GEMINI.md", `%USERPROFILE%\.gemini\config\GEMINI.md`, ".gemini/config/GEMINI.md"},
+	{"google-antigravity", "config-AGENTS.md", `%USERPROFILE%\.gemini\config\AGENTS.md`, ".gemini/config/AGENTS.md"},
 	{"handbrake", "presets.json", `%APPDATA%\HandBrake\`, ".var/app/fr.handbrake.ghb/config/ghb/"},
+	{"heidisql", "Snippets/", `%USERPROFILE%\Documents\HeidiSQL\Snippets`, "settings/heidisql/Snippets"},
 	{"helix", "config.toml languages.toml themes/", `%APPDATA%\helix\`, "settings/helix/"},
 	{"inkscape", "keys/ templates/", `%APPDATA%\inkscape\`, ".var/app/org.inkscape.Inkscape/config/inkscape/"},
 	{"joplin", "keymap-desktop.json userstyle.css userchrome.css plugins/", `%USERPROFILE%\.config\joplin-desktop\`, ".config/joplin-desktop/"},
@@ -52,14 +63,21 @@ var shippedCrossings = []struct{ app, names, windows, linux string }{
 	{"krita", "kritashortcutsrc", `%LOCALAPPDATA%\`, ".var/app/org.kde.krita/config/"},
 	{"krita", "paintoppresets/ brushes/ preset_icons/ gradients/ palettes/ patterns/ gamutmasks/ symbols/ asl/ layerstyles/ css_styles/ seexpr_scripts/ workspaces/ tasksets/ input/ shortcuts/ color-schemes/ templates/ tags/", `%APPDATA%\krita\`, ".var/app/org.kde.krita/data/krita/"},
 	{"lazydocker", "config.yml", `%APPDATA%\lazydocker\`, "settings/lazydocker/"},
+	{"lapce", "keymaps.toml", `%APPDATA%\lapce\Lapce-Stable\config\`, ".var/app/dev.lapce.lapce/config/lapce-stable/"},
+	{"lapce", "themes/", `%LOCALAPPDATA%\lapce\Lapce-Stable\data\`, ".var/app/dev.lapce.lapce/data/lapce-stable/"},
 	{"lazygit", "config-legacy.yml", `%APPDATA%\jesseduffield\lazygit\config.yml`, "settings/lazygit/config.yml"},
+	{"libreoffice", "autocorr/ autotext/ basic/ template/ wordbook/ Scripts/", `%APPDATA%\LibreOffice\4\user\`, ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/"},
+	{"libreoffice", "soffice.cfg/ standard.soc standard.soe standard.sod standard.soh standard.sog standard.sob standard.sop", `%APPDATA%\LibreOffice\4\user\config\`, ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/"},
 	{"marktext", "keybindings.json", `%APPDATA%\marktext\`, ".var/app/com.github.marktext.marktext/config/marktext/"},
 	{"mixxx", "effects.xml Custom.kbd.cfg controllers/", `%LOCALAPPDATA%\Mixxx\`, ".var/app/org.mixxx.Mixxx/.mixxx/"},
 	{"mongodb-compass", "FavoriteQueries/ SavedPipelines/", `%APPDATA%\MongoDB Compass\`, ".var/app/com.mongodb.Compass/config/MongoDB Compass/"},
+	{"mpv", "input.conf script-opts/ scripts/ shaders/", `%APPDATA%\mpv\`, ".var/app/io.mpv.Mpv/config/mpv/"},
 	{"neovim", "init.lua filetype.lua lua/ lsp/ queries/", `%LOCALAPPDATA%\nvim\`, "settings/nvim/"},
+	{"nextcloud", "sync-exclude.lst", `%APPDATA%\Nextcloud\`, ".var/app/com.nextcloud.desktopclient.nextcloud/config/Nextcloud/"},
 	{"nushell", "config.nu env.nu login.nu autoload/", `%APPDATA%\nushell\`, "settings/nushell/"},
 	{"openscad", "libraries/", `%USERPROFILE%\Documents\OpenSCAD\`, ".local/share/OpenSCAD/"},
 	{"openscad", "templates/ color-schemes/", `%LOCALAPPDATA%\OpenSCAD\`, ".var/app/org.openscad.OpenSCAD/config/OpenSCAD/"},
+	{"pcsx2", "gamesettings/ cheats/ patches/", `%USERPROFILE%\Documents\PCSX2\`, ".var/app/net.pcsx2.PCSX2/config/PCSX2/"},
 	{"powershell-profile", "PS7_Microsoft.PowerShell_profile.ps1", `%USERPROFILE%\Documents\PowerShell\Microsoft.PowerShell_profile.ps1`, "settings/powershell/Microsoft.PowerShell_profile.ps1"},
 	{"powershell-profile", "PS7_profile.ps1", `%USERPROFILE%\Documents\PowerShell\profile.ps1`, "settings/powershell/profile.ps1"},
 	{"rawtherapee", "camconst.json profiles/", `%LOCALAPPDATA%\RawTherapee\`, ".var/app/com.rawtherapee.RawTherapee/config/RawTherapee/"},
@@ -83,8 +101,8 @@ var shippedCrossings = []struct{ app, names, windows, linux string }{
 }
 
 // fileIn gives a name that the module saves from its folder.
-func fileIn(folder string) string {
-	return cmp.Or(map[string]string{"autoload/": "one.nu", "controllers/": "one.js", "libraries/": "one.scad", "lsp/": "one.lua", "lua/": "one.lua", "plugins/": "one.jpl", "queries/": "one.scm", "script_templates/": "one.gd", "seexpr_scripts/": "one.kse", "user-lisp/": "one.el"}[folder], "one")
+func fileIn(app, folder string) string {
+	return cmp.Or(map[string]string{"bitwig-studio/Controller Scripts/": "one.js", "claude-code/commands/": "one.md", "claude-code/output-styles/": "one.md", "dbeaver/Scripts/": "one.sql", "heidisql/Snippets/": "one.sql", "mpv/script-opts/": "osc.conf", "mpv/scripts/": "one.lua", "mpv/scripts-windows/": "one.dll", "mpv/shaders/": "one.glsl"}[app+"/"+folder], map[string]string{"Scripts/": "one.py", "agents/": "one.md", "autoload/": "one.nu", "basic/": "one.xba", "controllers/": "one.js", "libraries/": "one.scad", "lsp/": "one.lua", "lua/": "one.lua", "plugins/": "one.jpl", "queries/": "one.scm", "rules/": "one.md", "script_templates/": "one.gd", "seexpr_scripts/": "one.kse", "skills/": "one.md", "user-lisp/": "one.el"}[folder], "one")
 }
 
 // These have a place on Windows only, or another file comes to their place.
@@ -120,12 +138,17 @@ var shippedStaying = []struct{ app, name, windows string }{
 	{"krita", "kritadisplayrc", `%LOCALAPPDATA%\`},
 	{"krita", "sessions/", `%APPDATA%\krita\`},
 	{"krita", "windowlayouts/", `%APPDATA%\krita\`},
+	{"lapce", "settings.toml", `%APPDATA%\lapce\Lapce-Stable\config\`},
 	{"lazygit", "config-localappdata.yml", `%LOCALAPPDATA%\lazygit\config.yml`},
 	{"lazygit", "config-appdata.yml", `%APPDATA%\lazygit\config.yml`},
+	{"libreoffice", "gallery/", `%APPDATA%\LibreOffice\4\user\`},
 	{"marktext", "preferences.json", `%APPDATA%\marktext\`},
 	{"marktext", "themes/", `%APPDATA%\marktext\`},
 	{"mixxx", "soundconfig.xml", `%LOCALAPPDATA%\Mixxx\`},
 	{"mixxx", "samplers.xml", `%LOCALAPPDATA%\Mixxx\`},
+	{"mpv", "mpv.conf", `%APPDATA%\mpv\`},
+	{"mpv", "mpv.net-input.conf", `%APPDATA%\mpv.net\input.conf`},
+	{"mpv", "scripts-windows/", `%APPDATA%\mpv\scripts`},
 	{"neovim", "init.vim", `%LOCALAPPDATA%\nvim\`},
 	{"neovim", "ginit.vim", `%LOCALAPPDATA%\nvim\`},
 	{"neovim", "after/", `%LOCALAPPDATA%\nvim\`},
@@ -138,6 +161,8 @@ var shippedStaying = []struct{ app, name, windows string }{
 	{"neovim", "snippets/", `%LOCALAPPDATA%\nvim\`},
 	{"neovim", "spell/", `%LOCALAPPDATA%\nvim\`},
 	{"neovim", "syntax/", `%LOCALAPPDATA%\nvim\`},
+	{"pcsx2", "inputprofiles/", `%USERPROFILE%\Documents\PCSX2\`},
+	{"pcsx2", "custom_properties.ini", `%USERPROFILE%\Documents\PCSX2\inis\`},
 	{"powershell-profile", "PS5_Microsoft.PowerShell_profile.ps1", `%USERPROFILE%\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`},
 	{"powershell-profile", "PS5_profile.ps1", `%USERPROFILE%\Documents\WindowsPowerShell\profile.ps1`},
 	{"rawtherapee", "options", `%LOCALAPPDATA%\RawTherapee\`},
@@ -152,6 +177,11 @@ var shippedStaying = []struct{ app, name, windows string }{
 // else as a package of Nix.
 func linuxWith(t *testing.T, catalog map[string]*modules.Module, apps ...string) (home string) {
 	t.Helper()
+	return linuxWithPackages(t, catalog, distro.Release{ID: "ubuntu", Version: "26.04", Manager: distro.APT}, apps...)
+}
+
+func linuxWithPackages(t *testing.T, catalog map[string]*modules.Module, osRelease distro.Release, apps ...string) string {
+	t.Helper()
 	flatpaks, packages, present := map[string]bool{}, map[string]bool{}, []string{}
 	for _, app := range apps {
 		linux := catalog["apps."+app].Platforms[modules.PlatformLinux]
@@ -159,13 +189,13 @@ func linuxWith(t *testing.T, catalog map[string]*modules.Module, apps ...string)
 			flatpaks[linux.Install.Ref] = true
 		} else if linux.Install.Driver == "packagekit" {
 			packages[linux.Install.Ref] = true
-		} else if apt := linux.Equivalents[string(distro.APT)]; len(apt) > 0 {
-			packages[apt[0]] = true
+		} else if names := linux.Equivalents[string(osRelease.Manager)]; len(names) > 0 {
+			packages[names[0]] = true
 		} else {
 			present = append(present, app)
 		}
 	}
-	home = linuxHost{catalog: catalog, present: present}.use(t)
+	home := linuxHost{catalog: catalog, present: present}.use(t)
 	native, err := os.ReadFile(filepath.Join("..", "..", "..", "catalog", "native-packages.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -174,18 +204,21 @@ func linuxWith(t *testing.T, catalog map[string]*modules.Module, apps ...string)
 	release, resolve := hostReleaseFn, packagekitResolveFn
 	t.Cleanup(func() { hostReleaseFn, packagekitResolveFn = release, resolve })
 	hostReleaseFn = func() (distro.Release, error) {
-		return distro.Release{ID: "ubuntu", Version: "26.04", Manager: distro.APT}, nil
+		return osRelease, nil
 	}
 	packagekitResolveFn = func(context.Context, []packagekit.Request) ([]packagekit.Resolution, error) {
 		return nil, packagekit.ErrUnavailable // so the answer of the package manager counts
 	}
-	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: flatpaks}, nil }, fakeHostPackages{manager: distro.APT, installed: packages})
+	installedAt := map[string]time.Time{} // of every driver that a run makes
+	withLinuxLanes(t, func() (driver.Driver, error) {
+		return &fakeBrewDriver{installed: flatpaks, installedAt: installedAt}, nil
+	}, fakeHostPackages{manager: osRelease.Manager, installed: packages})
 	return home
 }
 
 // The folders below a crossing one whose files exist to hold a key or a typed address. The whole
 // folder stays.
-var shippedKeyFolders = []string{"kdenlive/data/resourceproviders", "shotcut/presets/NetworkProducerWidget"}
+var shippedKeyFolders = []string{"kdenlive/data/resourceproviders", "mpv/scripts/sponsorblock_shared", "shotcut/presets/NetworkProducerWidget"}
 
 // A folder that crosses brings what the app keeps there, and nothing that its module leaves out
 // for a login. An app reads a file of such a folder by any name, so the rule names the whole
@@ -232,7 +265,7 @@ func TestAShippedFolderLeavesOutWhatHoldsALogin(t *testing.T) {
 		}
 	}
 	slices.Sort(found)
-	if want := []string{"kdenlive resourceproviders", "shotcut networkproducerwidget"}; !slices.Equal(found, want) {
+	if want := []string{"kdenlive resourceproviders", "mpv sponsorblock_shared", "shotcut networkproducerwidget"}; !slices.Equal(found, want) {
 		t.Errorf("folders that hold a login: %v, want %v", found, want)
 	}
 }
@@ -256,7 +289,7 @@ func TestTheShippedModulesBringTheirFilesToLinux(t *testing.T) {
 		entries = append(entries, string(entry))
 		file := inside
 		if strings.HasSuffix(name, "/") {
-			file += "/" + fileIn(name)
+			file += "/" + fileIn(app, name)
 		}
 		saved[file] = "saved " + file
 		return file
@@ -272,7 +305,7 @@ func TestTheShippedModulesBringTheirFilesToLinux(t *testing.T) {
 				place += strings.TrimSuffix(name, "/")
 			}
 			if strings.HasSuffix(name, "/") {
-				place += "/" + fileIn(name)
+				place += "/" + fileIn(row.app, name)
 			}
 			want[place] = saved[file]
 			names[row.app]++
@@ -282,6 +315,9 @@ func TestTheShippedModulesBringTheirFilesToLinux(t *testing.T) {
 		add(row.app, row.name, row.windows)
 		stays = append(stays, "configs/"+row.app+"/"+strings.TrimSuffix(row.name, "/"))
 	}
+	// The files of LibreOffice wait for its first start.
+	const startedOffice = ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/" + optionsOfLibreOffice
+	want[startedOffice] = optionsAfterFirstStart
 	// No entry reads these lists.
 	for _, inside := range []string{"cursor/extensions.json", "vscode/extensions.json", "vscodium/extensions.json"} {
 		saved["configs/"+inside] = "saved"
@@ -295,12 +331,15 @@ func TestTheShippedModulesBringTheirFilesToLinux(t *testing.T) {
 		stays = append(stays, "configs/"+folder)
 	}
 	// Of a folder with a list of file types only these come.
-	for folder, listed := range map[string]string{"joplin/plugins": "one.jpl", "krita/seexpr_scripts": "one.kse"} {
+	for folder, listed := range map[string]string{"bitwig-studio/Controller Scripts": "one.js", "claude-code/agents": "one.md", "claude-code/commands": "one.md", "claude-code/rules": "one.md", "claude-code/skills": "one.md", "dbeaver/Scripts": "one.sql", "google-antigravity/agents": "one.md", "google-antigravity/rules": "one.md", "google-antigravity/skills": "one.md", "heidisql/Snippets": "one.sql", "joplin/plugins": "one.jpl", "krita/seexpr_scripts": "one.kse", "libreoffice/basic": "one.xba", "libreoffice/Scripts": "one.py"} {
 		for _, name := range []string{"own", "own.json", listed + ".bak", listed + "~", "deeper/own.json"} {
 			saved["configs/"+folder+"/"+name] = "stray"
 			stays = append(stays, "configs/"+folder+"/"+strings.TrimSuffix(name, "/own.json"))
 		}
 	}
+	// A save made before the split can have DLLs beside Lua and JavaScript files.
+	saved["configs/mpv/scripts/legacy.dll"] = "Windows plug-in"
+	stays = append(stays, "configs/mpv/scripts/legacy.dll")
 	slices.Sort(stays)
 	for app, count := range names {
 		declared := map[string]bool{} // two folders of Windows can have one place
@@ -319,11 +358,16 @@ func TestTheShippedModulesBringTheirFilesToLinux(t *testing.T) {
 	for name, source := range map[string]string{"a save from Windows": `,"captureOs":"windows"`, "a save that names no system": ""} {
 		t.Run(name, func(t *testing.T) {
 			home := linuxWith(t, catalog, slices.Collect(maps.Keys(names))...)
-			// The Flatpaks of CopyQ and Wireshark and the package of Espanso do less than the programs for Windows, so they need an approval.
-			choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{"winget:`+catalog["apps.copyq"].Matches.Winget[0]+`":{"allowLossy":true},"winget:`+catalog["apps.espanso"].Matches.Winget[0]+`":{"allowLossy":true},"winget:`+catalog["apps.wireshark"].Matches.Winget[0]+`":{"allowLossy":true}}}`)
+			// Lossy Linux counterparts need approval, including mpv when the save can name mpv.net.
+			// Claude Code and both programs of Antigravity come from Nix and are not free software.
+			var approvals []string
+			for app, approval := range map[string]string{"copyq": "allowLossy", "espanso": "allowLossy", "mpv": "allowLossy", "wireshark": "allowLossy", "antigravity-ide": "allowUnfree", "google-antigravity": "allowUnfree", "claude-code": "allowUnfree"} {
+				approvals = append(approvals, `"winget:`+catalog["apps."+app].Matches.Winget[0]+`":{"`+approval+`":true}`)
+			}
+			choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{`+strings.Join(approvals, ",")+`}}`)
 			file := writeTempManifest(t, `{"version":1,"name":"shipped"`+source+`,"apps":[`+strings.Join(apps, ",")+`],"restore":[`+strings.Join(entries, ",")+`]}`)
 			putHome(t, filepath.Dir(file), saved)
-			putHome(t, home, map[string]string{"settings/bat/config": "own"})
+			putHome(t, home, map[string]string{"settings/bat/config": "own", startedOffice: want[startedOffice]})
 			before := readTree(t, home)
 
 			run := func() *ApplyResult {
@@ -375,6 +419,30 @@ func TestTheShippedModulesBringTheirFilesToLinux(t *testing.T) {
 				t.Errorf("revert left %v", slices.Sorted(maps.Keys(after)))
 			}
 		})
+	}
+}
+
+// An installed distribution copy of mpv uses its own XDG config.
+func TestMpvCrossingUsesTheInstalledDistributionCopy(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := linuxWith(t, catalog)
+	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{}, nil }, fakeHostPackages{
+		manager: distro.APT, installed: map[string]bool{"mpv": true},
+	})
+	setup := writeTempManifest(t, `{"version":1,"name":"fixture","captureOs":"windows","apps":[{"id":"mpv","refs":{"windows":"mpv-player.mpv-CI.MSVC"}}],"restore":[{"type":"copy","source":"./configs/mpv/input.conf","target":"%APPDATA%\\mpv\\input.conf","backup":true,"fromModule":"apps.mpv"}]}`)
+	choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{"winget:mpv-player.mpv-CI.MSVC":{"allowLossy":true}}}`)
+	const binding = "b cycle pause\n"
+	putHome(t, filepath.Dir(setup), map[string]string{"configs/mpv/input.conf": binding})
+
+	result, failure := RunApply(ApplyFlags{Manifest: setup, Choices: choices, EnableRestore: true})
+	if failure != nil {
+		t.Fatalf("apply: %+v", failure)
+	}
+	if got := readTree(t, home); !maps.Equal(got, map[string]string{"settings/mpv/input.conf": binding}) {
+		t.Fatalf("distribution settings: %v; apply: %+v", got, result)
 	}
 }
 
