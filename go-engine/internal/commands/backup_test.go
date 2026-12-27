@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +28,10 @@ import (
 // server. Subset of the auth-package fixture, replicated here so the
 // commands tests stay independent.
 func fakeBackend(t *testing.T) *httptest.Server {
+	return fakeBackendWithAccountFields(t, nil)
+}
+
+func fakeBackendWithAccountFields(t *testing.T, accountFields map[string]any) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
@@ -82,7 +87,7 @@ func fakeBackend(t *testing.T) *httptest.Server {
 	})
 	mux.HandleFunc("/api/account/me", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Endstate-API-Version", "2.0")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		account := map[string]any{
 			"userId":             "user-1",
 			"email":              "user@example.com",
 			"subscriptionStatus": "active",
@@ -91,7 +96,9 @@ func fakeBackend(t *testing.T) *httptest.Server {
 			"quotaUsedBytes":     272500,
 			"quotaTotalBytes":    1073741824,
 			"versionCount":       3,
-		})
+		}
+		maps.Copy(account, accountFields)
+		_ = json.NewEncoder(w).Encode(account)
 	})
 	mux.HandleFunc("/api/billing/checkout", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Endstate-API-Version", "2.0")
@@ -199,6 +206,43 @@ func TestBackupStatus_SignedIn(t *testing.T) {
 	}
 	if res.VersionCount != 3 {
 		t.Errorf("versionCount = %d, want 3", res.VersionCount)
+	}
+}
+
+func TestBackupStatus_ReportsPaymentGraceDeadline(t *testing.T) {
+	const graceDeadline = "2030-04-15T12:00:00Z"
+	srv := fakeBackendWithAccountFields(t, map[string]any{
+		"subscriptionStatus": "grace",
+		"gracePeriodEndsAt":  graceDeadline,
+		"retentionEndsAt":    "2030-05-15T12:00:00Z",
+	})
+	kc := keychain.NewMemory()
+	if err := kc.Store(keychain.AccountForUser("user-1"), []byte("refresh-1")); err != nil {
+		t.Fatal(err)
+	}
+	stack := stackForBackend(srv, kc)
+	if err := stack.Auth.Session().Hydrate("user-1"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(commands.ReplaceBackupStackFactoryForTest(func() *backup.Stack { return stack }))
+
+	data, envErr := commands.RunBackup(commands.BackupFlags{Subcommand: "status"})
+	if envErr != nil {
+		t.Fatalf("status in payment grace: %+v", envErr)
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var status struct {
+		SubscriptionStatus string `json:"subscriptionStatus"`
+		GraceEndsAt        string `json:"graceEndsAt"`
+	}
+	if err := json.Unmarshal(raw, &status); err != nil {
+		t.Fatal(err)
+	}
+	if status.SubscriptionStatus != "grace" || status.GraceEndsAt != graceDeadline {
+		t.Errorf("backup status = %+v, want grace with payment deadline %q", status, graceDeadline)
 	}
 }
 
