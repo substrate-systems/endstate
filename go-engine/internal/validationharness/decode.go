@@ -125,7 +125,8 @@ func decodeEnvelope(stdout []byte, command, moduleID, scenarioID string, forbidd
 			}
 		}
 		for _, item := range nested.RestoreItems {
-			if item.Status != "restored" && item.Status != "skipped_up_to_date" {
+			// The checks of the scenario know which file the save does not have.
+			if !oneOf(item.Status, "restored", "skipped_up_to_date", "skipped_missing_source") {
 				return decodedEnvelope{}, fail(CodeEnvelopeContract, command, "restoreItems", "restore item failed or has an unknown terminal status")
 			}
 		}
@@ -493,13 +494,13 @@ func validateConfigResolutionEventVocabulary(event map[string]any) *Failure {
 
 func validateRestoreItemEventVocabulary(event map[string]any) *Failure {
 	status := event["status"].(string)
-	if !oneOf(status, "restoring", "restored", "skipped_up_to_date") {
+	if !oneOf(status, "restoring", "restored", "skipped_up_to_date", "skipped_missing_source") {
 		return fail(CodeEventContract, "events", "restore-item.status", "restore item status is outside the passing closed vocabulary")
 	}
 	reason := event["reason"]
-	if status == "skipped_up_to_date" {
-		if reason != "already_up_to_date" {
-			return fail(CodeEventContract, "events", "restore-item.reason", "up-to-date restore item lacks its exact reason")
+	if want := map[string]string{"skipped_up_to_date": "already_up_to_date", "skipped_missing_source": "source_missing"}[status]; want != "" {
+		if reason != want {
+			return fail(CodeEventContract, "events", "restore-item.reason", "skipped restore item lacks its exact reason")
 		}
 	} else if reason != nil {
 		return fail(CodeEventContract, "events", "restore-item.reason", "restoring or restored item has an unexpected reason")

@@ -867,6 +867,17 @@ func TestAWithheldFileHasNoPartInTheSave(t *testing.T) {
 	if err := os.WriteFile(plan.Withheld[0].Resolved, []byte(plan.Withheld[0].Captured), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	type row struct{ target, status string }
+	own, foreign := row{plan.Targets[0].Authored, "restored"}, row{strings.ToUpper(plan.Withheld[0].Authored), "skipped"}
+	for _, test := range []struct {
+		rows []row
+		want bool
+	}{{[]row{own, foreign}, true}, {[]row{own}, false}, {[]row{own, foreign, foreign}, true}, {[]row{own, {foreign.target, "restored"}}, false}} {
+		rest, exact := withoutWithheld(plan, test.rows, func(r row) string { return r.target }, func(r row) bool { return r.status == "skipped" })
+		if exact != test.want || exact && len(rest) != len(test.rows)-1 {
+			t.Errorf("rows %v: %v, %v", test.rows, rest, exact)
+		}
+	}
 	if plan.CompareRestored() == nil {
 		t.Error("a restore that wrote the withheld file was accepted")
 	}

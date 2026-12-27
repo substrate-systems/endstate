@@ -382,17 +382,24 @@ func exactOptionalString(value *string, expected string) bool {
 	return value != nil && *value == expected
 }
 
+type revertedTarget struct {
+	TargetPath string `json:"targetPath"`
+	Action     string `json:"action"`
+	BackupUsed string `json:"backupUsed"`
+}
+
 func validateRevertEvidence(raw []byte, runtime *scenarioRuntime, binding rebuildEvidenceBinding) *Failure {
 	var data struct {
-		JournalUsed string `json:"journalUsed"`
-		Results     []struct {
-			TargetPath string `json:"targetPath"`
-			Action     string `json:"action"`
-			BackupUsed string `json:"backupUsed"`
-		} `json:"results"`
+		JournalUsed string           `json:"journalUsed"`
+		Results     []revertedTarget `json:"results"`
 	}
 	if runtime == nil || runtime.Plan == nil || json.Unmarshal(raw, &data) != nil || strings.TrimSpace(data.JournalUsed) == "" ||
-		data.JournalUsed != binding.Journal || len(data.Results) != runtime.Plan.OperationCount() || len(binding.BackupsByTarget) != runtime.Plan.OperationCount() {
+		data.JournalUsed != binding.Journal || len(binding.BackupsByTarget) != runtime.Plan.OperationCount() {
+		return fail(CodeEnvelopeContract, "revert", "data", "revert lacks an exact nonempty journal result")
+	}
+	results, exact := withoutWithheld(runtime.Plan, data.Results, func(result revertedTarget) string { return result.TargetPath },
+		func(result revertedTarget) bool { return result.Action == "skipped" && result.BackupUsed == "" })
+	if !exact || len(results) != runtime.Plan.OperationCount() {
 		return fail(CodeEnvelopeContract, "revert", "data", "revert lacks an exact nonempty journal result")
 	}
 	expected := make(map[string]struct{}, runtime.Plan.OperationCount())
@@ -402,7 +409,7 @@ func validateRevertEvidence(raw []byte, runtime *scenarioRuntime, binding rebuil
 	if len(expected) != runtime.Plan.OperationCount() {
 		return fail(CodeEnvelopeContract, "revert", "results", "fixture restore target identities are not unique")
 	}
-	for _, result := range data.Results {
+	for _, result := range results {
 		key := strings.ToLower(result.TargetPath)
 		if _, ok := expected[key]; !ok || result.Action != "reverted" || result.BackupUsed == "" || result.BackupUsed != binding.BackupsByTarget[key] {
 			return fail(CodeEnvelopeContract, "revert", "results", "revert action is not exact backup restoration for a fixture target")
