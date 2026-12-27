@@ -208,20 +208,18 @@ var windowsEnvVarPattern = regexp.MustCompile(`%([^%]+)%`)
 // the corresponding environment variable. Unknown variables are left as-is
 // (matching cmd.exe behaviour).
 func ExpandWindowsEnvVars(s string) string {
-	return expandWindowsEnvVarsWith(s, asIs, asIs)
+	return expandWindowsEnvVarsWith(s, os.LookupEnv, func(text string) string { return text })
 }
 
-func asIs(text string) string { return text }
-
-// expandWindowsEnvVarsWith puts value(v) for each variable with the value v, and between(t) for each
+// expandWindowsEnvVarsWith puts lookup(name) for each variable that lookup has, and between(t) for each
 // text t before, between and after these variables.
-func expandWindowsEnvVarsWith(s string, value, between func(string) string) string {
+func expandWindowsEnvVarsWith(s string, lookup func(name string) (string, bool), between func(string) string) string {
 	var expanded strings.Builder
 	done := 0
 	for _, at := range windowsEnvVarPattern.FindAllStringIndex(s, -1) {
-		if v, ok := os.LookupEnv(s[at[0]+1 : at[1]-1]); ok {
+		if value, ok := lookup(s[at[0]+1 : at[1]-1]); ok {
 			expanded.WriteString(between(s[done:at[0]]))
-			expanded.WriteString(value(v))
+			expanded.WriteString(value)
 			done = at[1]
 		}
 	}
@@ -232,16 +230,19 @@ func expandWindowsEnvVarsWith(s string, value, between func(string) string) stri
 // ExpandVariables replaces $VAR and ${VAR} in s, and on Windows %VAR% too. It reads s once: a value is
 // text, whatever it holds, so what it gives is not to be expanded again.
 func ExpandVariables(s string) string {
-	return expandVariablesFor(runtime.GOOS, s, asIs)
+	return expandVariablesFor(runtime.GOOS, s, os.LookupEnv)
 }
 
-// expandVariablesFor is ExpandVariables for the given OS, with value(v) for each value v.
-func expandVariablesFor(goos, s string, value func(string) string) string {
+// expandVariablesFor is ExpandVariables for the given OS, with the values of lookup.
+func expandVariablesFor(goos, s string, lookup func(name string) (string, bool)) string {
 	dollar := func(text string) string {
-		return Expand(text, func(name string) string { return value(os.Getenv(name)) })
+		return Expand(text, func(name string) string {
+			value, _ := lookup(name)
+			return value
+		})
 	}
 	if goos == "windows" {
-		return expandWindowsEnvVarsWith(s, value, dollar)
+		return expandWindowsEnvVarsWith(s, lookup, dollar)
 	}
 	return dollar(s)
 }
@@ -264,7 +265,10 @@ func ExpandPattern(pattern string) string {
 		}
 		return literal(root) + suffix
 	}
-	pattern = expandVariablesFor(runtime.GOOS, pattern, literal)
+	pattern = expandVariablesFor(runtime.GOOS, pattern, func(name string) (string, bool) {
+		value, found := os.LookupEnv(name)
+		return literal(value), found
+	})
 	if strings.HasPrefix(pattern, "~/") || strings.HasPrefix(pattern, `~\`) {
 		if home, err := os.UserHomeDir(); err == nil {
 			pattern = filepath.Join(literal(home), pattern[2:])
@@ -301,7 +305,7 @@ func ExpandPath(p string) string {
 // stops before it builds that text.
 func ExpandPathWithin(p string, limit int) (string, bool) {
 	values := valueLimit{limit}
-	expanded := expandVariablesFor(runtime.GOOS, p, values.take)
+	expanded := expandVariablesFor(runtime.GOOS, p, values.lookup)
 	if expanded == "~" || strings.HasPrefix(expanded, "~/") || strings.HasPrefix(expanded, `~\`) {
 		if home, err := os.UserHomeDir(); err == nil {
 			expanded = home + expanded[1:]
@@ -316,23 +320,29 @@ func ExpandPathWithin(p string, limit int) (string, bool) {
 // ExpandEnvWithin expands $VAR and ${VAR} in a text of at most limit bytes, as ExpandPathWithin is ExpandPath.
 func ExpandEnvWithin(text string, limit int) (string, bool) {
 	values := valueLimit{limit}
-	expanded := Expand(text, func(name string) string { return values.take(os.Getenv(name)) })
+	expanded := Expand(text, func(name string) string {
+		value, _ := values.lookup(name)
+		return value
+	})
 	if values.left < 0 || len(expanded) > limit {
 		return "", false
 	}
 	return expanded, true
 }
 
-// valueLimit gives values until they are more than left bytes, and nothing after that.
+// valueLimit gives the values of variables until they are more than left bytes, and nothing after that. It
+// does not ask for another value then, because Windows gives a new copy each time.
 type valueLimit struct{ left int }
 
-func (l *valueLimit) take(value string) string {
-	if len(value) > l.left {
-		l.left = -1
-		return ""
+func (l *valueLimit) lookup(name string) (string, bool) {
+	if l.left < 0 {
+		return "", false
 	}
-	l.left -= len(value)
-	return value
+	value, found := os.LookupEnv(name)
+	if l.left -= len(value); l.left < 0 {
+		return "", false
+	}
+	return value, found
 }
 
 // UserDir returns the folder for the few files that every run of one user must find:

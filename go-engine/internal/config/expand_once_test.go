@@ -34,7 +34,7 @@ func TestAValueIsNotExpandedAgain(t *testing.T) {
 		{"windows", `$%ENDSTATE_TEST_BC%`, `$wrong`},
 		{"windows", `%ENDSTATE_TEST_HALF%ENDSTATE_TEST_BC%`, `50%ENDSTATE_TEST_BC%`},
 	} {
-		if got := expandVariablesFor(test.goos, test.text, asIs); got != test.want {
+		if got := expandVariablesFor(test.goos, test.text, os.LookupEnv); got != test.want {
 			t.Errorf("%s: %q gives %q, want %q", test.goos, test.text, got, test.want)
 		}
 	}
@@ -53,7 +53,7 @@ func TestTextAroundVariablesStays(t *testing.T) {
 		{"windows", `%ENDSTATE_TEST_UNSET%ENDSTATE_TEST_A%`, `%ENDSTATE_TEST_UNSET%ENDSTATE_TEST_A%`},
 		{"linux", "a/~/b", "a/~/b"}, {"windows", `a\~\b`, `a\~\b`}, {"linux", "~alice/a", "~alice/a"},
 	} {
-		if got := expandVariablesFor(test.goos, test.text, asIs); got != test.want {
+		if got := expandVariablesFor(test.goos, test.text, os.LookupEnv); got != test.want {
 			t.Errorf("%s: %q gives %q, want %q", test.goos, test.text, got, test.want)
 		}
 	}
@@ -71,7 +71,7 @@ func TestTextAroundVariablesStays(t *testing.T) {
 		for goos, separator := range map[string]string{"linux": "/", "windows": `\`} {
 			path := strings.Join(text, separator)
 			want := Expand(expandEnvVarsFor(goos, path), value)
-			if got := expandVariablesFor(goos, path, asIs); got != want {
+			if got := expandVariablesFor(goos, path, os.LookupEnv); got != want {
 				t.Fatalf("%s: %q gives %q, want %q", goos, path, got, want)
 			}
 		}
@@ -89,7 +89,7 @@ func TestBothFormsOfVariablesCountForTheLimit(t *testing.T) {
 		} else {
 			text += "$ENDSTATE_TEST_A"
 		}
-		if got := expandVariablesFor(goos, text, values.take); values.left >= 0 || len(got) > 100 {
+		if got := expandVariablesFor(goos, text, values.lookup); values.left >= 0 || len(got) > 100 {
 			t.Errorf("%s: %d bytes with %d left", goos, len(got), values.left)
 		}
 	}
