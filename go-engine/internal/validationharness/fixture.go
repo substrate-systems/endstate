@@ -815,13 +815,20 @@ func (plan *FixturePlan) files() []FixtureTarget {
 }
 
 // sharesFolder reports that both entries read the same folder for other files, such as the scripts that go to every
-// system and the plug-ins of one. The fixture gives the folder the files of the first entry only.
+// system and the plug-ins of one. Each glob must name one file ending, so that no file is in both. The fixture gives
+// the folder the files of the first entry only.
 func (definition fixtureDefinition) sharesFolder(first fixtureDefinition) bool {
+	endings := map[string]bool{}
+	for _, glob := range first.Include {
+		endings[strings.ToLower(glob)] = true
+	}
 	return definition.Kind == fixtureKindDirectory && first.Kind == fixtureKindDirectory &&
 		strings.EqualFold(catalogPath(definition.Target), catalogPath(first.Target)) &&
 		len(definition.Include) > 0 && len(first.Include) > 0 &&
-		!slices.ContainsFunc(definition.Include, func(glob string) bool {
-			return slices.ContainsFunc(first.Include, func(other string) bool { return strings.EqualFold(glob, other) })
+		!slices.ContainsFunc(definition.Include, func(glob string) bool { return endings[strings.ToLower(glob)] }) &&
+		!slices.ContainsFunc(slices.Concat(definition.Include, first.Include), func(glob string) bool {
+			ending, simple := strings.CutPrefix(glob, "*.")
+			return !simple || ending == "" || strings.ContainsAny(ending, `*?[]{}/\.`)
 		})
 }
 

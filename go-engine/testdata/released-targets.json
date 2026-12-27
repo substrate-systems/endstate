@@ -519,9 +519,7 @@
     "apps.equalizer-apo": [
       {"on":["windows"],"type":"copy","target":"%ProgramFiles%\\EqualizerAPO\\config"},
       {"on":["windows"],"type":"registry-set","key":"HKCU\\Software\\EqualizerAPO\\Configuration Editor","valueName":"instantMode"},
-      {"on":["windows"],"type":"registry-set","key":"HKCU\\Software\\EqualizerAPO\\Configuration Editor","valueName":"language"},
-      {"on":["windows"],"type":"registry-set","key":"HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis","valueName":"resolution"},
-      {"on":["windows"],"type":"registry-set","key":"HKCU\\Software\\EqualizerAPO\\Configuration Editor\\analysis","valueName":"startFrom"}
+      {"on":["windows"],"type":"registry-set","key":"HKCU\\Software\\EqualizerAPO\\Configuration Editor","valueName":"language"}
     ],
     "apps.espanso": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\espanso\\config"},

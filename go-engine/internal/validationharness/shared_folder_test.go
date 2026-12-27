@@ -65,6 +65,7 @@ func TestTwoEntriesOfOneFolderShareItsFixture(t *testing.T) {
 	first.Kind, second.Kind = fixtureKindDirectory, fixtureKindDirectory
 	for name, globs := range map[string][2][]string{
 		"the same files": {{"*.lua"}, {"*.LUA"}}, "all files": {{"*.lua"}, nil},
+		"every name": {{"*.lua"}, {"*"}}, "one name": {{"*.lua"}, {"a.lua"}}, "a longer ending": {{"*.lua"}, {"*.x.lua"}}, "every folder": {{"**/*.lua"}, {"*.dll"}},
 	} {
 		first.Include, second.Include = globs[0], globs[1]
 		if second.sharesFolder(first) {
