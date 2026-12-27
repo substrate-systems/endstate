@@ -64,7 +64,7 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 		counts.FilteredRuntimes != 0 || counts.Included != 1 || counts.TotalFound != 1 || counts.SensitiveExcludedCount != 0 || counts.FilteredStoreApps != 0 || counts.Skipped != 0 {
 		return fail(CodeEnvelopeContract, "capture", "counts", "capture inventory counts are not the exact singleton")
 	}
-	if failure := validateCaptureContractDeclaration(data["configCapture"], runtime); failure != nil {
+	if failure := validateCaptureContractDeclaration(data["configCapture"], runtime, false); failure != nil {
 		return failure
 	}
 	var manifestRef map[string]json.RawMessage
@@ -211,7 +211,9 @@ func captureContractDestinations(runtime *scenarioRuntime) []string {
 	return destinations
 }
 
-func validateCaptureContractDeclaration(raw json.RawMessage, runtime *scenarioRuntime) *Failure {
+// validateCaptureContractDeclaration checks what the capture says that the save holds of the module: everything
+// that the module declares, or nothing when the computer has none of it.
+func validateCaptureContractDeclaration(raw json.RawMessage, runtime *scenarioRuntime, absent bool) *Failure {
 	var summary map[string]json.RawMessage
 	fields := []string{"modules"}
 	if runtime.CapturePlan.generationPlan != nil {
@@ -230,8 +232,12 @@ func validateCaptureContractDeclaration(raw json.RawMessage, runtime *scenarioRu
 		Files           []string
 	}
 	rawValue, _ := json.Marshal(modules[0])
-	if json.Unmarshal(rawValue, &value) != nil || value.ID != runtime.Module.ID || value.DisplayName != runtime.Module.DisplayName || value.Entries != len(runtime.CapturePlan.Restores) ||
-		!exactStrings(value.Files, captureContractDestinations(runtime)) {
+	wantEntries, wantFiles := len(runtime.CapturePlan.Restores), captureContractDestinations(runtime)
+	if absent {
+		wantEntries, wantFiles = 0, []string{}
+	}
+	if json.Unmarshal(rawValue, &value) != nil || value.ID != runtime.Module.ID || value.DisplayName != runtime.Module.DisplayName || value.Entries != wantEntries ||
+		value.Files == nil || !exactStrings(value.Files, wantFiles) {
 		return fail(CodeEnvelopeContract, "capture", "configCapture", "capture declaration differs from production")
 	}
 	return nil

@@ -130,6 +130,8 @@ func TestFlatPlatformCaptureContractBindsSourceAndKeepsCaptureOnlyProof(t *testi
 	module["reason"] = bundle.CaptureReasonNotFound
 	data["configsIncluded"], data["configsSkipped"], data["captureWarnings"] = []string{}, []string{captureContractModuleName(runtime)}, captureContractOptionalWarnings(runtime)
 	summary := data["configCapture"].(map[string]any)
+	declared := summary["modules"].([]any)[0].(map[string]any)
+	declared["entries"], declared["files"] = 0, []string{}
 	row := summary["configSets"].([]any)[0].(map[string]any)
 	row["filesCaptured"], row["status"], row["reason"] = 0, "skipped", bundle.CaptureBundleDiagnosticEmpty
 	summary["counts"] = map[string]int{"total": 1, "captured": 0, "skipped": 1, "failed": 0}

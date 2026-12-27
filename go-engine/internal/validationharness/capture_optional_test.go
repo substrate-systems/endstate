@@ -21,6 +21,14 @@ func TestCaptureContractAllOptionalAbsentIsExactAndCannotMintPositiveEvidence(t 
 	if failure := validateCaptureContractOptionalAbsentOutcome(raw, events, runtime, artifact); failure != nil {
 		t.Fatalf("valid all-optional negative: %+v", failure)
 	}
+	var named map[string]any
+	if err := json.Unmarshal(raw, &named); err != nil {
+		t.Fatal(err)
+	}
+	named["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)["files"] = captureContractDestinations(runtime)
+	if failure := validateCaptureContractOptionalAbsentOutcome(mustV2JSON(t, named), events, runtime, artifact); failure == nil {
+		t.Fatal("a capture that names files which the save does not hold is accepted")
+	}
 
 	positiveRaw, positiveEvents := captureContractEvidenceFixture(t, runtime)
 	if failure := validateCaptureContractOptionalAbsentOutcome(positiveRaw, positiveEvents, runtime, artifact); failure == nil {
@@ -192,6 +200,8 @@ func captureContractOptionalFixture(t *testing.T, runtime *scenarioRuntime) ([]b
 	module["paths"], module["filesCaptured"], module["status"], module["reason"] = []any{}, float64(0), "skipped", "not_found"
 	delete(module, "byHand")
 	moduleName := strings.TrimPrefix(runtime.Module.ID, "apps.")
+	declared := data["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)
+	declared["entries"], declared["files"] = float64(0), []any{}
 	data["configsIncluded"], data["configsSkipped"] = []any{}, []any{moduleName}
 	data["outputPath"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"
 	data["manifest"].(map[string]any)["path"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"

@@ -63,7 +63,7 @@ func validateCaptureContractOptionalAbsentOutcome(raw []byte, events []map[strin
 		counts.FilteredRuntimes != 0 || counts.Included != 1 || counts.TotalFound != 1 || counts.SensitiveExcludedCount != 0 || counts.FilteredStoreApps != 0 || counts.Skipped != 0 {
 		return fail(CodeEnvelopeContract, "capture", "counts", "optional-absence package counts are not exact")
 	}
-	if failure := validateCaptureContractDeclaration(data["configCapture"], runtime); failure != nil {
+	if failure := validateCaptureContractDeclaration(data["configCapture"], runtime, true); failure != nil {
 		return failure
 	}
 	if runtime.CapturePlan.generationPlan != nil {
