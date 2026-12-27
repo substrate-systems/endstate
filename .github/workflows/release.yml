@@ -28,6 +28,10 @@ on:
         description: 'Tag to build and publish assets for (e.g. v1.8.0)'
         required: true
 
+env:
+  # Older tags predate the version file and keep their original compiler series.
+  BACKFILL_GO_VERSION: '1.26'
+
 jobs:
   publish-artifacts:
     runs-on: windows-latest
@@ -43,7 +47,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26'
+          go-version: ${{ hashFiles('.github/go-release-version') == '' && env.BACKFILL_GO_VERSION || '' }}
+          go-version-file: ${{ hashFiles('.github/go-release-version') != '' && '.github/go-release-version' || '' }}
           cache-dependency-path: go-engine/go.sum
 
       - name: Build endstate.exe
@@ -132,7 +137,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26'
+          go-version: ${{ hashFiles('.github/go-release-version') == '' && env.BACKFILL_GO_VERSION || '' }}
+          go-version-file: ${{ hashFiles('.github/go-release-version') != '' && '.github/go-release-version' || '' }}
           cache-dependency-path: go-engine/go.sum
 
       - name: Build endstate-${{ matrix.goos }}-${{ matrix.goarch }}
