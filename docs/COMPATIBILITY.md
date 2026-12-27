@@ -29,7 +29,7 @@ Windows capture includes both built-in WinGet community and Microsoft Store sour
 | Rollback | ✅ best-effort uninstall | Nix generations, recorded additions and declared preferences | ✅ native + config + best-effort brew |
 | Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew not held |
 | Secrets (boundary) | — | ✅ referenced, never embedded | ✅ referenced, never embedded |
-| Backend bootstrap | ✅ Winget ships with the OS; Chocolatey is consent-gated | ✅ consent-gated Nix install | ✅ consent-gated Nix / Homebrew install |
+| Backend bootstrap | ✅ Winget ships with the OS; Chocolatey is consent-gated and comes through Winget | ✅ consent-gated Nix install | ✅ consent-gated Nix / Homebrew install |
 
 CI: hermetic Go tests run on windows/macos/ubuntu; real-Nix integration smokes run on macOS and
 Linux; a real-Homebrew smoke runs on macOS. Deferred platform scope is recorded in

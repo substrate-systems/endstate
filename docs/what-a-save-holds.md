@@ -55,9 +55,9 @@ Endstate has no package for Cobian Reflector, FastRawViewer, GPU Tweak III, Marm
 
 The other apps:
 
-> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, FreeFileSync, GIMP 3, Git, Go, Google Antigravity, Google Chrome, Gradle, Greenshot, Helm, Insomnia, Internet Download Manager, iTunes, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Scoop, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
+> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, FreeFileSync, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Insomnia, Internet Download Manager, iTunes, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Scoop, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
 
-For KeePassXC, OBS Studio and Strawberry, a save can hold single preferences. It can also hold which browser opens web addresses.
+For digiKam, Joplin, Kdenlive, KeePassXC, OBS Studio, Strawberry, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
 It never holds the bookmarks, the passwords or the extensions of a browser.
 
 ## From Windows to Linux
@@ -67,13 +67,17 @@ A save from Windows brings the settings files of these apps to Linux:
 | App | What comes |
 |-----|------------|
 | Alacritty | The options and the themes |
+| Antigravity IDE | The options, the keyboard shortcuts, the snippets and the tasks |
 | Arduino IDE | The keyboard shortcuts |
 | bat | The options, the themes and the syntaxes |
+| Bitwig Studio | The controller scripts |
 | calibre | The keyboard shortcuts |
 | CherryTree | The text styles |
+| Claude Code | `CLAUDE.md`, the rules, the commands, the skills, the subagents, the output styles and the keyboard shortcuts |
 | CopyQ | The themes |
 | Cursor | The options, the keyboard shortcuts and the snippets |
 | darktable | The keyboard shortcuts, the style sheet and the Lua scripts |
+| DBeaver | The SQL scripts of the project General, and the language |
 | Dolphin | The settings of single games, the styles and the themes |
 | Emacs | `early-init.el`, the abbreviations and the folder `user-lisp` |
 | Espanso | The options and the texts, without the installed packages |
@@ -81,22 +85,30 @@ A save from Windows brings the settings files of these apps to Linux:
 | fastfetch | The options |
 | Gajim | The keyboard shortcuts and the themes |
 | GitHub CLI | The options and the aliases |
+| Google Antigravity | The rules, the custom agents and the skills |
+| GIMP 3.2 | Brushes and palettes from Windows to the official GIMP 3.2 Flatpak. Start the Flatpak once and close it before restoring. Plug-in data, shortcuts and machine preferences stay in their original profile |
 | Godot | The colour themes of the script editor, the script templates and the feature profiles |
 | HandBrake | The presets |
+| HeidiSQL | The SQL snippets |
 | Helix | The options, the languages and the themes |
 | Inkscape | The keyboard shortcuts and the templates |
 | Joplin | The keyboard shortcuts, the two style sheets and the plugins |
 | k9s | The aliases, the hotkeys, the views and the skins |
 | Kdenlive | The effects, render profiles, titles, library and presets |
 | Krita | The keyboard shortcuts, brushes, palettes and the other resources, input profiles, colour schemes, templates, tags and workspaces |
+| Lapce | The keyboard shortcuts and the themes |
 | lazydocker | The options |
 | lazygit | The options |
+| LibreOffice | The AutoCorrect tables, the AutoText, the macros and the scripts, the toolbars, menus and keyboard shortcuts, the tables of colours, lines and fills, the templates and the dictionaries |
 | MarkText | The keyboard shortcuts |
 | Mixxx | The keyboard mapping, the controller mappings and the effects |
 | MongoDB Compass | The saved queries and pipelines |
+| mpv | `input.conf`, supported script options, Lua and JavaScript files, and shaders in the Flathub build or an installed distribution copy. Select shaders in mpv. Check for `run "powershell"`, `run "cmd"` and `run "explorer.exe"` in `input.conf`. Endstate may miss those commands. Linux shader lists use colons where Windows uses semicolons. Windows DLLs and mpv.net settings stay on Windows. A login typed into a copied binding or script travels with its text. Reinstall add-ons that need extra files |
 | Neovim | `init.lua`, `filetype.lua` and the folders `lua`, `lsp` and `queries` |
+| Nextcloud | The list of ignored files |
 | Nushell | The start scripts and the folder `autoload` |
 | OpenSCAD | The libraries, the templates and the colour schemes |
+| PCSX2 | The settings of single games, the cheats and the patches |
 | PowerShell 7 | The two profiles |
 | RawTherapee | The processing profiles and the camera constants |
 | RStudio | The options, the keyboard shortcuts, the snippets, the document templates and the themes |
@@ -114,8 +126,10 @@ A save from Windows brings the settings files of these apps to Linux:
 | Zettlr | The style sheet and the dictionaries |
 
 The files go only to an app that is there after the installs. Close darktable, Emacs, Krita and Mixxx before you restore, because they write their files again when they end.
-In CopyQ, Dolphin, Gajim, k9s, SMPlayer, Typora and Zed, choose the theme or the skin again, and in Mixxx the controller mapping, because the options stay behind.
+In CopyQ, Dolphin, Gajim, k9s, Lapce, SMPlayer and Typora, choose the theme or the skin again, and in Mixxx the controller mapping, because the options stay behind. In Zed, choose it again when it comes from an extension or from your own folder `themes`, or when you use one theme for light and one for dark.
 If Dolphin has files in `Documents\Dolphin Emulator` and in `%APPDATA%\Dolphin Emulator`, the older folder in `Documents` goes first for each kind of file. A kind that only the other folder has comes too, although Dolphin did not use it.
+The files of LibreOffice wait for its first start, because that start writes presets over some of them. Start LibreOffice once, close it and apply again. The answer says so. The same holds for DBeaver when it still has to take over the data of an older version.
+Then choose each dictionary with a name of your own in the options of LibreOffice, under Languages and Locales > Writing Aids. The gallery stays, because its themes name their pictures by their place on the old computer.
 After a restore, run `bat cache --build` once. Before it, bat does not use the restored themes and syntaxes, and shows its own theme.
 On Debian and Ubuntu the program of the package `bat` is `batcat`, so the command there is `batcat cache --build`.
 The `Vagrantfile` is a program that you wrote, and Vagrant runs it with each project. Change it when it names a provider that Linux does not have, such as Hyper-V. When it uses a plug-in, install that first with `vagrant plugin install`. Without it, Vagrant starts no machine.
@@ -195,7 +209,7 @@ A save of an earlier version that holds the settings of Notepad++ also checks fo
 | Maya | The options |
 | mIRC | The options and the data files of scripts |
 | MongoDB Compass | The connections and the options. Saved queries and pipelines are saved |
-| mpv, mpv.net | `mpv.conf`. Of mpv.net, also the extensions and the list of the last files |
+| mpv, mpv.net | `mpv.conf` and the separate authorisation files of scripts. Of mpv.net, also the extensions and the list of the last files |
 | OneCommander | The options. Your own themes, resources and templates are saved |
 | ownCloud | The options, the accounts and the folders. A restore of single apps does not write them back from an earlier save either: sign in again |
 | paint.net | The options. The effect plug-ins are saved |
@@ -226,7 +240,7 @@ From the folders of scripts, plug-ins and commands of the apps below, only the f
 The module names these types in `includeGlobs`. A script can keep a login in any other file beside itself, so such a file stays behind.
 A `.git` folder never travels.
 
-> 3ds Max, Ardour, Aseprite, AutoHotkey, Avidemux, Cinema 4D, Claude Code, Clink, Cursor, Gajim, GIMP, GNU Emacs, Godot, Hyper, Keypirinha, KiCad, Mixxx, Neovim, Nuke, Nushell, paint.net, QuickLook, Renoise, WezTerm, Windsurf
+> 3ds Max, Ardour, Aseprite, AutoHotkey, Avidemux, Cinema 4D, Claude Code, Clink, Cursor, Gajim, Ghidra, GIMP, GNU Emacs, Godot, Google Antigravity, Hyper, Keypirinha, KiCad, Mixxx, Neovim, Nuke, Nushell, paint.net, QuickLook, Renoise, WezTerm, Windsurf
 
 GNU Emacs also leaves `init.el`, `.emacs` and `custom.el` behind, because Customize writes logins into them. Copy your start file yourself.
 Gajim, KiCad and QuickLook save no plug-ins: install them again.
@@ -265,10 +279,13 @@ Playlists, snippets, bookmarks and connections that you saved yourself are no su
 | Adobe After Effects | Everything except your workspaces. Copy the keyboard shortcuts and your animation presets yourself |
 | Affinity Photo 2 | Everything except the `.propcol` libraries: shortcuts, workspaces and palettes |
 | Android Studio, CLion, DataGrip, GoLand, IntelliJ IDEA, JetBrains Rider, PhpStorm, PyCharm Community, RubyMine, RustRover, WebStorm | Everything except the options of the editor, the fonts, the look, the code style and the shortcuts, and your own keymaps, live templates, code styles and colour schemes. Install the plug-ins again |
+| AntiDupl.NET | The language, the window and the shortcuts (`options.xml`), because the file holds the name of the account. The profiles are saved |
 | Cakewalk | The shortcuts, the colours and the effect presets, which are in the registry |
 | Cinema 4D | Everything except the layouts and the scripts in the folder `library` |
 | DBeaver | The list of connections. The SQL scripts are saved |
+| Equalizer APO | The chosen sound device and the VST plug-ins. Tick the device in the Device Selector and restart |
 | Fences | The look and the options. The fences, their icons and the snapshots are saved |
+| Ghidra | Everything except your scripts. Export the tools and the themes yourself, because a tool keeps the last arguments of the debugger |
 | Gpg4win | `dirmngr.conf` |
 | JetBrains Rider | What stays behind of the other JetBrains IDEs, and `GlobalSettingsStorage.DotSettings` with the C# code style. Export that in Rider |
 | Kdenlive | The online media services that you added (`resourceproviders`), because such a file can hold a key |
@@ -293,11 +310,13 @@ Playlists, snippets, bookmarks and connections that you saved yourself are no su
 Endstate saves some files as they are, because they are the settings themselves. A login that you typed into one of them is saved with it.
 
 - A settings file in which you typed a key or a password yourself, for example of Windows Terminal, WezTerm or Notepad++.
-- The `settings.json` of VS Code, VSCodium, Cursor, Windsurf, Arduino IDE and Azure Data Studio: the login of a proxy, the environment of the terminal and the keys of extensions.
-- The `tasks.json` of VS Code and VSCodium.
-- The keyboard shortcuts of Arduino IDE, Cursor, Sublime Text, VS Code, VSCodium and Zed: a text or an argument that you typed for a command.
-- Shell profiles and scripts, for example of Bash, Zsh, PowerShell, Nushell, AutoHotkey and Neovim, and the `Vagrantfile` and the aliases of Vagrant.
-- Snippets, commands, rules and actions, for example of Claude Code, Cursor, RStudio, Zed and Claws Mail, and the live templates and postfix templates of the JetBrains IDEs and Android Studio.
+- The `settings.json` of VS Code, VSCodium, Antigravity IDE, Cursor, Windsurf, Arduino IDE and Azure Data Studio: the login of a proxy, the environment of the terminal and the keys of extensions.
+- The `tasks.json` of VS Code, VSCodium and Antigravity IDE.
+- The keyboard shortcuts of Antigravity IDE, Arduino IDE, Cursor, Sublime Text, VS Code, VSCodium and Zed: a text or an argument that you typed for a command.
+- Shell profiles and scripts, for example of Bash, Zsh, PowerShell, Nushell, AutoHotkey and Neovim, the controller scripts of Bitwig Studio, and the `Vagrantfile` and the aliases of Vagrant.
+- The subagents of Claude Code and the custom agents of Google Antigravity: each can hold MCP servers of its own, with their keys. A subagent, a skill or a command of Claude Code can hold hooks too.
+- The SQL scripts of DBeaver: a login or a query that you typed.
+- Snippets, commands, rules, skills and actions, for example of Claude Code, Cursor, Google Antigravity, HeidiSQL, RStudio, Zed and Claws Mail, and the live templates and postfix templates of the JetBrains IDEs and Android Studio.
 - The file templates and inspection profiles of PyCharm Professional, and the scripts of Cinema 4D.
 - The environment variables of a PuTTY session and the command lines in it: the remote command, the command before the connection and the authentication plug-in.
 - The commands of Sunshine and Snipaste, and the pager command in the options of bat.
@@ -305,22 +324,25 @@ Endstate saves some files as they are, because they are the settings themselves.
 - The settings of Home Manager that a setup recorded, saved as they were typed. Only the program, file or field with an address in which Endstate recognises a login stays out.
 - The presets of Shotcut for HTML and text: a text that you typed.
 - The titles, effects and render profiles of Kdenlive, the style sheets of Joplin, the templates of Krita and Inkscape, and the processing profiles of RawTherapee: a text, a command or an address that you typed.
+- The macros, the scripts, the AutoText and the templates of LibreOffice: a login, a command or a text that you typed.
 - The texts of Espanso: a password, an address or a command that you let it type for you.
 - The saved queries and pipelines of MongoDB Compass: what you searched for, such as the data of a person, and the name of the server. Compass keeps the login of the server in another file, which Endstate does not save.
 - The aliases of GitHub CLI, the language servers of Helix, and the options of Starship and Sublime Text: a command or a setting that you typed.
 - The options of Alacritty, fastfetch, lazydocker, lazygit, RStudio, Typora, Yazi and Zellij: a command or an address that you typed.
-- The scripts of darktable, Emacs, Mixxx, OpenSCAD and Yazi, and the script templates of Godot.
+- The scripts of darktable, Emacs, Ghidra (`.java` and `.py`), Mixxx, OpenSCAD and Yazi, and the script templates of Godot.
+- The text files of Equalizer APO. A line with `VSTPlugin:` can hold `ChunkData`, the saved state of the plug-in. Endstate does not look for a login in it.
+- The bindings in mpv and mpv.net, their scripts and saved script options.
 - The style sheets of CopyQ, darktable, Dolphin, Gajim, Typora and Zettlr, and the filters of Wireshark: a text or an address that you typed.
 - Playlists, for example of AIMP and foobar2000: the address of a stream can hold a login.
 - An address of a server in the options: the proxy of Cemu and Parsec, the print server of OpenSCAD and the online service of Shotcut. Endstate does not look for a login in it.
 
 A save can also name you or your files. Rhinoceros saves the e-mail address that you gave it. No source lists the options of Honeyview, so they can name the last files.
 Some apps keep the last files or folders in their settings file, and that file is saved whole: Aseprite, Cemu, KiCad, LMMS, MarkText, mGBA, MKVToolNix, Okular, RawTherapee and StaxRip, and possibly others.
-Obsidian saves the list of your vaults, with the path of each folder.
+Obsidian saves the list of your vaults, with the path of each folder. A profile of AntiDupl.NET has the full path of each folder that it searches or skips.
 
 Do not share a save that holds one of these. `--share` does not remove passwords, tokens or keys.
 
-A live template of a JetBrains IDE can run code when you expand it. Take a save with such templates only from people you trust.
+Some restored files run by themselves or can start a program: scripts, plug-ins and macros of an app, live templates of a JetBrains IDE, hooks and MCP servers in the skills, commands and agents of a coding assistant, and the text files of Equalizer APO, which can load a plug-in. Take a save with such files only from people you trust.
 
 A save of an earlier version can hold more logins than a new one. Keep it private.
 
