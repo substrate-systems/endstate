@@ -39,14 +39,11 @@ function Add-Trust($certificate) {
     $roots.Close()
 }
 
-# Remove-Trust takes an authority away from this Windows, also one that Windows loaded itself.
 function Remove-Trust($certificate) {
-    foreach ($name in 'Root', 'AuthRoot') {
-        $store = [Security.Cryptography.X509Certificates.X509Store]::new($name, 'LocalMachine')
-        $store.Open('ReadWrite')
-        $store.Remove([Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData))
-        $store.Close()
-    }
+    $roots = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+    $roots.Open('ReadWrite')
+    $roots.Remove([Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData))
+    $roots.Close()
 }
 
 function Save-Signer($certificate) {
@@ -111,13 +108,18 @@ foreach ($name in $lists.Keys) {
     elseif ($list -ne 'nothing.crl') { Save-List $list $root }
     $programs[$name] = @(Save-Signer $certificate)
 }
-# This Windows knows the root of this authority, and not the authority itself.
+# This Windows knows the root of these two authorities, and not the authorities themselves. Only an address in the
+# certificate of the program leads to them. Each test has its own one, because Windows keeps what it got.
 $root = New-Root 'Example Authority Above'
 Save-List 'above.crl' $root
-$between = New-Issued 'CN=Example Authority Between' $root 'above.crl' -Authority
-[IO.File]::WriteAllBytes((Join-Path $served 'between.cer'), $between.RawData)
-Save-List 'between.crl' $between
-$programs['authority-not-known'] = @(Save-Signer (New-Issued 'CN=Example Works' $between 'between.crl' 'between.cer'))
+$parts = [ordered]@{ 'authority-not-known' = 'between'; 'authority-in-the-step' = 'step' }
+foreach ($name in $parts.Keys) {
+    $part = $parts[$name]
+    $authority = New-Issued "CN=Example Authority of $part" $root 'above.crl' -Authority
+    [IO.File]::WriteAllBytes((Join-Path $served "$part.cer"), $authority.RawData)
+    Save-List "$part.crl" $authority
+    $programs[$name] = @(Save-Signer (New-Issued 'CN=Example Works' $authority "$part.crl" "$part.cer"))
+}
 # A stranger can give a certificate every name. Windows trusts this authority only until the program is signed.
 $stranger = (New-Request 'CN=Authority of a Stranger' -Authority).Request.CreateSelfSigned($from, $to)
 Add-Trust $stranger
@@ -139,10 +141,6 @@ foreach ($name in $programs.Keys) {
     $append = @()
     foreach ($signer in $programs[$name]) {
         & $signtool sign /fd SHA256 /f $signer /p $password @append $program
-        if ($LASTEXITCODE -eq 1 -and $name -eq 'authority-not-known') { # it may want the authority too. The log of the test says it then
-            Remove-Item $program
-            break
-        }
         if ($LASTEXITCODE -eq 1) { throw "signtool did not sign $name." } # 2 is only a warning
         $append = @('/as')
     }
@@ -161,8 +159,8 @@ $shows = [ordered]@{
     'The results of the signature, and the name of the publisher'         = 'TestWindowsChecksTheSignatureOfAProgram', 'TestEachAnswerOfWindowsHasAResult', 'TestACertificateThatWindowsDoesNotGiveIsNoName'
     'Each check of a signature ends, also without a function of Windows'  = 'TestEachCheckEndsAndAMissingFunctionNamesNobody'
     'Programs with several signatures'                                    = 'TestProgramsWithSeveralSignatures'
-    'Who is asked about a certificate, and when'                          = 'TestTheListsOfRevokedCertificates', 'TestAListThatDoesNotAnswerRefusesNoProgram'
-    'A program of an authority that Windows has not loaded yet'           = 'TestAnAuthorityThatIsNotLoadedYetRefusesNoGoodProgram', 'TestAnAuthorityThatThisWindowsHasNotLoaded'
+    'Who is asked about a certificate, and when'                          = 'TestTheListsOfRevokedCertificates', 'TestAListThatDoesNotAnswerRefusesNoProgram', 'TestAListThatDidNotAnswerIsInTheStatusOfACertificate'
+    'A program whose authority comes with the step of the engine'         = 'TestAnAuthorityThatIsNotLoadedYetRefusesNoGoodProgram', 'TestAnAuthorityThatComesWithTheStepOfTheEngine'
     'Nobody else opens the download, and a killed engine leaves none'     = 'TestNoOtherProgramCanOpenTheDownload', 'TestAnEngineThatIsKilledLeavesNoDownload'
     'An approved app is installed, and goes with its run'                 = 'TestAnApprovedAppIsReallyInstalled'
     'A second installation waits, and the record has both apps'           = 'TestASecondInstallationWaitsAndTheRecordHasBothApps', 'TestASecondCommandDoesNothingWhileAnotherOneInstalls'
@@ -185,75 +183,20 @@ function Invoke-Test([string[]]$options) {
 }
 $env:ENDSTATE_SIGNED_PROGRAMS = $folder
 $env:ENDSTATE_CERTIFICATE_SERVER = $server
-$last = 'TestAnAuthorityThatThisWindowsHasNotLoaded'
-Invoke-Test '-tags', 'windowsproof', '-skip', "^$last$", './internal/applinks'
+Invoke-Test '-tags', 'windowsproof', './internal/applinks'
 Invoke-Test '-run', "^($(@($shows.Values | ForEach-Object { $_ }) -join '|'))$", './internal/commands'
-
-# A new Windows loads the certificate of a public authority only when a program needs it, and the engine must not
-# refuse a good program for that. So this copies some signed programs of this Windows, each from another pair of
-# authorities: the one of its certificate, and the one of its time stamp. Then it takes these authorities away,
-# with everything that Windows loaded before. Windows has some of them in itself too, so the test looks which
-# program still needs one. This comes last, because it changes what this Windows trusts.
-$copies = Join-Path $env:RUNNER_TEMP 'programs-without-authority'
-$null = New-Item -ItemType Directory $copies
-function Get-Authority($certificate) {
-    $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
-    $chain.ChainPolicy.RevocationMode = 'NoCheck'
-    $chain.ChainPolicy.VerificationFlags = 'AllFlags'
-    $null = $chain.Build($certificate)
-    return $chain.ChainElements[$chain.ChainElements.Count - 1].Certificate
-}
-$pairs = @{}
-$authorities = @{}
-$found = @(Join-Path (go list -C $engine -m -f '{{.Dir}}' golang.org/x/sys) 'windows/testdata/ev-signed-file.exe')
-$found += Get-ChildItem $env:ProgramFiles, ${env:ProgramFiles(x86)} -Recurse -Depth 4 -File -Filter '*.exe' -ErrorAction Ignore |
-    Where-Object Length -LT 50MB | Group-Object DirectoryName | ForEach-Object { $_.Group[0].FullName }
-foreach ($program in $found) {
-    if ($pairs.Count -ge 12) { break }
-    $signature = Get-AuthenticodeSignature -LiteralPath $program -ErrorAction Ignore
-    if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode') { continue }
-    $pair = @($signature.SignerCertificate, $signature.TimeStamperCertificate | Where-Object { $_ } | ForEach-Object { Get-Authority $_ })
-    $name = $pair.Thumbprint -join ' '
-    if ($pairs[$name] -or $pair.Subject -match 'O=Microsoft|DC=microsoft') { continue } # Windows itself needs the ones of Microsoft
-    $pairs[$name] = $true
-    foreach ($authority in $pair) { $authorities[$authority.Thumbprint] = $authority }
-    Copy-Item -LiteralPath $program (Join-Path $copies "$($pairs.Count).exe")
-    Write-Host "$($pairs.Count).exe: $($pair.Subject -join ', and for the time stamp ')"
-}
-foreach ($authority in $authorities.Values) { Remove-Trust $authority }
-foreach ($user in $env:USERPROFILE, (Join-Path $env:SystemRoot 'System32/config/systemprofile')) {
-    Get-ChildItem (Join-Path $user 'AppData/LocalLow/Microsoft/CryptnetUrlCache') -Recurse -File -ErrorAction Ignore | Remove-Item -Force -ErrorAction Ignore
-}
-# A runner has every public authority from the start, and a policy that keeps Windows from loading one. A usual
-# Windows has no such policy, so this takes it away.
-$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot'
-Write-Host "The policy DisableRootAutoUpdate of this runner: $((Get-ItemProperty $policy -ErrorAction Ignore).DisableRootAutoUpdate)"
-Remove-ItemProperty $policy DisableRootAutoUpdate -ErrorAction Ignore
-$env:ENDSTATE_PROGRAMS_WITHOUT_AUTHORITY = $copies
-$log = 'Microsoft-Windows-CAPI2/Operational' # there Windows notes what it does with certificates
-wevtutil set-log $log /enabled:true /quiet:true
-Invoke-Test '-tags', 'windowsproof', '-run', "^$last$", './internal/applinks'
-if ($results[$last] -ne 'pass') {
-    $events = @(Get-WinEvent -LogName $log -Oldest -ErrorAction Ignore | ForEach-Object { [xml]$_.ToXml() })
-    Write-Host "Windows noted $($events.Count) steps with certificates. The ones with an address, and what came of each:"
-    foreach ($event in $events) {
-        $address = $event.SelectNodes('//*[local-name()="URL"]').InnerText
-        if ($address) { Write-Host "$address, $($event.SelectNodes('//*[local-name()="Result"]').InnerText)" }
-    }
-    Write-Host 'The same programs, when Windows may ask every address:'
-    pwsh -NoProfile -Command "Get-ChildItem '$copies' | Get-AuthenticodeSignature | Format-List Path, Status, StatusMessage"
-}
 
 $named = @($shows.Values | ForEach-Object { $_ })
 $faults += @($results.Keys | Where-Object { $results[$_] -eq 'fail' -and $_ -notin $named } | Sort-Object | ForEach-Object { "$_`: failed" })
 $rows = @('# Apps from a link on this Windows', '', "Windows $([Environment]::OSVersion.Version)", '', '| | | |', '|---|---|---|')
 foreach ($what in $shows.Keys) {
     foreach ($test in @($shows[$what])) {
-        $word = switch ($results[$test]) { 'pass' { 'Proven' } $null { 'NOT proven, it did not run' } default { 'NOT proven' } }
+        $word = switch ($results[$test]) { 'pass' { 'Proven' } $null { 'NOT proven, it did not run' } 'skip' { 'NOT proven, this Windows does not have what the test needs' } default { 'NOT proven' } }
         if ($word -ne 'Proven') { $faults += "$test`: $word" }
         $rows += "| $what | ``$test`` | $word |"
     }
 }
+$rows += '', 'Not proven by this run: that Windows gets a real public authority from Microsoft. docs/testing/links-on-windows.md has all that it cannot show.'
 $rows | Write-Host
 if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $rows }
 if ($faults) {

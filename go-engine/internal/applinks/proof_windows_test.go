@@ -44,10 +44,9 @@ func TestProgramsWithSeveralSignatures(t *testing.T) {
 	}
 }
 
-// Only a Windows that asks the addresses of a certificate itself can say which ones it asks, and when. A
-// program that Windows does not trust, or of another publisher than the one of the setup, names them too. For
-// such a program Windows asks none, also not when it looks for the authority, and it still knows the publisher.
-func TestTheListsOfRevokedCertificates(t *testing.T) {
+// certificateServer serves the lists and the authorities that the certificates of the script name. now gives the
+// addresses that Windows asked since the last forget.
+func certificateServer(t *testing.T) (folder string, now func() []string, forget func()) {
 	folder, address := os.Getenv("ENDSTATE_SIGNED_PROGRAMS"), os.Getenv("ENDSTATE_CERTIFICATE_SERVER")
 	if folder == "" || address == "" {
 		t.Fatal("scripts/smoke/links-on-windows.ps1 has to start this test")
@@ -58,11 +57,6 @@ func TestTheListsOfRevokedCertificates(t *testing.T) {
 	}
 	var lock sync.Mutex
 	var asked []string
-	askedNow := func() []string {
-		lock.Lock()
-		defer lock.Unlock()
-		return slices.Clone(asked)
-	}
 	files := http.FileServer(http.Dir(filepath.Join(folder, "served")))
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		lock.Lock()
@@ -72,7 +66,23 @@ func TestTheListsOfRevokedCertificates(t *testing.T) {
 	})}
 	go server.Serve(listener)
 	t.Cleanup(func() { server.Close() })
+	now = func() []string {
+		lock.Lock()
+		defer lock.Unlock()
+		return slices.Clone(asked)
+	}
+	return folder, now, func() {
+		lock.Lock()
+		defer lock.Unlock()
+		asked = nil
+	}
+}
 
+// Only a Windows that asks the addresses of a certificate itself can say which ones it asks, and when. A
+// program that Windows does not trust, or of another publisher than the one of the setup, names them too. For
+// such a program Windows asks none, also not when it looks for the authority, and it still knows the publisher.
+func TestTheListsOfRevokedCertificates(t *testing.T) {
+	folder, askedNow, forget := certificateServer(t)
 	check, looks := verifyTrust, 0
 	t.Cleanup(func() { verifyTrust = check })
 	verifyTrust = func(hwnd windows.HWND, action *windows.GUID, data *windows.WinTrustData) error {
@@ -84,6 +94,11 @@ func TestTheListsOfRevokedCertificates(t *testing.T) {
 			}
 			if now := askedNow()[before:]; onlyKnown && len(now) != 0 {
 				t.Errorf("a look at what Windows knows asked %q", now)
+			}
+			for at, one := range chainOf(data.StateData, ofTheProgram) {
+				if one.element != nil {
+					t.Logf("  look %d, only what Windows knows %v, answer %v: certificate %d has the status %x", looks, onlyKnown, answer, at, one.element.TrustStatus.ErrorStatus)
+				}
 			}
 		}
 		return answer
@@ -108,22 +123,16 @@ func TestTheListsOfRevokedCertificates(t *testing.T) {
 		{"not-trusted", publisher, notTrusted, ""},
 		{"authority-not-known", publisher, notTrusted, ""},
 	} {
-		path := filepath.Join(folder, test.program+".exe")
-		if _, err := os.Stat(path); err != nil && test.program == "authority-not-known" {
-			t.Logf("%s: signtool did not sign it, so this run says nothing of it", test.program)
-			continue
-		}
-		lock.Lock()
-		asked, looks, loads = nil, 0, 0
-		lock.Unlock()
-		got, all := signatureAt(t, path, test.signer), askedNow()
+		forget()
+		looks, loads = 0, 0
+		got, all := signatureAt(t, filepath.Join(folder, test.program+".exe"), test.signer), askedNow()
 		t.Logf("%s, and the setup says %q: %+v, asked %q, looked for %d authorities", test.program, test.signer, got, all, loads)
 		if (loads > 0) != (test.want == notTrusted) {
 			t.Errorf("%s: Windows looked for %d authorities", test.program, loads)
 		}
 		fits := got.State == test.want.State && got.Name == test.want.Name && got.NoList == test.want.NoList
 		if !fits || test.asks == "" && len(all) != 0 || test.asks != "" && !slices.Contains(all, test.asks) {
-			t.Errorf("%s: %+v, asked %q, want %+v and %q", test.program, got, all, test.want, test.asks)
+			t.Errorf("%s is NOT as expected.\n\tgot  %+v, asked %q\n\twant %+v, asked %q", test.program, got, all, test.want, test.asks)
 		}
 	}
 
@@ -134,24 +143,12 @@ func TestTheListsOfRevokedCertificates(t *testing.T) {
 	}
 	authority := false
 	for program, asks := range map[string]string{"another-publisher": "", "not-trusted": "/stranger.cer", "authority-not-known": "/between.cer"} {
-		file, err := holdToRead(filepath.Join(folder, program+".exe"))
-		if err != nil && program == "authority-not-known" {
-			continue
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		path, err := windows.UTF16PtrFromString(file.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		lock.Lock()
-		asked, looks = nil, 1
-		lock.Unlock()
-		checkSignature(file, path, 0, loading)
+		forget()
+		looks = 1
+		oneLook(t, filepath.Join(folder, program+".exe"), loading)
 		all := askedNow()
 		authority = authority || asks != "" && slices.Contains(all, asks)
-		got, _ := checkSignature(file, path, 0, listed)
-		file.Close()
+		got := oneLook(t, filepath.Join(folder, program+".exe"), listed)
 		later := askedNow()[len(all):]
 		t.Logf("%s when Windows may ask: %q for the authority, then %q for the lists, %+v", program, all, later, got)
 		if program == "another-publisher" && !slices.Contains(later, "/later.crl") {
@@ -163,44 +160,46 @@ func TestTheListsOfRevokedCertificates(t *testing.T) {
 	}
 }
 
-// Only a Windows without the authorities of a good program can say whether the engine lets it load them. The
-// script copies signed programs into the folder and takes their authorities away. Windows has some of them in
-// itself too, and such a program shows nothing.
-func TestAnAuthorityThatThisWindowsHasNotLoaded(t *testing.T) {
-	programs, err := filepath.Glob(filepath.Join(os.Getenv("ENDSTATE_PROGRAMS_WITHOUT_AUTHORITY"), "*.exe"))
-	if err != nil || os.Getenv("ENDSTATE_PROGRAMS_WITHOUT_AUTHORITY") == "" {
-		t.Fatalf("scripts/smoke/links-on-windows.ps1 has to start this test: %v", err)
+// oneLook is what a single look says of the first signature of the program at path.
+func oneLook(t *testing.T, path string, how look) Signature {
+	t.Helper()
+	file, err := holdToRead(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// All first looks come before the engine loads one: two programs can have the same authority.
-	first := make([]Signature, len(programs))
-	for at, program := range programs {
-		file, err := holdToRead(program)
-		if err != nil {
-			t.Fatal(err)
-		}
-		path, err := windows.UTF16PtrFromString(program)
-		if err != nil {
-			t.Fatal(err)
-		}
-		first[at], _ = checkSignature(file, path, 0, known)
-		file.Close()
+	defer file.Close()
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	needed, shown := 0, 0
-	for at, program := range programs {
-		got := signatureAt(t, program, "")
-		t.Logf("%s: at first %+v, and with the step of the engine %+v", filepath.Base(program), first[at], got)
-		if !first[at].again {
-			continue // Windows has its authorities in itself
-		}
-		needed++
-		switch {
-		case got.State == Signed:
-			shown++
-		case got.again || got.State == Invalid:
-			t.Errorf("%s: a good program is refused. The step loaded nothing, or the file does not bring each certificate up to the public authority", filepath.Base(program))
-		}
+	got, _ := checkSignature(file, name, 0, how)
+	return got
+}
+
+// Only a Windows that misses an authority can say whether the engine accepts a good program after its step for
+// the authorities. The list of Microsoft has no authority of this test. So the address in the certificate takes
+// its place: the step may ask it here, and all else is as the engine does it. That Windows gets a real public
+// authority from Microsoft in this step is not shown, see docs/testing/links-on-windows.md.
+func TestAnAuthorityThatComesWithTheStepOfTheEngine(t *testing.T) {
+	folder, askedNow, forget := certificateServer(t)
+	path := filepath.Join(folder, "authority-in-the-step.exe")
+	first := oneLook(t, path, known)
+	t.Logf("at first %+v, asked %q", first, askedNow())
+	if !first.again || first.State != NotChecked {
+		t.Skip("not proven: this Windows knows the authority before the step, so the step has nothing to do")
 	}
-	if shown == 0 {
-		t.Errorf("of %d programs, %d needed an authority that this Windows does not know, and Windows loaded none", len(programs), needed)
+	build, loads := buildChain, 0
+	t.Cleanup(func() { buildChain = build })
+	buildChain = func(engine windows.Handle, leaf *windows.CertContext, at *windows.Filetime, store windows.Handle, wanted *windows.CertChainPara, _ uint32, reserved uintptr, found **windows.CertChainContext) error {
+		loads++
+		err := build(engine, leaf, at, store, wanted, 0, reserved, found)
+		t.Logf("the step: %v, asked %q", err, askedNow())
+		return err
 	}
+	forget()
+	got, all := signatureAt(t, path, publisher), askedNow()
+	if got.State != Signed || got.Name != publisher || got.NoList || loads != 1 || len(all) == 0 || all[0] != "/step.cer" || !slices.Contains(all, "/step.crl") {
+		t.Errorf("NOT as expected.\n\tgot  %+v, asked %q, looked for %d authorities\n\twant signed by %q, asked \"/step.cer\" first and later \"/step.crl\", looked for 1", got, all, loads, publisher)
+	}
+	t.Logf("with the step %+v, asked %q, looked for %d authorities", got, all, loads)
 }
