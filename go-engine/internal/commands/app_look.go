@@ -62,10 +62,11 @@ func newLookReader(icons bool) *lookReader {
 	return reader
 }
 
-// goOnAfter takes the icons that first has. Both together keep to the time for icons.
+// goOnAfter takes the icons that first has. It read them while the package managers worked, so nobody
+// waited for them and r has all its time.
 func (r *lookReader) goOnAfter(first *firstLook) {
 	if first != nil {
-		r.icons, r.end = first.icons, r.end.Add(-first.spent)
+		r.icons = first.icons
 	}
 }
 

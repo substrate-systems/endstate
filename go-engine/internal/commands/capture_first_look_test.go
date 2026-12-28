@@ -99,7 +99,7 @@ func TestACaptureShowsTheInstalledProgramsBeforeWingetAnswers(t *testing.T) {
 func TestTheFirstLookTellsNothingThatTheAnswerHoldsBack(t *testing.T) {
 	recordWindows(t, nil)
 	readARPInventoryFn = firstLookList
-	withIcons(t, textIcon)
+	asked := withIcons(t, textIcon)
 	for name, tc := range map[string]struct {
 		flags CaptureFlags
 		tells bool
@@ -108,7 +108,7 @@ func TestTheFirstLookTellsNothingThatTheAnswerHoldsBack(t *testing.T) {
 		"share":           {CaptureFlags{Share: true}, false},
 		"sanitize":        {CaptureFlags{Sanitize: true, Icons: true}, false},
 		"portable":        {CaptureFlags{Portable: true}, false},
-		"chosen apps":     {CaptureFlags{Only: "player"}, false},
+		"chosen apps":     {CaptureFlags{Only: "player", Icons: true}, false},
 		"only Chocolatey": {CaptureFlags{Drivers: []string{"chocolatey"}}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -116,6 +116,10 @@ func TestTheFirstLookTellsNothingThatTheAnswerHoldsBack(t *testing.T) {
 			if look := startFirstLook(tc.flags, events.NewEmitterWithWriter("test", true, &stream), "capture"); look != nil {
 				look.work.Wait()
 			}
+			if !tc.tells && len(*asked) > 0 {
+				t.Errorf("it opened the icons %q", *asked)
+			}
+			*asked = nil
 			if tells := strings.Contains(stream.String(), "installed-app"); tells != tc.tells {
 				t.Errorf("events = %s", stream.String())
 			}

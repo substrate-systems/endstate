@@ -1090,7 +1090,7 @@ func TestScanLimitsTheTimeForIcons(t *testing.T) {
 		return nil, errors.New("refused")
 	})
 	answer := scan(t, ScanFlags{Icons: true})
-	if len(*asked) == 0 || len(*asked) > 2 {
+	if len(*asked) == 0 || len(*asked) > 4 { // the early look and the answer have a limit each
 		t.Errorf("%d icons were read after the time was over: %q", len(*asked), *asked)
 	}
 	makers := 0
@@ -1104,20 +1104,19 @@ func TestScanLimitsTheTimeForIcons(t *testing.T) {
 	}
 }
 
-// The early look can use all the time. What it read is still in the answer.
+// What the early look read is still in the answer, and it costs the answer no time.
 func TestTheIconsOfTheEarlyLookNeedNoTime(t *testing.T) {
-	entry := arp.Entry{DisplayIcon: "read"}
 	reader := newLookReader(true)
-	reader.goOnAfter(&firstLook{icons: readIcons{named: map[string][]byte{"read": {1}, "refused": nil}}, spent: bundle.MaxIconTime})
+	reader.goOnAfter(&firstLook{icons: readIcons{named: map[string][]byte{"read": {1}, "refused": nil}, placed: map[arp.Entry][]byte{}}})
 	asked := withIcons(t, textIcon)
-	for address, want := range map[string]int{"read": 1, "refused": 0, "later": 0} {
-		entry.DisplayIcon = address
-		if icon := reader.read(capturedApp{entries: []arp.Entry{entry}}).Icon; len(icon) != want {
-			t.Errorf("%s gives %d bytes, want %d", address, len(icon), want)
+	for _, address := range []string{"read", "refused", "later"} {
+		icon := reader.read(capturedApp{entries: []arp.Entry{{DisplayIcon: address}}}).Icon
+		if got := len(icon) > 0; got != (address != "refused") {
+			t.Errorf("%s has an icon: %v", address, got)
 		}
 	}
-	if len(*asked) != 0 {
-		t.Errorf("read %q again", *asked)
+	if !slices.Equal(*asked, []string{"later"}) {
+		t.Errorf("read %q", *asked)
 	}
 }
 

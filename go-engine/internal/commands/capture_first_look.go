@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 )
@@ -16,8 +15,7 @@ import (
 // firstLook reads the uninstall list of Windows and its icons while the package managers still work.
 // Nothing in a save rests on what it lists: the save reads the list again after them.
 type firstLook struct {
-	icons readIcons // only for use after end, as spent
-	spent time.Duration
+	icons readIcons // only for use after end
 	ended atomic.Bool
 	work  sync.WaitGroup
 }
@@ -25,11 +23,12 @@ type firstLook struct {
 // startFirstLook tells emitter about each program that it finds, when the answer of this run may name
 // it too. phase is the first phase of the run. It gives nil when the run has no use for it.
 // A file for others says nothing of an app that only the uninstall list knows, so nothing opens its icon.
+// With chosen apps, only the capture knows which entries are theirs.
 func startFirstLook(flags CaptureFlags, emitter *events.Emitter, phase string) *firstLook {
-	if captureGOOSFn() != "windows" || currentValidationMode != nil || flags.Portable || flags.Share || flags.Sanitize || !includesCaptureDriver(flags, "winget") {
+	if captureGOOSFn() != "windows" || currentValidationMode != nil || flags.Portable || flags.Share || flags.Sanitize || flags.Only != "" || !includesCaptureDriver(flags, "winget") {
 		return nil
 	}
-	tell := emitter.Enabled() && flags.Only == ""
+	tell := emitter.Enabled()
 	icons := flags.Icons || !flags.looking // a save holds them, also when the answer does not
 	if !tell && !icons {
 		return nil
@@ -40,9 +39,7 @@ func startFirstLook(flags CaptureFlags, emitter *events.Emitter, phase string) *
 	reader := newLookReader(icons)
 	look := &firstLook{icons: reader.icons}
 	look.work.Go(func() {
-		started := time.Now()
 		look.read(reader, emitter, tell, flags.Icons)
-		look.spent = time.Since(started)
 	})
 	return look
 }
