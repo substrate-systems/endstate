@@ -33,65 +33,26 @@ jobs:
           winget --version
           winget source update | Out-Null
 
-      - name: Trace each command
+      - name: Open a setup on a computer without its apps
         shell: pwsh
         env:
           ENDSTATE_ROOT: ${{ github.workspace }}\engine
         run: |
-          foreach ($i in 1..120) {
-            $key = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Example$i"
-            New-Item -Force $key | Out-Null
-            Set-ItemProperty $key DisplayName "Example Program $i"
-            Set-ItemProperty $key DisplayVersion "1.$i"
-            Set-ItemProperty $key UninstallString 'C:\Example\uninstall.exe'
-          }
+          'The rows of the list that Winget cut, or that are no clear row:'
+          winget list --source winget --accept-source-agreements --disable-interactivity | Select-String '…' | ForEach-Object { "| $($_.Line)" }
           foreach ($name in 'winget', 'choco', 'reg') {
             [Environment]::SetEnvironmentVariable("REAL_$($name.ToUpper())", (Get-Command $name).Source)
           }
           $env:TIMING_LOG = Join-Path $PWD 'timing.log'
           $env:PATH = "$PWD\shim;$env:PATH"
-          $save = Join-Path $PWD 'example.endstate'
-          $commands = [ordered]@{
-            'scan'                = @('scan')
-            'scan again'          = @('scan')
-            'updates'             = @('updates')
-            'capture'             = @('capture', '--out', $save)
-            'apply --dry-run'     = @('apply', '--manifest', $save, '--dry-run', '--show-left-out')
-            'apply with settings' = @('apply', '--manifest', $save, '--dry-run', '--show-left-out', '--enable-restore')
-          }
-          foreach ($what in $commands.Keys) {
-            Set-Content $env:TIMING_LOG "=== $what"
-            $arguments = $commands[$what]
-            & bin/timing.exe run (Resolve-Path bin/endstate.exe) @arguments --json --events jsonl
-            Get-Content $env:TIMING_LOG
-          }
-          exit 0
-
-      - name: Ask Winget side by side
-        shell: pwsh
-        run: |
-          # The answer is the set of packages in the file, not the lines on the screen.
-          function Read-Packages($file) {
-            if (-not (Test-Path $file)) { return 'no file' }
-            (((Get-Content $file -Raw | ConvertFrom-Json).Sources.Packages.PackageIdentifier | Sort-Object) -join ' ')
-          }
-          winget export -o alone.json --accept-source-agreements --disable-interactivity | Out-Null
-          $alone = Read-Packages alone.json
-          "alone: $(($alone -split ' ').Count) packages"
-          foreach ($together in 2, 4) {
-            $wrong = 0; $seconds = @()
-            foreach ($round in 1..15) {
-              $watch = [Diagnostics.Stopwatch]::StartNew()
-              $folder = $PWD.Path
-              1..$together | ForEach-Object -ThrottleLimit $together -Parallel {
-                winget export -o "$using:folder\side-$_.json" --accept-source-agreements --disable-interactivity | Out-Null
-              }
-              $seconds += $watch.Elapsed.TotalSeconds
-              foreach ($n in 1..$together) {
-                if ((Read-Packages "side-$n.json") -ne $alone) { $wrong++ }
-                Remove-Item "side-$n.json" -ErrorAction SilentlyContinue
-              }
-            }
-            '{0} together, 15 rounds: {1} wrong answers, {2:n2} s on average' -f $together, $wrong, ($seconds | Measure-Object -Average).Average
+          foreach ($count in 5, 40) {
+            $apps = 1..$count | ForEach-Object { @{ id = "example-$_"; refs = @{ windows = "Example.App$_" } } }
+            @{ version = 1; name = "missing-$count"; apps = @($apps) } | ConvertTo-Json -Depth 5 | Set-Content "missing-$count.jsonc"
+            Set-Content $env:TIMING_LOG "=== $count missing apps"
+            & bin/timing.exe run (Resolve-Path bin/endstate.exe) apply --manifest (Resolve-Path "missing-$count.jsonc") --dry-run --json --events jsonl
+            $log = Get-Content $env:TIMING_LOG
+            $log | Select-Object -First 14
+            '{0} questions to Winget' -f @($log | Select-String 'exit -?\d+  winget').Count
+            $log | Select-Object -Last 1
           }
           exit 0
