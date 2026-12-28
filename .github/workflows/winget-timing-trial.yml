@@ -1,4 +1,4 @@
-# Measures the calls that Endstate makes to the package managers of macOS and Linux. Runs on its own branch alone.
+# Measures the calls that Endstate makes to other programs, and Winget side by side. Runs on its own branch alone.
 name: Winget timing trial
 on:
   push:
@@ -7,11 +7,7 @@ permissions:
   contents: read
 jobs:
   time:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,44 +24,69 @@ jobs:
           go-version-file: engine/go-engine/go.mod
           cache: false
       - name: Build both
+        shell: pwsh
         run: |
-          mkdir -p bin shim
-          (cd engine/go-engine && go build -o ../../bin/endstate ./cmd/endstate)
-          (cd trial/timing && go build -o ../../bin/timing .)
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq flatpak > /dev/null
-            flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-            flatpak install --user --noninteractive flathub org.gnome.Calculator > /dev/null || true
-          fi
-      - name: Trace each command
+          New-Item -ItemType Directory bin, shim | Out-Null
+          Push-Location engine/go-engine; go build -o ../../bin/endstate.exe ./cmd/endstate; Pop-Location
+          Push-Location trial/timing; go build -o ../../bin/timing.exe .; Pop-Location
+          foreach ($name in 'winget', 'choco', 'reg') { Copy-Item bin/timing.exe "shim/$name.exe" }
+          winget --version
+          winget source update | Out-Null
+
+      - name: Open a setup on a computer without its apps
+        shell: pwsh
         env:
-          ENDSTATE_ROOT: ${{ github.workspace }}/engine
-          TIMING_LOG: ${{ github.workspace }}/timing.log
+          ENDSTATE_ROOT: ${{ github.workspace }}\engine
         run: |
-          for name in brew flatpak nix dnf5 rpm apt apt-get dpkg-query python3; do
-            real=$(command -v "$name" || true)
-            [ -n "$real" ] || continue
-            cp bin/timing "shim/$name"
-            export "REAL_$(echo "$name" | tr 'a-z-' 'A-Z_')=$real"
-          done
-          export PATH="$PWD/shim:$PATH"
-          if [ "$RUNNER_OS" = macOS ]; then system=darwin manager=brew ref=cask:example-; else system=linux manager=flatpak ref=org.example.App; fi
-          for count in 5 40; do
-            python3 -I -c "
-          import json, sys
-          system, manager, ref, count = sys.argv[1:]
-          print(json.dumps({'version': 1, 'name': 'missing', 'apps': [{'id': f'example-{i}', 'driver': manager, 'refs': {system: f'{ref}{i}'}} for i in range(int(count))]}))
-          " "$system" "$manager" "$ref" "$count" > "missing-$count.jsonc"
-          done
-          run() {
-            echo "=== $*" > "$TIMING_LOG"
-            bin/timing run "$PWD/bin/endstate" "$@" --json --events jsonl || true
-            cut -c1-170 "$TIMING_LOG"
+          'The rows of the list that Winget cut, or that are no clear row:'
+          winget list --source winget --accept-source-agreements --disable-interactivity | Select-String '…' | ForEach-Object { "| $($_.Line)" }
+          foreach ($name in 'winget', 'choco', 'reg') {
+            [Environment]::SetEnvironmentVariable("REAL_$($name.ToUpper())", (Get-Command $name).Source)
           }
-          run scan
-          run scan
-          run updates
-          run capture --out "$PWD/example.endstate"
-          run apply --manifest "$PWD/example.endstate" --dry-run --show-left-out
-          run apply --manifest "$PWD/missing-5.jsonc" --dry-run
-          run apply --manifest "$PWD/missing-40.jsonc" --dry-run
+          $env:TIMING_LOG = Join-Path $PWD 'timing.log'
+          $env:PATH = "$PWD\shim;$env:PATH"
+          foreach ($count in 5, 40) {
+            $apps = 1..$count | ForEach-Object { @{ id = "example-$_"; refs = @{ windows = "Example.App$_" } } }
+            @{ version = 1; name = "missing-$count"; apps = @($apps) } | ConvertTo-Json -Depth 5 | Set-Content "missing-$count.jsonc"
+            Set-Content $env:TIMING_LOG "=== $count missing apps"
+            & bin/timing.exe run (Resolve-Path bin/endstate.exe) apply --manifest (Resolve-Path "missing-$count.jsonc") --dry-run --json --events jsonl
+            $log = Get-Content $env:TIMING_LOG
+            $log | Select-Object -First 14
+            '{0} questions to Winget' -f @($log | Select-String 'exit -?\d+  winget').Count
+            $log | Select-Object -Last 1
+          }
+          exit 0
+
+      - name: Trace each command
+        shell: pwsh
+        env:
+          ENDSTATE_ROOT: ${{ github.workspace }}\engine
+        run: |
+          foreach ($i in 1..120) {
+            $key = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Example$i"
+            New-Item -Force $key | Out-Null
+            Set-ItemProperty $key DisplayName "Example Program $i"
+            Set-ItemProperty $key DisplayVersion "1.$i"
+            Set-ItemProperty $key UninstallString 'C:\Example\uninstall.exe'
+          }
+          foreach ($name in 'winget', 'choco', 'reg') {
+            [Environment]::SetEnvironmentVariable("REAL_$($name.ToUpper())", (Get-Command $name).Source)
+          }
+          $env:TIMING_LOG = Join-Path $PWD 'timing.log'
+          $env:PATH = "$PWD\shim;$env:PATH"
+          $save = Join-Path $PWD 'example.endstate'
+          $commands = [ordered]@{
+            'scan'                = @('scan')
+            'scan again'          = @('scan')
+            'updates'             = @('updates')
+            'capture'             = @('capture', '--out', $save)
+            'apply --dry-run'     = @('apply', '--manifest', $save, '--dry-run', '--show-left-out')
+            'apply with settings' = @('apply', '--manifest', $save, '--dry-run', '--show-left-out', '--enable-restore')
+          }
+          foreach ($what in $commands.Keys) {
+            Set-Content $env:TIMING_LOG "=== $what"
+            $arguments = $commands[$what]
+            & bin/timing.exe run (Resolve-Path bin/endstate.exe) @arguments --json --events jsonl
+            Get-Content $env:TIMING_LOG
+          }
+          exit 0
