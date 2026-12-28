@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.43.0](https://github.com/substrate-systems/endstate/compare/v2.42.0...v2.43.0) (2026-12-28)
+
+
+### Features
+
+* **engine:** find the Linux version of apps that were installed by hand on Windows ([#321](https://github.com/substrate-systems/endstate/issues/321)) ([e1f6e5e](https://github.com/substrate-systems/endstate/commit/e1f6e5e1302793e82a9c2fff5ddf97f588be1bf7))
+* **engine:** show apps before the package managers answer, and ask each of them once ([#323](https://github.com/substrate-systems/endstate/issues/323)) ([41d9720](https://github.com/substrate-systems/endstate/commit/41d9720dcfda036158e8b7a67cb9aca1224b45dc))
+
 ## [2.42.0](https://github.com/substrate-systems/endstate/compare/v2.41.0...v2.42.0) (2026-12-28)
 
 
