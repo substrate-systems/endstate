@@ -17,6 +17,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
+	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 )
 
@@ -64,7 +65,7 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 			return nil, loadErr
 		}
 	}
-	capture := CaptureFlags{Events: flags.Events, Icons: flags.Icons, looking: true}
+	capture := CaptureFlags{Events: flags.Events, Icons: flags.Icons, looking: true, savedFromStore: hasStoreApp(save)}
 	emitter := events.NewEmitter(buildRunID("scan"), flags.Events == "jsonl")
 	first := startFirstLook(capture, emitter, "scan")
 	defer first.end()
@@ -122,6 +123,15 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 		}
 	}
 	return result, nil
+}
+
+// hasStoreApp says whether save names an app from the Store, also one that it left out or could not read.
+func hasStoreApp(save *manifest.Manifest) bool {
+	return slices.ContainsFunc(slices.Concat(save.LeftOut, save.UnreadApps), func(app manifest.LeftOutApp) bool {
+		return app.Source == packagesource.MSStore
+	}) || slices.ContainsFunc(save.Apps, func(app manifest.App) bool {
+		return app.SeenSource == packagesource.MSStore || packagesource.IsStoreID(app.Refs["windows"])
+	})
 }
 
 // sayWhatIsKept says of each changed app whether the newest kept save already has it as it is now. For

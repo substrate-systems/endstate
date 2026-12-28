@@ -358,8 +358,15 @@ func defaultExecCommandWithFile(ctx context.Context, outFile string, name string
 // Export runs `winget export` for one source and returns the packages with their IDs and versions. The
 // source keeps the Microsoft Store apps out of the list of winget. When Winget wrote only a part of the
 // list, Export returns that part and driver.ErrUpdatesUnreachable.
+//
+// Without a source, Winget searches all of them at once, and names each package in one only: an app that
+// two sources have is in the list of one of them.
 func (r Reader) Export(source string) ([]SnapshotApp, error) {
 	source = strings.ToLower(strings.TrimSpace(source))
+	args, searched := []string{"export"}, []string{packagesource.Winget, packagesource.MSStore}
+	if source != "" {
+		args, searched = append(args, "--source", source), []string{source}
+	}
 	// Create a temp file atomically so the path definitely exists before
 	// winget writes to it. Using os.CreateTemp avoids issues where
 	// os.TempDir() resolves to a different or unwritable path (e.g. when
@@ -375,14 +382,13 @@ func (r Reader) Export(source string) ([]SnapshotApp, error) {
 	var out string
 	var err error
 	if !r.looks {
-		out, err = ExecCommandWithFile(r.context(), tmpFile, "winget", "export",
-			"--source", source,
+		out, err = ExecCommandWithFile(r.context(), tmpFile, "winget", append(args,
 			"--accept-source-agreements",
 			"--disable-interactivity",
 			"--include-versions",
-			"-o", tmpFile)
+			"-o", tmpFile)...)
 	} else {
-		out, err = r.lookFor([]string{"export", "--source", source, "--include-versions", "-o", tmpFile})
+		out, err = r.lookFor(append(args, "--include-versions", "-o", tmpFile))
 	}
 	if ended := r.context().Err(); ended != nil {
 		return nil, ended // the file can have a part of the list
@@ -411,7 +417,7 @@ func (r Reader) Export(source string) ([]SnapshotApp, error) {
 	}
 
 	apps, err := parseWingetExport(data)
-	if err == nil && wingettable.NotSearched(out, source) { // it writes the other apps and ends with 0
+	if err == nil && slices.ContainsFunc(searched, func(source string) bool { return wingettable.NotSearched(out, source) }) { // it writes the other apps and ends with 0
 		err = fmt.Errorf("winget could not search it for each app: %w", driver.ErrUpdatesUnreachable)
 	}
 	return apps, err

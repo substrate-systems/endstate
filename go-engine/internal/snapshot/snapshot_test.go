@@ -869,6 +869,9 @@ func TestExport_AListThatLacksAPart(t *testing.T) {
 		"neither of the two":   {"winget", "Failed in attempting to update the source: winget\nFailed when searching source; results will not be included: winget\n", driver.ErrUpdatesUnreachable},
 		"a package":            {"winget", "Package license agreement is required: Example.winget\n", nil},
 		"no text":              {"msstore", "", nil},
+		"both, without winget": {"", "Failed when searching source; results will not be included: winget\n", driver.ErrUpdatesUnreachable},
+		"both, not the Store":  {"", "Failed when searching source; results will not be included: msstore\n", driver.ErrUpdatesUnreachable},
+		"both, no network":     {"", "Failed in attempting to update the source: winget\n", nil},
 		"another source":       {"winget", "Failed when searching source; results will not be included: msstore\n", nil},
 		"an unknown app":       {"winget", "Installed package is not available from any source: Paint for winget\n", nil},
 		"an unknown version":   {"winget", "Installed version of package is not available from any source: Example.Paint 1.0 winget\n", nil},
@@ -876,14 +879,17 @@ func TestExport_AListThatLacksAPart(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			list := []byte(`{"Sources":[{"Packages":[{"PackageIdentifier":"Example.Notes","Version":"1.0"}]}]}`)
+			var asked []string
 			runLook = func(_ context.Context, cmd *exec.Cmd, _ ...string) (string, int, error) {
+				asked = cmd.Args
 				return tc.text, 0, os.WriteFile(cmd.Args[slices.Index(cmd.Args, "-o")+1], list, 0o600)
 			}
-			ExecCommandWithFile = func(_ context.Context, file, _ string, _ ...string) (string, error) {
+			ExecCommandWithFile = func(_ context.Context, file, _ string, args ...string) (string, error) {
+				asked = args
 				return tc.text, os.WriteFile(file, list, 0o600)
 			}
 			for name, winget := range map[string]Reader{"a look": Looking(context.Background()), "a save": {}} {
-				if apps, err := winget.Export(tc.source); !errors.Is(err, tc.want) || len(apps) != 1 {
+				if apps, err := winget.Export(tc.source); slices.Contains(asked, "--source") != (tc.source != "") || !errors.Is(err, tc.want) || len(apps) != 1 {
 					t.Errorf("%s: %d apps, error %v; want the one of the list and error %v", name, len(apps), err, tc.want)
 				}
 			}

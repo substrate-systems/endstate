@@ -107,6 +107,9 @@ type CaptureFlags struct {
 	// looking is a run that saves nothing. A source that fails then costs only its own
 	// apps, because no later setup removes what is missing.
 	looking bool
+	// savedFromStore says that a save of this comparison has an app from the Store. A list without any app
+	// from there would call it gone, so Winget is asked for the Store alone then.
+	savedFromStore bool
 	// first is what was read while the package managers worked.
 	first *firstLook
 	// linuxFlatpakListing is how discovery's listing of Flatpak apps ended.
@@ -945,6 +948,11 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	defer release()
 
 	// --- 2 and 3. Read what is installed ---
+	if flags.updates() {
+		if save, err := loadManifest(flags.Manifest); err == nil { // readSaveToUpdate reports the error
+			flags.savedFromStore = hasStoreApp(save)
+		}
+	}
 	reading, readErr := readInstalledApps(&flags, emitter)
 	flags.first.end()
 	if readErr != nil {

@@ -234,7 +234,9 @@ func TestSourceWingetCapture_WithoutTheStore(t *testing.T) {
 			if source == "winget" {
 				return []driver.InstalledPackage{{Ref: "Vendor.App", Source: source}}, nil
 			}
-			calls++
+			if source == "msstore" {
+				calls++
+			}
 			return nil, tc.store
 		}
 		flags := CaptureFlags{sources: captureSources{}, failures: map[string]string{}}
@@ -274,8 +276,8 @@ func TestEnumerateWingetSourceKeepsAPartOfTheList(t *testing.T) {
 	if err != nil || len(packages) != 2 || packages[0].DisplayName != "Example Notes" {
 		t.Errorf("packages = %+v, %v; want the part that Winget gave", packages, err)
 	}
-	if calls != 1+1+wingetSourceRetries || flags.failures["msstore"] != "unreachable" {
-		t.Errorf("%d calls, failures %v; want one for winget, three for msstore, and msstore unreachable", calls, flags.failures)
+	if calls != 1+1+1+wingetSourceRetries || flags.failures["msstore"] != "unreachable" {
+		t.Errorf("%d calls, failures %v; want one for both, one for winget, three for msstore, and msstore unreachable", calls, flags.failures)
 	}
 	if len(warnings) != 1 || warnings[0].Code != "store_source_unavailable" {
 		t.Errorf("warnings = %+v", warnings)
@@ -529,9 +531,9 @@ func TestSourceWingetCapture_AllSourcesFailAfterRetry(t *testing.T) {
 		return nil, errors.New(source + " failed")
 	}
 	_, _, err := (sourceWingetCaptureEnumerator{}).EnumerateInstalledWithWarnings()
-	// Two sources, each attempted three times (initial + 2 retries) before the
-	// aggregate is declared a structured failure.
-	if err == nil || calls != 6 {
+	// Once for both sources, then each attempted three times (initial + 2 retries) before
+	// the aggregate is declared a structured failure.
+	if err == nil || calls != 7 {
 		t.Fatalf("err=%v calls=%d, want structured failure after per-source retries", err, calls)
 	}
 }

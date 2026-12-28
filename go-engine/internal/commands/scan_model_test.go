@@ -152,6 +152,9 @@ func (m modelComputer) use() {
 // nothing of any package is a failure.
 func useWindows(answer func(source string) ([]driver.InstalledPackage, error), listed []arp.Entry) {
 	wingetExportSourceFn = func(_ snapshot.Reader, source string) (list []snapshot.SnapshotApp, err error) {
+		if source == "" {
+			return exportOfBoth(answer)
+		}
 		packages, err := answer(source)
 		for _, p := range packages {
 			list = append(list, snapshot.SnapshotApp{ID: p.Ref, Version: p.Version})
@@ -192,6 +195,28 @@ func useWindows(answer func(source string) ([]driver.InstalledPackage, error), l
 		return fakeInstalledEnumerator{packages: found, err: err}, nil
 	}
 	readARPInventoryFn = func() []arp.Entry { return slices.Clone(listed) }
+}
+
+// exportOfBoth is the list of Winget without a source. An app that both sources have is in one of them only.
+func exportOfBoth(answer func(source string) ([]driver.InstalledPackage, error)) (list []snapshot.SnapshotApp, err error) {
+	seen := map[string]bool{}
+	first := []string{"winget", "msstore"}
+	if packages, _ := answer("winget"); len(packages)%2 == 0 {
+		slices.Reverse(first)
+	}
+	for _, source := range first {
+		packages, failed := answer(source)
+		err = errors.Join(err, failed)
+		for _, p := range packages {
+			name, _, _ := strings.Cut(p.DisplayName, " ")
+			if name != "Base" && seen[name] {
+				continue
+			}
+			seen[name] = true
+			list = append(list, snapshot.SnapshotApp{ID: p.Ref, Version: p.Version, Source: source})
+		}
+	}
+	return list, err
 }
 
 // damage makes one app one that its source cannot read, on some computers.
