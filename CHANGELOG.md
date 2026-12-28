@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.41.0](https://github.com/substrate-systems/endstate/compare/v2.40.1...v2.41.0) (2026-12-28)
+
+
+### Features
+
+* **engine:** install apps that came by hand, set Chocolatey up through Winget and bring more settings to Linux ([#317](https://github.com/substrate-systems/endstate/issues/317)) ([d5f4935](https://github.com/substrate-systems/endstate/commit/d5f4935e327a33975a530d6d67a66515bdaf0a37))
+
 ## [2.40.1](https://github.com/substrate-systems/endstate/compare/v2.40.0...v2.40.1) (2026-12-27)
 
 
