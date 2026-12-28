@@ -27,6 +27,7 @@ func TestDesktopIconIsTheOneOfThePackage(t *testing.T) {
 	entry(system, "org.example.two", "other")
 	entry(system, "org.other.two", "other")
 	entry(system, "up", "../../../../x")
+	entry(system, "whole-path", outside)
 	entry(system, "linked", "linked")
 	link(t, outside, filepath.Join(system, "icons/hicolor/64x64/apps/linked.png"))
 	file(t, filepath.Join(system, "applications/late.desktop"), []byte("[Desktop Entry]\nName=App\n[Desktop Action New]\nIcon=other\n"))
@@ -34,7 +35,7 @@ func TestDesktopIconIsTheOneOfThePackage(t *testing.T) {
 	file(t, filepath.Join(system, "icons/hicolor/64x64/apps/broken.png"), []byte("\x89PNG no"))
 	entry(system, "broken", "broken")
 	for name, side := range map[string]int{
-		"notes": 64, "Paint": 48,
+		"notes": 64, "Paint": 48, "whole-path": 32,
 		"two": 0, "up": 0, "linked": 0, "late": 0, "broken": 0, "gone": 0, "": 0, "../notes": 0,
 	} {
 		t.Run(name, func(t *testing.T) {

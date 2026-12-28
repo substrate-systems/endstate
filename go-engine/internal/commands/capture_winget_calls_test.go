@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -23,6 +24,12 @@ type wingetEnded int
 
 func (e wingetEnded) Error() string { return "winget ended" }
 func (e wingetEnded) ExitCode() int { return int(int32(uint32(e))) }
+
+// ownWingetSources is what winget source export prints on a new computer.
+const ownWingetSources = `{"Explicit":false,"Name":"msstore"}
+{"Explicit":false,"Name":"winget"}
+{"Explicit":true,"Name":"winget-font"}
+`
 
 // withWingetAnswers answers each call of a capture by its kind, "export", "details" or "names", and by its source, which
 // is "both" for a call that names none.
@@ -54,6 +61,9 @@ func withWingetAnswers(t *testing.T, answer func(kind, source string, attempt in
 		return "", os.WriteFile(path, []byte(out), 0o600)
 	}
 	snapshot.ExecCommand = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[0] == "source" {
+			return []byte(ownWingetSources), nil
+		}
 		kind := "names"
 		if slices.Contains(args, "--details") {
 			kind = "details"
@@ -273,6 +283,58 @@ func TestOneListOfBothSourcesHidesNoApp(t *testing.T) {
 			}
 			if store := map[bool]discovery.SourceState{true: discovery.SourceSucceeded, false: discovery.SourceNotAvailable}[len(tc.store) > 0]; flags.sources["winget"] != discovery.SourceSucceeded || flags.sources["msstore"] != store {
 				t.Errorf("sources %v", flags.sources)
+			}
+		})
+	}
+}
+
+// The question for both sources is a short cut. A slow or silent Store must not take the time of the community
+// source, and a source that somebody added hears nothing of this question.
+func TestTheQuestionForBothSourcesCostsNoApp(t *testing.T) {
+	limit := sourceTimeout
+	t.Cleanup(func() { sourceTimeout = limit })
+	for name, tc := range map[string]struct {
+		sources     string
+		both, store time.Duration
+		calls       string
+		apps        int
+	}{
+		"both answer slowly":       {ownWingetSources, 200 * time.Millisecond, 200 * time.Millisecond, "both, winget, msstore", 2},
+		"the Store never answers":  {ownWingetSources, time.Hour, time.Hour, "both, winget, msstore", 1},
+		"a company added a source": {ownWingetSources + `{"Explicit":false,"Name":"corp"}`, 0, 0, "winget, msstore", 2},
+		"nobody knows the sources": {"No sources", 0, 0, "winget, msstore", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withWingetAnswers(t, func(string, string, int) (string, error) { return "", wingetEnded(0x8A150002) })
+			sourceTimeout = 400 * time.Millisecond
+			snapshot.ExecCommand = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+				if args[0] == "source" {
+					return []byte(tc.sources), nil
+				}
+				return nil, wingetEnded(0x8A150002)
+			}
+			var asked []string
+			snapshot.ExecCommandWithFile = func(ctx context.Context, path, _ string, args ...string) (string, error) {
+				source, wait := "both", tc.both
+				if at := slices.Index(args, "--source"); at >= 0 {
+					source, wait = args[at+1], map[string]time.Duration{"msstore": tc.store}[args[at+1]]
+				}
+				asked = append(asked, source)
+				select {
+				case <-ctx.Done():
+					return "", ctx.Err()
+				case <-time.After(wait):
+				}
+				ref := map[string]string{"winget": "Example.Notes", "msstore": "9NBLGGH40001"}[source]
+				return "", os.WriteFile(path, fmt.Appendf(nil, `{"Sources":[{"SourceDetails":{"Name":%q},"Packages":[{"PackageIdentifier":%q,"Version":"1.0"}]}]}`, source, ref), 0o600)
+			}
+			flags := CaptureFlags{sources: captureSources{}, failures: map[string]string{}}
+			packages, _, err := sourceWingetCaptureEnumerator{flags: flags}.EnumerateInstalledWithWarnings()
+			if err != nil || len(packages) != tc.apps || packages[len(packages)-1].Ref != "Example.Notes" {
+				t.Errorf("packages %+v, error %v", packages, err)
+			}
+			if got := strings.Join(asked, ", "); got != tc.calls {
+				t.Errorf("asked %s, want %s", got, tc.calls)
 			}
 		})
 	}

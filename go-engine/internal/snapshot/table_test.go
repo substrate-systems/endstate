@@ -177,22 +177,27 @@ func TestAnEmptyStoreOfAnOlderWingetIsAnAnswer(t *testing.T) {
 	defer func() { ExecCommand = was }()
 	for name, tc := range map[string]struct {
 		source, all string
+		added       string // a source that somebody added
 		fails       error
 		apps        []string
 		want        error
 	}{
-		"Winget reads the apps":        {source: "msstore", all: app},
-		"with a source that is silent": {source: "msstore", all: app, fails: exitCode(1)},
-		"it was busy at the Store":     {source: "msstore", all: withStore, apps: []string{"9NBLGGH4NNS1"}},
-		"the Store did not answer":     {source: "msstore", all: "Failed when searching source; results will not be included: msstore\r\n" + app, want: ErrNoInstalledApp},
-		"Winget cannot read them":      {source: "msstore", all: noApp, fails: none, want: ErrNoInstalledApp},
-		"only an error":                {source: "msstore", all: "Something else.\r\n", want: ErrNoInstalledApp},
+		"Winget reads the apps":         {source: "msstore", all: app},
+		"with a source that is silent":  {source: "msstore", all: app, fails: exitCode(1)},
+		"it was busy at the Store":      {source: "msstore", all: withStore, apps: []string{"9NBLGGH4NNS1"}},
+		"the Store did not answer":      {source: "msstore", all: "Failed when searching source; results will not be included: msstore\r\n" + app, want: ErrNoInstalledApp},
+		"Winget cannot read them":       {source: "msstore", all: noApp, fails: none, want: ErrNoInstalledApp},
+		"only an error":                 {source: "msstore", all: "Something else.\r\n", want: ErrNoInstalledApp},
+		"another source would be asked": {source: "msstore", all: withStore, added: `{"Name":"corp"}`, want: ErrNoInstalledApp},
 		// Windows always has apps of the community source, so its empty list is no answer.
 		"the community source": {source: "winget", all: app, want: ErrNoInstalledApp},
 	} {
 		ExecCommand = func(_ context.Context, _ string, args ...string) ([]byte, error) {
 			if slices.Contains(args, "--source") {
 				return []byte(noApp), none
+			}
+			if args[0] == "source" {
+				return []byte(`{"Name":"msstore"}` + "\r\n" + `{"Name":"winget"}` + "\r\n" + `{"Explicit":true,"Name":"winget-font"}` + "\r\n" + tc.added), nil
 			}
 			return []byte(tc.all), tc.fails
 		}

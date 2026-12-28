@@ -36,7 +36,12 @@ func desktopIcon(folders []string, name string) ([]byte, error) {
 		}
 		icon := valueOfEntry(folder, "applications/"+file, "Icon")
 		if path.IsAbs(icon) {
-			return read(icon, 0)
+			f, err := openLocal(icon)
+			if err != nil {
+				return nil, err
+			}
+			defer f.Close()
+			return readOpen(f, 0)
 		}
 		for _, place := range folders { // an entry of the person can use an icon of the system
 			if data, err := namedIcon(place, "", icon); err == nil {

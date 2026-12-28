@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -256,11 +257,37 @@ func (r Reader) Installed(source string) ([]SnapshotApp, error) {
 	return apps, err
 }
 
+// AsksOnlyItsOwn says that a question without a source goes to the community source and the Store alone. Winget
+// also searches each source that a person or a company added, and that one has nothing to do with this question.
+// Without a clear answer it says no.
+func (r Reader) AsksOnlyItsOwn() bool {
+	out, err := ExecCommand(r.context(), "winget", "source", "export", "--disable-interactivity")
+	if err != nil {
+		return false
+	}
+	known := false
+	for lines := json.NewDecoder(bytes.NewReader(out)); ; known = true {
+		var source struct {
+			Name     string
+			Explicit bool // searched only when a question names it
+		}
+		if err := lines.Decode(&source); err != nil {
+			return known && errors.Is(err, io.EOF)
+		}
+		if name := strings.ToLower(source.Name); name != packagesource.Winget && name != packagesource.MSStore && !source.Explicit {
+			return false
+		}
+	}
+}
+
 // storeOfAll gives the apps of the Store in the list of every app. reads says that Winget read the installed apps
 // and searched the Store. An older Winget can end the list of a source with the same exit code when it cannot read
 // the apps and when none is from that source. The list without a source tells the two apart: it has every app of
 // the computer, and names the Store beside the apps from it.
 func (r Reader) storeOfAll() (store []SnapshotApp, reads bool) {
+	if !r.AsksOnlyItsOwn() {
+		return nil, false
+	}
 	output, _ := r.list()
 	answer := wingettable.Read(string(output))
 	if r.context().Err() != nil || len(answer.Rows)+len(answer.Unclear) == 0 || wingettable.NotSearched(strings.Join(answer.Before, "\n"), packagesource.MSStore) {
