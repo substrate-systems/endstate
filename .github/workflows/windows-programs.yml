@@ -14,15 +14,20 @@ jobs:
   trial:
     name: ${{ matrix.what }} ${{ matrix.runner }} ${{ matrix.program }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 8
       matrix:
         include:
-          - { what: photos, runner: wine-other, program: fastrawviewer }
-          - { what: photos, runner: proton, program: fastrawviewer }
-          - { what: trial, runner: wine, program: rode-central }
+          - { what: many, runner: proton, program: 1-8 }
+          - { what: many, runner: proton, program: 2-8 }
+          - { what: many, runner: proton, program: 3-8 }
+          - { what: many, runner: proton, program: 4-8 }
+          - { what: many, runner: proton, program: 5-8 }
+          - { what: many, runner: proton, program: 6-8 }
+          - { what: many, runner: proton, program: 7-8 }
+          - { what: many, runner: proton, program: 8-8 }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -38,6 +43,7 @@ jobs:
       - run: scripts/smoke/windows-programs/session.sh python3 ${{ matrix.what }}.py ${{ matrix.runner }} ${{ matrix.program }} /tmp/out
         env:
           ENDSTATE_ROOT: ${{ github.workspace }}
+          GH_TOKEN: ${{ github.token }}
       - if: always()
         run: |
           rm -f /tmp/out/broken*.exe /tmp/out/broken*.msi

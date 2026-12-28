@@ -1,0 +1,13 @@
+{
+  "how": "Every program of the module catalogue with a Winget package and no Linux install, in one random order (seed 1). System tools and programs that belong to Windows itself were taken out before the first run. The first 40 that were left are here.",
+  "programs": [
+    "Learnpulse.Screenpresso", "Notepad++.Notepad++", "Stenzek.DuckStation", "AutoHotkey.AutoHotkey", "Greenshot.Greenshot",
+    "AntibodySoftware.WizTree", "TrackerSoftware.PDF-XChangeEditor", "LMMS.LMMS", "AlekseyHoffman.SigmaFileManager", "Anthropic.Claude",
+    "subhra74.XtremeDownloadManager", "PaulPacifico.ShutterEncoder", "HexChat.HexChat", "GnuPG.Gpg4win", "GPSoftware.DirectoryOpus",
+    "TASEmulators.BizHawk", "AlphaTheta.rekordbox", "Microsoft.Azure.DataStudio", "SiberSystems.GoodSync", "NGWIN.PicPick",
+    "Anaconda.Miniconda3", "Ghisler.TotalCommander", "DuongDieuPhap.ImageGlass", "Codeium.Windsurf", "PeterPawlowski.foobar2000",
+    "CologneCodeCompany.XYplorer", "FastStone.Viewer", "MarekJasinski.FreeCommanderXE", "Mobatek.MobaXterm", "Vercel.Hyper",
+    "QL-Win.QuickLook", "WinSCP.WinSCP", "IrfanSkiljan.IrfanView", "MPC-BE.MPC-BE", "eMClient.eMClient",
+    "sylikc.JPEGView", "BandLab.Cakewalk", "Ditto.Ditto", "Apple.iTunes", "RoyalApps.RoyalTS.7"
+  ]
+}
