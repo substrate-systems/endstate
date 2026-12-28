@@ -489,9 +489,11 @@ func shellWords(t *testing.T, line string) []string {
 
 type printedCommand struct{ sentence, line string }
 
+var printedCommandLine = regexp.MustCompile(`^(?:(.*): | +)(endstate .*)$`)
+
 func printedCommands(text string) (all []printedCommand) {
 	for _, line := range strings.Split(text, "\n") {
-		if m := regexp.MustCompile(`^(?:(.*): | +)(endstate .*)$`).FindStringSubmatch(line); m != nil {
+		if m := printedCommandLine.FindStringSubmatch(line); m != nil {
 			all = append(all, printedCommand{m[1], m[2]})
 		}
 	}
@@ -743,22 +745,24 @@ func (c boxCase) checkUndo(t *testing.T, before, after boxState, text string) {
 var ideals = map[string]boxState{}
 
 // ideal is the box after words on one where everything works.
-func (c boxCase) ideal(t *testing.T, change func(words []string) []string) boxState {
+func (c boxCase) ideal(t *testing.T, current *box, change func(words []string) []string) boxState {
 	t.Helper()
 	outcome := c.outcome
 	if outcome != "needs a setup" && outcome != "needs a person" {
 		outcome = "success"
+	}
+	// The key ignores the box directory. Only a cache miss needs a fresh computer.
+	words := change(c.words(current))
+	key := fmt.Sprint(c.world, outcome, "\x00") + strings.ReplaceAll(strings.Join(words, "\x00"), current.dir, "")
+	if known, ok := ideals[key]; ok {
+		return boxState{maps.Clone(known.apps), known.files}
 	}
 	b := newBox(t, c.world, outcome)
 	if outcome == "needs a person" {
 		b.ready = true
 	}
 	defer boxRun{box: b}.drop()
-	words := change(c.words(b))
-	key := fmt.Sprint(c.world, outcome, "\x00") + strings.ReplaceAll(strings.Join(words, "\x00"), b.dir, "")
-	if known, ok := ideals[key]; ok {
-		return boxState{maps.Clone(known.apps), known.files}
-	}
+	words = change(c.words(b))
 	if _, _, err := typedRun(words...); err != nil {
 		t.Fatal(err)
 	}
@@ -847,7 +851,7 @@ func (c boxCase) follow(t *testing.T, run boxRun, i int) (problem, kind string) 
 	}
 
 	// What is left are the runs that change something.
-	want := c.ideal(t, func(words []string) []string {
+	want := c.ideal(t, b, func(words []string) []string {
 		switch {
 		case c.command == "plan":
 			words = append([]string{"apply"}, words[1:]...)

@@ -248,7 +248,8 @@ func TestAnAppWaitsWithTheEntryThatThePersonLeftOut(t *testing.T) {
 			clear(c.fails)
 		}
 		result := c.refresh(SavesFlags{})
-		if changed(result) || len(result.NotSaved) > 0 {
+		// A silent source loses no mark, so there is not even a save without a change.
+		if changed(result) || silent && result.Save != nil || len(result.NotSaved) > 0 {
 			t.Errorf("Chocolatey silent %v: a look saved %+v and leaves %q waiting", silent, result.Save, waitingLines(result))
 		}
 		c.wantApps("the save after a look", c.has(), "winget Example.Notes 1")

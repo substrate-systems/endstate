@@ -378,18 +378,37 @@ func TestRunScheduleDisable_WaitsForRunningScheduleLockBeforeMutatingState(t *te
 	if err := lock.Lock(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = lock.Unlock() }()
 	reg := &fakeScheduleRegistrar{}
 	withFakeRegistrar(t, reg)
-	done := make(chan *envelope.Error, 1)
-	go func() { _, err := RunSchedule(ScheduleFlags{Subcommand: "disable"}); done <- err }()
-	select {
-	case err := <-done:
-		t.Fatalf("disable completed while a run lock was held: %v", err)
-	case <-time.After(150 * time.Millisecond):
+	blocked := make(chan int, 1)
+	original := scheduleDisableLockFn
+	t.Cleanup(func() { scheduleDisableLockFn = original })
+	scheduleDisableLockFn = func(candidate *flock.Flock) error {
+		// Signal only after this call tried the lock actually held by the run.
+		acquired, err := candidate.TryLock()
+		if acquired || err != nil {
+			return err
+		}
+		blocked <- reg.unregisterCalls
+		return original(candidate)
 	}
-	if reg.unregisterCalls != 0 {
-		t.Fatalf("Unregister calls while run held lock = %d, want 0", reg.unregisterCalls)
+	var disableErr *envelope.Error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, disableErr = RunSchedule(ScheduleFlags{Subcommand: "disable"})
+	}()
+	defer func() {
+		_ = lock.Unlock()
+		<-done
+	}()
+	select {
+	case <-done:
+		t.Fatalf("disable completed while a run lock was held: %v", disableErr)
+	case calls := <-blocked:
+		if calls != 0 {
+			t.Fatalf("Unregister calls before waiting for the run lock = %d, want 0", calls)
+		}
 	}
 	before, err := schedule.ReadConfig(cfgPath)
 	if err != nil || !before.Enabled {
@@ -398,13 +417,9 @@ func TestRunScheduleDisable_WaitsForRunningScheduleLockBeforeMutatingState(t *te
 	if err := lock.Unlock(); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("disable after lock release: %v", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("disable did not complete after run lock release")
+	<-done
+	if disableErr != nil {
+		t.Fatalf("disable after lock release: %v", disableErr)
 	}
 	after, err := schedule.ReadConfig(cfgPath)
 	if err != nil || after.Enabled || reg.unregisterCalls != 1 {

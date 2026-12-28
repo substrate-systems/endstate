@@ -1111,3 +1111,30 @@ func TestWhatAnUpdateOfSomeAppsReadsAnew(t *testing.T) {
 		t.Errorf("read anew: %v, left out: %v", keep.Read, keep.Excluded)
 	}
 }
+
+func TestAnUpdateKeepsEarlierFilesWhenAFolderHasNoMatch(t *testing.T) {
+	app := aProgram{id: "example", name: "Example", named: map[string][]string{"windows winget": {"Example.App"}}}
+	put, capture := computerWith(t, "windows", []aProgram{app})
+	put([]aCopy{{"winget", "Example.App", "Example"}})
+	writeRepoFile(t, os.Getenv("ENDSTATE_ROOT"), "modules/apps/example/module.jsonc", `{
+	  "id":"apps.example", "displayName":"Example", "sensitivity":"low", "matches":{"winget":["Example.App"]},
+	  "capture":{"files":[{"source":"~/.example","dest":"apps/example/settings","includeGlobs":["*.json"]}]},
+	  "restore":[{"type":"copy","source":"./payload/apps/example/settings","target":"~/.example","backup":true}]
+	}`)
+	first, captureErr := capture(CaptureFlags{})
+	if captureErr != nil || !slices.Equal(first.Texts, []string{`{"file":"of example"}`}) {
+		t.Fatalf("first capture = %+v, %v", first, captureErr)
+	}
+	source := filepath.Join(os.Getenv("HOME"), ".example", "settings.json")
+	if err := os.Rename(source, filepath.Join(filepath.Dir(source), "draft.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	next, captureErr := capture(CaptureFlags{Update: true, Manifest: first.Path})
+	if captureErr != nil {
+		t.Fatal(captureErr)
+	}
+	if !slices.Equal(next.Texts, first.Texts) || !next.says("earlier_settings_not_found", "apps.example") {
+		t.Errorf("updated files %q, warnings %+v", next.Texts, next.Warnings)
+	}
+}

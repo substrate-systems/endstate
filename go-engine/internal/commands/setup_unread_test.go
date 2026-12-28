@@ -321,8 +321,8 @@ func TestUnreadSetupExplainsAppsHeldFromFailedSources(t *testing.T) {
 	}
 	var p page
 	p.unread(unreadOf(save, nil))
-	if plain := p.String(); !strings.Contains(plain, "from an earlier reading of chocolatey.") ||
-		strings.Contains(plain, "from an earlier reading of winget") {
+	if plain := p.String(); !strings.Contains(plain, "from an earlier reading of \"chocolatey\".") ||
+		strings.Contains(plain, "from an earlier reading of \"winget") {
 		t.Errorf("want an explanation about the source whose apps are held, got %q", plain)
 	}
 }

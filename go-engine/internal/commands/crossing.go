@@ -321,7 +321,7 @@ func (o *restoreEntryOwners) noteKeptOnlyFolder(mf *manifest.Manifest, id, folde
 			return true
 		}
 		mf.Staying = append(mf.Staying, manifest.Staying{
-			ModuleID: id, Path: file, Reason: manifest.StaysKeptOnly, Message: strings.ReplaceAll(rule.Setup, "{path}", folder),
+			ModuleID: id, Path: file, Reason: manifest.StaysKeptOnly, Message: strings.ReplaceAll(rule.Setup, "{path}", modules.Quoted(folder)),
 		})
 		return false // the same notice covers every matching file in this folder
 	})

@@ -288,3 +288,42 @@ func TestCaptureReasonNamesTheMostUsefulLoss(t *testing.T) {
 		t.Errorf("reason = %q for a set that this computer does not have", got)
 	}
 }
+
+func TestCaptureRestoreLeavesOutAFolderWithoutSettings(t *testing.T) {
+	home := emptyHome(t)
+	mod := savedModule(t, home, "apps.example", []string{"scripts/sub/run.lua", "plugins/draft.txt"})
+	mod.Capture.Files = nil
+	for _, name := range []string{"scripts", "plugins"} {
+		mod.Capture.Files = append(mod.Capture.Files, modules.CaptureFile{
+			Source: filepath.Join(home, "example", name), Dest: "apps/example/" + name, IncludeGlobs: []string{"*.lua"},
+		})
+		mod.Restore = append(mod.Restore, modules.RestoreDef{
+			Type: "copy", Source: "./payload/apps/example/" + name, Target: "~/example/" + name,
+		})
+	}
+	entries, save := captureModules(t, CaptureFlags{}, mod)
+	got := entries[mod.ID]
+	wantEntry(t, got, "captured", "")
+	if !slices.Equal(got.Paths, []string{"configs/example/scripts"}) {
+		t.Errorf("captured paths = %v", got.Paths)
+	}
+
+	clean := emptyHome(t)
+	if _, err := RunRestore(RestoreFlags{Manifest: save.OutputPath, EnableRestore: true}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(clean, "example", "scripts", "sub", "run.lua")
+	if data, err := os.ReadFile(file); err != nil || string(data) != "scripts/sub/run.lua" {
+		t.Errorf("restored file = %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(clean, "example", "plugins")); !os.IsNotExist(err) {
+		t.Errorf("the empty folder was restored or could not be checked: %v", err)
+	}
+	mf, err := manifest.LoadManifestOrBundle(save.OutputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mf.Restore) != 1 || mf.Restore[0].Source != "./configs/example/scripts" {
+		t.Errorf("restore entries = %+v", mf.Restore)
+	}
+}

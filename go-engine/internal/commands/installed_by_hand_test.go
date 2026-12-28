@@ -26,8 +26,8 @@ import (
 
 const madeByVolunteers = "Volunteers maintain the Chocolatey package, not the maker."
 
-// folders are the variables that the modules of these tests name.
-var folders = []string{"APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "USERPROFILE"}
+// folders are the variables that modules name. A run on Windows must not find the real ones of that computer.
+var folders = []string{"APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "PUBLIC", "USERPROFILE"}
 
 // readableCatalog is the shipped catalogue with paths that this system can read. It reads no registry, because on
 // Windows that is the real one of the computer that runs the tests.

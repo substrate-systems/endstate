@@ -15,6 +15,26 @@ import (
 // A save can have an app under a package ID that its package manager has no more. The app of now is the
 // same one: an update keeps one entry with its settings, and --exclude takes it out by either ID.
 func TestAnUpdateKnowsAnAppByItsEarlierID(t *testing.T) {
+	useShippedCatalogue(t)
+	withShippedCatalog(t) // placement uses the original paths
+	root := resolveRepoRootFn()
+	catalog, diagnostics, err := modules.GetCatalogWithDiagnostics(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, module := range catalog {
+		for i := 0; module.Capture != nil && i < len(module.Capture.Files); i++ { // only Windows reads %APPDATA%
+			if at, found := strings.CutPrefix(module.Capture.Files[i].Source, `%APPDATA%\`); found {
+				module.Capture.Files[i].Source = "${APPDATA}/" + strings.ReplaceAll(at, `\`, "/")
+			}
+		}
+	}
+	loadCaptureModuleCatalogFn = func(dir string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
+		if dir != root {
+			return modules.GetCatalogWithDiagnostics(dir)
+		}
+		return catalog, diagnostics, nil
+	}
 	for old, test := range map[string]struct {
 		name        string
 		source, ref string // the package of now, or the uninstall list when no manager has the app
@@ -29,19 +49,6 @@ func TestAnUpdateKnowsAnAppByItsEarlierID(t *testing.T) {
 		for _, entry := range []string{"app", "app-new"} { // the uninstall entry can be another one too
 			t.Run(old+", entry "+entry, func(t *testing.T) {
 				recordWindows(t, nil)
-				useShippedCatalogue(t)
-				captureGOOSFn = func() string { return "windows" }
-				loadCaptureModuleCatalogFn = func(root string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
-					catalog, diagnostics, err := modules.GetCatalogWithDiagnostics(root)
-					for _, module := range catalog {
-						for i := 0; module.Capture != nil && i < len(module.Capture.Files); i++ { // only Windows reads %APPDATA%
-							if at, found := strings.CutPrefix(module.Capture.Files[i].Source, `%APPDATA%\`); found {
-								module.Capture.Files[i].Source = "${APPDATA}/" + strings.ReplaceAll(at, `\`, "/")
-							}
-						}
-					}
-					return catalog, diagnostics, err
-				}
 				data := filepath.Join(emptyHome(t), "AppData", "Roaming")
 				t.Setenv("APPDATA", data)
 				t.Setenv("LOCALAPPDATA", filepath.Join(filepath.Dir(data), "Local"))
