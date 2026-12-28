@@ -1,0 +1,25 @@
+# Measures what the public Winget catalogue says about each app. Runs on its own branch alone.
+name: App descriptions trial
+on:
+  push:
+    branches: [test/app-descriptions]
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          git clone -q --depth 1 https://github.com/microsoft/winget-pkgs ../winget-pkgs
+          node scripts/app-descriptions.mjs --winget-pkgs ../winget-pkgs --out app-descriptions.json
+          ls -l app-descriptions.json; gzip -k app-descriptions.json; ls -l app-descriptions.json.gz
+          cat ../winget-pkgs/LICENSE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: app-descriptions
+          path: app-descriptions.json
+          retention-days: 7
