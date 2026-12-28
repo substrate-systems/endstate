@@ -25,12 +25,13 @@ type firstLook struct {
 
 // startFirstLook tells emitter about each program that it finds, when the answer of this run may name
 // it too. phase is the first phase of the run. It gives nil when the run has no use for it.
+// A file for others says nothing of an app that only the uninstall list knows, so nothing opens its icon.
 func startFirstLook(flags CaptureFlags, emitter *events.Emitter, phase string) *firstLook {
-	if captureGOOSFn() != "windows" || currentValidationMode != nil || flags.Portable || !includesCaptureDriver(flags, "winget") {
+	if captureGOOSFn() != "windows" || currentValidationMode != nil || flags.Portable || flags.Share || flags.Sanitize || !includesCaptureDriver(flags, "winget") {
 		return nil
 	}
-	tell := emitter.Enabled() && !flags.Share && !flags.Sanitize && flags.Only == ""
-	icons := flags.Icons || !flags.Sanitize && !flags.looking // a save holds them, also when the answer does not
+	tell := emitter.Enabled() && flags.Only == ""
+	icons := flags.Icons || !flags.looking // a save holds them, also when the answer does not
 	if !tell && !icons {
 		return nil
 	}
