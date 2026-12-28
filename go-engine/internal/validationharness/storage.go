@@ -161,7 +161,7 @@ func validateRebuildStorageEvidence(
 	exact := false
 	if err == nil {
 		journal.Entries, exact = withoutWithheld(runtime.Plan, journal.Entries, func(entry restore.JournalEntry) restoreRow {
-			return restoreRow{target: entry.TargetPath, source: entry.ResolvedSourcePath, status: entry.Action, wrote: entry.BackupCreated || entry.BackupPath != ""}
+			return restoreRow{target: entry.TargetPath, status: entry.Action, wrote: entry.BackupCreated || entry.BackupPath != ""}
 		})
 	}
 	if !exact || strings.TrimSpace(journal.RunID) == "" || len(journal.Entries) != runtime.Plan.OperationCount() {

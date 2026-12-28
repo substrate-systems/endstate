@@ -29,8 +29,9 @@ const fixturePayloadName = "endstate-validation-fixture.txt"
 type FixturePlan struct {
 	context           *validationmode.Context
 	registryFixture   registryFixture
+	unseeded          []fixtureDefinition // entries of shared folders that yield no files
 	Targets           []FixtureTarget
-	Withheld          []FixtureTarget // what the setup names and the save does not have: a named secret, or an entry of a shared folder
+	Withheld          []FixtureTarget // the named secrets that the save does not have
 	RegistryTargets   []RegistryFixtureTarget
 	RegistryValueKeys []RegistryValueFixtureKey
 }
@@ -54,7 +55,6 @@ type FixtureTarget struct {
 	Restored                    string
 	Directory                   bool
 	Optional                    bool
-	Unseeded                    bool // an entry of a shared folder, of which the fixture has no files
 	CaptureExcluded             []FixtureExcluded
 	RestoreExcluded             []FixtureExcluded
 	OverlappingExcluded         []FixtureExcluded
@@ -183,10 +183,8 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 			return nil, fail(CodeUnsupportedFixture, "fixture", definition.Coordinate, "target cannot be resolved through validation mode")
 		}
 		if slices.ContainsFunc(saved.Entries, definition.sharesFolder) {
-			plan.Withheld = append(plan.Withheld, FixtureTarget{
-				Coordinate: definition.Coordinate, Authored: definition.Target, Resolved: resolved, Destination: definition.Destination,
-				Directory: true, Optional: definition.Optional, Strategy: definition.Strategy, Unseeded: true,
-			})
+			// The other entry seeds this folder. This entry yields no file or restore row.
+			plan.unseeded = append(plan.unseeded, definition)
 			continue
 		}
 		for _, existing := range plan.files() {
@@ -811,7 +809,7 @@ func excludedFixtureRelatives(patterns []string) ([]string, bool) {
 
 // files gives every file of the fixture. A withheld one has no part in the save, and a restore leaves it as it is.
 func (plan *FixturePlan) files() []FixtureTarget {
-	return slices.DeleteFunc(slices.Concat(plan.Targets, plan.Withheld), func(target FixtureTarget) bool { return target.Unseeded })
+	return slices.Concat(plan.Targets, plan.Withheld)
 }
 
 // sharesFolder reports that both entries read the same folder for other files, such as the scripts that go to every
@@ -832,24 +830,10 @@ func (definition fixtureDefinition) sharesFolder(first fixtureDefinition) bool {
 		})
 }
 
-// restoreRow is what one row of a report says about a restore: its two ends, its status, and whether it wrote something.
-// A report that names no source leaves it empty.
+// restoreRow identifies a withheld target in a report.
 type restoreRow struct {
-	target, source, status string
-	wrote                  bool
-}
-
-// hasRow reports that row is the one of this withheld file, of which nothing was written. An entry of a shared folder has
-// the target of the first entry, so its source tells them apart. Its own folder is in the save, and is empty.
-func (file FixtureTarget) hasRow(moduleID string, row restoreRow) bool {
-	if row.wrote || !strings.EqualFold(row.target, file.Authored) {
-		return false
-	}
-	if !file.Unseeded {
-		return row.status == "skipped_missing_source"
-	}
-	return (row.source == "" || filepath.ToSlash(row.source) == v1RestoreSource(moduleID, file.Destination)) &&
-		(row.status == "skipped_up_to_date" || row.status == "skipped_missing_source")
+	target, status string
+	wrote          bool
 }
 
 // withoutWithheld gives rows without those of the withheld files. The setup still names each of these files, so
@@ -858,7 +842,10 @@ func withoutWithheld[T any](plan *FixturePlan, rows []T, read func(T) restoreRow
 	left := slices.Clone(plan.Withheld)
 	var rest []T
 	for _, row := range rows {
-		index := slices.IndexFunc(left, func(file FixtureTarget) bool { return file.hasRow(plan.context.Descriptor().ModuleID, read(row)) })
+		rowInfo := read(row)
+		index := slices.IndexFunc(left, func(file FixtureTarget) bool {
+			return !rowInfo.wrote && strings.EqualFold(rowInfo.target, file.Authored) && rowInfo.status == "skipped_missing_source"
+		})
 		if index < 0 {
 			rest = append(rest, row)
 			continue
@@ -866,11 +853,6 @@ func withoutWithheld[T any](plan *FixturePlan, rows []T, read func(T) restoreRow
 		left = slices.Delete(left, index, index+1)
 	}
 	return rest, len(left) == 0
-}
-
-// lacksFiles reports that the setup names files that the save does not have, so the engine never says that all is up to date.
-func (plan *FixturePlan) lacksFiles() bool {
-	return slices.ContainsFunc(plan.Withheld, func(file FixtureTarget) bool { return !file.Unseeded })
 }
 
 func (plan *FixturePlan) MaterializeCaptured() *Failure {
