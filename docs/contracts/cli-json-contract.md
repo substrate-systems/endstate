@@ -731,7 +731,7 @@ A row of `appsIncluded[]`, of [`scan`](#command-scan), of `profile inspect` in `
 - the name ends with "Redistributable", "Runtime", "SDK" or a driver of a named kind, such as "Graphics Driver". A version or an architecture can follow
 - Winget: a runtime that `--include-runtimes` is for
 - Chocolatey: a package for other packages (`.extension`, `.template`, `.hook`) or an update of Windows (`KB...`)
-- Homebrew: a formula. A cask is an app
+- Homebrew: a formula. A cask is an app. A few formulae bring an app all the same, and the engine cannot tell them
 - Nix: an installed package that has programs, but no desktop entry and no app of macOS
 
 The same rows can have `description`: one line of plain text, of at most 160 letters, that says what the app is. `descriptionBy` is there with it and says whose words it has:
@@ -741,7 +741,7 @@ The same rows can have `description`: one line of plain text, of at most 160 let
 
 The engine takes the first one that it has: its own words, the line of the app's Winget package from `catalog/app-descriptions.json`, and for an installed app what the computer says itself (the summary of a Chocolatey package, or the comment in the desktop entry of a Linux app). An app from another source uses the Winget package that its module names, when it names only one. The descriptions are there only with `--json`, and none with `capture --portable`. No server is asked, and no save holds one. An app without a description is normal, and `mapping.facts.what` stays as it is.
 
-Without a certain answer, `kind` is absent, and a client shows an app. So a row without it can still be a tool. A client MUST NOT hide a row for its `kind` without a way to see it, and treats an unknown value as absent.
+When no rule fits, `kind` is absent, and a client shows an app. The rules are general and can be wrong for a single app, in both directions. A client MUST NOT hide a row for its `kind` without a way to see it, and treats an unknown value as absent.
 
 #### Where an icon comes from
 

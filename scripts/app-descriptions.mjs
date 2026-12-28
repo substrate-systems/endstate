@@ -41,6 +41,15 @@ export function oneLine(text) {
   return line.replace(/(?<!\.)\.$/, '');
 }
 
+const letters = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+// A line that is only "none" or the name of the app again says nothing. The ID has the name in its last parts.
+export function saysNothing(id, line) {
+  const parts = id.split('.');
+  const said = letters(line);
+  return ['', 'none', 'na', 'null', 'tbd', 'todo', 'nodescription'].includes(said) || parts.some((_, i) => letters(parts.slice(i).join('')) === said);
+}
+
 const found = {};
 let packages = 0;
 let withoutEnglish = 0;
@@ -60,7 +69,7 @@ function walk(folder, id) {
   const english = files.find((file) => file.endsWith('.locale.en-US.yaml')) ?? files.find((file) => /\.locale\.en(-\w+)?\.yaml$/.test(file));
   if (!english) return void withoutEnglish++;
   const line = oneLine(field(readFileSync(join(newest, english), 'utf8'), 'ShortDescription'));
-  if (line) found[id.join('.')] = line;
+  if (line && !saysNothing(id.join('.'), line)) found[id.join('.')] = line;
 }
 for (const letter of readdirSync(join(options['winget-pkgs'], 'manifests'))) walk(join(options['winget-pkgs'], 'manifests', letter), []);
 
