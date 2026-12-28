@@ -25,6 +25,7 @@ type moduleUsers struct {
 	settings []manifest.PortableSetting
 	packages map[string][]string // the modules that name a package, by its identity
 	names    map[string]moduleNames
+	crossing bool // the save is on its way to another system
 }
 
 // moduleNames is how a module of an app knows its program without a package.
@@ -33,6 +34,8 @@ type moduleNames struct {
 	listed []*regexp.Regexp // in the list of installed software
 	whole  []*regexp.Regexp // those of listed that describe a name from its start to its end
 	own    string           // the package that it names itself for Windows
+	// recognised says that own is only the package that the module recognises its app by.
+	recognised bool
 }
 
 // installedNames holds the compiled patterns: one run asks for all of the catalogue
@@ -78,16 +81,48 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 	return users
 }
 
-// withOnlyPackages also counts the one Windows package that a module without an own package
-// recognises its app by. On another system the package names the app and installs nothing.
-func (users moduleUsers) withOnlyPackages(catalog map[string]*modules.Module) moduleUsers {
+// onAnotherSystem also counts the one Windows package that a module without an own package
+// recognises its app by. There the package names the app and installs nothing.
+func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module) moduleUsers {
+	users.crossing = true
+	windows := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows)
 	for id, n := range users.names {
 		if n.own == "" {
-			n.own = catalog[id].WindowsPackage()
+			n.own, n.recognised = windows[id].WindowsPackage(), true
 			users.names[id] = n
 		}
 	}
 	return users
+}
+
+// crossingModuleOf is the module whose Windows package names the uninstall entry app on another system, or "".
+// A module of the major version, as "Example 3" for "Example 3.0.4", comes before the one of the app. Several
+// modules may fit when all of them have the same package.
+func (users moduleUsers) crossingModuleOf(app manifest.App) string {
+	name, version := strings.TrimSpace(app.DisplayName), app.Fingerprint.Version
+	program := arp.ProgramName(name)
+	if major := arp.MajorVersion(name, version); major != "" {
+		for _, id := range slices.Sorted(maps.Keys(users.names)) {
+			n := users.names[id]
+			if n.own != "" && strings.HasSuffix(strings.ToLower(id), major) && slices.Contains(n.same, nameKey(program+major)) {
+				return id
+			}
+		}
+	}
+	module, own := "", ""
+	for _, id := range slices.Sorted(maps.Keys(users.of(app))) {
+		n := users.names[id]
+		if own != "" && !strings.EqualFold(n.own, own) || n.own == "" {
+			return ""
+		}
+		own = n.own
+		listed := func(known *regexp.Regexp) bool { return known.MatchString(name) || known.MatchString(program) }
+		// Its ID or display name can also be the name of another program of the same maker.
+		if module == "" && n.isApp(name, version) && (!n.recognised || len(n.listed) == 0 || slices.ContainsFunc(n.listed, listed)) {
+			module = id
+		}
+	}
+	return module
 }
 
 // of finds the modules of app by its package, else by its name. A package that no
@@ -162,6 +197,9 @@ func (n moduleNames) isApp(name, version string) bool {
 func (users moduleUsers) ownPackage(app manifest.App) string {
 	if len(modules.AppIdentities(app)) > 0 || app.StandsFor == "" && (app.Manual != nil || app.Fingerprint == nil) {
 		return ""
+	}
+	if users.crossing && app.StandsFor == "" {
+		return users.crossingModuleOf(app)
 	}
 	module := users.onlyModuleOf(app)
 	if n := users.names[module]; n.own == "" || app.StandsFor == "" && !n.isApp(app.DisplayName, app.Fingerprint.Version) {

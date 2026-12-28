@@ -15,7 +15,7 @@ Settings also stay behind when somebody removes an app. So a settings folder mus
 - The note of the module stands on the row and in the offer. For most Chocolatey packages it says that volunteers maintain the package, not the maker.
 - Four modules name a Chocolatey package from now on: Keypirinha, Equalizer APO, AntiDupl and Ghidra.
 - An app that a person wrote into the setup as a manual one stays manual.
-- **On Linux, a save from Windows finds the app too.** An uninstall entry that is the app itself leads to the version for Linux, to a question or to the replacements, as for an app that the save has as a package. Before, such a row said only that the setup names no package. There a module needs no `platforms.windows.install`: the one Windows package that it recognises its app by names the app as well, and nothing of it installs on Linux. On a Mac the row now says that the app has no version there, and nothing more, until the catalogue names packages for macOS.
+- **On Linux, a save from Windows finds the app too.** An uninstall entry that is the app itself leads to the version for Linux, to a question or to the replacements, as for an app that the save has as a package. Before, such a row said only that the setup names no package. There a module needs no `platforms.windows.install`: the one Windows package that it recognises its app by names the app as well, and nothing of it installs on Linux. On a Mac the row says that Endstate knows no package of the app for macOS, and nothing installs.
 - Not in this change: apps without a package anywhere. On another system, a save with only the settings of an app gives no offer.
 
 ## Which modules this reaches
@@ -58,9 +58,13 @@ On Linux these 21 give:
 | Offers a replacement | Equalizer APO, PowerToys |
 | Nothing | AntiDupl, Fences, Ghidra, Keypirinha, Sigma File Manager, StaxRip |
 
-On Linux the rule also reaches each module without `platforms.windows.install` that recognises its app by exactly one Winget package, or by exactly one Chocolatey package and none of Winget. Krita is one. On Windows such a module stays outside the rule, as before.
+On Linux the rule also reaches each module without `platforms.windows.install` that recognises its app by exactly one Winget package, or by exactly one Chocolatey package and none of Winget. Krita is one. On Windows such a module stays outside the rule, as before. For these modules:
 
-Outside the rule are modules with a definition for each system (`moduleSchemaVersion` 3). GIMP 3 is one: installed by hand, it gets what it gets today.
+- The entry also has to fit a name that the module lists for the uninstall list, when it lists one. So "Plex", the player, is not Plex Media Server.
+- When several modules fit the entry, all of them have to name the same package. Git is such a case.
+- A module of one major version comes first: "GIMP 3.0.4" is GIMP 3, and "GIMP 2.10.38" is GIMP.
+
+On Windows, modules with a definition for each system (`moduleSchemaVersion` 3) are outside the rule. GIMP 3 is one: installed by hand, it gets there what it gets today.
 
 On Windows, modules that name a package only to recognise an app are also outside the rule. Macrium Reflect is outside it everywhere: its package is an old free edition, and its module says so with class `lossy`.
 
@@ -75,6 +79,8 @@ On Windows, modules that name a package only to recognise an app are also outsid
 ## Limits
 
 - **Several packages**: a module that recognises its app by several Windows packages names none of them alone, so an uninstall entry of that app finds nothing on Linux.
+- **Names that Endstate does not match**: some entries have more in their name than the app, for example "Microsoft Visual Studio Code (User)", "KeePass Password Safe 2.57" or "PuTTY release 0.81". They find nothing on Linux yet. The same holds for Python 3.14, Temurin 8 JRE, PyCharm Community, Gpg4win and the command line of YubiKey Manager. A test holds the list for the display names, so a new miss shows in review.
+- **The same name from another maker**: the rule compares names and no publisher. A program with exactly the name of another one finds the wrong app.
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
 - **New modules**: AntiDupl and Ghidra have no trace in a save that an earlier release made, because no module knew them.
 - **Apps without an installer**: AntiDupl and Ghidra usually have no uninstall entry. They mostly come as offers. A folder without a file that fits their settings gives no offer. Gradle usually has no uninstall entry either, and a new save has no settings of it, so nothing offers it. A save from an earlier version can still have Gradle settings and give an offer.

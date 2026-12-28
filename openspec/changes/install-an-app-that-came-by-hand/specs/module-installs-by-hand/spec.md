@@ -82,7 +82,7 @@ When the save has the app of an uninstall entry as another package of the same m
 
 ### Requirement: The entry finds the app on another system
 
-On another system, an uninstall entry of a save from Windows that is the app itself SHALL be placed as the Windows package of its module: the one that the module names to install, or else the only one that it recognises its app by. The row SHALL follow the rules of an app that the save has as that package, and the package itself SHALL NOT install there. A left-out app, a manual app that a person wrote and every other entry SHALL bring nothing.
+On another system, an uninstall entry of a save from Windows that is the app itself SHALL be placed as the Windows package of its module: the one that the module names to install, or else the only one that it recognises its app by. All modules that fit the entry SHALL have the same package. The row SHALL follow the rules of an app that the save has as that package, and the package itself SHALL NOT install there.
 
 #### Scenario: The app has a version for the system
 
@@ -93,6 +93,16 @@ On another system, an uninstall entry of a save from Windows that is the app its
 
 - **WHEN** the module of Example Notes names no package to install on Windows and recognises the app by one Winget package
 - **THEN** the entry finds the version for Linux, and on Windows it still brings nothing
+
+#### Scenario: Another program of the same maker
+
+- **WHEN** a module recognises "Example Server" by its package and its name in the uninstall list, and the entry is "Example", which is also the ID of the module
+- **THEN** the entry brings nothing
+
+#### Scenario: Two versions of an app
+
+- **WHEN** the catalogue has a module for Example and one for Example 3, and the entry is "Example 3.0.4"
+- **THEN** the entry is placed as the package of Example 3
 
 #### Scenario: The app has only a replacement
 
@@ -174,3 +184,12 @@ The note of the module SHALL be on the row of an app that is placed this way, an
 
 - **WHEN** volunteers maintain the Chocolatey package of Example Notes, not its maker
 - **THEN** the placed row and the offer both say so
+
+### Requirement: Nothing else arrives on another system
+
+On another system, an app that the save leaves out, a manual app that a person wrote and an uninstall entry that is not the app itself SHALL install nothing and offer nothing.
+
+#### Scenario: An add-on of the app
+
+- **WHEN** a save from Windows holds the uninstall entry "Example Notes skin pack" and the catalogue has Example Notes for Linux
+- **THEN** the row brings nothing and says why

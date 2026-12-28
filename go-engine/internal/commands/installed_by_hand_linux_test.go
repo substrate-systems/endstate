@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,28 +94,35 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 		addModuleRows(mf, catalog, nil, "", goos)
 		return mf.Apps[0]
 	}
-	reached := 0
-	for id, m := range catalog {
-		if !strings.HasPrefix(id, "apps.") || m.WindowsPackage() == "" {
-			continue
+	var missed []string
+	for id, m := range modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows) {
+		listed := m.Matches.UninstallDisplayName
+		if !strings.HasPrefix(id, "apps.") || m.WindowsPackage() == "" || len(listed) > 0 &&
+			!slices.ContainsFunc(listed, func(pattern string) bool { return installedName(pattern).MatchString(m.DisplayName) }) {
+			continue // no package, or a display name that no uninstall entry has
 		}
 		app := placed("windows", "linux", m.DisplayName)
 		if app.OwnPackage == "" {
-			continue // several modules fit the name
+			missed = append(missed, id)
+			continue
 		}
 		if app.OwnPackage != m.WindowsPackage() {
 			t.Errorf("%s is placed as %s, want %s", m.DisplayName, app.OwnPackage, m.WindowsPackage())
 		}
-		reached++
 		if app := placed("windows", "windows", m.DisplayName); app.OwnPackage != m.OwnWindowsPackage() {
 			t.Errorf("%s gets %q on Windows", m.DisplayName, app.OwnPackage)
 		}
 	}
-	if reached < 200 {
-		t.Errorf("only %d modules find their app by its name", reached)
+	slices.Sort(missed)
+	if want := []string{ // three of them only by the major version of their package
+		"apps.fences", "apps.gpg4win", "apps.mediamonkey", "apps.pycharm", "apps.python-3-14", "apps.royal-ts", "apps.temurin-8-jre", "apps.yubikey-manager-cli",
+	}; !slices.Equal(missed, want) {
+		t.Errorf("not found by their own name: %q, want %q", missed, want)
 	}
 	for name, want := range map[string]string{
 		"VLC media player": "winget:VideoLAN.VLC", "Krita (x64) 5.2.2": "winget:KDE.Krita",
+		"Git": "winget:Git.Git", "Plex Media Server": "winget:Plex.PlexMediaServer", "Plex": "",
+		"GIMP 3.0.4": "winget:GIMP.GIMP.3", "GIMP 2.10.38": "winget:GIMP.GIMP",
 		"VLC media player skin pack": "", "Firefox Developer Edition": "",
 	} {
 		if got := placed("windows", "linux", name).OwnPackage; got != want {
