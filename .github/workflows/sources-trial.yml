@@ -27,5 +27,6 @@ jobs:
           }
           '@ | Set-Content internal/snapshot/zz_real_test.go
           go test ./internal/snapshot -run TestRealSources -v
-          winget source add --name corp --arg https://cdn.winget.microsoft.com/cache --type Microsoft.PreIndexed.Package --accept-source-agreements --disable-interactivity
+          winget source add --name corp --arg https://cdn.winget.microsoft.com/fonts --type Microsoft.PreIndexed.Package --accept-source-agreements --disable-interactivity
           winget source export --disable-interactivity
+          go test ./internal/snapshot -count=1 -run TestRealSources -v
