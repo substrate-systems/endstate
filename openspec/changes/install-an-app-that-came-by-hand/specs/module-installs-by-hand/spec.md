@@ -80,6 +80,25 @@ When the save has the app of an uninstall entry as another package of the same m
 - **WHEN** the save has the package of Example Notes Community Edition without a name, and the uninstall entry of Example Notes
 - **THEN** Example Notes installs too
 
+### Requirement: The entry finds the app on another system
+
+When a save from Windows is used on Linux or macOS, an uninstall entry that is the app itself SHALL be placed there as the package that the module of the app names. It SHALL then install, ask or offer replacements by the same rules as an app that the save has as that package. An app that the save leaves out, a manual app that a person wrote and every other entry SHALL install and offer nothing there.
+
+#### Scenario: The app has a version for the system
+
+- **WHEN** a save from Windows holds the uninstall entry "Example Notes", and the catalogue has the same app for Linux
+- **THEN** `plan` and `apply` on Linux install it
+
+#### Scenario: The app has only a replacement
+
+- **WHEN** the catalogue has no Linux version of Example Notes and lists a replacement for its package
+- **THEN** the row offers the replacement, and nothing installs before the person picks it
+
+#### Scenario: The save leaves the package out
+
+- **WHEN** the save leaves out the package of Example Notes and still holds its uninstall entry
+- **THEN** the row on Linux installs nothing and says that the setup leaves the app out
+
 ### Requirement: Every other entry stays as it was
 
 An uninstall entry that is not the app itself, such as another edition, an add-on or a driver, SHALL have the row of an unknown program: no package, no offer and no install. It SHALL change neither the row of an entry that is the app itself nor what an answer of the person does to that row. A package that is another edition of the app SHALL have class `lossy` in its module, and no uninstall entry SHALL bring it.

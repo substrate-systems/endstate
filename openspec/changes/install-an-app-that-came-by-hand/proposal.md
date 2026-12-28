@@ -15,7 +15,8 @@ Settings also stay behind when somebody removes an app. So a settings folder mus
 - The note of the module stands on the row and in the offer. For most Chocolatey packages it says that volunteers maintain the package, not the maker.
 - Four modules name a Chocolatey package from now on: Keypirinha, Equalizer APO, AntiDupl and Ghidra.
 - An app that a person wrote into the setup as a manual one stays manual.
-- Not in this change: apps without a package anywhere, and other systems. There the same app can need a counterpart, which the person chooses.
+- **On Linux and macOS, a save from Windows finds the app too.** The package that the module names leads to the version for that system, to a question or to the replacements, as for an app that the save has as a package. Before, such a row said only that the setup names no package.
+- Not in this change: apps without a package anywhere. On another system, a save with only the settings of an app gives no offer.
 
 ## Which modules this reaches
 
@@ -55,6 +56,7 @@ Outside the rule are also modules that name a package only to recognise an app. 
 ## Impact
 
 - `plan`, `apply`, `verify` and `plan --target windows` give an app the same package. The setup of Chocolatey asks for approval as before.
+- On another system, an uninstall entry of the app itself installs the version for that system when the catalogue calls it the same app. In every other case the person decides first.
 - An offer that nobody answers leaves `apply` partial, as every app that waits for a choice does. The person can choose the app or leave it out. A row without a package leaves `apply` partial as before.
 - To find the module of an uninstall entry, the name counts without its version, architecture and language code. This holds for each module, not only for those of the table, and also when `capture --exclude` or `--only` looks for the settings of an app.
 - A save keeps its form.
@@ -63,7 +65,7 @@ Outside the rule are also modules that name a package only to recognise an app. 
 
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
 - **New modules**: AntiDupl and Ghidra have no trace in a save that an earlier release made, because no module knew them.
-- **Apps without an installer**: AntiDupl and Ghidra usually have no uninstall entry. They mostly come as offers. Gradle usually has none either, and a new save has no settings of it, so nothing offers it. A save from an earlier version can still have Gradle settings and give an offer.
+- **Apps without an installer**: AntiDupl and Ghidra usually have no uninstall entry. They mostly come as offers. A folder without a file that fits their settings gives no offer. Gradle usually has no uninstall entry either, and a new save has no settings of it, so nothing offers it. A save from an earlier version can still have Gradle settings and give an offer.
 - **No record of program files**: a save does not say whether it found a program file or a settings folder. Without an uninstall entry, both give an offer.
 - **Older versions**: the package brings the newest released version, also for an entry of an older version, as for every app of a save.
 - **`capture --pin`**: it holds the version of a package. An app that the save has only by its uninstall entry has no package there, so its newest version comes.
