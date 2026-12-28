@@ -14,7 +14,9 @@
     "exe": ["mpv.exe"],
     "uninstallDisplayName": ["(?i)^mpv( |$)"],
     "pathExists": [
-      "%APPDATA%\\mpv\\mpv.conf"
+      "%APPDATA%\\mpv\\mpv.conf",
+      "%APPDATA%\\mpv\\input.conf",
+      "%APPDATA%\\mpv\\scripts"
     ]
   },
 
