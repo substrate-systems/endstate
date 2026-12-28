@@ -75,6 +75,11 @@ func runApplyDriverLanes(
 	if flags.leftOut {
 		askStandardSourceOnly(lanes, routed)
 	}
+	looks := flags.looks
+	if looks == nil {
+		looks = packageLooks{}
+	}
+	looks.join(lanes)
 	warnings = append(warnings, possibleDuplicatePackageWarnings(routed)...)
 	warnings = append(warnings, restoreScope.warnings()...)
 	routedByIndex := make(map[int]*routedDriverApp, len(routed))
@@ -361,6 +366,7 @@ func runApplyDriverLanes(
 				WithRemediation("Re-run with --repin --confirm, or use --repin --dry-run to preview.")
 		}
 
+		looks.forget() // the installs changed what is installed
 		var configErr *envelope.Error
 		configFields, _, configErr = executePreparedApplyConfigRestore(
 			context.Background(), flags, runID, emitter, configSession, nil, nil,
@@ -375,6 +381,7 @@ func runApplyDriverLanes(
 		if mutated {
 			inventory = readARPInventoryFn()
 		}
+		looks.forget() // a check looks for itself
 		verifyDetections := detectPackageDriverLanes(lanes)
 		verifyPass, verifyFail, verifySkip := 0, 0, 0
 		for i, entry := range planEntries {

@@ -152,6 +152,8 @@ type ApplyFlags struct {
 	ShowLeftOut bool
 	// leftOut is set for the look at what the options leave out.
 	leftOut bool
+	// looks has the answers of the package managers that both looks of --show-left-out share.
+	looks packageLooks
 	// unevaluatedHome is the homeManager configuration in the look of leftOut. Only its
 	// text counts there, for the captured sets that meet one of its files.
 	unevaluatedHome *manifest.HomeManagerConfig

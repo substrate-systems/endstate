@@ -1,0 +1,146 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+)
+
+// questionsDriver has an answer for each app and writes down each question.
+type questionsDriver struct {
+	driver.Driver
+	answers   map[string]driver.DetectResult
+	questions [][]string
+	failBatch int // so many of the first questions about several apps fail
+}
+
+func (*questionsDriver) Name() string { return "winget" }
+
+func (d *questionsDriver) DetectBatchSource(refs []string, _ string) (map[string]driver.DetectResult, error) {
+	d.questions = append(d.questions, slices.Clone(refs))
+	if len(d.questions) <= d.failBatch {
+		return nil, errors.New("no answer")
+	}
+	found := map[string]driver.DetectResult{}
+	for _, ref := range refs {
+		found[ref] = d.answers[ref]
+	}
+	return found, nil
+}
+
+func questionsLane(d *questionsDriver, refs ...string) (packageDriverLane, configRestoreDetectionRequest) {
+	lane := packageDriverLane{name: "winget", source: "winget", key: "winget\x00winget", drv: d}
+	request := configRestoreDetectionRequest{Modules: map[string]*modules.Module{}}
+	for _, ref := range refs {
+		app := manifest.App{ID: ref, Refs: map[string]string{hostOSFn(): ref}}
+		lane.apps = append(lane.apps, &routedDriverApp{app: app, ref: ref, driverName: "winget", source: "winget", drv: d})
+		request.Modules["apps."+ref] = &modules.Module{ID: "apps." + ref, Matches: modules.MatchCriteria{Winget: []string{ref}}}
+	}
+	return lane, request
+}
+
+func TestSettingsOfManyAppsNeedOneQuestion(t *testing.T) {
+	installed := func(version string) driver.DetectResult {
+		return driver.DetectResult{Installed: true, Version: version}
+	}
+	for _, tt := range []struct {
+		name      string
+		answers   map[string]driver.DetectResult
+		failBatch int
+		look      bool // the plan asked before
+		questions int
+		failed    []string
+	}{
+		{"each app has an answer", map[string]driver.DetectResult{"A.A": installed("1"), "B.B": installed("2")}, 0, false, 1, nil},
+		{"the plan has the answers", map[string]driver.DetectResult{"A.A": installed("1"), "B.B": installed("2")}, 0, true, 1, nil},
+		{"one app has an error", map[string]driver.DetectResult{"A.A": installed("1"), "B.B": {Err: errors.New("no answer")}}, 0, false, 1, []string{"apps.B.B"}},
+		{"an error is asked again", map[string]driver.DetectResult{"A.A": installed("1"), "B.B": {Err: errors.New("no answer")}}, 0, true, 2, []string{"apps.B.B"}},
+		{"without one answer each module asks", map[string]driver.DetectResult{"A.A": installed("1"), "B.B": installed("2")}, 1, false, 4, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := &questionsDriver{answers: tt.answers, failBatch: tt.failBatch}
+			lane, request := questionsLane(d, "A.A", "B.B", "C.C")
+			if tt.look {
+				lanes := []packageDriverLane{lane}
+				packageLooks{}.join(lanes)
+				lane = lanes[0]
+				detectPackageDriverLanes(lanes)
+			}
+			got, err := newDriverLaneConfigRestoreEvidenceSource([]packageDriverLane{lane}).Snapshot(context.Background(), request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(d.questions) != tt.questions {
+				t.Errorf("asked %v", d.questions)
+			}
+			var failed []string
+			for id := range got.FailedModules {
+				failed = append(failed, id)
+			}
+			if !slices.Equal(failed, tt.failed) {
+				t.Errorf("failed %v, want %v", failed, tt.failed)
+			}
+			// What each module gets is what it got when it asked alone.
+			for id, module := range request.Modules {
+				alone := &questionsDriver{answers: tt.answers}
+				lane.drv, lane.look = alone, nil
+				want, err := newDriverLaneConfigRestoreEvidenceSource([]packageDriverLane{lane}).
+					Snapshot(context.Background(), configRestoreDetectionRequest{Modules: map[string]*modules.Module{id: module}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got.PackagesByModule[id], want.PackagesByModule[id]) {
+					t.Errorf("%s has %+v, alone %+v", id, got.PackagesByModule[id], want.PackagesByModule[id])
+				}
+			}
+		})
+	}
+}
+
+func TestAPreviewAsksOnceAndAnApplyLooksAgainAfterItsInstalls(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		flags ApplyFlags
+		asked int
+	}{
+		{"preview", ApplyFlags{DryRun: true, EnableRestore: true}, 1},
+		{"preview of every row", ApplyFlags{DryRun: true, ShowLeftOut: true}, 1},
+		{"apply", ApplyFlags{EnableRestore: true}, 3}, // the plan, the settings after the installs, the check
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			manifestPath, _, module := chocolateyPostInstallGenerationFixture(t)
+			module.Matches.Winget = nil
+			chocolatey := &laneTestDriver{name: "chocolatey", installed: map[string]bool{}, versions: map[string]string{}}
+			catalog := map[string]*modules.Module{module.ID: module}
+			oldConfig, oldModules, oldRoot := loadConfigRestoreCatalogFn, loadModuleCatalogFn, resolveRepoRootFn
+			t.Cleanup(func() {
+				loadConfigRestoreCatalogFn, loadModuleCatalogFn, resolveRepoRootFn = oldConfig, oldModules, oldRoot
+			})
+			root := t.TempDir()
+			loadConfigRestoreCatalogFn = func(string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
+				return catalog, nil, nil
+			}
+			loadModuleCatalogFn = func(string) (map[string]*modules.Module, error) { return catalog, nil }
+			resolveRepoRootFn = func() string { return root }
+
+			tt.flags.Manifest = manifestPath
+			withNamedDriverLanes(t, map[string]driver.Driver{"chocolatey": chocolatey}, nil, func() {
+				if _, err := RunApply(tt.flags); err != nil {
+					t.Fatalf("RunApply: %+v", err)
+				}
+			})
+			if chocolatey.batchCalls != tt.asked {
+				t.Errorf("asked %d times, want %d", chocolatey.batchCalls, tt.asked)
+			}
+		})
+	}
+}

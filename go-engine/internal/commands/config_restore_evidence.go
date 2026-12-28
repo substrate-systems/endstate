@@ -66,11 +66,23 @@ func newDriverConfigRestoreEvidenceSource(
 	manifestApps []manifest.App,
 	packageSource ...string,
 ) configRestoreEvidenceSource {
-	apps := cloneConfigRestoreEvidenceApps(manifestApps)
 	sourceIdentity := ""
 	if len(packageSource) > 0 {
 		sourceIdentity = packageSource[0]
 	}
+	return newDriverConfigRestoreEvidenceSourceWithLook(backend, manifestApps, sourceIdentity, nil)
+}
+
+// newDriverConfigRestoreEvidenceSourceWithLook takes the answers that look already has, and asks backend
+// once for the apps of all modules together. A list of all installed apps costs the same for one app as for
+// a hundred.
+func newDriverConfigRestoreEvidenceSourceWithLook(
+	backend driver.Driver,
+	manifestApps []manifest.App,
+	sourceIdentity string,
+	look *packageLook,
+) configRestoreEvidenceSource {
+	apps := cloneConfigRestoreEvidenceApps(manifestApps)
 	return configRestoreEvidenceSourceFunc(func(
 		ctx context.Context,
 		request configRestoreDetectionRequest,
@@ -86,10 +98,19 @@ func newDriverConfigRestoreEvidenceSource(
 			moduleIDs = append(moduleIDs, moduleID)
 		}
 		sort.Strings(moduleIDs)
+		selectedByModule := make(map[string][]manifest.App, len(moduleIDs))
+		var refs []string
+		for _, moduleID := range moduleIDs {
+			selectedByModule[moduleID] = configRestoreEvidenceAppsForModule(request.Modules[moduleID], apps)
+			for _, app := range selectedByModule[moduleID] {
+				refs = append(refs, resolveAppRef(app))
+			}
+		}
+		// Without one answer for all of them, each module asks for itself, so a failure stays with its module.
+		known, _, _ := look.detectBatch(backend, sourceIdentity, refs)
 		for _, moduleID := range moduleIDs {
 			module := request.Modules[moduleID]
-			selectedApps := configRestoreEvidenceAppsForModule(module, apps)
-			current, err := detectDriverConfigRestoreApps(backend, selectedApps, sourceIdentity)
+			current, err := detectDriverConfigRestoreApps(backend, selectedByModule[moduleID], sourceIdentity, known)
 			if err != nil {
 				packagesByModule[moduleID] = []modules.PackageEvidence{}
 				failedModules[moduleID] = struct{}{}
@@ -114,8 +135,9 @@ func newDriverConfigRestoreEvidenceSource(
 
 // newDriverLaneConfigRestoreEvidenceSource combines authoritative package
 // driver lanes without allowing one lane to stand in for another. Each
-// Snapshot call re-queries every available lane and isolates a lane failure to
-// modules that actually declare ownership of an app routed through that lane.
+// Snapshot call asks every available lane for what its look does not know, and
+// isolates a lane failure to modules that actually declare ownership of an app
+// routed through that lane.
 func newDriverLaneConfigRestoreEvidenceSource(
 	lanes []packageDriverLane,
 ) configRestoreEvidenceSource {
@@ -129,7 +151,7 @@ func newDriverLaneConfigRestoreEvidenceSource(
 		}
 		entry := configRestoreEvidenceLane{name: lane.name, apps: cloneConfigRestoreEvidenceApps(laneApps), err: lane.err}
 		if lane.drv != nil && lane.err == nil {
-			entry.source = newDriverConfigRestoreEvidenceSource(lane.drv, laneApps, lane.source)
+			entry.source = newDriverConfigRestoreEvidenceSourceWithLook(lane.drv, laneApps, lane.source, lane.look)
 		} else if entry.err == nil {
 			entry.err = errors.New("package driver is unavailable")
 		}
@@ -458,35 +480,18 @@ func (detectionErr *configRestoreDriverDetectionError) Unwrap() error {
 	return detectionErr.Err
 }
 
-func detectDriverConfigRestoreApps(backend driver.Driver, apps []manifest.App, source string) ([]manifest.App, error) {
+// detectDriverConfigRestoreApps says which apps are installed. It asks backend only about those that known lacks.
+func detectDriverConfigRestoreApps(backend driver.Driver, apps []manifest.App, source string, known map[string]driver.DetectResult) ([]manifest.App, error) {
 	current := cloneConfigRestoreEvidenceApps(apps)
-	refs := make([]string, 0, len(current))
-	seen := make(map[string]struct{}, len(current))
+	var refs []string
 	for _, app := range current {
-		ref := resolveAppRef(app)
-		if ref == "" {
-			continue
+		if _, answered := known[resolveAppRef(app)]; !answered {
+			refs = append(refs, resolveAppRef(app))
 		}
-		if _, exists := seen[ref]; exists {
-			continue
-		}
-		seen[ref] = struct{}{}
-		refs = append(refs, ref)
 	}
-	sort.Strings(refs)
-	batch := map[string]driver.DetectResult{}
-	if detector, ok := backend.(driver.SourceBatchDetector); ok && source != "" && len(refs) > 0 {
-		var err error
-		batch, err = detector.DetectBatchSource(refs, source)
-		if err != nil {
-			batch = map[string]driver.DetectResult{}
-		}
-	} else if detector, ok := backend.(driver.BatchDetector); ok && len(refs) > 0 {
-		var err error
-		batch, err = detector.DetectBatch(refs)
-		if err != nil {
-			batch = map[string]driver.DetectResult{}
-		}
+	batch, _, err := (*packageLook)(nil).detectBatch(backend, source, refs)
+	if err != nil {
+		batch = nil
 	}
 	for index := range current {
 		current[index].Installed = false
@@ -495,7 +500,11 @@ func detectDriverConfigRestoreApps(backend driver.Driver, apps []manifest.App, s
 		if ref == "" {
 			continue
 		}
-		if detected, exists := batch[ref]; exists {
+		detected, exists := known[ref]
+		if !exists {
+			detected, exists = batch[ref]
+		}
+		if exists {
 			if detected.Err != nil {
 				return nil, &configRestoreDriverDetectionError{Ref: ref, Err: detected.Err}
 			}
