@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -166,6 +167,30 @@ func TestPreflightValidationProductionModuleAcceptsEstablishedCaptureProjection(
 				Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: mf, PortableRoot: context.Root(),
 			}); err != nil {
 				t.Fatalf("capture projection preflight: %v", err)
+			}
+		})
+	}
+}
+
+// Capture leaves out the entry of a folder from which no fitting file came. The entry of a file stays required.
+func TestPreflightValidationProductionModuleAcceptsAFolderWithoutFittingFiles(t *testing.T) {
+	for left, accepted := range map[string]bool{"scripts-windows": true, "mpv.conf": false} {
+		t.Run(left, func(t *testing.T) {
+			mod := loadValidationProductionModule(t, "mpv")
+			mf := manifestForValidationModule(mod)
+			all := len(mf.Restore)
+			mf.Restore = slices.DeleteFunc(mf.Restore, func(entry manifest.RestoreEntry) bool {
+				return entry.Source == "./payload/apps/mpv/"+left
+			})
+			if len(mf.Restore) != all-1 {
+				t.Fatalf("%d of %d entries are left, want one fewer", len(mf.Restore), all)
+			}
+			context, session := validationPreflightSessionFor(t, "mpv")
+			err := preflightValidationProductionModule(validationProductionModulePreflight{
+				Context: context, Session: session, Catalog: validationCatalog(mod), Modules: []*modules.Module{mod}, Manifest: mf, PortableRoot: context.Root(),
+			})
+			if (err == nil) != accepted {
+				t.Fatalf("without %s: error = %v, want accepted %v", left, err, accepted)
 			}
 		})
 	}

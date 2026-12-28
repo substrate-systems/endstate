@@ -254,7 +254,7 @@ func withoutOwnFolder(text, account string) (string, int) {
 		name.WriteString(letter)
 	}
 	own, err := regexp.Compile(`(?i)(` + usersFolder + `|` + slash + `[A-Z]` + slash + `Users` + slash + `)` + name.String() + `([\\/"'<>|\r\n]|%5C|%2F|$)`)
-	if account == "" || err != nil { // a name that is no text has no pattern
+	if account == "" || err != nil { // without a name there is nothing to find
 		return text, 0
 	}
 	return own.ReplaceAllString(text, "${1}"+redactedUser+"${2}"), len(own.FindAllStringIndex(text, -1))
