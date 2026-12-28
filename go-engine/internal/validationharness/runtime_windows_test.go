@@ -137,7 +137,7 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := make([]string, 0, 27)
+	rows := make([]string, 0, 28)
 	validationRoot := filepath.Join(t.TempDir(), "endstate-validation-registry-contract")
 	for moduleID, mod := range catalog.Modules {
 		if mod.Capture == nil || len(mod.Capture.RegistryKeys) == 0 && len(mod.Capture.RegistryValues) == 0 {
@@ -170,8 +170,8 @@ func TestRunFreshBuiltEngineRegistryRoundtrips(t *testing.T) {
 		rows = append(rows, moduleID)
 	}
 	sort.Strings(rows)
-	if len(rows) != 27 {
-		t.Errorf("safe registry rows = %d, want 27 (%v)", len(rows), rows)
+	if len(rows) != 28 {
+		t.Errorf("safe registry rows = %d, want 28 (%v)", len(rows), rows)
 	}
 	engine := freshBuiltEngine(t, engineRoot)
 	for _, moduleID := range rows {

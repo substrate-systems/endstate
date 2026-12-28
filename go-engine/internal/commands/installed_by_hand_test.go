@@ -29,17 +29,18 @@ const madeByVolunteers = "Volunteers maintain the Chocolatey package, not the ma
 // folders are the variables that the modules of these tests name.
 var folders = []string{"APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "USERPROFILE"}
 
-// readableCatalog is the shipped catalogue with paths that this system can read.
+// readableCatalog is the shipped catalogue with paths that this system can read. It reads no registry, because on
+// Windows that is the real one of the computer that runs the tests.
 func readableCatalog(t *testing.T) map[string]*modules.Module {
 	t.Helper()
 	catalog, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runtime.GOOS == "windows" {
-		return catalog
+	readable := strings.NewReplacer()
+	if runtime.GOOS != "windows" {
+		readable = strings.NewReplacer("%LOCALAPPDATA%", "$LOCALAPPDATA", "%APPDATA%", "$APPDATA", "%ProgramFiles%", "$ProgramFiles", "%USERPROFILE%", "$USERPROFILE", `\`, "/")
 	}
-	readable := strings.NewReplacer("%LOCALAPPDATA%", "$LOCALAPPDATA", "%APPDATA%", "$APPDATA", "%ProgramFiles%", "$ProgramFiles", "%USERPROFILE%", "$USERPROFILE", `\`, "/")
 	for id, m := range catalog {
 		module := *m
 		module.Matches.PathExists = slices.Clone(m.Matches.PathExists)
@@ -53,6 +54,14 @@ func readableCatalog(t *testing.T) map[string]*modules.Module {
 				capture.Files[i].Source = readable.Replace(file.Source)
 			}
 			module.Capture = &capture
+		}
+		if m.Secrets != nil {
+			secrets := *m.Secrets
+			secrets.Files = slices.Clone(secrets.Files)
+			for i, path := range secrets.Files {
+				secrets.Files[i] = readable.Replace(path)
+			}
+			module.Secrets = &secrets
 		}
 		catalog[id] = &module
 	}
@@ -308,13 +317,12 @@ func TestAnAppInstalledByHandComesInTheSecondRun(t *testing.T) {
 func TestLeftOverSettingsAreAnOffer(t *testing.T) {
 	catalog := readableCatalog(t)
 	for id, app := range map[string]struct{ driver, ref, settings string }{
-		"gradle":     {"chocolatey", "gradle", "USERPROFILE/.gradle/gradle.properties"},
 		"keypirinha": {"chocolatey", "keypirinha", "APPDATA/Keypirinha/User/Keypirinha.ini"},
 		"staxrip":    {"chocolatey", "staxrip", "APPDATA/StaxRip/Settings.dat"},
 		"antidupl":   {"chocolatey", "antidupl", "LOCALAPPDATA/AntiDupl.NET/user/profiles/example.xml"},
 		"ghidra":     {"chocolatey", "ghidra", "APPDATA/ghidra/ghidra_12.2_PUBLIC/preferences USERPROFILE/ghidra_scripts/Example.java"},
 		"fences":     {"winget", "Stardock.Fences.5", "APPDATA/Stardock/Fences/snapshot.xml"},
-		"mpv":        {"winget", "mpv-player.mpv-CI.MSVC", "APPDATA/mpv/mpv.conf"},
+		"mpv":        {"winget", "mpv-player.mpv-CI.MSVC", "APPDATA/mpv/mpv.conf APPDATA/mpv/input.conf"}, // the first shows mpv, and only the second is saved
 	} {
 		t.Run(id, func(t *testing.T) {
 			saved := oldComputer(t, catalog, nil, strings.Fields(app.settings)...)
@@ -502,7 +510,7 @@ var modulesByHand = map[string]struct {
 	"apps.ffmpeg":               {"winget:Gyan.FFmpeg", false, "FFmpeg", "FFmpeg Free, FFmpeg Batch Converter"},
 	"apps.filezilla":            {"chocolatey:filezilla", true, "FileZilla, FileZilla Client", "FileZilla Pro, FileZilla Server"},
 	"apps.ghidra":               {"chocolatey:ghidra", true, "Ghidra", "Ghidra Portable, Ghidra Extensions"},
-	"apps.gradle":               {"chocolatey:gradle", true, "Gradle", "Gradle Enterprise, Gradle Profiler"},
+	"apps.gradle":               {"chocolatey:gradle", false, "Gradle", "Gradle Enterprise, Gradle Profiler"},
 	"apps.intellij-idea":        {"winget:JetBrains.IntelliJIDEA", false, "IntelliJ IDEA", "IntelliJ IDEA Community Edition 2024.3.1, IntelliJ IDEA Plugin Kit"},
 	"apps.keypirinha":           {"chocolatey:keypirinha", true, "Keypirinha", "Keypirinha Portable, Keypirinha Package Control"},
 	"apps.kopia":                {"winget:Kopia.KopiaUI", false, "KopiaUI, Kopia", "KopiaUI Portable, Kopia Server Monitor"},
