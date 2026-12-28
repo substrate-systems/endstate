@@ -19,6 +19,7 @@ var (
 	// What stands behind the kind in a name: a version, an architecture, a year, or a note in brackets.
 	behindKind = regexp.MustCompile(`(?i)(\s+(-|v?\d[\w.+-]*|x64|x86|arm64|amd64|\d+-bit|\([^)]*\)))+$`)
 	// "Driver" alone says too little, because games have such names too.
+	// nosemgrep: ep-word-search-go -- the last words of a product name, for which Windows has no field; a miss stays an app
 	toolName = regexp.MustCompile(`(?i)(\S\s+(redistributable|runtime( libraries| components)?|sdk|software development kit)|\b(audio|bluetooth|chipset|display|ethernet|graphics|network|printer|touchpad|usb|video|wi-?fi|wireless|wlan) drivers?)$`)
 	// Chocolatey gives these endings to packages that serve other packages, and KB to updates of Windows.
 	servesPackages = regexp.MustCompile(`(?i)(\.(extension|template|hook)|^kb\d+)$`)

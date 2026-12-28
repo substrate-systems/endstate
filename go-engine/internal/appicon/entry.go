@@ -19,6 +19,7 @@ import (
 )
 
 // noApp are the names of programs that install, update or remove an app and are not the app.
+// nosemgrep: ep-word-search-go -- names of program files, not free text; a wrong guess costs one icon
 var noApp = regexp.MustCompile(`(?i)unins|setup|install|updat|crash`)
 
 // startMenu are the entries of all users and of the person. One run reads them once.
@@ -252,8 +253,9 @@ func storePicture(root, folder, logo string) ([]byte, error) {
 func logoSide(file, logo string) int {
 	file, logo = strings.ToLower(file), strings.ToLower(logo)
 	extension := path.Ext(logo)
-	middle, ok := strings.CutPrefix(file, strings.TrimSuffix(logo, extension))
-	if middle, ok = strings.CutSuffix(middle, extension); !ok || extension != ".png" || middle != "" && middle[0] != '.' {
+	middle, starts := strings.CutPrefix(file, strings.TrimSuffix(logo, extension))
+	middle, ends := strings.CutSuffix(middle, extension)
+	if !starts || !ends || extension != ".png" || middle != "" && middle[0] != '.' {
 		return 0
 	}
 	if strings.Contains(middle, "contrast") || strings.Contains(middle, "lightunplated") {
