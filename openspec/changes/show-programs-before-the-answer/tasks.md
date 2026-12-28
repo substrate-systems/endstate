@@ -6,7 +6,8 @@
 - [x] 1.4 Give the makers and icons of the save in `apply --dry-run`.
 - [x] 1.5 Give `networkPaths` and the warning about secrets in the preview, with a capability.
 - [x] 1.6 Send the updates of each package manager when it answers, and name those that still look.
-- [x] 1.7 Update `event-contract.md` and `cli-json-contract.md`.
+- [x] 1.7 Say in `plan`, `apply` and `verify` that a program without a package is on this computer.
+- [x] 1.8 Update `event-contract.md` and `cli-json-contract.md`.
 
 ## 2. The desktop app
 

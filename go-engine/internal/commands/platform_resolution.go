@@ -71,6 +71,7 @@ type hostPlacement struct {
 	goos     string
 	mapped   map[string]modules.AppResolution
 	skipped  []modules.AppResolution
+	here     []appHere      // that no package manager can place, and that this computer has
 	excluded []manifest.App // that the choices skip
 	replaced []manifest.App // that the choices replace by another app
 	warnings []CommandWarning
@@ -78,6 +79,37 @@ type hostPlacement struct {
 	leftOut map[string]bool
 	// unmapped and dependencies are the source inventory packages without a row.
 	unmapped, dependencies []string
+}
+
+// appHere is an app without a package that the uninstall list of this computer has.
+type appHere struct {
+	id, name, version string
+	entry             *arp.Entry
+}
+
+const messageHere = "It is on this computer already"
+
+// takeHere moves the apps that this computer has out of the skipped ones. The save knows such an app only by its
+// uninstall entry, so the same key and publisher here prove it. A row with an offer or a note says more than that.
+func (p *hostPlacement) takeHere(apps []manifest.App) {
+	unknown := func(r modules.AppResolution) bool {
+		return r.Reason == modules.ReasonNoPackageIdentity && r.Note == "" && len(r.Suggestions) == 0 && !r.Held
+	}
+	if !slices.ContainsFunc(p.skipped, unknown) {
+		return
+	}
+	inventory, saved := readARPInventoryFn(), map[string]manifest.App{}
+	for _, app := range apps {
+		saved[app.ID] = app
+	}
+	p.skipped = slices.DeleteFunc(slices.Clone(p.skipped), func(r modules.AppResolution) bool {
+		entry := listedEntry(saved[r.AppID], inventory)
+		if !unknown(r) || entry == nil {
+			return false
+		}
+		p.here = append(p.here, appHere{id: r.AppID, name: r.Name, version: observeAppPresence(false, "", saved[r.AppID], inventory).Version, entry: entry})
+		return true
+	})
 }
 
 func (p *hostPlacement) leftOutModules() map[string]bool {
@@ -313,6 +345,9 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 		}
 	}
 	placement.skipped, placement.leftOut = resolved.Skipped, resolved.LeftOut
+	if ask && goos == modules.PlatformWindows {
+		placement.takeHere(mf.Apps)
+	}
 	placement.unmapped, placement.dependencies = resolved.UnmappedInventory, resolved.Dependencies
 	// An app the person excluded takes its preferences with it; they are not a gap.
 	excluded := map[string]bool{}
@@ -383,6 +418,14 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 	// Verify computes its final counts after placement and preference checks.
 	if phase != "verify" {
 		emitter.AddPhaseSkips(phase, len(p.skipped))
+		emitter.AddPhasePresent(phase, len(p.here))
+	}
+	for _, app := range p.here {
+		reason := driver.ReasonAlreadyInstalled
+		if phase == "verify" {
+			reason = "" // as for each app that verify finds
+		}
+		emitter.EmitItem(app.id, catalogDriverName, driver.StatusPresent, reason, messageHere, app.name)
 	}
 	for _, r := range p.skipped {
 		if phase == "verify" && missingNative(r) {
@@ -478,17 +521,27 @@ func (p *hostPlacement) decorate(result interface{}) {
 		for i := range r.Actions {
 			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
 		}
+		for _, app := range p.here {
+			r.Actions = append(r.Actions, ApplyAction{ID: app.id, Driver: catalogDriverName, Name: app.name, Listed: app.entry,
+				Status: driver.StatusPresent, Reason: driver.ReasonAlreadyInstalled, Message: messageHere, Version: app.version})
+		}
 		for _, s := range p.skipped {
 			r.Actions = append(r.Actions, ApplyAction{
 				ID: s.AppID, Mapping: s.Mapping(), Driver: catalogDriverName, Name: s.Name,
 				Status: driver.StatusSkipped, Reason: s.Reason, Message: p.skipMessage(s),
 			})
 		}
-		r.Summary.Total += len(p.skipped)
-		r.Summary.Skipped += len(p.skipped)
+		// This summary counts an app that is here already as skipped, whatever finds it.
+		r.Summary.Total += len(p.skipped) + len(p.here)
+		r.Summary.Skipped += len(p.skipped) + len(p.here)
 	case *VerifyResult:
 		for i := range r.Results {
 			r.Results[i].Mapping = mapping(r.Results[i].ID)
+		}
+		for _, app := range p.here {
+			r.Summary.Total++
+			r.Summary.Pass++
+			r.Results = append(r.Results, VerifyItem{Type: "app", ID: app.id, Driver: catalogDriverName, Name: app.name, Status: "pass", Version: app.version})
 		}
 		for _, s := range p.skipped {
 			r.Summary.Total++
@@ -509,13 +562,18 @@ func (p *hostPlacement) decorate(result interface{}) {
 		for i := range r.Actions {
 			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
 		}
+		for _, app := range p.here {
+			r.Actions = append(r.Actions, planner.PlanAction{Type: "app", ID: app.id, Driver: catalogDriverName, DisplayName: app.name,
+				Version: app.version, CurrentStatus: driver.StatusPresent, PlannedAction: "none", Message: messageHere})
+		}
 		for _, s := range p.skipped {
 			r.Actions = append(r.Actions, planner.PlanAction{
 				Type: "app", ID: s.AppID, Mapping: s.Mapping(), Driver: catalogDriverName, DisplayName: s.Name,
 				CurrentStatus: driver.StatusSkipped, PlannedAction: "skip", Reason: s.Reason, Message: p.skipMessage(s),
 			})
 		}
-		r.Plan.Total += len(p.skipped)
+		r.Plan.Total += len(p.skipped) + len(p.here)
+		r.Plan.AlreadyPresent += len(p.here)
 		r.Plan.Skipped += len(p.skipped)
 	}
 }
