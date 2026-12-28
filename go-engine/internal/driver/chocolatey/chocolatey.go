@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
@@ -40,13 +41,19 @@ type ChocolateyDriver struct {
 	rights      administratorRights // nil for those of the system
 	together    []string            // what the next change takes with it, in one permission window
 	changed     map[string]changed  // the packages that such a change took with it, until their own call
+	major       *atomic.Int32       // of the program, once it is known to be 2 or later; nil remembers nothing
 	refused     error               // the answer of the person or of the system. It counts for the whole run
 }
 
 // New returns a Chocolatey driver backed by the host command runner.
 func New() *ChocolateyDriver {
-	return newWithExecutableResolver(exec.Command, resolveChocolateyExecutable)
+	c := newWithExecutableResolver(exec.Command, resolveChocolateyExecutable)
+	c.major = &majorOfRun
+	return c
 }
+
+// majorOfRun is ChocolateyDriver.major for each driver of this process.
+var majorOfRun atomic.Int32
 
 func newWithExecutableResolver(execCommand func(name string, args ...string) *exec.Cmd, resolver func() (string, error)) *ChocolateyDriver {
 	executablePath, err := resolver()

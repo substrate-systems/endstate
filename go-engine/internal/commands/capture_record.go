@@ -61,6 +61,11 @@ func (s captureSources) read(source string, held map[string]bool) bool {
 	return s[source] == discovery.SourceSucceeded || s[source] == discovery.SourceNotAvailable && !held[source]
 }
 
+// noNixOnMac says that source is a Nix that this Mac does not have. A save does not name it as read.
+func (s captureSources) noNixOnMac(source string) bool {
+	return source == "nix" && s[source] == discovery.SourceNotAvailable && captureGOOSFn() == "darwin"
+}
+
 // sourceOf is the source that saw an app. An older save has no seenSource.
 func sourceOf(seenSource, driver string) string { return cmp.Or(seenSource, driver, "nix") }
 
@@ -82,8 +87,11 @@ var (
 	detailsTimeout = 5 * time.Minute
 )
 
+// run is the time that this run has. A look ends when another command wants the package managers.
+func (f CaptureFlags) run() context.Context { return cmp.Or(f.until, context.Background()) }
+
 func (f CaptureFlags) sourceContext() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), sourceTimeout)
+	return context.WithTimeout(f.run(), sourceTimeout)
 }
 
 // detailsContext gives the details of Winget less time when a person waits for the answer.
@@ -91,7 +99,7 @@ func (f CaptureFlags) detailsContext() (context.Context, context.CancelFunc) {
 	if f.looking {
 		return f.sourceContext()
 	}
-	return context.WithTimeout(context.Background(), detailsTimeout)
+	return context.WithTimeout(f.run(), detailsTimeout)
 }
 
 func (f CaptureFlags) winget(ctx context.Context) snapshot.Reader {
@@ -455,7 +463,7 @@ func captureRecord(flags CaptureFlags, found, saved []capturedApp, earlier *mani
 		}
 	}
 	for source := range flags.sources {
-		if flags.sources.read(source, sources) {
+		if flags.sources.read(source, sources) && !flags.sources.noNixOnMac(source) {
 			record.ReadSources = append(record.ReadSources, source)
 		}
 	}

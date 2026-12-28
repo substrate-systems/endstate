@@ -89,27 +89,39 @@ var updateDriverFn = func(goos, name string) (driver.Driver, error) {
 
 // UpdatesFlags holds the parsed flags of the updates command.
 type UpdatesFlags struct {
-	// Events controls streaming event output. The command sends events only when it waits.
+	// Events controls streaming event output.
 	Events string
 }
 
 // RunUpdates asks each package manager of this computer which updates it offers now. It changes
 // nothing. A package manager that gives no answer is named, and the command still succeeds.
 func RunUpdates(flags UpdatesFlags) (interface{}, *envelope.Error) {
+	emitter := events.NewEmitter(buildRunID("updates"), flags.Events == "jsonl")
 	// The end of ctx ends all package managers, and the lock is free only after the last one.
-	ctx, release, busy := lookWithPackageManagers(events.NewEmitter(buildRunID("updates"), flags.Events == "jsonl"), "updates")
+	ctx, release, busy := lookWithPackageManagers(emitter, "updates")
 	if busy != nil {
 		return nil, busy
 	}
 	defer release()
+	emitter.EmitPhase("updates")
 
 	goos := hostOSFn()
 	names := platformBackendsFor(goos).DriverNames()
-	lists := make([]driver.UpdateList, len(names))
-	failures := make([]error, len(names))
+	answers := make([]UpdatesResult, len(names))
+	remaining := slices.Clone(names)
 	var asked sync.WaitGroup
+	var one sync.Mutex // the last event names nobody who still works
 	for i, name := range names {
-		asked.Go(func() { lists[i], failures[i] = askForUpdates(ctx, goos, name) })
+		asked.Go(func() {
+			list, err := askForUpdates(ctx, goos, name)
+			got := UpdatesResult{Updates: []AvailableUpdate{}, NotChecked: []UncheckedApp{}, Sources: []UpdateSource{updateSource(name, err)}}
+			got.add(name, list) // with an error, the part that is certain
+			answers[i] = got
+			one.Lock()
+			defer one.Unlock()
+			remaining = slices.DeleteFunc(remaining, func(other string) bool { return other == name })
+			emitter.EmitUpdates(got.Sources, got.Updates, got.NotChecked, remaining)
+		})
 	}
 	asked.Wait()
 
@@ -120,8 +132,10 @@ func RunUpdates(flags UpdatesFlags) (interface{}, *envelope.Error) {
 		Sources:    []UpdateSource{},
 	}
 	for i, name := range names {
-		result.Sources = append(result.Sources, updateSource(name, failures[i]))
-		result.add(name, lists[i]) // with an error, the part that is certain
+		result.Count += answers[i].Count
+		result.Updates = append(result.Updates, answers[i].Updates...)
+		result.NotChecked = append(result.NotChecked, answers[i].NotChecked...)
+		result.Sources = append(result.Sources, answers[i].Sources...)
 		if name == "winget" {
 			result.Sources = append(result.Sources, UpdateSource{Source: "msstore", Status: "not_checked"})
 		}

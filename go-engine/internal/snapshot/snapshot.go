@@ -10,10 +10,12 @@ package snapshot
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -35,6 +37,7 @@ type SnapshotApp struct {
 	Source                     string
 	InventoryLocalIdentifiers  []string
 	InventoryRelationshipKnown bool
+	StorePackage               string // as in driver.InstalledPackage
 }
 
 // ExecCommand is injectable for tests. Default runs actual command.
@@ -254,6 +257,29 @@ func (r Reader) Installed(source string) ([]SnapshotApp, error) {
 	return apps, err
 }
 
+// AsksOnlyItsOwn says that a question without a source goes to the community source and the Store alone. Winget
+// also searches each source that a person or a company added, and that one has nothing to do with this question.
+// Without a clear answer it says no.
+func (r Reader) AsksOnlyItsOwn() bool {
+	out, err := ExecCommand(r.context(), "winget", "source", "export", "--disable-interactivity")
+	if err != nil {
+		return false
+	}
+	known := false
+	for lines := json.NewDecoder(bytes.NewReader(out)); ; known = true {
+		var source struct {
+			Name     string
+			Explicit bool // searched only when a question names it
+		}
+		if err := lines.Decode(&source); err != nil {
+			return known && errors.Is(err, io.EOF)
+		}
+		if name := strings.ToLower(source.Name); name != packagesource.Winget && name != packagesource.MSStore && !source.Explicit {
+			return false
+		}
+	}
+}
+
 // storeOfAll gives the apps of the Store in the list of every app. reads says that Winget read the installed apps
 // and searched the Store. An older Winget can end the list of a source with the same exit code when it cannot read
 // the apps and when none is from that source. The list without a source tells the two apart: it has every app of
@@ -358,8 +384,15 @@ func defaultExecCommandWithFile(ctx context.Context, outFile string, name string
 // Export runs `winget export` for one source and returns the packages with their IDs and versions. The
 // source keeps the Microsoft Store apps out of the list of winget. When Winget wrote only a part of the
 // list, Export returns that part and driver.ErrUpdatesUnreachable.
+//
+// Without a source, Winget searches all of them at once, and names each package in one only: an app that
+// two sources have is in the list of one of them.
 func (r Reader) Export(source string) ([]SnapshotApp, error) {
 	source = strings.ToLower(strings.TrimSpace(source))
+	args, searched := []string{"export"}, []string{packagesource.Winget, packagesource.MSStore}
+	if source != "" {
+		args, searched = append(args, "--source", source), []string{source}
+	}
 	// Create a temp file atomically so the path definitely exists before
 	// winget writes to it. Using os.CreateTemp avoids issues where
 	// os.TempDir() resolves to a different or unwritable path (e.g. when
@@ -375,14 +408,13 @@ func (r Reader) Export(source string) ([]SnapshotApp, error) {
 	var out string
 	var err error
 	if !r.looks {
-		out, err = ExecCommandWithFile(r.context(), tmpFile, "winget", "export",
-			"--source", source,
+		out, err = ExecCommandWithFile(r.context(), tmpFile, "winget", append(args,
 			"--accept-source-agreements",
 			"--disable-interactivity",
 			"--include-versions",
-			"-o", tmpFile)
+			"-o", tmpFile)...)
 	} else {
-		out, err = r.lookFor([]string{"export", "--source", source, "--include-versions", "-o", tmpFile})
+		out, err = r.lookFor(append(args, "--include-versions", "-o", tmpFile))
 	}
 	if ended := r.context().Err(); ended != nil {
 		return nil, ended // the file can have a part of the list
@@ -411,7 +443,7 @@ func (r Reader) Export(source string) ([]SnapshotApp, error) {
 	}
 
 	apps, err := parseWingetExport(data)
-	if err == nil && wingettable.NotSearched(out, source) { // it writes the other apps and ends with 0
+	if err == nil && slices.ContainsFunc(searched, func(source string) bool { return wingettable.NotSearched(out, source) }) { // it writes the other apps and ends with 0
 		err = fmt.Errorf("winget could not search it for each app: %w", driver.ErrUpdatesUnreachable)
 	}
 	return apps, err
@@ -435,6 +467,7 @@ func (r Reader) Details(source string) (map[string]SnapshotApp, error) {
 }
 
 var arpLocalIdentifier = regexp.MustCompile(`ARP\\(?:Machine|User)\\(?i:X64|X86|ARM64)\\[^\r\n]+`)
+var storeLocalIdentifier = regexp.MustCompile(`MSIX\\([\w.~-]+)`)
 var wingetDetailsOrdinal = regexp.MustCompile(`^\(\d+/\d+\)\s+`)
 
 func parseWingetDetails(output []byte) map[string]SnapshotApp {
@@ -459,6 +492,11 @@ func parseWingetDetails(output []byte) map[string]SnapshotApp {
 		}
 		if currentID == "" {
 			continue
+		}
+		if local := storeLocalIdentifier.FindStringSubmatch(line); local != nil {
+			evidence := result[strings.ToLower(currentID)]
+			evidence.StorePackage = cmp.Or(evidence.StorePackage, local[1])
+			result[strings.ToLower(currentID)] = evidence
 		}
 		if local := arpLocalIdentifier.FindString(line); local != "" {
 			evidence := result[strings.ToLower(currentID)]

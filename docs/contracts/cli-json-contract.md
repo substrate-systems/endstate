@@ -222,10 +222,10 @@ The defined warning codes are:
 - `restore_entries_not_selected` (`plan`, and `apply`, `restore`, `rebuild` with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. One warning gives their number and the modules that they name, and says which of their files stay in the setup; its `terminalHint` says that `_manifest` selects them. An entry whose file the setup does not have does not count. For each module with settings of an older save that a restore leaves alone, also a part of one entry, a warning with `moduleId` names them and gives the reason. `plan`, `apply`, `restore` and `rebuild` on Linux and macOS give such a warning also without the option, for entries that do not run on this system (see *An entry that its module does not know*). A run with one of these warnings did not restore everything, also when its status is a success. See *Which restore entries a filter selects*.
 - `restore_entry_beside_module` (`apply`, `restore`, also as a dry run; for `rebuild` in `data.apply.warnings`): a restore entry that names no module meets a place of a module that the same run restores, so it was not written. One warning per entry: `message` names its target, and `target` has it for a client. The item of the entry with this target is `failed` with the `reason` `target_collision`. `terminalHint` gives the option that restores it, says that the option writes every entry that names no module, and gives the order of the undo. It is absent for an entry whose `source` lies in the folder of a module. Additive in schema `1.0`; see *An entry beside a module in a restore*.
 - `restored_before_first_start` (`apply`, `restore`, also as a dry run; for `rebuild` in `data.apply.warnings`): restore entries that name no module write into the profile of LibreOffice, and its settings file has no sign of a first start. They are written, and the first start can replace them. One warning names up to three targets and the number of the others, and asks for the start and another restore. `terminalHint` has the command that restores every entry that belongs to no app. The warning does not change the `outcome`. Additive in schema `1.0`.
-- `network_path_not_checked` (`plan`, and `apply` and `rebuild` with `--dry-run`): the manifest has `verify` entries whose `path` or `command` leads to a network share. The message names each of these paths, and `networkPaths` of `plan` lists them. See *Paths on a network share*.
+- `network_path_not_checked` (`plan`, and `apply` and `rebuild` with `--dry-run`): the manifest has `verify` entries whose `path` or `command` leads to a network share. The message names each of these paths, and `networkPaths` lists them. See *Paths on a network share*.
 - `restore_without_module` (`plan`): the file holds restore entries that name no config module, and `apply` with restore on would run them on this system, or on the system of `--target`. One warning gives their number and every destination as the file writes it: the target path, or the registry key and the value name. It never gives the saved value. Additive in schema `1.0`; see **Plan for Another System**.
 - `only_settings_left_out` (`plan`, `apply`, `rebuild`): `--only` left out settings that belong to no app of the file, or settings of an older save that a restore leaves alone. The `moduleId` field carries the module to add to `--only`, or the one whose settings stay behind, and is absent when no ID brings them. `message` says in plain words what stays out and why. When an option brings these settings, `terminalHint` names it, and it is absent for settings that stay behind in any case. Additive in schema `1.0`; see **App-Subset Selection (`--only`)**.
-- `home_manager_secrets_not_placed` (`plan`, and `apply`, `rebuild` with restore enabled; Linux and macOS): `homeManager.secrets` names secrets, but this run has no configuration for Home Manager that would place them: no `settings`, `config` or `flake`, and no selected config set that Home Manager places. Nothing of them comes. Not emitted when the filter leaves out `homeManager`. Additive in schema `1.0`.
+- `home_manager_secrets_not_placed` (`plan`, `apply` and `rebuild` with restore enabled, and `apply --dry-run --show-left-out`; Linux and macOS): `homeManager.secrets` names secrets, but this run has no configuration for Home Manager that would place them: no `settings`, `config` or `flake`, and no selected config set that Home Manager places. Nothing of them comes. Not emitted when the filter leaves out `homeManager`, except with `--show-left-out` in a dry run of `apply`, where it is about the whole setup. Additive in schema `1.0`.
 - `store_source_unavailable`: Store enumeration failed, or gave only a part of its apps, while another selected source produced usable inventory. The save has that part.
 - `winget_source_unavailable`: the same for the community source, also when Winget no longer has it or a policy forbids it.
 - `winget_details_unavailable` (`capture`, `scan`): Winget gave its list of apps, and not the details of each one, which name the uninstall entries of a package. Winget counts as read. See **What failed (`capture`)**. Additive in schema `1.0`.
@@ -442,6 +442,11 @@ treat an absent object as an engine without this limit.
 (see *The same app in two answers*). A client that needs them asks here before the
 capture. An absent value means `false`.
 
+`features.previewNetworkPaths` is an additive boolean. When it is `true`, `apply --dry-run`
+has `networkPaths`, as `plan` has, and with `--show-left-out` it has the warning
+`home_manager_secrets_not_placed` whatever the options select. A client that shows a setup for this
+computer then needs no `plan` beside the preview. An absent value means `false`.
+
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
 for every other effective issuer. Consumers MUST fail closed for managed-only
@@ -572,7 +577,7 @@ endstate capture --profile "Chocolatey-Only" --driver chocolatey --json
 
 `--driver <name>` is repeatable. With no filter, capture enumerates every available installed-package driver. An explicitly selected unavailable driver fails capture; an optional driver that is not installed produces `optional_driver_unavailable` during unfiltered capture while available drivers continue. One whose list fails produces `capture_source_unavailable`.
 
-WinGet capture reads the built-in `winget` and `msstore` sources by default, one after the other. It does not sweep arbitrary configured sources. `--include-store-apps` remains accepted as a deprecated no-op; `--exclude-store-apps` prevents Store access and wins if both flags are supplied. If one selected source fails while the other provides inventory, capture continues with a structured source warning. If the combined selected-source inventory is empty after retry, capture fails even in discovery mode.
+WinGet capture reads the built-in `winget` and `msstore` sources by default, with one question for both. It asks each one alone when WinGet would search another source too, and when the common question has no answer within a quarter of the time of one source. When the answer has no app of the Store, or cannot stand for both, it asks a source again on its own, because a person can mark a source as one that WinGet searches only when it is named. Two questions never go to WinGet at the same time, and other package managers answer meanwhile. It does not sweep arbitrary configured sources. `--include-store-apps` remains accepted as a deprecated no-op; `--exclude-store-apps` prevents Store access and wins if both flags are supplied. If one selected source fails while the other provides inventory, capture continues with a structured source warning. If the combined selected-source inventory is empty after retry, capture fails even in discovery mode.
 
 Winget gives up to three answers for each source: its list, the details, which have the names and say which entries of the uninstall list a package has, and the names alone. Endstate asks for the names alone only when a package still has none after the details, as with a Winget before 1.28, which has no details. A later answer that fails takes nothing from an earlier one.
 
@@ -700,7 +705,7 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
 | `appsIncluded` | array | Yes | Apps included in manifest. `moduleIds`, `keepsSettingIds`, `names` and `excludeId`: see [Which settings belong to which app](#which-settings-belong-to-which-app), [The same app in two answers](#the-same-app-in-two-answers) and [Leaving Items Out](#leaving-items-out-capture---exclude) |
 | `appsIncluded[].version` | string | No | The installed version. Absent when it is not known, and when an earlier save has the app but this computer does not |
 | `appsIncluded[].maker` | string | No | Who makes the app. Absent when a screen cannot show it as it is, or when it is longer than 256 bytes. All makers of one answer have at most 1 MiB, counted in each row that shows one. Later rows then have none |
-| `appsIncluded[].icon` | string | No | A PNG of at most 128 pixels on each side, as a data address. All icons of one answer have at most 8 MiB, counted in each row that shows one. The engine reads the icons of this computer for at most ten seconds. The other apps then have none. Only with `--json` |
+| `appsIncluded[].icon` | string | No | A PNG of at most 128 pixels on each side, as a data address. All icons of one answer have at most 8 MiB, counted in each row that shows one. After the package managers have answered, the engine reads the icons of this computer for at most ten seconds. The other apps then have none. The icons that it read before, while they worked, do not count. Only with `--json`. See [Where an icon comes from](#where-an-icon-comes-from) |
 | `modulesWithoutApp` | array | Yes | Settings modules of this answer that belong to no app of `appsIncluded`: see [Which settings belong to which app](#which-settings-belong-to-which-app) |
 | `leftOutModules` | array | No | With `--exclude` only: the modules that left with it, each with `id` and `displayName`. See [Leaving Items Out](#leaving-items-out-capture---exclude) |
 | `sourceInventoryCounts` | object | No | Distribution packages recorded in the manifest's `sourceInventory`, as a count per package manager, for example `{"apt": 12}`. Absent when the manifest records none. A capture with no apps can still carry it. |
@@ -715,7 +720,38 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
 | `configCapture.modules` | array | No | The modules that this run read, each with `id`, `displayName`, `entries` and `files`. `files` holds the `dest` of each capture file of the module that is in the save, and `entries` is the number of its restore entries that have their file there or need none. What this computer does not have, and what gave way to another module, does not count |
 | `configCapture.configSets` | array | No | Per-instance/per-config-set generation provenance and capture results |
 
+On Windows, with `--events jsonl`, [`installed-app` events](event-contract.md#installed-app-event) name the programs of the uninstall list before this answer. They are no part of it.
+
 `version`, `maker` and `icon` have the values that [`scan`](#command-scan) gives for the same app. With `--update`, an app that stays in the save keeps the maker and the icon of the earlier save when this computer does not give them, or not in time. The limit of ten seconds is not for the earlier save, so a slow computer does not lose its icons, and an update can take longer. The save holds the same makers and icons, also without `--json`. An app without an icon is normal and gives no warning. With `--share` and `--sanitize`, no app has a `version`, and an app that only the uninstall list of Windows knows has no `maker` and no `icon`. With `--portable`, no app has any of the three.
+
+#### What an app is
+
+A row of `appsIncluded[]`, of [`scan`](#command-scan), of `profile inspect` in `apps[]`, and of `plan` and `apply --dry-run` in `actions[]` can have `kind`. The only value is `tool`: a tool, a library, a runtime or a driver, which a person does not open as an app. The engine decides by general rules:
+
+- the name ends with "Redistributable", "Runtime", "SDK" or a driver of a named kind, such as "Graphics Driver". A version or an architecture can follow
+- Winget: a runtime that `--include-runtimes` is for
+- Chocolatey: a package for other packages (`.extension`, `.template`, `.hook`) or an update of Windows (`KB...`)
+- Homebrew: a formula. A cask is an app. A few formulae bring an app all the same, and the engine cannot tell them
+- Nix: an installed package that has programs, but no desktop entry and no app of macOS
+
+The same rows can have `description`: one line of plain text, of at most 160 letters, that says what the app is. `descriptionBy` is there with it and says whose words it has:
+
+- `endstate`: ours, from the catalogue of Endstate
+- `package`: those of the maker, or of the people who made the package. A client shows them as such and never mixes them into a sentence of its own. They can be in another language than the app
+
+The engine takes the first one that it has: its own words, the line of the app's Winget package from `catalog/app-descriptions.json`, and for an installed app what the computer says itself (the summary of a Chocolatey package, or the comment in the desktop entry of a Linux app). An app from another source uses the Winget package that its module names, when it names only one. The descriptions are there only with `--json`, and none with `capture --portable`. No server is asked, and no save holds one. An app without a description is normal, and `mapping.facts.what` stays as it is.
+
+When no rule fits, `kind` is absent, and a client shows an app. The rules are general and can be wrong for a single app, in both directions. A client MUST NOT hide a row for its `kind` without a way to see it, and treats an unknown value as absent.
+
+#### Where an icon comes from
+
+The engine reads an icon only from files on this computer. It asks no server for one, because that would tell others which apps a person has. It takes the first place that has a picture it can read:
+
+- **Windows:** the icon that the uninstall entry names, else the one that Windows Installer keeps for the product, else the one of the start menu entry of the program, else the one of the only program in its folder that has its name. An app of the Store has the logo that its package names. A Chocolatey package has the icon of its uninstall entry.
+- **Linux:** the picture in the installed package or of its desktop entry, else the one in the lists of apps that Flatpak and the distribution keep on the computer.
+- **macOS:** the picture in the installed Nix package.
+
+An app without an icon is normal, for example a command-line tool. The engine takes none when several programs could be meant. When all icons reach their limit, the first rows have theirs.
 
 #### Why settings were not saved
 
@@ -830,7 +866,7 @@ Each empty list is omitted. When there is nothing to report, the object is absen
 
 Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`). Apps can share an `id`: each has its own row, with its own version and source. A row with `standsFor` is for no app of the file (see *Rows that stand for a module*). `data.networkPaths` lists the paths of the warning `network_path_not_checked`, and is absent when there are none. An answer with `--target` has no `restoreEntries` and no `networkPaths` (see *Plan for Another System*).
 
-A row has `maker` and `icon` when the save holds them for its app, so a client can show an app that this computer does not have. `icon` is a PNG of at most 128 pixels on each side, as a data address, and it is there only with `--json`. All icons of one answer have at most 8 MiB, counted in each row that shows one, and the engine reads them for at most ten seconds. Later rows then have none. All makers of one answer have at most 1 MiB, counted in the same way. A row without them is normal: an older save has none, and a bad icon in a save counts as absent.
+A row has `maker` and `icon` when the save holds them for its app, so a client can show an app that this computer does not have. `icon` is a PNG of at most 128 pixels on each side, as a data address, and it is there only with `--json`. All icons of one answer have at most 8 MiB, counted in each row that shows one, and the engine reads them for at most ten seconds. Later rows then have none. All makers of one answer have at most 1 MiB, counted in the same way. A row without them is normal: an older save has none, and a bad icon in a save counts as absent. On Linux, a Flatpak or Nix row whose save holds no icon shows the one that the lists of apps on the computer have (see [Where an icon comes from](#where-an-icon-comes-from)).
 
 `plan` describes what `apply` and `rebuild` can do. `restore --dry-run` describes what `restore` does, which can be less: it writes no app preferences and activates no `homeManager` configuration. `--restore-filter` limits `apply`, `rebuild` and `restore` by the same rule. `plan` takes it too, so `plan` and a run with the same `--only` and `--restore-filter` select the same rows. `plan --target` refuses it.
 
@@ -948,7 +984,7 @@ A preview does not find out everything. When the source of a `copy` or `registry
 
 An include on a network share is refused in every command with `MANIFEST_VALIDATION_ERROR`, unless the including manifest lies on that share. An include that leads there through a link is refused in the same way, before the engine opens it. `profile inspect` leaves a `metadata.json` that leads to a share unread and warns with `PROFILE_INSPECT_METADATA`; `profile list` shows no name from a `.meta.json` that leads to one.
 
-A `verify` entry whose `path` or `command` leads to a share belongs to no module. `plan` names each such path in the warning `network_path_not_checked` and in `networkPaths`, whatever `--only` and `--restore-filter` select. `apply --dry-run` and `rebuild --dry-run` give the same warning. An entry on a share is part of [the setup's own part](#the-setups-own-part), so with one of these options `verify` and `rebuild` look at the path only when the filter contains `_manifest`, and otherwise do not list the entry. With `--no-restore` they do not look at it either, and the item has the status `skipped` and the reason `network_path_not_checked`. In every other case they check it. An entry on the share that the manifest itself lies on is no exception.
+A `verify` entry whose `path` or `command` leads to a share belongs to no module. `plan` names each such path in the warning `network_path_not_checked` and in `networkPaths`, whatever `--only` and `--restore-filter` select. `apply --dry-run` gives the same warning and the same `networkPaths`, and `rebuild --dry-run` has both in its `apply` result. A run that changes something has neither. An entry on a share is part of [the setup's own part](#the-setups-own-part), so with one of these options `verify` and `rebuild` look at the path only when the filter contains `_manifest`, and otherwise do not list the entry. With `--no-restore` they do not look at it either, and the item has the status `skipped` and the reason `network_path_not_checked`. In every other case they check it. An entry on the share that the manifest itself lies on is no exception.
 
 A run without `--dry-run` and `verify` use every other path, a `manual.verifyPath` included. The reason, the warning and `networkPaths` are additive in schema `1.0`.
 
@@ -1120,6 +1156,11 @@ envelope has **no `items` field and no `counts` field** — `counts` belongs to
 envelope reads a field that will never be present, and the failure is silent:
 an absent optional field disables whatever depends on it rather than erroring.
 Reconcile final per-app state against `actions[]`.
+
+With `--dry-run`, a row has `maker` and `icon` from the save, by the rules for the rows of
+[`plan`](#command-plan). What the save does not hold comes from the uninstall list of this
+Windows when the app is there. On Linux, the icon of a Flatpak or Nix row comes from the lists of
+apps on the computer. A run that changes something sends neither.
 
 `dryRun` reports whether the run changed anything. On a dry run an app that
 would be installed reports `status: "to_install"` and `summary.success` is `0`.
@@ -1765,7 +1806,7 @@ The examples show the fields of one row that matter for the case.
 
 `not_checked` stands only on rows with `selected: false`. The same row can have another status and reason once a list selects it, or in a command without lists, because then the engine looks.
 
-**Everything else is as without the option**: `summary`, `plan` (the counts), `outcome`, `warnings[]`, `modules[]`, `homeManager`, the events and the exit code. A left-out row counts nowhere. Without the option the answers are what they were.
+**Everything else is as without the option**, except the warning `home_manager_secrets_not_placed` of `apply --dry-run`, which is there whatever the options select: `summary`, `plan` (the counts), `outcome`, `warnings[]`, `modules[]`, `homeManager`, the events and the exit code. A left-out row counts nowhere. Without the option the answers are what they were.
 
 **Empty lists.** With the option, `--only ""` and `--restore-filter ""` select nothing, so a client can ask before the person chose anything. Every row is there, and with an empty `--only` no package source but the standard one is asked. A run and a preview without the option refuse an empty list as before. IDs that the file does not have fail here too.
 
@@ -2020,6 +2061,13 @@ zero-useful-state `CAPTURE_FAILED` error, never `REALIZER_UNAVAILABLE`. When sou
 its message names each with its reason, in the words of `scan`. All-failed and fallback aggregate discovery
 counts describe incomplete coverage, never a complete empty machine inventory.
 
+On macOS, a default capture also works without Nix. It saves the Homebrew packages. Without Nix means that nothing of it is there: no `/nix` folder, no `nix` on the PATH, no profile of Endstate, of the person or of Home Manager, also not as a link that leads nowhere, and no `ENDSTATE_NIX_BIN` or `ENDSTATE_NIX_PROFILE`. `readSources` of the save then does not name `nix`.
+As on Linux, a package manager that is not there is no warning, and `scan` gives it the status `not_available`. When Homebrew gives no package and no setting was captured either, capture fails with
+`CAPTURE_FAILED` and writes nothing. A Nix that left a trace and cannot start, for example because its
+volume is not mounted, gives `REALIZER_UNAVAILABLE`, and `scan` gives it the status `failed`. So the save cannot
+lose its packages unnoticed. `--driver brew` saves the Homebrew packages alone. A Nix that starts and fails stays an
+error too, and so does a missing one with `--driver nix`. With a working Nix that has no packages, the save is valid with an empty list.
+
 Linux capture refuses only when it would write nothing useful. When any package manager's
 `sourceInventory` lists a package, capture writes the manifest even if no app resolved and no setting
 was captured. The manifest keeps the apps that resolved, which are none for a package-only capture,
@@ -2210,7 +2258,7 @@ Use the exact `mapping.sourceId` and a listed `mapping.suggestions[].id`.
 The engine reports `class`, `moduleId`, optional `note`, selected `alternative` and any `reason` on the item mapping.
 An exact mapping needs no approval. Reasons include `consent_required`, `alternative_not_available`, `excluded_by_profile`, `conflicting_choices`, `no_package_identity`, `unsupported_on_<os>`, `duplicate_package`, `ambiguous_install` and `conflicting_install_claim`.
 Apps that lead to one package on this system share one row that carries it: the first that installs, or, while none does, the first that waits for consent. The others are `skipped` with `duplicate_package`: `mapping.carriedBy` is the `id` of that row, and `mapping.note` says so in words. Consent for any one of them installs the package and makes its row the one that carries it. Apps with different packages, or with none, have a row each.
-The engine reports unresolved items under driver `catalog`. Each has the same `reason` in `actions[]` of `plan` and of `apply`.
+The engine reports unresolved items under driver `catalog`, and also programs without a package that are on this computer. Each has the same `reason` in `actions[]` of `plan` and of `apply`.
 An unresolved app whose capture recorded no `displayName` takes the display name of its module, else the `name` of its entry in `catalog/app-facts.json`, else its captured package reference. `displayName` is absent only when neither is known.
 An unresolved package from `sourceInventory` takes the display name of the module that claims it, else the `name` of its entry in `catalog/app-facts.json`, else the one of its package catalogue entry, else the package name without its manager (`example-tool`, not `apt:example-tool`). `mapping.sourceId` keeps the full identity.
 The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager. The item's driver is then the source that provides the app: `flatpak`, or the package manager (`apt`, `dnf`, `pacman`, `zypper`).
@@ -2304,7 +2352,9 @@ Driver rollback may leave dependencies installed.
 - `outcome` is absent when only a note explains the app, and for the reasons `excluded_by_profile`, `conflicting_choices`, `alternative_not_available`, `duplicate_package`, `ambiguous_install`, `conflicting_install_claim` and every `native_` reason except `native_preview_required`. A client then shows the reason in plain words, and after it the note. It shows the note alone only for `unsupported_on_<os>`, and for `no_package_identity` without a suggestion.
 - A client that does not know a code treats it as absent.
 - `mapping.suggestions[].installed` is `true` when this computer already has the suggestion. `plan` looks for it as it looks for the apps of the file, also for a distribution package of the same program. The app stays `skipped` until somebody chooses, and choosing a suggestion that is here installs no second copy. The field is never `false`: without it, Endstate did not find the suggestion or could not look. `apply`, `verify` and `plan --target` never send it.
+- `mapping.suggestions[].icon` shows a suggestion before it is installed, from the lists of apps on this Linux computer. It has the form and the limits of the `icon` of a row, and only `plan` and `apply --dry-run` send it, with `--json`. Without it, draw a placeholder.
 - An app without any package name now has a `mapping` too, with class `unsupported`, reason `no_package_identity` and the outcome `unknown`, unless the next lines say otherwise.
+- **On Windows, a program without a package can be here already.** Its save knows it only by the entry in the uninstall list (`fingerprint`). When the uninstall list of this computer has an entry with the same key and the same publisher, the row under driver `catalog` says that the app is here: `present` in `plan` (`plannedAction` `none`) and in `apply` with reason `already_installed`, and `pass` in `verify`. `version` is then the version that is here, also in `plan`, and is absent when the entries have several. The row has no `mapping`. A name alone proves nothing, and neither does an entry without a publisher. Nothing installs, and no pinned version is checked, because Endstate cannot install one. The counts and the item events say the same. A row with a `note` or a suggestion stays as it is, and so does each row of `plan --target`.
 - On another system, a save from Windows (`captureOS` `windows`) places such an app as the Windows package of its module, when its uninstall entry is the app itself: the package that the module names, or else the only one that it recognises its app by. A module of the major version in the entry comes first ("Example 3" for "Example 3.0.4"); otherwise all modules that fit the entry need the same package. For a module that only recognises the package, the entry also has to fit one of its uninstall names, when it lists any. There the name also counts without "(User)" and the like, and without "release" or "version" before the number, and the whole ID of the package is a name too. An app that no module is for is found by its name in `catalog/app-facts.json`, where only a version with a dot does not count. The `mapping` then has that package as its `sourceId` and says what a save with that package would say: an install, a reason such as `consent_required`, or `unsupported_on_<os>` with the suggestions. The Windows package itself never installs there.
 - On Windows, an app without a package name gets the package that its module names with class `exact`, for example from Chocolatey, when its uninstall entry in the save (`fingerprint`) is the app itself. It then installs without a question. The `mapping` has class `exact`, the module's `note`, and that package as the `sourceId`, such as `chocolatey:example`. The settings in the save do not change the answer. An entry that no module or several modules fit brings nothing.
 - An entry is the app itself when its name is the ID or the display name of the module, or the last part of the ID of its package. So is a name that a pattern of the module describes from `^` to `$`. A version, an architecture and a language code in the name do not count.
@@ -2911,7 +2961,8 @@ codes of `verify`, before a package manager starts. Changes do not change the ex
 
 The command waits while another command uses the package managers. See
 [One run of the package managers at a time](#one-run-of-the-package-managers-at-a-time). It sends
-events only when it waits. An installer that does not end does not stop it: see
+events when it waits, and on Windows [`installed-app` events](event-contract.md#installed-app-event)
+for the programs of the uninstall list. They are no part of the answer. An installer that does not end does not stop it: see
 [An installer that does not end](#an-installer-that-does-not-end).
 
 ### Response
@@ -2965,10 +3016,12 @@ events only when it waits. An installer that does not end does not stop it: see
 | `apps[]` | array | Yes | One row for each app, sorted by name. Runtimes and Endstate itself have none. A package that a profile of Nix has twice, with two revisions, is one app |
 | `apps[].source`, `apps[].ref` | string | Yes | Where the installed app came from, and its name there. `updates` uses the same pair. A gone app has the values of the save. The words are those of [`seenSource`](profile-contract.md). One more is `by_hand`: an app of the manifest without a package, for which the manifest says how a person installs it. Its `ref` is its ID, and the engine looks only for the path that proves the app |
 | `apps[].name` | string | Yes | The name to show |
-| `apps[].group` | string | No | `manual` when no package manager knows the app and a module saves its settings. The person updates it by hand. It is absent when Chocolatey has a package of the app too, also when nothing says that the uninstall entry belongs to this package, and when Chocolatey did not answer and the module names a package there: then nobody can say how the app is updated. There is no word for tools or for settings, because neither the catalogue nor every package manager says which app is one |
+| `apps[].group` | string | No | `manual` when no package manager knows the app and a module saves its settings. The person updates it by hand. It is absent when Chocolatey has a package of the app too, also when nothing says that the uninstall entry belongs to this package, and when Chocolatey did not answer and the module names a package there: then nobody can say how the app is updated. |
+| `apps[].description`, `apps[].descriptionBy` | string | No | What the app is, in one line, and whose words it has: `endstate` or `package`. Only with `--json`. See [What an app is](#what-an-app-is) |
+| `apps[].kind` | string | No | `tool` for a tool, a library, a runtime or a driver: something that a person does not open as an app. See [What an app is](#what-an-app-is) |
 | `apps[].maker` | string | No | Who makes the app. Absent when a screen cannot show it as it is, or when it is longer than 256 bytes. All makers of one answer have at most 1 MiB, counted in each row that shows one. Later rows then have none |
 | `apps[].version` | string | No | The installed version. Absent when it is not known, and for a gone app |
-| `apps[].icon` | string | No | A PNG of at most 128 pixels on each side, as a data address. All icons of one answer have at most 8 MiB, counted in each row that shows one, and the engine reads them for at most ten seconds. Later rows then have none. Only with `--json` |
+| `apps[].icon` | string | No | A PNG of at most 128 pixels on each side, as a data address. All icons of one answer have at most 8 MiB, counted in each row that shows one, and the engine reads them for at most ten seconds after the package managers have answered. Later rows then have none. Only with `--json`. See [Where an icon comes from](#where-an-icon-comes-from) |
 | `apps[].installed` | boolean | No | `true` when the engine found the app on this computer, and `false` for a gone one. Absent when the engine cannot say, which happens only with `not_checked`. The number of rows with `true` is the number of apps on this computer |
 | `apps[].neededByEndstate` | boolean | No | `true` for App Installer, which has Winget, and for Chocolatey. Endstate works with them, so consumers MUST NOT offer to remove them or to install them again |
 | `apps[].change` | string | With `--manifest` | See below |
@@ -3017,6 +3070,7 @@ events only when it waits. An installer that does not end does not stop it: see
 
 - `unreadable`: the list is damaged, too long, or has another form. For `uninstall_list`, Windows did not let the engine open a part of it.
 - `timed_out`: no answer in two minutes. Each source has its own time.
+- `stopped`: another command, such as `capture` or `apply`, wanted the package managers. `scan` then ends its own package manager, asks no further question and answers with what it has. Winget also has this reason when its list came and only the details are missing. On Linux, the discovery of installed apps goes to its end first.
 - `needs_answer`: Winget wants the person to accept the agreements of this source first. `scan` accepts nothing for the person.
 - `unreachable`: Winget did not search a source for each app. It then leaves out the apps whose search failed. A list that Winget makes without internet from its stored data is complete, and no failure.
 - `empty_list`: Winget, the Store together with Winget, Chocolatey or the package manager of the distribution gave a list without any app. That also happens when it cannot open its data, so the engine does not take it for a computer without apps. Chocolatey always lists itself. The engine asks Winget and the Store a second time first, and the others once.
@@ -3046,8 +3100,8 @@ endstate updates --json --events jsonl
 
 It waits while another command uses the package managers, and it ends early when another command
 wants them. See [One run of the package managers at a time](#one-run-of-the-package-managers-at-a-time).
-The answer is then complete for the package managers that had answered. The command sends events only
-when it waits.
+The answer is then complete for the package managers that had answered. With `--events jsonl`,
+the updates of each package manager come at once, in an [`updates` event](event-contract.md#updates-event).
 
 ### Response
 

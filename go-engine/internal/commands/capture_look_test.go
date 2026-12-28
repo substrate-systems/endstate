@@ -398,6 +398,7 @@ func TestAPlanAndAnInspectionShowTheLooksOfASave(t *testing.T) {
 			"this computer": {},
 			"unpacked":      {},
 			"inspection":    {},
+			"preview":       {},
 		}
 		for name, flags := range map[string]PlanFlags{
 			"new computer": {Manifest: path, Target: "windows"}, "this computer": {Manifest: path}, "unpacked": {Manifest: unpacked, Target: "windows"},
@@ -409,6 +410,15 @@ func TestAPlanAndAnInspectionShowTheLooksOfASave(t *testing.T) {
 				}
 			})
 		}
+		withRealizerOnly(&fakeRealizer{}, func() {
+			raw, envErr := RunApply(ApplyFlags{Manifest: path, DryRun: true, Icons: icons})
+			if envErr != nil {
+				t.Fatal(envErr)
+			}
+			for _, row := range raw.(*ApplyResult).Actions {
+				answers["preview"][row.ID] = row.Maker + "/" + addressText(t, row.Icon)
+			}
+		})
 		raw, envErr := RunProfile(ProfileFlags{Subcommand: "inspect", Args: []string{unpacked}, Icons: icons})
 		if envErr != nil {
 			t.Fatal(envErr)
@@ -788,4 +798,25 @@ func TestTheMakersOfAnAnswerHaveOneLimitForAllRows(t *testing.T) {
 			t.Errorf("the makers have %d bytes, want %d", total, maxMakerBytes)
 		}
 	})
+}
+
+// A save of an earlier engine holds no looks, but the app is here.
+func TestAPreviewShowsTheLookOfAnInstalledApp(t *testing.T) {
+	withIcons(t, textIcon)
+	inventory := []arp.Entry{
+		{Key: "Other", Publisher: "Other", DisplayIcon: "other.exe"},
+		{Key: "Studio_is1", Publisher: "Example", DisplayIcon: "studio.exe"},
+	}
+	app := manifest.App{Fingerprint: &manifest.InstallFingerprint{Key: "studio_is1", Publisher: "Example"}}
+	r := &ApplyResult{Actions: []ApplyAction{
+		{ID: "studio", Listed: listedEntry(app, inventory)},
+		{ID: "unknown", Listed: listedEntry(manifest.App{}, inventory)},
+	}}
+	r.showLooks(ApplyFlags{Manifest: filepath.Join(t.TempDir(), "none.jsonc"), Icons: true})
+	if row := r.Actions[0]; row.Maker != "Example" || addressText(t, row.Icon) != "studio.exe" {
+		t.Errorf("the installed app shows %q, %q", row.Maker, addressText(t, row.Icon))
+	}
+	if row := r.Actions[1]; row.Maker != "" || row.Icon != "" {
+		t.Errorf("an app without an entry shows %+v", row)
+	}
 }

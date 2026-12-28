@@ -29,6 +29,7 @@ type ScanApp struct {
 	Maker   string `json:"maker,omitempty"`
 	Version string `json:"version,omitempty"` // on this computer
 	Icon    string `json:"icon,omitempty"`    // a small PNG as a data address
+	modules.About
 	// Installed says whether this computer has the app. It is absent when the engine cannot say.
 	Installed *bool `json:"installed,omitempty"`
 	// NeededByEndstate is a package manager that Endstate works with.
@@ -138,6 +139,7 @@ type computerApp struct {
 
 // saveComparison is all that a comparison needs, so that it reads nothing itself.
 type saveComparison struct {
+	catalog   map[string]*modules.Module
 	save      *manifest.Manifest
 	saved     []savedApp
 	waiting   []waitingApp // the apps that wait in the save, which it has in no list
@@ -630,7 +632,10 @@ func (c saveComparison) saveUnread() []string {
 	if captureGOOSFn() == "windows" {
 		sources = append(sources, "uninstall_list") // a scan can skip it
 	}
-	return slices.DeleteFunc(sources, func(source string) bool { return slices.Contains(c.save.ReadSources, source) })
+	return slices.DeleteFunc(sources, func(source string) bool {
+		// Without a trace of Nix, no new app of Homebrew can have been there from it.
+		return slices.Contains(c.save.ReadSources, source) || c.sources.noNixOnMac(source)
+	})
 }
 
 // saveReadAll says whether the save has read every source of this computer. If not, an app that it

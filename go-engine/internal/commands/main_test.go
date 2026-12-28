@@ -127,7 +127,10 @@ func TestMain(m *testing.M) {
 	}
 
 	// The Winget of this computer is not part of a test. Its list takes seconds each time.
-	snapshot.ExecCommand = func(context.Context, string, ...string) ([]byte, error) {
+	snapshot.ExecCommand = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if len(args) > 0 && args[0] == "source" {
+			return []byte(ownWingetSources), nil
+		}
 		return nil, &exec.Error{Name: "winget", Err: exec.ErrNotFound}
 	}
 	snapshot.ExecCommandWithFile = func(context.Context, string, string, ...string) (string, error) {
@@ -165,6 +168,8 @@ func TestMain(m *testing.M) {
 	// Each save reads icons. A test that wants some replaces this with withIcons.
 	noIcon := func(string) ([]byte, error) { return nil, os.ErrNotExist }
 	displayIconFn, flatpakIconFn = noIcon, noIcon
+	storeIconFn, desktopIconFn, catalogueIconFn = noIcon, noIcon, noIcon
+	entryIconFn = func(arp.Entry) ([]byte, error) { return nil, os.ErrNotExist }
 	nixIconFn = func([]string) ([]byte, error) { return nil, os.ErrNotExist }
 	flatpakMakerFn = func(string) (string, error) { return "", os.ErrNotExist }
 

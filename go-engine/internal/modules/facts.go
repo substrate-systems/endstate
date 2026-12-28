@@ -43,6 +43,8 @@ type Suggestion struct {
 	SameApp bool `json:"sameApp,omitempty"`
 	// Installed is set only by plan and only when the computer has the suggestion.
 	Installed bool `json:"installed,omitempty"`
+	// Icon is what the lists of apps on this computer show for it, as a data address.
+	Icon string `json:"icon,omitempty"`
 	// App is what the choice of the suggestion would install.
 	App   manifest.App `json:"-"`
 	Facts *Facts       `json:"facts,omitempty"`

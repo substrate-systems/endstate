@@ -432,13 +432,14 @@ func TestSecretsAloneAreNamedInAWarning(t *testing.T) {
 			if plan := raw.(*PlanResult); (warningByCode(plan.Warnings, WarningHomeSecretsNotPlaced) != nil) != want {
 				t.Errorf("plan for %s: %+v", goos, plan.Warnings)
 			}
-			for _, enabled := range []bool{true, false} {
-				raw, err := RunApply(ApplyFlags{Manifest: path, DryRun: true, EnableRestore: enabled})
+			for _, look := range []ApplyFlags{{EnableRestore: true}, {}, {ShowLeftOut: true}, {ShowLeftOut: true, Only: NoIDs, RestoreFilter: NoIDs}} {
+				look.Manifest, look.DryRun = path, true
+				raw, err := RunApply(look)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if result := raw.(*ApplyResult); (warningByCode(result.Warnings, WarningHomeSecretsNotPlaced) != nil) != (want && enabled) || len(result.RestoreEntries) > 0 {
-					t.Errorf("dry run on %s, restore %t: %+v, %+v", goos, enabled, result.Warnings, result.RestoreEntries)
+				if result := raw.(*ApplyResult); (warningByCode(result.Warnings, WarningHomeSecretsNotPlaced) != nil) != (want && (look.EnableRestore || look.ShowLeftOut)) || len(result.RestoreEntries) > 0 {
+					t.Errorf("dry run on %s, restore %t, every row %t: %+v, %+v", goos, look.EnableRestore, look.ShowLeftOut, result.Warnings, result.RestoreEntries)
 				}
 			}
 		})

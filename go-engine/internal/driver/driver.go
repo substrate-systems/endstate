@@ -206,6 +206,8 @@ type InstalledPackage struct {
 	Source                     string
 	InventoryLocalIdentifiers  []string
 	InventoryRelationshipKnown bool
+	// StorePackage is the full name that Windows gives to an installed app package, when the manager reports it.
+	StorePackage string
 	// Dependency is true for a package that is there only because another one needs it.
 	Dependency bool
 	// Unreadable is true for a package that is on the computer and that the manager could not read. Only

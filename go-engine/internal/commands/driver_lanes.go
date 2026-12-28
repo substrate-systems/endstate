@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -47,6 +48,7 @@ type packageDriverLane struct {
 	err    error
 	failed bool
 	apps   []*routedDriverApp
+	look   *packageLook // nil asks every time
 }
 
 type driverLaneDetection struct {
@@ -55,32 +57,44 @@ type driverLaneDetection struct {
 	batchUsed bool
 }
 
+// detectPackageDriverLanes asks the lanes which of their apps are installed. Different package managers
+// answer side by side. The lanes of one are asked in turn: Winget fails when two of its calls use its data.
 func detectPackageDriverLanes(lanes []packageDriverLane) map[string]driverLaneDetection {
+	answers := make([]driverLaneDetection, len(lanes))
+	byManager := map[string][]int{}
+	for i, lane := range lanes {
+		name := lane.name
+		if currentValidationMode != nil {
+			name = "" // it writes down each call, in the order of the calls
+		}
+		byManager[name] = append(byManager[name], i)
+	}
+	var managers sync.WaitGroup
+	for _, turn := range byManager {
+		managers.Go(func() {
+			for _, i := range turn {
+				answers[i] = lanes[i].detect()
+			}
+		})
+	}
+	managers.Wait()
 	detections := make(map[string]driverLaneDetection, len(lanes))
-	for _, lane := range lanes {
-		if lane.err != nil || lane.drv == nil {
-			detections[lane.key] = driverLaneDetection{err: lane.err}
-			continue
-		}
-		if len(lane.apps) == 0 {
-			detections[lane.key] = driverLaneDetection{}
-			continue
-		}
-		refs := make([]string, 0, len(lane.apps))
-		for _, route := range lane.apps {
-			refs = append(refs, route.ref)
-		}
-		if sourceBD, ok := lane.drv.(driver.SourceBatchDetector); ok && lane.source != "" {
-			results, err := sourceBD.DetectBatchSource(refs, lane.source)
-			detections[lane.key] = driverLaneDetection{results: results, err: err, batchUsed: true}
-		} else if bd, ok := lane.drv.(driver.BatchDetector); ok {
-			results, err := bd.DetectBatch(refs)
-			detections[lane.key] = driverLaneDetection{results: results, err: err, batchUsed: true}
-		} else {
-			detections[lane.key] = driverLaneDetection{}
-		}
+	for i, lane := range lanes {
+		detections[lane.key] = answers[i]
 	}
 	return detections
+}
+
+func (lane packageDriverLane) detect() driverLaneDetection {
+	if lane.err != nil || lane.drv == nil {
+		return driverLaneDetection{err: lane.err}
+	}
+	refs := make([]string, 0, len(lane.apps))
+	for _, route := range lane.apps {
+		refs = append(refs, route.ref)
+	}
+	results, batchUsed, err := lane.look.detectBatch(lane.drv, lane.source, refs)
+	return driverLaneDetection{results: results, err: err, batchUsed: batchUsed}
 }
 
 // resolvePackageDriverLanes resolves each package app exactly once and groups

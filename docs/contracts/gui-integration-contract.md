@@ -239,6 +239,8 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 `features.captureNames` is the canonical gate for a screen that saves this computer and compares the answers of two captures. When it is not `true`, the GUI MUST ask for an update of the engine before the first capture.
 
+`features.previewNetworkPaths` is the canonical gate for a screen that opens a setup with one look. When it is `true`, `apply --dry-run --show-left-out` says all that the GUI needs from `plan` for this computer, and the GUI does not call `plan` beside it. That holds for a setup from someone else too: without `--enable-restore`, `--only` and `--restore-filter` it is the first look at one. When it is not, the GUI calls both.
+
 `features.restoreFilter` is the canonical gate for a choice of what a restore writes. When it is present, `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that selects what belongs to no module. When it is absent, the GUI MUST ask for an update of the engine before it offers that choice.
 
 - What a restore writes is in two lists, `restoreEntries` and `settings[]`. The GUI shows both. In a preview, `restoreEntries` keeps what the filter leaves out, with `selected: false`; `settings[]` does not hold it.
@@ -246,17 +248,17 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 - A row of `restoreEntries[]` with a `module` has the name for a person in `displayName`. A row with `claimedModule` has none: the GUI says that Endstate does not know these settings, and does not take a name from the setup or make one from the ID. A row with `module` and no `displayName` comes from an older engine.
 - A row of `restoreEntries[]` with `sourceLeadsTo` reads its files from outside the setup, through a link in it. The GUI shows that place and treats the row as one whose `source` is written with it. The field is absent on an older engine, also for such a link.
 - The filter does not limit packages; `--only` leaves packages out, with the settings of their apps. A run with both writes only what both select. `_manifest` counts for both options: with it, a run with `--only` brings the setup's own part, whole: each entry that belongs to no module, and all of `homeManager`. Without it, a run with one of the two options never brings any of it. An engine has this rule when `commands.plan.flags` lists `--show-left-out`; with an older one the GUI leaves `--only` out to bring the own part. Apps can share an `id`, and `--only` then takes all of them, so the GUI offers one choice for all rows with one `id`.
-- `networkPaths` of `plan` lists the paths to a network share that a later `verify` or `rebuild` looks at, unless it runs with `--no-restore`, or with a filter or `--only` and no `_manifest` in the filter. They are the same with and without `--only` and a filter in `plan`. The GUI shows them before that run. `apply --dry-run` and `rebuild --dry-run` name them in the warning `network_path_not_checked`, as `plan` does.
+- `networkPaths` of `plan` lists the paths to a network share that a later `verify` or `rebuild` looks at, unless it runs with `--no-restore`, or with a filter or `--only` and no `_manifest` in the filter. They are the same with and without `--only` and a filter in `plan`. The GUI shows them before that run. `apply --dry-run` and `rebuild --dry-run` name them in the warning `network_path_not_checked`, as `plan` does. With `features.previewNetworkPaths`, `apply --dry-run` has the same list in `networkPaths`, and `rebuild --dry-run` in its `apply` result.
 - The entries of the setup's own `verify` follow the same switch. When it is off, `verify` and `rebuild` do not list them, and they count nowhere in the `summary`.
 - A filter brings back the settings of an older save too, also when their module has other targets now. An engine before this rule leaves them out, so with one a restore of the person's own save runs without a filter.
 - The warnings `restore_entries_not_selected` and `only_settings_left_out` name settings that the run does not bring. The GUI MUST show one whose `moduleId` the person chose, and MUST NOT then call the run complete without it. It shows `message` word for word and MUST NOT show `terminalHint`, which names options of the command line. A row that such a warning is about has `claimedModule` and no `module`, so it is in the setup's own part, and `_manifest` brings it. A warning about a part of an entry or about a config set has no such row: the row has `module`, and `_manifest` does not bring what stays behind. On Linux and macOS, a warning can also name entries that have no row at all, because this engine does not know them for the app; it comes without a filter too, and no option brings them.
-- A GUI that shows a setup from someone else MUST call `plan` without `--target` first, because an answer for another system has no `restoreEntries` and no `networkPaths`. It may start a preview (`apply --dry-run` or `rebuild --dry-run`) only with the filter that the person chose. A preview evaluates no Home Manager configuration that the setup brings (`homeManager.flake`, `homeManager.config`): when `homeManager.reason` is `home_manager_not_evaluated`, the GUI MUST show that this part was not checked.
+- A GUI that shows a setup from someone else MUST first call `plan` without `--target`, because an answer for another system has no `restoreEntries` and no `networkPaths`. With `features.previewNetworkPaths`, `apply --dry-run --show-left-out` without `--enable-restore`, `--only` and `--restore-filter` takes its place: that look, too, opens no path on a network share. The GUI may start any preview with `--enable-restore`, and any `rebuild --dry-run`, only with the filter that the person chose. A preview evaluates no Home Manager configuration that the setup brings (`homeManager.flake`, `homeManager.config`): when `homeManager.reason` is `home_manager_not_evaluated`, the GUI MUST show that this part was not checked.
 
 When `commands.plan.flags` and `commands.apply.flags` list `--show-left-out`, the GUI takes what a setup has, and what a run would do, from one answer: `apply --dry-run --show-left-out` with the `--only`, `--restore-filter`, `--choices` and `--enable-restore` of the run.
 
 - It shows each row of the four lists, offers the choice from `selected`, and takes the counts from `summary`. It does not put rows of two answers together, and does not guess a reason that the engine did not give.
 - `selected: false` with a reason other than `not_checked` says why the row would not work, also before the person chooses it. `not_checked` means only that the engine did not ask, and the GUI does not show it as an obstacle.
-- Before the person chose anything, `--only ""` and `--restore-filter ""` give all rows and ask no package source but the standard one.
+- Before the person chose anything, the first look has no `--enable-restore` and no list: it gives all rows and says of each app whether it is there. `--only ""` and `--restore-filter ""` give all rows too, but ask no package source but the standard one, so an app from another source is `not_checked`.
 
 When `commands.apply.flags` lists `--expect-manifest-hash`, the GUI passes the `manifest.hash` of the answer that the person saw to the run that follows. On `MANIFEST_CHANGED` nothing happened: it shows the setup again. The hash does not cover the saved settings files; the CLI contract lists what it covers.
 
@@ -290,7 +292,7 @@ Capture streams additive schema-v1 `progress` events for the applicable monotoni
 
 WinGet capture includes `winget` and `msstore` by default. The GUI should expose explicit Store exclusion, treat the legacy include flag as a compatibility no-op, display `store_source_unavailable`/`winget_source_unavailable` as partial-coverage warnings, and explain `store_version_unpinned` without treating Store apps as failed.
 
-After a capture, show each app with `icon`, `maker` and `version` from `data.appsIncluded[]`, by the rules for these fields below. The icons can make the answer several megabytes long, so leave them out of a log. For a save that the person opens, the rows of `plan` and `profile inspect` have `maker` and `icon` from the save.
+After a capture, show each app with `icon`, `maker` and `version` from `data.appsIncluded[]`, by the rules for these fields below. The icons can make the answer several megabytes long, so leave them out of a log. For a save that the person opens, the rows of `plan`, `apply --dry-run` and `profile inspect` have `maker` and `icon` from the save.
 
 ### Apps and Changes Presentation
 
@@ -304,10 +306,13 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - Show `not_checked` as "not checked", never as a change and never as "no change". For a source with the status `failed`, say that its apps were not checked.
 - `group` `manual` is a group of its own: Endstate finds no updates for these apps, and the person updates them by hand.
 - Offer neither "Remove" nor "Install again" for a row with `neededByEndstate`.
-- Without `icon`, draw a placeholder. That is normal and no warning.
+- Show `description` as plain text below the name. With `descriptionBy` `package`, they are the words of the maker, not of Endstate. Without a description, show nothing.
+- A row with `kind` `tool` is no app that a person opens. Show these rows in a group of their own, or behind a switch, and never drop them from the list or from a number.
+- Without `icon`, draw a placeholder. That is normal and no warning. A suggestion in `mapping.suggestions[]` can have an `icon` too.
 - `name`, `maker` and `version` are text from the computer. Show them as plain text.
 - `systemPackages` is a number of packages that Endstate does not check. Without it, show no number. On Linux, say then that other packages of the system are not checked. Never show 0 for it.
 - For a source with the reason `needs_answer`, say that Winget waits for an answer: the person runs `winget list --source <source>` in a terminal once and accepts the agreements there.
+- The reason `stopped` says that another command, such as a save, needed the package managers. Start `scan` again when that command has ended and the screen is still open.
 - A source that does not answer costs two minutes. Show that the command is running.
 - With `--events jsonl`, a [`waiting` event](event-contract.md#waiting-event) says that another command uses the package managers.
 
@@ -323,7 +328,8 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - Take the name of an app from its row in `scan`, with the same `source` and `ref`. Without such a row, show `name`, and `ref` when that is absent too.
 - `version` and `available` are text from a package manager. Show them as they are, and do not compare them. Without `available`, say that there is an update and name no version.
 - Do not start the update of a row with a `reason`, and leave it out of "Update all". `count` leaves it out too. Name the app there with the reason: with `new_version_unknown`, Endstate could not read the new version.
-- The command can take two minutes. Show that it is running.
+- The command can take two minutes, because one package manager can be slow. With `--events jsonl`, show the rows of each [`updates` event](event-contract.md#updates-event) as it comes, and say which package managers in `remaining` still look. Say nothing about "everything is up to date" before the answer. The answer replaces all rows of the events.
+- When the person starts `install-updates` while `updates` still runs, start it at once with the rows that are there. `updates` stops by itself.
 - With `--events jsonl`, a [`waiting` event](event-contract.md#waiting-event) says that another command uses the package managers.
 - The reason `stopped` says that another command, such as a save, needed the package managers. Start `updates` again when that command has ended and the screen is still open.
 

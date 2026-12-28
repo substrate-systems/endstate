@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -275,8 +276,11 @@ func TestEnumerateInstalledWithin_EndsAPackageManagerThatDoesNotAnswer(t *testin
 // can take minutes.
 func TestReads_DoNotUpdateHomebrew(t *testing.T) {
 	var commands []*exec.Cmd
+	var several sync.Mutex
 	d := &BrewDriver{ExecCommand: func(name string, args ...string) *exec.Cmd {
 		cmd := fakeCommand(0, "example-tool 1.0", "")(name, args...)
+		several.Lock()
+		defer several.Unlock()
 		commands = append(commands, cmd)
 		return cmd
 	}}

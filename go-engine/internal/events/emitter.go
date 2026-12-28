@@ -32,8 +32,9 @@ type Emitter struct {
 	// phaseSkips counts items skipped before the lanes ran (such as apps the
 	// catalogue cannot place on this OS), added to that phase's summary event
 	// so its totals match the item events emitted in it.
-	phaseSkips map[string]int
-	mu         sync.Mutex // parallel uploads share one emitter
+	phaseSkips   map[string]int
+	phasePresent map[string]int
+	mu           sync.Mutex // parallel uploads share one emitter
 }
 
 // SetItemNotes sets the notes appended to item event messages, keyed by the
@@ -51,6 +52,17 @@ func (e *Emitter) AddPhaseSkips(phase string, n int) {
 		e.phaseSkips = map[string]int{}
 	}
 	e.phaseSkips[phase] += n
+}
+
+// AddPhasePresent adds n items that are here already to every later summary event of phase.
+func (e *Emitter) AddPhasePresent(phase string, n int) {
+	if n <= 0 {
+		return
+	}
+	if e.phasePresent == nil {
+		e.phasePresent = map[string]int{}
+	}
+	e.phasePresent[phase] += n
 }
 
 var (
@@ -122,7 +134,9 @@ func (e *Emitter) emit(v interface{}) {
 	if _, err := e.writer.Write(append(b, '\n')); err != nil {
 		e.closed = true
 	}
-	_, e.waits = v.(WaitingEvent)
+	if _, early := v.(InstalledAppEvent); !early { // it comes also while the run waits
+		_, e.waits = v.(WaitingEvent)
+	}
 }
 
 // base constructs a BaseEvent with the emitter's runID and a fresh timestamp.
@@ -185,6 +199,20 @@ func (e *Emitter) EmitProgress(phase, stage string) {
 		Phase:     phase,
 		Stage:     stage,
 	})
+}
+
+// EmitInstalledApp shows a program before the package managers have answered.
+func (e *Emitter) EmitInstalledApp(app InstalledApp) {
+	if e.enabled {
+		e.emit(InstalledAppEvent{BaseEvent: e.base("installed-app"), InstalledApp: app})
+	}
+}
+
+// EmitUpdates gives what package managers just answered, and names those that still work.
+func (e *Emitter) EmitUpdates(sources, updates, notChecked any, remaining []string) {
+	if e.enabled {
+		e.emit(UpdatesEvent{BaseEvent: e.base("updates"), Sources: sources, Updates: updates, NotChecked: notChecked, Remaining: remaining})
+	}
 }
 
 // Enabled says whether somebody asked for the events of this run.
@@ -300,9 +328,9 @@ func (e *Emitter) EmitSummary(phase string, total, success, skipped, failed int)
 	if !e.enabled {
 		return
 	}
-	extra := e.phaseSkips[phase]
-	total += extra
-	skipped += extra
+	total += e.phaseSkips[phase] + e.phasePresent[phase]
+	skipped += e.phaseSkips[phase]
+	success += e.phasePresent[phase]
 	e.emit(SummaryEvent{
 		BaseEvent: e.base("summary"),
 		Phase:     phase,

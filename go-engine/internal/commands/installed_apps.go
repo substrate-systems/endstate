@@ -198,6 +198,7 @@ func readWindowsApps(flags *CaptureFlags, emitter *events.Emitter) (*installedRe
 			InstalledVersion: pkg.Version,
 			Backend:          item.Driver,
 			entries:          entries,
+			storePackage:     pkg.StorePackage,
 			byName:           byName,
 			blind:            !pkg.InventoryRelationshipKnown,
 		}

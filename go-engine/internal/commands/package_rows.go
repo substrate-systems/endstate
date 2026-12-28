@@ -6,6 +6,7 @@ package commands
 import (
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 )
@@ -31,7 +32,9 @@ func describePackages(result interface{}, apps []manifest.App, goos string) {
 		for i := range r.Actions {
 			row := &r.Actions[i]
 			row.OtherSource = packagesource.Other(row.Driver, row.Ref)
-			row.Version = requested(row.ID, row.Ref, row.Driver)
+			if row.Driver != catalogDriverName || row.CurrentStatus != driver.StatusPresent { // it has the version that is here
+				row.Version = requested(row.ID, row.Ref, row.Driver)
+			}
 			if row.Driver == "manual" {
 				row.StandsFor = made[row.ID]
 			}

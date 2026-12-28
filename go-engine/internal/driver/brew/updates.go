@@ -4,12 +4,14 @@
 package brew
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
@@ -31,25 +33,29 @@ type outdatedApp struct {
 // ListUpdates asks Homebrew which formulae and Casks have a newer version. Homebrew compares with
 // its own copy of the package lists, which is as old as the last `brew update` of the person.
 func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error) {
-	chosen, err := b.ask(ctx, onRequest[0]...)
-	if err != nil && ctx.Err() == nil && !errors.Is(err, exec.ErrNotFound) {
-		chosen, err = b.ask(ctx, onRequest[1]...)
-	}
-	if err != nil {
-		return driver.UpdateList{}, err
-	}
-	outdated, err := b.outdated(ctx)
-	if err != nil {
-		return driver.UpdateList{}, err
-	}
+	var chosen, caskVersions string
+	var outdated, greedy outdatedList
+	var errs [4]error
+	var calls sync.WaitGroup
+	calls.Go(func() {
+		if chosen, errs[0] = b.ask(ctx, onRequest[0]...); mayAskAgain(ctx, errs[0]) {
+			chosen, errs[0] = b.ask(ctx, onRequest[1]...)
+		}
+	})
+	calls.Go(func() { outdated, errs[1] = b.outdated(ctx) })
 	// Casks that update themselves. --greedy would name them too, but it also downloads the whole
 	// installer of each Cask without a version, to compare it with the installed one.
-	greedy, err := b.outdated(ctx, "--cask", "--greedy-auto-updates")
-	if err != nil {
-		return driver.UpdateList{}, err
+	calls.Go(func() { greedy, errs[2] = b.outdated(ctx, casksByThemselves...) })
+	calls.Go(func() { caskVersions, errs[3] = b.ask(ctx, "list", "--cask", "--versions") })
+	calls.Wait()
+	// Without its list of packages, Homebrew fetches it, and two calls can then disturb each other.
+	if errs[0] == nil && mayAskAgain(ctx, errs[1]) {
+		outdated, errs[1] = b.outdated(ctx)
 	}
-	caskVersions, err := b.ask(ctx, "list", "--cask", "--versions")
-	if err != nil {
+	if errs[0] == nil && errs[1] == nil && mayAskAgain(ctx, errs[2]) {
+		greedy, errs[2] = b.outdated(ctx, casksByThemselves...)
+	}
+	if err := cmp.Or(errs[0], errs[1], errs[2], errs[3]); err != nil {
 		return driver.UpdateList{}, err
 	}
 
@@ -97,6 +103,13 @@ func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error)
 		return driver.UpdateList{}, failed
 	}
 	return list, nil
+}
+
+var casksByThemselves = []string{"--cask", "--greedy-auto-updates"}
+
+// mayAskAgain says whether a second question can have an answer.
+func mayAskAgain(ctx context.Context, err error) bool {
+	return err != nil && ctx.Err() == nil && !errors.Is(err, exec.ErrNotFound)
 }
 
 func (b *BrewDriver) outdated(ctx context.Context, more ...string) (outdatedList, error) {

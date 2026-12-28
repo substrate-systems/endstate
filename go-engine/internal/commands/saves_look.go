@@ -35,7 +35,7 @@ type savesLook struct {
 }
 
 func lookForSaves() (*savesLook, *envelope.Error) {
-	capture := CaptureFlags{looking: true}
+	capture := CaptureFlags{looking: true, savedFromStore: true} // one of the kept saves can have such an app
 	reading, err := readInstalledApps(&capture, events.NewEmitter("", false))
 	if err != nil {
 		return nil, err

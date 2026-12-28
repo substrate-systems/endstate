@@ -332,7 +332,9 @@ func TestAnUnreadAppThatTheSaveKnowsHasNoWarning(t *testing.T) {
 		enumerate := enumerateWingetSourceFn
 		enumerateWingetSourceFn = func(reader snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
 			packages, err := enumerate(reader, source)
-			packages[0].InventoryLocalIdentifiers = []string{`ARP\Machine\X64\Owned`}
+			if len(packages) > 0 {
+				packages[0].InventoryLocalIdentifiers = []string{`ARP\Machine\X64\Owned`}
+			}
 			return packages, err
 		}
 		closedUninstallKeys = []string{"Owned", "Alone"}

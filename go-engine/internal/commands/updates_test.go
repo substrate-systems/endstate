@@ -19,6 +19,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
 )
 
 // fakeLister is a package manager that answers with its function.
@@ -57,7 +58,7 @@ func runUpdates(t *testing.T, goos string, host distro.Manager, managers map[str
 		}
 		return fake, nil
 	}
-	data, cmdErr := RunUpdates(UpdatesFlags{})
+	data, cmdErr := RunUpdates(UpdatesFlags{Events: "jsonl"})
 	if cmdErr != nil {
 		t.Fatalf("RunUpdates failed: %+v", cmdErr)
 	}
@@ -241,6 +242,72 @@ func TestRunUpdates_AsksSideBySideAndEndsASlowManager(t *testing.T) {
 	if !reflect.DeepEqual(got.Sources, want) || got.Count != 1 {
 		t.Fatalf("sources = %+v, count %d; want %+v and 1", got.Sources, got.Count, want)
 	}
+}
+
+// The app shows the updates of a package manager at once, also while another one still asks its
+// servers, and gives the rows back to install-updates. So they are those of the answer.
+func TestRunUpdates_SendsWhatEachManagerAnswers(t *testing.T) {
+	sent, stream := make(chan struct{}), &lineLog{}
+	stream.wrote = func(line string) {
+		if strings.Contains(line, `"event":"updates"`) && strings.Contains(line, `"remaining":["chocolatey"]`) {
+			close(sent)
+		}
+	}
+	defer events.ActivateDefaultWriter(stream)()
+	answer := runUpdates(t, "windows", "", map[string]fakeLister{
+		"winget": lists(driver.UpdateList{
+			Updates: []driver.Update{
+				{Ref: "Example.Notes", Name: "Example Notes", Version: "2.5.0", Available: "2.6.0"},
+				{Ref: "Example.Mixer", Version: "1.1", Available: "1.2", Held: true},
+			},
+			NotChecked: []driver.NotChecked{{Ref: "Example.Paint", Reason: driver.UpdateNoVersion}},
+		}),
+		"chocolatey": {list: func(ctx context.Context) (driver.UpdateList, error) {
+			select {
+			case <-sent:
+				return driver.UpdateList{}, driver.ErrUpdatesUnreachable
+			case <-time.After(longEnough):
+				return driver.UpdateList{}, errors.New("nothing came before Chocolatey answered")
+			}
+		}},
+	})
+	type said struct {
+		Event, Phase        string
+		Sources             []UpdateSource
+		Updates, NotChecked json.RawMessage
+		Remaining           []string
+	}
+	var got []said
+	for _, line := range stream.lines {
+		var event said
+		if err := json.Unmarshal([]byte(line), &event); err != nil {
+			t.Fatalf("%v: %s", err, line)
+		}
+		got = append(got, event)
+	}
+	updates, _ := json.Marshal(answer.Updates)
+	notChecked, _ := json.Marshal(answer.NotChecked)
+	none := json.RawMessage("[]")
+	want := []said{
+		{Event: "phase", Phase: "updates"},
+		{Event: "updates", Sources: answer.Sources[:1], Updates: updates, NotChecked: notChecked, Remaining: []string{"chocolatey"}},
+		{Event: "updates", Sources: []UpdateSource{{Source: "chocolatey", Status: "failed", Reason: "unreachable"}}, Updates: none, NotChecked: none, Remaining: []string{}},
+	}
+	if len(answer.Updates) != 2 || !reflect.DeepEqual(got, want) {
+		t.Errorf("events %s\nwant   %+v", stream.lines, want)
+	}
+}
+
+// lineLog keeps the events of a run, one write for each.
+type lineLog struct {
+	lines []string
+	wrote func(line string)
+}
+
+func (l *lineLog) Write(line []byte) (int, error) {
+	l.lines = append(l.lines, string(line))
+	l.wrote(string(line))
+	return len(line), nil
 }
 
 // Source and reference are the key of a row in the app. An app can be installed twice, for the

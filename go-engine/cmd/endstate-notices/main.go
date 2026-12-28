@@ -57,6 +57,7 @@ var fixed = []struct{ name, licence, file string }{
 	{"Go runtime: memmove, from Inferno", "MIT", "go-memmove.txt"},
 	{"Unicode data in the Go standard library", "Unicode-3.0", "unicode.txt"},
 	{"Home Manager: names of programs and options in catalog/home-manager", "MIT", "home-manager.txt"},
+	{"Windows Package Manager community repository: descriptions of packages in catalog/app-descriptions.json", "MIT", "winget-pkgs.txt"},
 }
 
 const header = `THIRD-PARTY NOTICES

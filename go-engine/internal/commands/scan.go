@@ -17,6 +17,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
+	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 )
 
@@ -47,7 +48,8 @@ type ScanSource struct {
 type ScanFlags struct {
 	// Manifest is the save to compare with. Without it, the answer names no change.
 	Manifest string
-	// Events controls streaming event output. The command sends events only when it waits.
+	// Events controls streaming event output. The command sends events when it waits, and for the programs
+	// that the uninstall list of Windows names.
 	Events string
 	// Icons adds the icons.
 	Icons bool
@@ -63,15 +65,23 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 			return nil, loadErr
 		}
 	}
-	capture := CaptureFlags{Events: flags.Events, looking: true}
+	capture := CaptureFlags{Events: flags.Events, Icons: flags.Icons, looking: true, savedFromStore: hasStoreApp(save)}
+	emitter := events.NewEmitter(buildRunID("scan"), flags.Events == "jsonl")
+	first := startFirstLook(capture, emitter, "scan")
+	defer first.end()
 	read := readInstalledApps
-	release, busy := usePackageManagers(events.NewEmitter(buildRunID("scan"), flags.Events == "jsonl"), "scan")
+	until, release, busy := lookWithPackageManagers(emitter, "scan")
 	if busy == nil {
 		defer release()
+		capture.until = until
 	} else if captureGOOSFn() == "windows" {
 		read = readAppsBesideInstaller // the person must see their computer, and what is in the way
 	}
 	reading, readErr := read(&capture, events.NewEmitter("", false))
+	if busy == nil {
+		release() // the rest of the answer needs no package manager
+	}
+	first.end()
 	if readErr != nil {
 		return nil, readErr
 	}
@@ -91,13 +101,23 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 		sayWhatIsKept(apps, save, reading, capture.sources)
 	}
 	looks := newLookReader(flags.Icons)
+	looks.goOnAfter(first)
 	for i := range apps {
 		apps[i].hideLogins()
 	}
+	var words *describer
+	if flags.Icons {
+		words = newDescriber(comparison.catalog)
+	}
 	for i := range apps {
+		apps[i].Kind = kindOf(apps[i].Source, apps[i].Ref, apps[i].Name, nil)
 		if apps[i].app != nil {
+			apps[i].Kind = cmp.Or(apps[i].Kind, kindOfApp(*apps[i].app))
 			look := looks.read(*apps[i].app)
 			apps[i].Maker, apps[i].Icon = looks.takeMaker(look.Maker), iconAddress(look.Icon) // read counted the icon
+			words.describe(&apps[i].About, buildModuleMatchApps([]capturedApp{*apps[i].app})[0], saysHere(*apps[i].app))
+		} else {
+			words.describe(&apps[i].About, appOfRow(captureGOOSFn(), apps[i].Source, apps[i].Ref, apps[i].Name), nil)
 		}
 	}
 	result := ScanResult{Apps: apps, Changes: &changes, Sources: scanSources(reading, capture), SystemPackages: systemPackages(reading, capture.sources)}
@@ -116,6 +136,15 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 		}
 	}
 	return result, nil
+}
+
+// hasStoreApp says whether save names an app from the Store, also one that it left out or could not read.
+func hasStoreApp(save *manifest.Manifest) bool {
+	return slices.ContainsFunc(slices.Concat(save.LeftOut, save.UnreadApps), func(app manifest.LeftOutApp) bool {
+		return app.Source == packagesource.MSStore
+	}) || slices.ContainsFunc(save.Apps, func(app manifest.App) bool {
+		return app.SeenSource == packagesource.MSStore || packagesource.IsStoreID(app.Refs["windows"])
+	})
 }
 
 // sayWhatIsKept says of each changed app whether the newest kept save already has it as it is now. For
@@ -183,7 +212,7 @@ func comparisonWith(save *manifest.Manifest, reading *installedReading, sources 
 	packages, err := packagecatalog.Load(filepath.Join(root, "catalog", "packages"))
 	computer, _ := readComputerID()
 
-	c := saveComparison{save: save, computer: computer, sources: sources, listed: reading.listed, unread: slices.Concat(reading.unread, reading.closed, reading.unsaved, sourcePlaces(reading.unowned)), modules: manualModules(moduleCatalog), settings: map[string]bool{}, noCatalog: err != nil,
+	c := saveComparison{catalog: moduleCatalog, save: save, computer: computer, sources: sources, listed: reading.listed, unread: slices.Concat(reading.unread, reading.closed, reading.unsaved, sourcePlaces(reading.unowned)), modules: manualModules(moduleCatalog), settings: map[string]bool{}, noCatalog: err != nil,
 		excluded: excluded, apps: reading.apps, owners: reading.owners, unowned: reading.unowned}
 	c.found = reading.withManualApps(c.modules)
 	for _, id := range modulesWithFiles(save) {

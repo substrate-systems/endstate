@@ -6,7 +6,10 @@ package appicon
 import (
 	"compress/gzip"
 	"encoding/xml"
+	"errors"
 	"io"
+	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -113,8 +116,35 @@ func FromNix(storePaths []string) ([]byte, error) {
 	return nil, errKind
 }
 
+// IsNixTool says that an installed Nix package has programs and no app: none of its store paths has a
+// desktop entry or a folder with apps of macOS. What cannot be read is no proof.
+func IsNixTool(storePaths []string) bool { return isNixTool(nix.StoreRoot, storePaths) }
+
+func isNixTool(store string, storePaths []string) (programs bool) {
+	for _, path := range storePaths {
+		name, inside := strings.CutPrefix(path, store+"/")
+		if !inside {
+			return false
+		}
+		for _, folder := range []string{"/share/applications", "/Applications", "/bin"} {
+			f, err := openInside(store, name+folder)
+			switch {
+			case err == nil:
+				f.Close()
+				if folder != "/bin" {
+					return false
+				}
+				programs = true
+			case !errors.Is(err, fs.ErrNotExist):
+				return false
+			}
+		}
+	}
+	return programs
+}
+
 // nixIcon takes the PNG of a package when all sizes have one name. With more
-// names, nothing says which one is the app.
+// names, its only desktop entry says which one is the app.
 func nixIcon(store, storePath string) ([]byte, error) {
 	name, inside := strings.CutPrefix(storePath, store+"/")
 	if !inside {
@@ -136,16 +166,47 @@ func nixIcon(store, storePath string) ([]byte, error) {
 			switch {
 			case !strings.HasSuffix(file, ".png") || file == icon:
 			case icon != "":
-				return nil, errKind
+				return nixEntryIcon(store, name)
 			default:
 				icon, path = file, folder+"/"+file
 			}
 		}
 	}
 	if icon == "" {
+		return nixEntryIcon(store, name)
+	}
+	return readInside(store, path)
+}
+
+func nixEntryIcon(store, name string) ([]byte, error) {
+	entry := onlyEntry(store, name+"/share/applications")
+	if entry == "" {
 		return nil, errKind
 	}
-	f, err := openInside(store, path)
+	icon := valueOfEntry(store, entry, "Icon")
+	if inside, ok := strings.CutPrefix(icon, store+"/"); ok {
+		return readInside(store, inside)
+	}
+	return namedIcon(store, name+"/share/", icon)
+}
+
+// onlyEntry is the desktop entry in a folder below root when it has one and no more.
+func onlyEntry(root, folder string) string {
+	f, err := openInside(root, folder)
+	if err != nil {
+		return ""
+	}
+	files, _ := f.Readdirnames(maxNames)
+	f.Close()
+	files = slices.DeleteFunc(files, func(file string) bool { return !strings.HasSuffix(file, ".desktop") })
+	if len(files) != 1 {
+		return ""
+	}
+	return folder + "/" + files[0]
+}
+
+func readInside(root, name string) ([]byte, error) {
+	f, err := openInside(root, name)
 	if err != nil {
 		return nil, err
 	}

@@ -17,6 +17,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,6 +30,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/schedule"
+	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -65,7 +68,7 @@ func otherRun(kind string) {
 		case "updates":
 			hostOSFn = func() string { return "windows" }
 			updateDriverFn = func(_, name string) (driver.Driver, error) {
-				if name != "winget" {
+				if name != os.Getenv(otherRunInput) { // this one does not end by itself
 					return lists(driver.UpdateList{Updates: []driver.Update{{Ref: "example-tool", Version: "1.4.0", Available: "1.5.0"}}}), nil
 				}
 				return fakeLister{list: func(ctx context.Context) (driver.UpdateList, error) {
@@ -73,7 +76,7 @@ func otherRun(kind string) {
 					return driver.UpdateList{}, err
 				}}, nil
 			}
-			data, _ := RunUpdates(UpdatesFlags{})
+			data, _ := RunUpdates(UpdatesFlags{Events: "jsonl"})
 			_ = json.NewEncoder(os.Stdout).Encode(data)
 		case "hold":
 			release, busy := usePackageManagers(events.NewEmitter("", false), "apply")
@@ -346,10 +349,12 @@ func TestEveryCommandWaitsForAnotherRunAndThenHoldsThePackageManagers(t *testing
 			seedWingetGen(t, "Vendor.One")
 			lock := ownPackageManagerLock(t)
 			another := holdPackageManagers(t, lock)
-			waiting, uses := true, 0
+			var waiting atomic.Bool
+			waiting.Store(true)
+			var uses atomic.Int32 // two managers can answer at the same time
 			manager := &watchedDriver{used: func(what string) {
-				uses++
-				if waiting {
+				uses.Add(1)
+				if waiting.Load() {
 					t.Errorf("%s while another run uses the package managers", what)
 				} else if !inUse(lock) {
 					t.Errorf("%s without the lock", what)
@@ -389,13 +394,13 @@ func TestEveryCommandWaitsForAnotherRunAndThenHoldsThePackageManagers(t *testing
 					t.Fatalf("it did not wait: %+v", err)
 				case <-time.After(aMoment):
 				}
-				waiting = false
+				waiting.Store(false)
 				another()
 				if err := <-ended; err != nil {
 					t.Fatalf("after the other run: %+v", err)
 				}
 			})
-			if uses == 0 {
+			if uses.Load() == 0 {
 				t.Error("no package manager was used, so this proves nothing")
 			}
 			after := lines.rest()
@@ -420,45 +425,82 @@ func TestEveryCommandWaitsForAnotherRunAndThenHoldsThePackageManagers(t *testing
 	}
 }
 
-// A person who saves must not wait for a look at the internet that they did not start
-// themselves, and what the look started must not disturb the reading of the apps.
-func TestASaveStopsALookForUpdatesWithinTwoSeconds(t *testing.T) {
-	lock, winget := ownPackageManagerLock(t), filepath.Join(t.TempDir(), "winget runs")
-	_, answer, _, _ := startOtherRun(t, "updates", lock, otherRunMarker+"="+winget)
-	for deadline := time.Now().Add(longEnough); !inUse(winget); time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the look for updates did not start")
-		}
-	}
+// A person who saves or updates an app must not wait for a look at the internet, whichever
+// package manager is slow, and what the look started must not disturb the other command.
+func TestACommandStopsALookForUpdatesWithinTwoSeconds(t *testing.T) {
+	for name, command := range map[string]struct {
+		slow string
+		run  func(t *testing.T, used func(string))
+	}{
+		"a save": {"winget", func(t *testing.T, used func(string)) {
+			manager := &watchedDriver{used: used}
+			withCaptureEnumerators(t, nil, nil)
+			resolveCaptureEnumeratorFn = func(string, bool) (driver.InstalledEnumerator, error) { return manager, nil }
+			withDriverFn(manager, func() {
+				if _, err := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "saved.jsonc")}); err != nil {
+					t.Fatalf("the save failed: %+v", err)
+				}
+			})
+		}},
+		"an update of an app": {"chocolatey", func(t *testing.T, used func(string)) {
+			lock := packageManagerLockPathFn()
+			pc := live(t, func(pc *liveComputer) { pc.winget.versions["Example.Paint"] = []string{"1.0"} })
+			packageManagerLockPathFn = func() string { return lock } // live has a lock of its own
+			pc.winget.update["Example.Paint"] = func(request driver.UpdateRequest) (driver.UpdateResult, error) {
+				used("the update starts")
+				return pc.winget.works(request, func(int) {})
+			}
+			if result, _, err := liveRun(t, InstallUpdatesFlags{}, app("winget", "Example.Paint", "1.0", "1.1")); err != nil || result.Summary.Updated != 1 {
+				t.Fatalf("the update answers %+v, %+v", result, err)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var waited time.Duration
+			var first sync.Once // two managers can answer at the same time
+			var started time.Time
+			lock, runs := ownPackageManagerLock(t), filepath.Join(t.TempDir(), "slow manager runs")
+			_, answer, lines, _ := startOtherRun(t, "updates", lock, otherRunMarker+"="+runs, otherRunInput+"="+command.slow)
+			for deadline := time.Now().Add(longEnough); !inUse(runs); time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the look for updates did not start")
+				}
+			}
 
-	var waited time.Duration
-	started := time.Now()
-	manager := &watchedDriver{used: func(what string) {
-		if waited == 0 {
-			waited = time.Since(started)
-		}
-		if inUse(winget) {
-			t.Errorf("%s while Winget still looks for updates", what)
-		}
-	}}
-	withCaptureEnumerators(t, nil, nil)
-	resolveCaptureEnumeratorFn = func(string, bool) (driver.InstalledEnumerator, error) { return manager, nil }
-	withDriverFn(manager, func() {
-		if _, err := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "saved.jsonc")}); err != nil {
-			t.Fatalf("the save failed: %+v", err)
-		}
-	})
-	if waited == 0 || waited > 2*time.Second {
-		t.Errorf("the save read the apps after %v, want at most two seconds", waited)
-	}
+			started = time.Now()
+			command.run(t, func(what string) {
+				first.Do(func() { waited = time.Since(started) })
+				if inUse(runs) {
+					t.Errorf("%s while %s still looks for updates", what, command.slow)
+				}
+			})
+			if waited == 0 || waited > 2*time.Second {
+				t.Errorf("the command had its turn after %v, want at most two seconds", waited)
+			}
 
-	var got UpdatesResult
-	if !answer.Scan() || json.Unmarshal(answer.Bytes(), &got) != nil {
-		t.Fatalf("answer of updates = %q", answer.Text())
-	}
-	want := []UpdateSource{{Source: "winget", Status: "failed", Reason: "stopped"}, {Source: "msstore", Status: "not_checked"}, {Source: "chocolatey", Status: "succeeded"}}
-	if !reflect.DeepEqual(got.Sources, want) || got.Count != 1 {
-		t.Errorf("sources = %+v, count %d; want %+v and 1", got.Sources, got.Count, want)
+			var got UpdatesResult
+			if !answer.Scan() || json.Unmarshal(answer.Bytes(), &got) != nil {
+				t.Fatalf("answer of updates = %q", answer.Text())
+			}
+			want := []UpdateSource{{Source: "winget", Status: "succeeded"}, {Source: "msstore", Status: "not_checked"}, {Source: "chocolatey", Status: "succeeded"}}
+			for i := range want {
+				if want[i].Source == command.slow {
+					want[i].Status, want[i].Reason = "failed", "stopped"
+				}
+			}
+			if !reflect.DeepEqual(got.Sources, want) || got.Count != 1 {
+				t.Errorf("sources = %+v, count %d; want %+v and 1", got.Sources, got.Count, want)
+			}
+			var last string
+			for lines.Scan() {
+				if strings.HasPrefix(lines.Text(), "{") {
+					last = lines.Text()
+				}
+			}
+			if !strings.Contains(last, `"sources":[{"source":"`+command.slow+`","status":"failed","reason":"stopped"}],"updates":[],"notChecked":[],"remaining":[]}`) {
+				t.Errorf("last event = %s", last)
+			}
+		})
 	}
 }
 
@@ -483,6 +525,76 @@ func looksForUpdates(t *testing.T, lock string, answer func(context.Context) err
 		ended <- data.(UpdatesResult)
 	}()
 	return asked, ended
+}
+
+// A person who goes from the list of apps to a save must not wait for the rest of the list.
+func TestACommandStopsAScan(t *testing.T) {
+	for _, source := range []string{"winget", "chocolatey"} {
+		t.Run(source, func(t *testing.T) {
+			recordWindows(t, nil)
+			lock := ownPackageManagerLock(t)
+			asked, questions := make(chan struct{}), 0
+			snapshotRetryDelay = longEnough // no pause outlives the scan
+			endless := func(ctx context.Context) error {
+				close(asked)
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			if source == "winget" {
+				enumerateWingetSourceFn = func(snapshot.Reader, string) ([]driver.InstalledPackage, error) {
+					if questions++; questions == 1 { // Winget works until the scan ends it
+						close(asked)
+						for !packageManagersWanted() {
+							time.Sleep(20 * time.Millisecond)
+						}
+						time.Sleep(time.Second)
+					}
+					return nil, context.Canceled
+				}
+			} else {
+				resolve := resolveCaptureEnumeratorFn
+				resolveCaptureEnumeratorFn = func(name string, events bool) (driver.InstalledEnumerator, error) {
+					if name != source {
+						return resolve(name, events)
+					}
+					return endlessEnumerator{endless}, nil
+				}
+			}
+			ended := make(chan ScanResult, 1)
+			go func() {
+				data, err := RunScan(ScanFlags{})
+				if err != nil {
+					t.Error(err)
+				}
+				result, _ := data.(ScanResult)
+				ended <- result
+			}()
+			<-asked
+			started := time.Now()
+			_, held, _, end := startOtherRun(t, "hold", lock)
+			defer end()
+			if !held.Scan() || time.Since(started) > longEnough/2 {
+				t.Fatal("the other command does not get its turn")
+			}
+			got := <-ended
+			reasons := map[string]string{}
+			for _, row := range got.Sources {
+				reasons[row.Source] = row.Status + " " + row.Reason
+			}
+			if reasons[source] != "failed stopped" {
+				t.Errorf("the sources are %+v", got.Sources)
+			}
+		})
+	}
+}
+
+type endlessEnumerator struct{ list func(context.Context) error }
+
+func (e endlessEnumerator) EnumerateInstalled() ([]driver.InstalledPackage, error) {
+	return nil, e.list(context.Background())
+}
+func (e endlessEnumerator) EnumerateInstalledWithin(ctx context.Context) ([]driver.InstalledPackage, error) {
+	return nil, e.list(ctx)
 }
 
 // A setup or a save goes first, also when it only waits for its turn.
@@ -511,8 +623,8 @@ func TestALookForUpdatesWaitsForACommandAndStopsNone(t *testing.T) {
 			if inUse(lock) {
 				t.Error("the lock is still held")
 			}
-			if rest := lines.rest(); len(rest) != 0 {
-				t.Errorf("more events: %q", rest)
+			if rest := lines.rest(); !slices.Equal(rest, []string{"updates"}) {
+				t.Errorf("events after the wait = %q", rest)
 			}
 		})
 	}

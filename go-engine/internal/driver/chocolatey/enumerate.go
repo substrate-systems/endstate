@@ -4,8 +4,12 @@
 package chocolatey
 
 import (
+	"archive/zip"
 	"context"
+	"encoding/xml"
 	"fmt"
+	"io"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -77,7 +81,32 @@ func (c *ChocolateyDriver) enumerate(filter string) ([]driver.InstalledPackage, 
 	return parseLimitOutput(result.stdout), nil
 }
 
+// majorVersion takes the version from the package that Chocolatey has of itself, and starts the program only
+// without a clear answer there. An older one would list what its sources offer, so that one says it itself.
+// A version of 2 or later holds for the whole run: an update does not take it below 2.
 func (c *ChocolateyDriver) majorVersion() (int, error) {
+	if c.major != nil && c.major.Load() >= 2 {
+		return int(c.major.Load()), nil
+	}
+	major, err := c.readMajorVersion()
+	if err == nil && major >= 2 && c.major != nil {
+		c.major.Store(int32(major))
+	}
+	return major, err
+}
+
+func (c *ChocolateyDriver) readMajorVersion() (int, error) {
+	if inFolder(c.Folder, c.Executable) {
+		var version string
+		if own, err := c.state("chocolatey"); err == nil {
+			version = own.Versions[0]
+		} else {
+			version = versionInPackage(filepath.Join(c.Folder, "lib", "chocolatey", "chocolatey.nupkg"))
+		}
+		if major, err := majorOf(version); err == nil && major >= 2 {
+			return major, nil
+		}
+	}
 	result, err := c.run("--version")
 	if err != nil {
 		return 0, err
@@ -85,17 +114,46 @@ func (c *ChocolateyDriver) majorVersion() (int, error) {
 	if result.exitCode != 0 {
 		return 0, fmt.Errorf("chocolatey version check failed with exit code %d", result.exitCode)
 	}
-	version := strings.TrimSpace(result.stdout)
-	version = strings.TrimPrefix(strings.ToLower(version), "v")
-	majorText := version
-	if dot := strings.IndexByte(majorText, '.'); dot >= 0 {
-		majorText = majorText[:dot]
+	return majorOf(result.stdout)
+}
+
+// versionInPackage reads the version from the package file. The installer of Chocolatey can leave only that
+// file of its own package, without the description beside it.
+func versionInPackage(file string) string {
+	archive, err := zip.OpenReader(file)
+	if err != nil {
+		return ""
 	}
-	major, err := strconv.Atoi(majorText)
+	defer archive.Close()
+	description, err := archive.Open("chocolatey.nuspec")
+	if err != nil {
+		return ""
+	}
+	defer description.Close()
+	var own struct {
+		Version string `xml:"metadata>version"`
+	}
+	if xml.NewDecoder(io.LimitReader(description, 1<<20)).Decode(&own) != nil {
+		return ""
+	}
+	return own.Version
+}
+
+func majorOf(version string) (int, error) {
+	text, _, _ := strings.Cut(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(version)), "v"), ".")
+	major, err := strconv.Atoi(text)
 	if err != nil || major < 1 {
-		return 0, fmt.Errorf("chocolatey returned an unusable version %q", strings.TrimSpace(result.stdout))
+		return 0, fmt.Errorf("chocolatey returned an unusable version %q", strings.TrimSpace(version))
 	}
 	return major, nil
+}
+
+// inFolder says that program is the one of folder, and not of another Chocolatey.
+func inFolder(folder, program string) bool {
+	if folder == "" || program == "" {
+		return false
+	}
+	return strings.EqualFold(filepath.Clean(folder), filepath.Clean(chocolateyFolder("", program)))
 }
 
 func parseLimitOutput(output string) []driver.InstalledPackage {

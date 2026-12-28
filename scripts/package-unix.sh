@@ -11,6 +11,8 @@ git ls-files -z -- modules bundles catalog LICENSE NOTICE THIRD-PARTY-NOTICES |
   tar --extract --directory="$staging"
 test -f "$staging/catalog/alternatives.json"
 test -f "$staging/catalog/app-facts.json"
+test -f "$staging/catalog/app-descriptions.json"
+test -s "$staging/catalog/app-descriptions.LICENSE.txt"
 test -f "$staging/catalog/native-packages.json"
 test -f "$staging/catalog/former-targets.json"
 test -d "$staging/modules/apps"

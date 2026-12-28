@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
@@ -109,6 +110,8 @@ type ApplyFlags struct {
 	Manifest string
 	// DryRun previews the plan without making any changes.
 	DryRun bool
+	// Icons adds the icons that the save holds to the rows of a preview.
+	Icons bool
 	// EnableRestore enables configuration restore operations during apply.
 	EnableRestore bool
 	// Events controls streaming event output. "jsonl" enables it; "" disables.
@@ -152,6 +155,10 @@ type ApplyFlags struct {
 	ShowLeftOut bool
 	// leftOut is set for the look at what the options leave out.
 	leftOut bool
+	// everyRow is set for the look of --show-left-out at the run itself.
+	everyRow bool
+	// looks has the answers of the package managers that both looks of --show-left-out share.
+	looks packageLooks
 	// unevaluatedHome is the homeManager configuration in the look of leftOut. Only its
 	// text counts there, for the captured sets that meet one of its files.
 	unevaluatedHome *manifest.HomeManagerConfig
@@ -276,6 +283,7 @@ type ApplyResult struct {
 	ConfigModuleMap         map[string]string   `json:"configModuleMap,omitempty"`
 	PackageModuleMap        map[string][]string `json:"packageModuleMap,omitempty"`
 	Warnings                []CommandWarning    `json:"warnings,omitempty"`
+	NetworkPaths            []string            `json:"networkPaths,omitempty"` // as in PlanResult, in a dry run only
 	Unread                  *SaveUnread         `json:"unread,omitempty"`
 	RestoreModulesAvailable []RestoreModuleRef  `json:"restoreModulesAvailable,omitempty"`
 	// RestoreEntries lists what a restore of this manifest can write.
@@ -482,13 +490,16 @@ type ApplySummary struct {
 
 // ApplyAction records the planned or executed action for a single app entry.
 type ApplyAction struct {
-	AddedOnFailure bool                `json:"addedOnFailure,omitempty"`
-	ID             string              `json:"id"`
-	Ref            *string             `json:"ref"`
-	Driver         string              `json:"driver"`
-	Source         string              `json:"source,omitempty"`
-	OtherSource    string              `json:"otherSource,omitempty"` // the source when it is not the standard one of the driver
-	Name           string              `json:"name,omitempty"`
+	AddedOnFailure bool    `json:"addedOnFailure,omitempty"`
+	ID             string  `json:"id"`
+	Ref            *string `json:"ref"`
+	Driver         string  `json:"driver"`
+	Source         string  `json:"source,omitempty"`
+	OtherSource    string  `json:"otherSource,omitempty"` // the source when it is not the standard one of the driver
+	Name           string  `json:"name,omitempty"`
+	Maker          string  `json:"maker,omitempty"` // from the save, as Icon, and only in a preview
+	Icon           string  `json:"icon,omitempty"`  // a small PNG as a data address
+	modules.About
 	Status         string              `json:"status"`
 	Reason         string              `json:"reason,omitempty"`
 	Message        string              `json:"message,omitempty"`
@@ -506,6 +517,7 @@ type ApplyAction struct {
 	// Copy is manifest.App.Copy of the app that provides this one.
 	Copy       manifest.InstalledCopy    `json:"-"`
 	Resolution *realizer.InputResolution `json:"-"`
+	Listed     *arp.Entry                `json:"-"` // the app in the uninstall list of this computer
 	// checkFailed says why the check at the end of the run did not find the app. The text puts
 	// such an app under what failed.
 	checkFailed string
@@ -565,6 +577,9 @@ func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
 	}
 	result, err := run(flags)
 	if v, ok := result.(*ApplyResult); ok && v != nil {
+		if flags.DryRun {
+			v.showLooks(flags)
+		}
 		v.flags = &flags
 	}
 	return result, err
@@ -641,9 +656,9 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if needsHostConfigProjection(mf) && !mf.DroppedConfig {
 		placementWarnings = projectHostConfig(mf, placementCatalog)
 	}
-	var checksOnShares []CommandWarning
+	var checksOnShares []string
 	if flags.DryRun { // the check after the run looks there; plan says the same
-		checksOnShares = verifyShareWarning(verifySharePaths(mf.Verify))
+		checksOnShares = verifySharePaths(mf.Verify)
 	}
 	if flags.readsFilesOf(mf) {
 		extracted, remove, failure := unpackSave(flags.Manifest, "apply.bundle.extraction", mf)
@@ -736,7 +751,8 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			return
 		}
 		v.Manifest.Hash, v.fileApps, v.Unread = mf.Hash, fileApps, unread
-		appendCommandWarnings(v, checksOnShares)
+		v.NetworkPaths = checksOnShares
+		appendCommandWarnings(v, verifyShareWarning(checksOnShares))
 		if flags.leftOut {
 			packages := map[string]string{}
 			for _, a := range v.Actions {
@@ -849,9 +865,14 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	defer func() {
 		if v, ok := result.(*ApplyResult); ok && v != nil {
 			v.RestoreEntries, v.selection = restoreRows, selection
+			var secrets []CommandWarning
 			if flags.EnableRestore {
-				appendCommandWarnings(v, homeSecretsWarning(&listed, whole, hostOSFn(), selection))
+				secrets = homeSecretsWarning(&listed, whole, hostOSFn(), selection)
 			}
+			if flags.everyRow && len(secrets) == 0 { // as in plan, for the setup and not for the choice
+				secrets = homeSecretsWarning(&listed, whole, hostOSFn(), nil)
+			}
+			appendCommandWarnings(v, secrets)
 		}
 	}()
 	if currentValidationMode != nil {

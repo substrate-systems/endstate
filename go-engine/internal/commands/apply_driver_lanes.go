@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -48,6 +49,28 @@ func packageDriverPreflight(flags ApplyFlags, mf *manifest.Manifest, emitter *ev
 	return map[string]driverLaneOverride{"chocolatey": {err: errNoChocolatey}}, warnings
 }
 
+// chocolateyAnswers asks each package manager which of its apps are installed, and keeps the answers in looks.
+// It says whether Chocolatey is one of them and answered. That proves that it works, so a preview need not
+// start it only for that, and Winget does not wait meanwhile.
+func chocolateyAnswers(apps []manifest.App, standardOnly bool, looks packageLooks) bool {
+	if currentValidationMode != nil || !needsChocolatey(apps) {
+		return false
+	}
+	lanes, routed, err := resolvePackageDriverLanes(apps)
+	if err != nil {
+		return false // the caller resolves them again and reports it
+	}
+	if standardOnly {
+		askStandardSourceOnly(lanes, routed)
+	}
+	looks.join(lanes)
+	detections := detectPackageDriverLanes(lanes)
+	return slices.ContainsFunc(lanes, func(lane packageDriverLane) bool {
+		answer := detections[lane.key]
+		return lane.name == string(bootstrap.BackendChocolatey) && lane.look != nil && answer.err == nil && answer.batchUsed
+	})
+}
+
 func runApplyDriverLanes(
 	flags ApplyFlags,
 	mf *manifest.Manifest,
@@ -67,7 +90,15 @@ func runApplyDriverLanes(
 	// The event contract locks the first streamed event to the plan phase. Backend
 	// preflight may emit a consent request, so establish the phase before probing.
 	emitter.EmitPhase("plan")
-	overrides, warnings := packageDriverPreflight(flags, mf, emitter)
+	looks := flags.looks
+	if looks == nil {
+		looks = packageLooks{}
+	}
+	var overrides map[string]driverLaneOverride
+	var warnings []CommandWarning
+	if !flags.DryRun || !chocolateyAnswers(mf.Apps, flags.leftOut, looks) {
+		overrides, warnings = packageDriverPreflight(flags, mf, emitter)
+	}
 	lanes, routed, routeErr := resolvePackageDriverLanesWithOverrides(mf.Apps, overrides)
 	if routeErr != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError, routeErr.Error())
@@ -75,6 +106,7 @@ func runApplyDriverLanes(
 	if flags.leftOut {
 		askStandardSourceOnly(lanes, routed)
 	}
+	looks.join(lanes)
 	warnings = append(warnings, possibleDuplicatePackageWarnings(routed)...)
 	warnings = append(warnings, restoreScope.warnings()...)
 	routedByIndex := make(map[int]*routedDriverApp, len(routed))
@@ -164,6 +196,7 @@ func runApplyDriverLanes(
 			planFailed++
 			emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, entry.action.Message, entry.displayName)
 		} else if presence.Present {
+			entry.action.Listed = listedEntry(app, inventory)
 			entry.action.Status = driver.StatusPresent
 			entry.action.Reason = driver.ReasonAlreadyInstalled
 			if flags.Repin && app.Version != "" && presence.Version != "" && presence.Version != strings.TrimSpace(app.Version) {
@@ -361,6 +394,7 @@ func runApplyDriverLanes(
 				WithRemediation("Re-run with --repin --confirm, or use --repin --dry-run to preview.")
 		}
 
+		looks.forget() // the installs changed what is installed
 		var configErr *envelope.Error
 		configFields, _, configErr = executePreparedApplyConfigRestore(
 			context.Background(), flags, runID, emitter, configSession, nil, nil,
@@ -375,6 +409,7 @@ func runApplyDriverLanes(
 		if mutated {
 			inventory = readARPInventoryFn()
 		}
+		looks.forget() // a check looks for itself
 		verifyDetections := detectPackageDriverLanes(lanes)
 		verifyPass, verifyFail, verifySkip := 0, 0, 0
 		for i, entry := range planEntries {

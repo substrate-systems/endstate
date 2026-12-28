@@ -1667,10 +1667,14 @@ func TestSavesReachesTheCommand(t *testing.T) {
 }
 
 // The desktop app shows the icons of a save, and a terminal does not.
-func TestPlanAndInspectionShowIconsOnlyInJSON(t *testing.T) {
-	plan, profile := runPlanFn, runProfileFn
-	defer func() { runPlanFn, runProfileFn = plan, profile }()
+func TestPlansAndInspectionShowIconsOnlyInJSON(t *testing.T) {
+	plan, apply, profile := runPlanFn, runApplyFn, runProfileFn
+	defer func() { runPlanFn, runApplyFn, runProfileFn = plan, apply, profile }()
 	icons := false
+	runApplyFn = func(flags commands.ApplyFlags) (interface{}, *envelope.Error) {
+		icons = flags.Icons
+		return struct{}{}, nil
+	}
 	runPlanFn = func(flags commands.PlanFlags) (interface{}, *envelope.Error) {
 		icons = flags.Icons
 		return struct{}{}, nil
@@ -1679,7 +1683,7 @@ func TestPlanAndInspectionShowIconsOnlyInJSON(t *testing.T) {
 		icons = flags.Icons
 		return struct{}{}, nil
 	}
-	for _, args := range [][]string{{"plan", "--manifest", "saved.endstate"}, {"profile", "inspect", "manifest.jsonc"}} {
+	for _, args := range [][]string{{"plan", "--manifest", "saved.endstate"}, {"apply", "--manifest", "saved.endstate", "--dry-run"}, {"profile", "inspect", "manifest.jsonc"}} {
 		for _, asJSON := range []bool{true, false} {
 			if asJSON {
 				args = append(args, "--json")

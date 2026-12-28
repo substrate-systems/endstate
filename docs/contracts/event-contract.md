@@ -46,7 +46,7 @@ Every event **MUST** include:
 | `version` | integer | Event schema version (always `1` for this contract) |
 | `runId` | string | Run identifier, unique per run (e.g., `"apply-20250101-120000-123-9f3a1c2e"`) |
 | `timestamp` | string | RFC3339 UTC timestamp (informational; NDJSON line order is authoritative) |
-| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"`, `"waiting"` |
+| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"`, `"waiting"`, `"installed-app"`, `"updates"` |
 
 ### Event Types
 
@@ -95,10 +95,10 @@ The run waits: for another run of Endstate, for the person, or for an installer.
 `items` and `since` are there only when an app of `install-updates` is at work: which one, and since when. Such an installer can also run without its run. [After ten minutes](cli-json-contract.md#an-installer-that-does-not-end) the command fails.
 
 **Guarantees:**
-- A run that waits sends this event directly after its first `phase` event, and once more for each app that it then learns of. A run that does not wait does not send it.
-- There is no time limit, except beside an installer that does not end, and no event for the end of the wait. The next event of the run shows that the wait is over. In `apply`, `rebuild`, `restore` and `rollback --confirm` this can be the `phase` event from before the wait once more: the run looks whether somebody still reads its events before it changes something.
+- A run that waits sends this event directly after its first `phase` event, and once more for each app that it then learns of. A run that does not wait does not send it. Only [`installed-app`](#installed-app-event) events can come between.
+- There is no time limit, except beside an installer that does not end, and no event for the end of the wait. The next event of the run that is no `installed-app` shows that the wait is over. In `apply`, `rebuild`, `restore` and `rollback --confirm` this can be the `phase` event from before the wait once more: the run looks whether somebody still reads its events before it changes something.
 - Until then the run changed nothing, so a client can end its process.
-- `rollback`, `scan`, `updates`, `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan`, `updates` or `saves`, and then this event. After the wait, only `rollback --confirm` sends its `phase` event once more. No summary follows.
+- `rollback`, `scan` (except its `installed-app` events), `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan` or `saves`, and then this event. `updates` sends its [`updates` events](#updates-event) after the wait. After the wait, only `rollback --confirm` sends its `phase` event once more. No summary follows.
 
 `install-updates` sends the event with two more meanings, while it changes the computer:
 
@@ -124,6 +124,62 @@ Capture MAY emit additive schema-v1 progress events with no invented percentage:
 ```
 
 `stage` is `inventory`, `settings`, or `packaging`. The applicable subset is monotonic: `inventory` precedes package-source enumeration; `settings` appears only when matched configuration collection begins; `packaging` precedes final artifact publication. The opening capture phase remains first and summary remains last. Capture package items use `status:"present"` and `reason:"detected"`.
+
+---
+
+#### Installed App Event
+
+On Windows, `capture` and `scan` read the uninstall list at once and name its programs, also while they still wait and while Winget works. A client can show them until the answer is there. This is a non-breaking addition (new event type, no version bump).
+
+```json
+{"version":1,"runId":"capture-...","timestamp":"2026-12-28T12:00:00Z","event":"installed-app","name":"Example Paint","appVersion":"4.1","maker":"Example","icon":"data:image/png;base64,..."}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | Yes | The name in the uninstall list. The key of the event: a later one with the same name replaces the earlier one |
+| `appVersion` | string | No | Its version there. `version` is the one of the schema, as in each event |
+| `maker` | string | No | Its maker there |
+| `icon` | string | No | A PNG as a data address, with the limits of `appsIncluded[].icon`. Only with `--json` |
+
+**Guarantees:**
+- The events come after the first `phase` event and before the first `item` event. With `scan`, they come after `phase` with `scan`, and before the answer. They come in the order of the names, first all without `icon`. Then an event with `icon` replaces the one of each program whose icon was read in time.
+- They say what the uninstall list names, and not what the save holds. The answer can give a program another name, count it to a package of another name, or not have it, such as a part that other programs need. So after the first `item` event or the answer, whichever comes first, a client takes nothing about an app of the answer from them except an icon that its row lacks. A client can still show the programs that the answer does not have, apart from the apps, and never adds them to a count of apps. The answer has a program when a row has its name, both compared without version, brackets and architecture, or when a row has its version and a name that contains it or is contained in it. A program can still stand there beside its own row under another name, so a client never says of these programs that they are not in the save.
+- They are no complete list, and their absence says nothing. An app of the Store, for example, is not among them.
+- A program whose name, version or maker holds an address with a login is not among them.
+- A `capture` sends none with `--portable`, `--share`, `--sanitize` or `--only`, or when `--drivers` does not name `winget`. On Linux and macOS there are none.
+
+---
+
+#### Updates Event
+
+`updates` sends this event each time a package manager, or several that one command asks, has answered. A client can show its updates while the others still work. This is a non-breaking addition (new event type, no version bump).
+
+```json
+{
+  "version": 1,
+  "runId": "updates-...",
+  "timestamp": "2026-12-28T12:00:00Z",
+  "event": "updates",
+  "sources": [{ "source": "winget", "status": "succeeded" }],
+  "updates": [{ "source": "winget", "ref": "Example.Notes", "name": "Example Notes", "version": "2.5.0", "available": "2.6.0" }],
+  "notChecked": [],
+  "remaining": ["chocolatey"]
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sources[]` | array | Yes | The package managers that just answered, as in [`sources[]` of the answer](cli-json-contract.md#command-updates), also one that failed |
+| `updates[]` | array | Yes | Their rows, as in `updates[]` of the answer. `install-updates` takes them as they are |
+| `notChecked[]` | array | Yes | Their rows, as in `notChecked[]` of the answer |
+| `remaining[]` | array of strings | Yes | The package managers that still work, by the name in `sources[].source`. The last event has none |
+
+**Guarantees:**
+- A run sends `phase` with `updates` first, then one event for each package manager that it asks, in the order of the answers. A run that waits sends the `waiting` event between them. No summary follows.
+- An event has only what is new. No package manager comes twice, and no event takes a row back.
+- The answer has all of it, and replaces it. It alone names the sources that nobody asks, such as the Microsoft Store, and it has `count` and `checkedAt`.
+- When another command needs the package managers, those in `remaining` come with the status `failed` and the reason `stopped`.
 
 ---
 
@@ -170,7 +226,7 @@ discovery diagnostics. See `cli-json-contract.md` for diagnostic and retry seman
 
 #### Capture Source and Store Lifecycle
 
-Capture enumerates the WinGet community source and the Microsoft Store source by default, one after the other. `--exclude-store-apps` opts out of Store access; `--include-store-apps` is a deprecated no-op (Store is included by default) and `--exclude-store-apps` wins when both are supplied.
+Capture enumerates the WinGet community source and the Microsoft Store source by default. It asks for both at once, and asks for a source again on its own when that answer has no app of the Store or cannot stand for both. `--exclude-store-apps` opts out of Store access; `--include-store-apps` is a deprecated no-op (Store is included by default) and `--exclude-store-apps` wins when both are supplied.
 
 - **Item `driver` for Store packages.** A Store-sourced package is still managed through WinGet, so its `item` event carries `driver:"winget"` like any other WinGet package. The `msstore` distinction is a *source*, not a driver: it is preserved in the written manifest and the capture envelope's `apps[].source` (`winget` | `msstore`), and it is threaded through plan, apply, verify, provisioning history, rollback, and uninstall so a Store app is never rerouted to the community source. Store apps dropped by `--exclude-store-apps` are not emitted as item events; they are tallied in the capture envelope's `counts.filteredStoreApps`.
 - **Partial source coverage is reported honestly.** When one source fails but another yields usable inventory, capture succeeds and surfaces an envelope warning rather than silently under-reporting: `store_source_unavailable` (Store failed, community succeeded) or `winget_source_unavailable` (community failed, Store succeeded). Both sources failing is a hard `CAPTURE_FAILED`.
@@ -632,7 +688,7 @@ Reports engine-owned progress for staging, each ordered migration edge, validati
 ### Ordering
 
 1. **First event:** Phase event
-2. **Last event:** Summary event (for final phase). A `rollback`, a `scan` or an `updates` that waits sends none, and neither does a run that waits and then ends with an error
+2. **Last event:** Summary event (for final phase). A `scan` and an `updates` never send one. A `rollback` that waits sends none, and neither does a run that waits and then ends with an error
 3. **Authoritative order:** NDJSON line order (timestamps are informational only)
 4. **Phase boundaries:** Summary event closes each phase
 5. **RunId consistency:** All events in a single file share the same `runId`

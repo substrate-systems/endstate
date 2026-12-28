@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -54,6 +55,7 @@ func answers() map[string]scriptedResponse {
 
 func listUpdates(t *testing.T, script map[string]scriptedResponse) (driver.UpdateList, []*exec.Cmd, error) {
 	var ran []*exec.Cmd
+	var several sync.Mutex
 	d := &BrewDriver{ExecCommand: func(name string, args ...string) *exec.Cmd {
 		line := strings.Join(args, " ")
 		r, ok := script[line]
@@ -61,6 +63,8 @@ func listUpdates(t *testing.T, script map[string]scriptedResponse) (driver.Updat
 			t.Errorf("unexpected call %q %q", name, line)
 		}
 		cmd := fakeCommand(r.exitCode, r.stdout, "")(name, args...)
+		several.Lock()
+		defer several.Unlock()
 		ran = append(ran, cmd)
 		return cmd
 	}}
@@ -109,7 +113,7 @@ func TestListUpdates_HomebrewStaysAsItIsAndDownloadsNoApp(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{chosen, outdated, outdatedByApp, caskVersions}; !reflect.DeepEqual(calls, want) {
+	if want := []string{caskVersions, chosen, outdated, outdatedByApp}; !slices.Equal(slices.Sorted(slices.Values(calls)), want) {
 		t.Errorf("calls = %q, want %q", calls, want)
 	}
 }
@@ -127,6 +131,22 @@ func TestListUpdates_NoUpdatesIsAnAnswer(t *testing.T) {
 	got, _, err := listUpdates(t, map[string]scriptedResponse{chosen: {}, outdated: {stdout: nothingOutdated}, outdatedByApp: {stdout: nothingOutdated}, caskVersions: {}})
 	if err != nil || len(got.Updates)+len(got.NotChecked) != 0 {
 		t.Fatalf("list = %+v, %v; want an empty list", got, err)
+	}
+}
+
+// The calls run side by side. When two of them fetch the list of packages, one can fail.
+func TestListUpdates_AsksOnceMoreWhenTheListsDisturbedEachOther(t *testing.T) {
+	want, _, _ := listUpdates(t, answers())
+	var asked sync.Map
+	d := &BrewDriver{ExecCommand: func(name string, args ...string) *exec.Cmd {
+		line := strings.Join(args, " ")
+		if _, again := asked.LoadOrStore(line, true); !again && args[0] == "outdated" {
+			return fakeCommand(1, "", "")(name, args...)
+		}
+		return fakeCommand(0, answers()[line].stdout, "")(name, args...)
+	}}
+	if got, err := d.ListUpdates(context.Background()); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("list = %+v, %v\nwant   %+v", got, err, want)
 	}
 }
 

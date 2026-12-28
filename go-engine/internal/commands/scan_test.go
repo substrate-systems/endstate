@@ -101,8 +101,11 @@ func writeSave(t *testing.T, text string) string {
 // recordMac is a Mac with one app from Nix and two from Homebrew.
 func recordMac(t *testing.T, nix *fakeRealizer, brewErr error) {
 	t.Helper()
-	oldGOOS, oldRealizer, oldBrew := captureGOOSFn, newRealizerFn, newBrewDriverFn
-	t.Cleanup(func() { captureGOOSFn, newRealizerFn, newBrewDriverFn = oldGOOS, oldRealizer, oldBrew })
+	oldGOOS, oldRealizer, oldBrew, oldTrace := captureGOOSFn, newRealizerFn, newBrewDriverFn, nixHasTraceFn
+	t.Cleanup(func() {
+		captureGOOSFn, newRealizerFn, newBrewDriverFn, nixHasTraceFn = oldGOOS, oldRealizer, oldBrew, oldTrace
+	})
+	nixHasTraceFn = func() bool { return false }
 	captureGOOSFn = func() string { return "darwin" }
 	newRealizerFn = func() (realizer.Realizer, error) { return nix, nil }
 	newBrewDriverFn = func() (driver.Driver, error) {
@@ -1087,7 +1090,7 @@ func TestScanLimitsTheTimeForIcons(t *testing.T) {
 		return nil, errors.New("refused")
 	})
 	answer := scan(t, ScanFlags{Icons: true})
-	if len(*asked) == 0 || len(*asked) > 2 {
+	if len(*asked) == 0 || len(*asked) > 4 { // the early look and the answer have a limit each
 		t.Errorf("%d icons were read after the time was over: %q", len(*asked), *asked)
 	}
 	makers := 0
@@ -1098,6 +1101,22 @@ func TestScanLimitsTheTimeForIcons(t *testing.T) {
 	}
 	if makers != 20 {
 		t.Errorf("%d apps have their maker, want 20", makers)
+	}
+}
+
+// What the early look read is still in the answer, and it costs the answer no time.
+func TestTheIconsOfTheEarlyLookNeedNoTime(t *testing.T) {
+	reader := newLookReader(true)
+	reader.goOnAfter(&firstLook{icons: readIcons{named: map[string][]byte{"read": {1}, "refused": nil}, placed: map[arp.Entry][]byte{}}})
+	asked := withIcons(t, textIcon)
+	for _, address := range []string{"read", "refused", "later"} {
+		icon := reader.read(capturedApp{entries: []arp.Entry{{DisplayIcon: address}}}).Icon
+		if got := len(icon) > 0; got != (address != "refused") {
+			t.Errorf("%s has an icon: %v", address, got)
+		}
+	}
+	if !slices.Equal(*asked, []string{"later"}) {
+		t.Errorf("read %q", *asked)
 	}
 }
 

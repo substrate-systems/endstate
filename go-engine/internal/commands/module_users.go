@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -328,16 +327,7 @@ func (users moduleUsers) noPackage(app manifest.App, module string, mf *manifest
 	return ""
 }
 
-// nameKey is name without what two writings of it differ in, so that "Example Notes"
-// and "example-notes" are the same, and "Example" and "Example++" are not.
-func nameKey(name string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsNumber(r) || r == '+' || r == '#' {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, name)
-}
+func nameKey(name string) string { return arp.NameKey(name) }
 
 // placedApp is an app with the modules that hold its settings.
 type placedApp struct {

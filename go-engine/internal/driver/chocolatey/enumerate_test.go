@@ -4,13 +4,18 @@
 package chocolatey
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +36,97 @@ func TestEnumerateInstalledUsesCurrentLocalListSyntax(t *testing.T) {
 	want := [][]string{{"choco", "--version"}, {"choco", "list", "--limit-output"}}
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+}
+
+// The package of Chocolatey itself says its version, so a current one is started once. The list of an older
+// one without --local-only would be what its sources offer.
+func TestAFreshChocolateyIsNotAskedForItsVersion(t *testing.T) {
+	for name, tc := range map[string]struct{ version, answer, want string }{
+		"current": {"2.4.1", "", "list --limit-output, list --limit-output"},
+		// It is remembered only from 2 on, for an update can come in between.
+		"older": {"1.4.0", "1.4.0", "--version, list --local-only --limit-output, --version, list --local-only --limit-output"},
+		// The program answers once for the run.
+		"unclear": {"", "2.4.1", "--version, list --limit-output, list --limit-output"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder := t.TempDir()
+			own := filepath.Join(folder, "lib", "chocolatey")
+			if err := os.MkdirAll(own, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			var pkg bytes.Buffer
+			archive := zip.NewWriter(&pkg)
+			w, err := archive.Create("chocolatey.nuspec")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(w, "\ufeff<?xml version=\"1.0\" encoding=\"utf-8\"?><package><metadata><version>%s</version></metadata></package>", tc.version)
+			if err := archive.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(own, "chocolatey.nupkg"), pkg.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var calls [][]string
+			var major atomic.Int32
+			list := scriptedResponse{stdout: "git|2.46.0\n"}
+			for range 2 { // one run makes more than one driver
+				d := &ChocolateyDriver{major: &major, Folder: folder, Executable: filepath.Join(folder, "bin", "choco.exe"), ExecCommand: scriptedCommand(map[string]scriptedResponse{
+					"--version": {stdout: tc.answer + "\n"}, "list --limit-output": list, "list --local-only --limit-output": list,
+				}, &calls)}
+				if _, err := d.EnumerateInstalled(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var got []string
+			for _, call := range calls {
+				got = append(got, strings.Join(call[1:], " "))
+			}
+			if strings.Join(got, ", ") != tc.want {
+				t.Errorf("asked %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEnumerateInstalledAsksForTheVersionOnlyWithoutItsRecord(t *testing.T) {
+	for name, tc := range map[string]struct {
+		record    string
+		elsewhere bool // the program is not the one of the folder
+		answer    string
+		want      string
+	}{
+		"current":               {record: "2.4.1", want: "list --limit-output"},
+		"older":                 {record: "1.4.0", answer: "1.4.0", want: "--version, list --local-only --limit-output"},
+		"no record":             {answer: "2.4.1", want: "--version, list --limit-output"},
+		"no version":            {record: "next", answer: "2.4.1", want: "--version, list --limit-output"},
+		"of another Chocolatey": {record: "2.4.1", elsewhere: true, answer: "1.4.0", want: "--version, list --local-only --limit-output"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder, program := t.TempDir(), t.TempDir()
+			if !tc.elsewhere {
+				program = folder
+			}
+			if tc.record != "" {
+				writePackage(t, folder, "chocolatey", tc.record)
+			}
+			var calls [][]string
+			list := scriptedResponse{stdout: "git|2.46.0\n"}
+			d := &ChocolateyDriver{Folder: folder, Executable: filepath.Join(program, "bin", "choco.exe"), ExecCommand: scriptedCommand(map[string]scriptedResponse{
+				"--version": {stdout: tc.answer + "\n"}, "list --limit-output": list, "list --local-only --limit-output": list,
+			}, &calls)}
+			if _, err := d.EnumerateInstalled(); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, call := range calls {
+				got = append(got, strings.Join(call[1:], " "))
+			}
+			if strings.Join(got, ", ") != tc.want {
+				t.Errorf("asked %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

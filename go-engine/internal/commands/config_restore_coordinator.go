@@ -29,7 +29,8 @@ type configRestoreDetectionRequest struct {
 }
 
 // configRestoreEvidenceSource is the host boundary for read-only target
-// inventory. Implementations must query current host state on every call and
+// inventory. Implementations must answer with the current host state, so never
+// with an answer from before a change of this run, and
 // must preserve raw vendor version strings in the returned evidence.
 type configRestoreEvidenceSource interface {
 	Snapshot(context.Context, configRestoreDetectionRequest) (configRestoreDetectionEvidence, error)
