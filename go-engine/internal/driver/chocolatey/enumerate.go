@@ -4,8 +4,11 @@
 package chocolatey
 
 import (
+	"archive/zip"
 	"context"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -80,12 +83,28 @@ func (c *ChocolateyDriver) enumerate(filter string) ([]driver.InstalledPackage, 
 
 // majorVersion takes the version from the package that Chocolatey has of itself, and starts the program only
 // without a clear answer there. An older one would list what its sources offer, so that one says it itself.
+// A version of 2 or later holds for the whole run: an update does not take it below 2.
 func (c *ChocolateyDriver) majorVersion() (int, error) {
+	if c.major != nil && c.major.Load() >= 2 {
+		return int(c.major.Load()), nil
+	}
+	major, err := c.readMajorVersion()
+	if err == nil && major >= 2 && c.major != nil {
+		c.major.Store(int32(major))
+	}
+	return major, err
+}
+
+func (c *ChocolateyDriver) readMajorVersion() (int, error) {
 	if inFolder(c.Folder, c.Executable) {
+		var version string
 		if own, err := c.state("chocolatey"); err == nil {
-			if major, err := majorOf(own.Versions[0]); err == nil && major >= 2 {
-				return major, nil
-			}
+			version = own.Versions[0]
+		} else {
+			version = versionInPackage(filepath.Join(c.Folder, "lib", "chocolatey", "chocolatey.nupkg"))
+		}
+		if major, err := majorOf(version); err == nil && major >= 2 {
+			return major, nil
 		}
 	}
 	result, err := c.run("--version")
@@ -96,6 +115,28 @@ func (c *ChocolateyDriver) majorVersion() (int, error) {
 		return 0, fmt.Errorf("chocolatey version check failed with exit code %d", result.exitCode)
 	}
 	return majorOf(result.stdout)
+}
+
+// versionInPackage reads the version from the package file. The installer of Chocolatey can leave only that
+// file of its own package, without the description beside it.
+func versionInPackage(file string) string {
+	archive, err := zip.OpenReader(file)
+	if err != nil {
+		return ""
+	}
+	defer archive.Close()
+	description, err := archive.Open("chocolatey.nuspec")
+	if err != nil {
+		return ""
+	}
+	defer description.Close()
+	var own struct {
+		Version string `xml:"metadata>version"`
+	}
+	if xml.NewDecoder(io.LimitReader(description, 1<<20)).Decode(&own) != nil {
+		return ""
+	}
+	return own.Version
 }
 
 func majorOf(version string) (int, error) {
