@@ -100,12 +100,21 @@ func TestASavedAppHasADescription(t *testing.T) {
 // A package can have the name of another app. Its own line then says what it is, and not the one of that app.
 func TestAPackageHasItsOwnDescriptionFirst(t *testing.T) {
 	describedCatalogue(t)
-	for ref, want := range map[string]string{"cask:example-notes": "Shows notes on a wall", "example-notes": "Takes notes"} {
-		app := capturedApp{ID: "example-notes", Name: "Example Notes", Installed: true, SeenSource: "brew", Driver: "brew", Refs: map[string]string{"darwin": ref}}
+	comment := flatpakCommentFn
+	t.Cleanup(func() { flatpakCommentFn = comment })
+	flatpakCommentFn = func(ref string) string { return map[string]string{"org.example.Notes": "Notes of a choir"}[ref] }
+	for _, row := range []struct{ goos, driver, ref, want string }{
+		{"darwin", "brew", "cask:example-notes", "Shows notes on a wall"},
+		{"darwin", "brew", "example-notes", "Takes notes"}, // it has none
+		{"linux", "flatpak", "org.example.Notes", "Notes of a choir"},
+		{"linux", "flatpak", "org.example.Other", "Takes notes"},
+		{"windows", "winget", "Other.Notes", ""}, // Winget knows both, so they are two programs
+	} {
+		app := capturedApp{ID: "example-notes", Name: "Example Notes", Installed: true, SeenSource: row.driver, Driver: row.driver, Refs: map[string]string{row.goos: row.ref}}
 		var about modules.About
 		newDescriber(nil).describe(&about, buildModuleMatchApps([]capturedApp{app})[0], saysHere(app))
-		if about.Description != want {
-			t.Errorf("%s: %+v, want %q", ref, about, want)
+		if about.Description != row.want {
+			t.Errorf("%s: %+v, want %q", row.ref, about, row.want)
 		}
 	}
 }

@@ -2,12 +2,17 @@
 
 ### Requirement: A row says in one line what the app is
 
-With `--json`, a row of `capture`, `scan`, `profile inspect`, `plan` and `apply --dry-run` SHALL have `description` when the engine knows one, and then `descriptionBy`. The engine SHALL take its own words first, then those of the app's Winget or Homebrew package, then what the computer says itself. It SHALL ask no server.
+With `--json`, a row of `capture`, `scan`, `profile inspect`, `plan` and `apply --dry-run` SHALL have `description` when the engine knows one, and then `descriptionBy`. The engine SHALL take its own words first, then those of the app's Winget or Homebrew package, then what the computer says itself. An app that did not come from Winget and has none of them SHALL have the line of the only Winget package of its module. The engine SHALL ask no server.
 
 #### Scenario: An app that Chocolatey installed
 
-- **WHEN** a module names one Winget package and a Chocolatey package, and the app came from Chocolatey
+- **WHEN** a module names one Winget package and a Chocolatey package, and the Chocolatey package on the computer has no summary
 - **THEN** the row has the description of the Winget package, with `descriptionBy` `package`
+
+#### Scenario: Two programs with one name
+
+- **WHEN** an app has the name of another program that a module knows, and its own package says what it is
+- **THEN** the row has the line of its own package
 
 #### Scenario: A module with two Winget packages
 

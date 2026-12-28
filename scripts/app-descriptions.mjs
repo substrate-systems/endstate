@@ -32,11 +32,13 @@ function field(text, name) {
   for (let i = at + 1; i < lines.length && /^\s+\S/.test(lines[i]); i++) value += ` ${lines[i].trim()}`;
   value = value.trim();
   if (value.startsWith('"') && value.endsWith('"')) {
-    try { return JSON.parse(value); } catch { // YAML has more escapes than JSON
-      return value.slice(1, -1)
-        .replace(/\\(?:U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2}))/g, (_, long, short) => { const code = parseInt(long ?? short, 16); return code > 0x10ffff ? ' ' : String.fromCodePoint(code); })
-        .replace(/\\(.)/g, '$1');
-    }
+    // YAML has more escapes than JSON.
+    const plain = value.replace(/\\(?:U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2})|(["\\/bfnrtu])|(.))/g, (all, long, short, json) => {
+      if (json) return all;
+      const code = parseInt(long ?? short ?? '20', 16);
+      return JSON.stringify(code > 0x10ffff ? ' ' : String.fromCodePoint(code)).slice(1, -1);
+    });
+    try { return JSON.parse(plain); } catch { return plain.slice(1, -1); }
   }
   return value.startsWith("'") && value.endsWith("'") ? value.slice(1, -1).replaceAll("''", "'") : value;
 }

@@ -76,10 +76,12 @@ func (d *describer) describe(about *modules.About, app manifest.App, here func()
 	}
 	names = append(modules.AppIdentities(app), names...)
 	text, by := d.texts.Of(names...)
+	standIn := ""
 	if by != modules.ByEndstate {
-		// The line of the only package of a module stands in for a package without one.
-		if ofModule, whose := d.texts.Of(d.ofModule(app)...); whose == modules.ByEndstate || text == "" {
+		if ofModule, whose := d.texts.Of(d.ofModule(app)...); whose == modules.ByEndstate {
 			text, by = ofModule, whose
+		} else if !slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, "winget:") }) {
+			standIn = ofModule
 		}
 	}
 	if text = plainLine(text); text == "" && here != nil {
@@ -90,6 +92,9 @@ func (d *describer) describe(about *modules.About, app manifest.App, here func()
 	}
 	if ref, ok := strings.CutPrefix(modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs["linux"]), "linux:flatpak:"); ok && text == "" && hostOSFn() == "linux" {
 		text, by = plainLine(flatpakSummariesFn()[ref]), modules.ByPackage
+	}
+	if text == "" { // the line of the Winget package of its module, which can fit by the name alone
+		text, by = plainLine(standIn), modules.ByPackage
 	}
 	if text != "" {
 		about.Description, about.DescriptionBy = text, by
