@@ -7,7 +7,6 @@ import (
 	"bufio"
 	"html"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -26,7 +25,7 @@ func flatpakSummaries(flatpaks []string) map[string]string {
 	for _, root := range flatpaks {
 		for _, remote := range namesIn(filepath.Join(root, "appstream")) {
 			for _, system := range namesIn(filepath.Join(root, "appstream", remote.Name())) {
-				file, err := os.Open(filepath.Join(root, "appstream", remote.Name(), system.Name(), "active", "appstream.xml"))
+				file, err := openInside(root, "appstream/"+remote.Name()+"/"+system.Name()+"/active/appstream.xml")
 				if err != nil {
 					continue
 				}

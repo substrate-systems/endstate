@@ -77,8 +77,8 @@ func (d *describer) describe(about *modules.About, app manifest.App, here func()
 	names = append(modules.AppIdentities(app), names...)
 	text, by := d.texts.Of(names...)
 	if by != modules.ByEndstate {
-		inWinget := slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, "winget:") })
-		if ofModule, whose := d.texts.Of(d.ofModule(app)...); whose == modules.ByEndstate || whose != "" && !inWinget {
+		// The line of the only package of a module stands in for a package without one.
+		if ofModule, whose := d.texts.Of(d.ofModule(app)...); whose == modules.ByEndstate || text == "" {
 			text, by = ofModule, whose
 		}
 	}

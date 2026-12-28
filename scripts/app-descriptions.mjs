@@ -32,18 +32,24 @@ function field(text, name) {
   for (let i = at + 1; i < lines.length && /^\s+\S/.test(lines[i]); i++) value += ` ${lines[i].trim()}`;
   value = value.trim();
   if (value.startsWith('"') && value.endsWith('"')) {
-    try { return JSON.parse(value); } catch { return value.slice(1, -1); }
+    try { return JSON.parse(value); } catch { // YAML has more escapes than JSON
+      return value.slice(1, -1)
+        .replace(/\\(?:U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2}))/g, (_, long, short) => { const code = parseInt(long ?? short, 16); return code > 0x10ffff ? ' ' : String.fromCodePoint(code); })
+        .replace(/\\(.)/g, '$1');
+    }
   }
   return value.startsWith("'") && value.endsWith("'") ? value.slice(1, -1).replaceAll("''", "'") : value;
 }
 
-// One plain line. Text with a link or a control character is not what a person needs here.
+// One plain line. Text with a link, or mostly in another script than English, is not what a person needs here.
 export function oneLine(text) {
   let line = text.replace(/[\p{Cc}\p{Cf}\p{Extended_Pictographic}\uFE0F]/gu, ' ').replace(/\s+/g, ' ').trim();
   if (/https?:|www\./i.test(line)) return '';
+  const all = line.match(/\p{L}/gu) ?? [];
+  if (all.filter((letter) => !/\p{Script=Latin}/u.test(letter)).length * 2 > all.length) return '';
   if (line.length > LONGEST) line = /^(.{20,}?[.!?])\s/.exec(line)?.[1] ?? line;
   if (line.length > LONGEST) line = `${line.slice(0, LONGEST - 1).replace(/[\s,;:.–-]*\S*$/, '')}…`;
-  return line.replace(/(?<!\.)\.$/, '');
+  return line.replace(/(?<!\.)\.$/, '').trim();
 }
 
 const letters = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');

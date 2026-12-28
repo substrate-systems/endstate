@@ -19,7 +19,7 @@ func describedCatalogue(t *testing.T) {
 	root := t.TempDir()
 	for name, text := range map[string]string{
 		"catalog/app-facts.json":          `{"version":1,"apps":[{"from":["winget:Example.Paint"],"name":"Example Paint","what":"Image editor"},{"moduleId":"apps.two","name":"Example Two","what":"Two tools"}]}`,
-		"catalog/app-descriptions.json":   `{"winget":{"Example.Paint":"Paints","Example.Notes":"Takes notes","Example.Three.A":"Is one of three","Example.Two.A":"Is one of two"}}`,
+		"catalog/app-descriptions.json":   `{"winget":{"Example.Paint":"Paints","Example.Notes":"Takes notes","Example.Three.A":"Is one of three","Example.Two.A":"Is one of two"},"brew":{"cask:example-notes":"Shows notes on a wall"}}`,
 		"modules/apps/notes/module.jsonc": `{"id":"apps.notes","displayName":"Example Notes","sensitivity":"low","matches":{"winget":["Example.Notes"],"chocolatey":["example-notes"],"uninstallDisplayName":["^Example Notes$"]},"restore":[],"verify":[]}`,
 		"modules/apps/two/module.jsonc":   `{"id":"apps.two","displayName":"Example Two","sensitivity":"low","matches":{"winget":["Example.Two.A","Example.Two.B"],"chocolatey":["example-two"]},"restore":[],"verify":[]}`,
 		"modules/apps/three/module.jsonc": `{"id":"apps.three","displayName":"Example Three","sensitivity":"low","matches":{"winget":["Example.Three.A","Example.Three.B"],"chocolatey":["example-three"]},"restore":[],"verify":[]}`,
@@ -93,6 +93,19 @@ func TestASavedAppHasADescription(t *testing.T) {
 			if want := map[bool]string{true: "Takes notes"}[sent]; got != want {
 				t.Errorf("on %s, sent %v: %q", goos, sent, got)
 			}
+		}
+	}
+}
+
+// A package can have the name of another app. Its own line then says what it is, and not the one of that app.
+func TestAPackageHasItsOwnDescriptionFirst(t *testing.T) {
+	describedCatalogue(t)
+	for ref, want := range map[string]string{"cask:example-notes": "Shows notes on a wall", "example-notes": "Takes notes"} {
+		app := capturedApp{ID: "example-notes", Name: "Example Notes", Installed: true, SeenSource: "brew", Driver: "brew", Refs: map[string]string{"darwin": ref}}
+		var about modules.About
+		newDescriber(nil).describe(&about, buildModuleMatchApps([]capturedApp{app})[0], saysHere(app))
+		if about.Description != want {
+			t.Errorf("%s: %+v, want %q", ref, about, want)
 		}
 	}
 }
