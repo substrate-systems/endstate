@@ -14,6 +14,12 @@
       "note": "Edit raster images. Projects may lose layers, effects or plugin data."
     },
     {
+      "id": "rapidraw", "name": "RapidRAW", "platform": "linux",
+      "from": ["winget:Adobe.CreativeCloud"],
+      "install": {"driver": "flatpak", "ref": "io.github.CyberTimon.RapidRAW"},
+      "note": "Process raw photos. It opens Lightroom presets, but they usually need small changes."
+    },
+    {
       "id": "darktable", "name": "darktable", "platform": "linux",
       "from": ["winget:Adobe.CreativeCloud"],
       "moduleId": "apps.darktable",
@@ -24,6 +30,12 @@
       "from": ["winget:FocusriteAudioEngineeringLtd.FocusriteControl"],
       "install": {"ref": "alsa-scarlett-gui"},
       "note": "Manage supported Scarlett, Clarett and Vocaster interfaces. Hardware support depends on the device and kernel. Mixer settings stay local."
+    },
+    {
+      "id": "easyeffects", "name": "Easy Effects", "platform": "linux",
+      "from": ["chocolatey:equalizerapo"],
+      "install": {"driver": "flatpak", "ref": "com.github.wwmm.easyeffects"},
+      "note": "Equaliser and other effects for all sound. Your Equalizer APO filters do not come along by themselves."
     },
     {
       "id": "mangohud", "name": "MangoHud", "platform": "linux",
