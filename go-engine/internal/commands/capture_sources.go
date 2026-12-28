@@ -39,13 +39,21 @@ func enumerateWingetSourceWithRetry(ctx context.Context, winget snapshot.Reader,
 		if notInstalled(err) || errors.Is(err, driver.ErrUpdatesNeedPersonalAnswer) {
 			return packages, err
 		}
-		time.Sleep(snapshotRetryDelay << attempt)
+		pause(ctx, snapshotRetryDelay<<attempt)
 		again, errAgain := enumerateWingetSourceFn(winget, source)
 		if errAgain == nil || len(again) >= len(packages) {
 			packages, err = again, errAgain
 		}
 	}
 	return packages, err
+}
+
+// pause waits before the next try, and not longer than ctx.
+func pause(ctx context.Context, long time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(long):
+	}
 }
 
 type sourceWingetCaptureEnumerator struct {
@@ -140,7 +148,7 @@ func onceMore[T any](ctx context.Context, read func() (T, error)) (T, error) {
 	if err == nil || ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || notInstalled(err) || errors.Is(err, snapshot.ErrNoDetails) || errors.Is(err, driver.ErrUpdatesNeedPersonalAnswer) {
 		return answer, err
 	}
-	time.Sleep(snapshotRetryDelay)
+	pause(ctx, snapshotRetryDelay)
 	return read()
 }
 
@@ -203,6 +211,9 @@ func (e sourceWingetCaptureEnumerator) EnumerateInstalledWithWarnings() ([]drive
 				sourcePackages = own
 			}
 		}
+		if ended := e.flags.run().Err(); ended != nil && err == nil && !whole {
+			err = ended // nobody asked for the details of all these packages
+		}
 		if source == packagesource.MSStore && err == nil && len(sourcePackages) == 0 && len(packages) > 0 && failures[packagesource.Winget] == nil {
 			// Winget can list packages now, so this computer has no app from the Store.
 			e.flags.answered(source, snapshot.ErrNoSource)
@@ -240,7 +251,7 @@ func (e sourceWingetCaptureEnumerator) readSource(ctx context.Context, source st
 		if !e.structuredEvents {
 			fmt.Fprintf(os.Stderr, "Warning: the winget source %s returned 0 packages, retrying after %v...\n", source, snapshotRetryDelay)
 		}
-		time.Sleep(snapshotRetryDelay)
+		pause(ctx, snapshotRetryDelay)
 		if again, errAgain := enumerateWingetSourceWithRetry(ctx, e.flags.winget(ctx), source); errAgain == nil || len(again) > 0 {
 			packages, err = again, errAgain
 		}
@@ -267,7 +278,7 @@ func (e sourceWingetCaptureEnumerator) addDetailsAndNames(source string, package
 	ctx, cancel := e.flags.detailsContext()
 	whole = addDetails(ctx, e.flags.winget(ctx), source, packages)
 	cancel()
-	ctx, cancel = context.WithTimeout(context.Background(), left) // the details have the names too, so this seldom asks
+	ctx, cancel = context.WithTimeout(e.flags.run(), left) // the details have the names too, so this seldom asks
 	defer cancel()
 	asked, wholeList := addNames(ctx, e.flags.winget(ctx), source, packages)
 	if asked && source == packagesource.MSStore && e.flags.storeNamesAsked != nil {

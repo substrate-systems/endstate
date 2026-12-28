@@ -77,8 +77,8 @@ func sayThatItWaits(emitter *events.Emitter, phase string) func(*installerFile) 
 	}
 }
 
-// lookWithPackageManagers is usePackageManagers for a run that only looks and that nobody
-// waits for: every other command goes first. ctx ends when one wants the package managers.
+// lookWithPackageManagers is usePackageManagers for a run that only looks, as `updates`
+// and `scan`: every other command goes first. ctx ends when one wants the package managers.
 func lookWithPackageManagers(emitter *events.Emitter, phase string) (ctx context.Context, release func(), failure *envelope.Error) {
 	ctx, stop := context.WithCancel(context.Background())
 	free, failure, _ := takePackageManagers(ctx, sayThatItWaits(emitter, phase), true)

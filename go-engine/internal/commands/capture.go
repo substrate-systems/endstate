@@ -107,6 +107,7 @@ type CaptureFlags struct {
 	// looking is a run that saves nothing. A source that fails then costs only its own
 	// apps, because no later setup removes what is missing.
 	looking bool
+	until   context.Context // see run
 	// savedFromStore says that a save of this comparison has an app from the Store. A list without any app
 	// from there would call it gone, so Winget is asked for the Store alone then.
 	savedFromStore bool
@@ -576,7 +577,7 @@ func enumerateWindowsCapturePackages(flags CaptureFlags) ([]enumeratedCapturePac
 	sources := make([]source, len(names))
 	// The other package managers answer while Winget works. Winget asks its own sources one after the
 	// other. What the answers mean is decided below, in the order of the names.
-	all, stop := context.WithCancel(context.Background())
+	all, stop := context.WithCancel(flags.run())
 	var others sync.WaitGroup
 	defer others.Wait()
 	defer stop()

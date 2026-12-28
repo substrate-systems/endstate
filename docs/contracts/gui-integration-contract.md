@@ -311,6 +311,7 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - `name`, `maker` and `version` are text from the computer. Show them as plain text.
 - `systemPackages` is a number of packages that Endstate does not check. Without it, show no number. On Linux, say then that other packages of the system are not checked. Never show 0 for it.
 - For a source with the reason `needs_answer`, say that Winget waits for an answer: the person runs `winget list --source <source>` in a terminal once and accepts the agreements there.
+- The reason `stopped` says that another command, such as a save, needed the package managers. Start `scan` again when that command has ended and the screen is still open.
 - A source that does not answer costs two minutes. Show that the command is running.
 - With `--events jsonl`, a [`waiting` event](event-contract.md#waiting-event) says that another command uses the package managers.
 

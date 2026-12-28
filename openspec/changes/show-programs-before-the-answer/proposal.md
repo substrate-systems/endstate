@@ -14,6 +14,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `capture` works on a Mac that has Homebrew and no Nix, and writes no empty save when Homebrew has nothing either.
 - The questions to Homebrew that only read run side by side.
 - A row says when it is a tool, a library, a runtime or a driver and no app that a person opens.
+- `scan` gives way when another command wants the package managers, as `updates` does.
 
 ## Out of scope
 
@@ -32,6 +33,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `icon-places`: where the engine looks for an icon.
 - `mac-without-nix`: a Mac without Nix can save its Homebrew packages.
 - `app-kind`: a row says when it is a tool and no app.
+- `scan-gives-way`: a scan does not hold up a save or a setup.
 
 ## Impact
 

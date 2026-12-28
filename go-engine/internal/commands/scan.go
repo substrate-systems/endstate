@@ -70,13 +70,17 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 	first := startFirstLook(capture, emitter, "scan")
 	defer first.end()
 	read := readInstalledApps
-	release, busy := usePackageManagers(emitter, "scan")
+	until, release, busy := lookWithPackageManagers(emitter, "scan")
 	if busy == nil {
 		defer release()
+		capture.until = until
 	} else if captureGOOSFn() == "windows" {
 		read = readAppsBesideInstaller // the person must see their computer, and what is in the way
 	}
 	reading, readErr := read(&capture, events.NewEmitter("", false))
+	if busy == nil {
+		release() // the rest of the answer needs no package manager
+	}
 	first.end()
 	if readErr != nil {
 		return nil, readErr

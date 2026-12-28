@@ -82,8 +82,11 @@ var (
 	detailsTimeout = 5 * time.Minute
 )
 
+// run is the time that this run has. A look ends when another command wants the package managers.
+func (f CaptureFlags) run() context.Context { return cmp.Or(f.until, context.Background()) }
+
 func (f CaptureFlags) sourceContext() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), sourceTimeout)
+	return context.WithTimeout(f.run(), sourceTimeout)
 }
 
 // detailsContext gives the details of Winget less time when a person waits for the answer.
@@ -91,7 +94,7 @@ func (f CaptureFlags) detailsContext() (context.Context, context.CancelFunc) {
 	if f.looking {
 		return f.sourceContext()
 	}
-	return context.WithTimeout(context.Background(), detailsTimeout)
+	return context.WithTimeout(f.run(), detailsTimeout)
 }
 
 func (f CaptureFlags) winget(ctx context.Context) snapshot.Reader {

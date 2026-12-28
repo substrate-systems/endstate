@@ -30,6 +30,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/schedule"
+	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -524,6 +525,76 @@ func looksForUpdates(t *testing.T, lock string, answer func(context.Context) err
 		ended <- data.(UpdatesResult)
 	}()
 	return asked, ended
+}
+
+// A person who goes from the list of apps to a save must not wait for the rest of the list.
+func TestACommandStopsAScan(t *testing.T) {
+	for _, source := range []string{"winget", "chocolatey"} {
+		t.Run(source, func(t *testing.T) {
+			recordWindows(t, nil)
+			lock := ownPackageManagerLock(t)
+			asked, questions := make(chan struct{}), 0
+			snapshotRetryDelay = longEnough // no pause outlives the scan
+			endless := func(ctx context.Context) error {
+				close(asked)
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			if source == "winget" {
+				enumerateWingetSourceFn = func(snapshot.Reader, string) ([]driver.InstalledPackage, error) {
+					if questions++; questions == 1 { // Winget works until the scan ends it
+						close(asked)
+						for !packageManagersWanted() {
+							time.Sleep(20 * time.Millisecond)
+						}
+						time.Sleep(time.Second)
+					}
+					return nil, context.Canceled
+				}
+			} else {
+				resolve := resolveCaptureEnumeratorFn
+				resolveCaptureEnumeratorFn = func(name string, events bool) (driver.InstalledEnumerator, error) {
+					if name != source {
+						return resolve(name, events)
+					}
+					return endlessEnumerator{endless}, nil
+				}
+			}
+			ended := make(chan ScanResult, 1)
+			go func() {
+				data, err := RunScan(ScanFlags{})
+				if err != nil {
+					t.Error(err)
+				}
+				result, _ := data.(ScanResult)
+				ended <- result
+			}()
+			<-asked
+			started := time.Now()
+			_, held, _, end := startOtherRun(t, "hold", lock)
+			defer end()
+			if !held.Scan() || time.Since(started) > longEnough/2 {
+				t.Fatal("the other command does not get its turn")
+			}
+			got := <-ended
+			reasons := map[string]string{}
+			for _, row := range got.Sources {
+				reasons[row.Source] = row.Status + " " + row.Reason
+			}
+			if reasons[source] != "failed stopped" {
+				t.Errorf("the sources are %+v", got.Sources)
+			}
+		})
+	}
+}
+
+type endlessEnumerator struct{ list func(context.Context) error }
+
+func (e endlessEnumerator) EnumerateInstalled() ([]driver.InstalledPackage, error) {
+	return nil, e.list(context.Background())
+}
+func (e endlessEnumerator) EnumerateInstalledWithin(ctx context.Context) ([]driver.InstalledPackage, error) {
+	return nil, e.list(ctx)
 }
 
 // A setup or a save goes first, also when it only waits for its turn.

@@ -3060,6 +3060,7 @@ for the programs of the uninstall list. They are no part of the answer. An insta
 
 - `unreadable`: the list is damaged, too long, or has another form. For `uninstall_list`, Windows did not let the engine open a part of it.
 - `timed_out`: no answer in two minutes. Each source has its own time.
+- `stopped`: another command, such as `capture` or `apply`, wanted the package managers. `scan` then ends its own package manager, asks no further question and answers with what it has. Winget also has this reason when its list came and only the details are missing. On Linux, the discovery of installed apps goes to its end first.
 - `needs_answer`: Winget wants the person to accept the agreements of this source first. `scan` accepts nothing for the person.
 - `unreachable`: Winget did not search a source for each app. It then leaves out the apps whose search failed. A list that Winget makes without internet from its stored data is complete, and no failure.
 - `empty_list`: Winget, the Store together with Winget, Chocolatey or the package manager of the distribution gave a list without any app. That also happens when it cannot open its data, so the engine does not take it for a computer without apps. Chocolatey always lists itself. The engine asks Winget and the Store a second time first, and the others once.
