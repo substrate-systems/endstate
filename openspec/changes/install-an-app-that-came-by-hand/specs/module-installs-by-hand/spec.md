@@ -80,6 +80,30 @@ When the save has the app of an uninstall entry as another package of the same m
 - **WHEN** the save has the package of Example Notes Community Edition without a name, and the uninstall entry of Example Notes
 - **THEN** Example Notes installs too
 
+### Requirement: The entry finds the app on another system
+
+On another system, an uninstall entry of a save from Windows that is the app itself SHALL be placed as the Windows package of its module: the one that the module names to install, or else the only one that it recognises its app by. The row SHALL follow the rules of an app that the save has as that package, and the package itself SHALL NOT install there.
+
+#### Scenario: The app has a version for the system
+
+- **WHEN** a save from Windows holds the uninstall entry "Example Notes", and the catalogue has the same app for Linux
+- **THEN** `plan` and `apply` on Linux install it
+
+#### Scenario: The module names its package only to recognise the app
+
+- **WHEN** the module of Example Notes names no package to install on Windows and recognises the app by one Winget package
+- **THEN** the entry finds the version for Linux, and on Windows it still brings nothing
+
+#### Scenario: The app has only a replacement
+
+- **WHEN** the catalogue has no Linux version of Example Notes and lists a replacement for its package
+- **THEN** the row offers the replacement, and nothing installs before the person picks it
+
+#### Scenario: The save leaves the package out
+
+- **WHEN** the save leaves out the package of Example Notes and still holds its uninstall entry
+- **THEN** the row on Linux installs nothing and says that the setup leaves the app out
+
 ### Requirement: Every other entry stays as it was
 
 An uninstall entry that is not the app itself, such as another edition, an add-on or a driver, SHALL have the row of an unknown program: no package, no offer and no install. It SHALL change neither the row of an entry that is the app itself nor what an answer of the person does to that row. A package that is another edition of the app SHALL have class `lossy` in its module, and no uninstall entry SHALL bring it.
@@ -150,3 +174,64 @@ The note of the module SHALL be on the row of an app that is placed this way, an
 
 - **WHEN** volunteers maintain the Chocolatey package of Example Notes, not its maker
 - **THEN** the placed row and the offer both say so
+
+### Requirement: Nothing else arrives on another system
+
+On another system, an app that the save leaves out, a manual app that a person wrote and an uninstall entry that is not the app itself SHALL install nothing and offer nothing.
+
+#### Scenario: An add-on of the app
+
+- **WHEN** a save from Windows holds the uninstall entry "Example Notes skin pack" and the catalogue has Example Notes for Linux
+- **THEN** the row brings nothing and says why
+
+### Requirement: One module decides which app an entry is on another system
+
+A module of the major version in the entry SHALL come first. Otherwise every module that fits the entry SHALL have the same package, or the entry brings nothing. When a module only recognises its app by a package and lists names of the uninstall list, the entry SHALL fit one of these names.
+
+#### Scenario: Several modules fit
+
+- **WHEN** two modules fit the entry
+- **THEN** the entry is placed when both have the same package, and brings nothing when they do not
+
+#### Scenario: Another program of the same maker
+
+- **WHEN** a module recognises "Example Server" by its package and its name in the uninstall list, and the entry is "Example", which is also the ID of the module
+- **THEN** the entry brings nothing
+
+#### Scenario: Two versions of an app
+
+- **WHEN** the catalogue has a module for Example and one for Example 3, and the entry is "Example 3.0.4"
+- **THEN** the entry is placed as the package of Example 3
+
+#### Scenario: What an installer adds to the name
+
+- **WHEN** the entry is "Example Notes release 4.2 (User)" and a module has the display name "Example Notes"
+- **THEN** the entry is Example Notes
+
+### Requirement: More names count on another system
+
+On another system, the name of an uninstall entry SHALL also count without whom the program is for, such as "(User)", and without "release" or "version" before a number. The whole ID of the package of a module SHALL count as a name of its app. An app that the save leaves out SHALL stay out under each of these names. A name that a module lists without its end SHALL NOT be enough.
+
+#### Scenario: The left-out app has such a name
+
+- **WHEN** the save leaves out "Example Notes (User)" and holds its uninstall entry
+- **THEN** the entry brings nothing and says why
+
+#### Scenario: Only the start of the name fits
+
+- **WHEN** a module of Example Tools lists names that start with "Example", and the entry is "Example"
+- **THEN** the entry brings nothing
+
+### Requirement: An app without a module is found by its name on another system
+
+On another system, an uninstall entry of a save from Windows whose name, without a version that has a dot, is the name of an app in `catalog/app-facts.json` SHALL be placed as the first Winget package of that app, when no module has the package. The rules for what the save leaves out and for doubles SHALL be the same as for an app with a module.
+
+#### Scenario: An app that has only a replacement
+
+- **WHEN** no module is for Example Launcher, the catalogue names it with its package and has a replacement for Linux, and the entry is "Example Launcher"
+- **THEN** the row offers the replacement, and nothing installs before the person chooses
+
+#### Scenario: A helper of that app
+
+- **WHEN** the entry is "Example Launcher Prerequisites"
+- **THEN** the row brings nothing

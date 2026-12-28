@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -160,6 +161,21 @@ func factsEntries(file string) (apps, suggestions []json.RawMessage, err error) 
 		return nil, nil, fmt.Errorf("unknown version %d", index.Version)
 	}
 	return index.Apps, index.Suggestions, nil
+}
+
+// NamedPackages gives the Windows package of each app that catalog/app-facts.json under root names, by that name.
+func NamedPackages(root string) map[string]string {
+	apps, _, err := factsEntries(filepath.Join(root, "catalog", "app-facts.json"))
+	if err != nil {
+		return nil
+	}
+	named := map[string]string{}
+	for _, raw := range apps {
+		if entry, err := parseAppFacts(raw); err == nil && entry.Name != "" && len(entry.From) > 0 && strings.HasPrefix(entry.From[0], "winget:") {
+			named[entry.Name] = entry.From[0]
+		}
+	}
+	return named
 }
 
 func parseAppFacts(raw json.RawMessage) (entry appFactsEntry, err error) {

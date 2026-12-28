@@ -137,8 +137,12 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 		modules.SynthesizeAppsFromModules(&there, catalog)
 		mf.Apps = there.Apps
 	}
-	if goos == modules.PlatformWindows {
+	switch {
+	case goos == modules.PlatformWindows:
 		mf.Apps = withOwnPackage(mf, newModuleUsers(catalog, mf.Settings))
+	case mf.CaptureOS == modules.PlatformWindows && len(placement) > 0:
+		// The Windows package finds the version or the replacement for this system.
+		mf.Apps = withOwnPackage(mf, newModuleUsers(placement, mf.Settings).onAnotherSystem(placement, modules.NamedPackages(cmp.Or(repoRoot, resolveRepoRootFn()))))
 	}
 	return catalog
 }
@@ -637,7 +641,12 @@ func projectTransfer(m *manifest.Manifest, host string) {
 		out.Elsewhere.Apps, out.Elsewhere.LeftOut = m.Apps, m.LeftOut
 	}
 	for _, a := range m.Apps {
-		out.Apps = append(out.Apps, manifest.App{ID: a.ID, DisplayName: a.DisplayName, Driver: a.Driver, Refs: map[string]string{m.CaptureOS: a.Refs[m.CaptureOS]}})
+		projected := manifest.App{ID: a.ID, DisplayName: a.DisplayName, Driver: a.Driver, Refs: map[string]string{m.CaptureOS: a.Refs[m.CaptureOS]}}
+		if m.CaptureOS == modules.PlatformWindows && a.Manual == nil {
+			projected.Fingerprint = a.Fingerprint // it finds the package of an app installed by hand
+		}
+		out.Apps = append(out.Apps, projected)
 	}
+	out.LeftOut = m.LeftOut // such an app gets no package
 	*m = out
 }

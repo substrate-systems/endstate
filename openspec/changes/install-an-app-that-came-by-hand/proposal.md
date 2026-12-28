@@ -15,7 +15,8 @@ Settings also stay behind when somebody removes an app. So a settings folder mus
 - The note of the module stands on the row and in the offer. For most Chocolatey packages it says that volunteers maintain the package, not the maker.
 - Four modules name a Chocolatey package from now on: Keypirinha, Equalizer APO, AntiDupl and Ghidra.
 - An app that a person wrote into the setup as a manual one stays manual.
-- Not in this change: apps without a package anywhere, and other systems. There the same app can need a counterpart, which the person chooses.
+- **On Linux, a save from Windows finds the app too.** An uninstall entry that is the app itself leads to the version for Linux, to a question or to the replacements, as for an app that the save has as a package. Before, such a row said only that the setup names no package. There a module needs no `platforms.windows.install`: the one Windows package that it recognises its app by names the app as well, and nothing of it installs on Linux. On a Mac the row says that Endstate knows no package of the app for macOS, and nothing installs.
+- Not in this change: apps without a package anywhere. On another system, a save with only the settings of an app gives no offer.
 
 ## Which modules this reaches
 
@@ -48,22 +49,44 @@ The rule reaches each module that names one Windows package itself (`platforms.w
 | `syncthing` | Winget `Syncthing.Syncthing` | Syncthing | nothing |
 | `zotero` | Winget `DigitalScholar.Zotero` | Zotero | offer |
 
-Outside the rule are modules with a definition for each system (`moduleSchemaVersion` 3). GIMP 3 is one: installed by hand, it gets what it gets today.
+On Linux these 21 give:
 
-Outside the rule are also modules that name a package only to recognise an app. So is Macrium Reflect: its package is an old free edition, and its module says so with class `lossy`.
+| On Linux | Modules |
+|---|---|
+| Installs | Code::Blocks, FFmpeg, FileZilla, Gradle, IntelliJ IDEA, KopiaUI, Maven, PyCharm Professional, Syncthing, Zotero |
+| Asks first | mpv, RustDesk, and Snipaste, because it is not free software |
+| Offers a replacement | Equalizer APO, PowerToys |
+| Nothing | AntiDupl, Fences, Ghidra, Keypirinha, Sigma File Manager, StaxRip |
+
+On Linux the rule also reaches each module without `platforms.windows.install` that recognises its app by exactly one Winget package, or by exactly one Chocolatey package and none of Winget. Krita is one. On Windows such a module stays outside the rule, as before. For these modules:
+
+- The entry also has to fit a name that the module lists for the uninstall list, when it lists one. So "Plex", the player, is not Plex Media Server.
+- When several modules fit the entry, all of them have to name the same package. Git is such a case.
+- A module of one major version comes first: "GIMP 3.0.4" is GIMP 3, and "GIMP 2.10.38" is GIMP.
+- What an installer adds to the name does not count: whom the program is for, as in "Microsoft Visual Studio Code (User)", and the word before the version, as in "PuTTY release 0.81".
+- The whole ID of the package is a name too, so "Microsoft Visual Studio Code" is `Microsoft.VisualStudioCode`. What the save leaves out stays out under each of these names.
+- An app that no module is for, and that `catalog/app-facts.json` names with a Winget package, is found by that name, also with a version such as 8.0.5. A whole number counts, because "Focusrite Control 2" is not Focusrite Control. Epic Games Launcher is one, and its row then offers the replacement.
+
+On Windows, modules with a definition for each system (`moduleSchemaVersion` 3) are outside the rule. GIMP 3 is one: installed by hand, it gets there what it gets today.
+
+On Windows, modules that name a package only to recognise an app are also outside the rule. Macrium Reflect is outside it everywhere: its package is an old free edition, and its module says so with class `lossy`.
 
 ## Impact
 
 - `plan`, `apply`, `verify` and `plan --target windows` give an app the same package. The setup of Chocolatey asks for approval as before.
+- On Linux, an uninstall entry of the app itself installs the version for Linux when the catalogue calls it the same app and it needs no approval. Otherwise the person answers a question or picks a replacement. Where the catalogue has neither, nothing comes, and the row says so.
 - An offer that nobody answers leaves `apply` partial, as every app that waits for a choice does. The person can choose the app or leave it out. A row without a package leaves `apply` partial as before.
 - To find the module of an uninstall entry, the name counts without its version, architecture and language code. This holds for each module, not only for those of the table, and also when `capture --exclude` or `--only` looks for the settings of an app.
 - A save keeps its form.
 
 ## Limits
 
+- **Several packages**: a module that recognises its app by several Windows packages names none of them alone, so an uninstall entry of that app finds nothing on Linux.
+- **Names that Endstate does not match**: a name with more in it than the app finds nothing on Linux, because it can be an add-on or another edition. So does an entry that a module only recognises by the start of its name, such as "KeePass Password Safe 2.57": an older edition can have the same name. The same holds for Python 3.14, Temurin 8 JRE, PyCharm Community, Gpg4win, the command line of YubiKey Manager, AWS CLI and Moonlight.
+- **The same name from another maker**: the rule compares names and no publisher. A program with exactly the name of another one finds the wrong app.
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
 - **New modules**: AntiDupl and Ghidra have no trace in a save that an earlier release made, because no module knew them.
-- **Apps without an installer**: AntiDupl and Ghidra usually have no uninstall entry. They mostly come as offers. Gradle usually has none either, and a new save has no settings of it, so nothing offers it. A save from an earlier version can still have Gradle settings and give an offer.
+- **Apps without an installer**: AntiDupl and Ghidra usually have no uninstall entry. They mostly come as offers. A folder without a file that fits their settings gives no offer. Gradle usually has no uninstall entry either, and a new save has no settings of it, so nothing offers it. A save from an earlier version can still have Gradle settings and give an offer.
 - **No record of program files**: a save does not say whether it found a program file or a settings folder. Without an uninstall entry, both give an offer.
 - **Older versions**: the package brings the newest released version, also for an entry of an older version, as for every app of a save.
 - **`capture --pin`**: it holds the version of a package. An app that the save has only by its uninstall entry has no package there, so its newest version comes.
