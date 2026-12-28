@@ -1,0 +1,68 @@
+# Measures the calls that Endstate makes to Winget, one by one and side by side. Runs on its own branch alone.
+name: Winget timing trial
+on:
+  push:
+    branches: [test/winget-timing]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Time each call
+        shell: pwsh
+        run: |
+          $common = '--accept-source-agreements', '--disable-interactivity'
+          $calls = [ordered]@{
+            'version'             = @('--version')
+            'list'                = @('list') + $common
+            'list source winget'  = @('list', '--source', 'winget') + $common
+            'list details winget' = @('list', '--details', '--source', 'winget') + $common
+            'list details both'   = @('list', '--details') + $common
+            'list id'             = @('list', '--id', 'Git.Git', '--exact') + $common
+            'export winget'       = @('export', '-o', 'OUT', '--source', 'winget') + $common
+            'export msstore'      = @('export', '-o', 'OUT', '--source', 'msstore') + $common
+            'export both'         = @('export', '-o', 'OUT') + $common
+            'upgrade'             = @('upgrade') + $common
+          }
+          winget source update | Out-Null
+          winget list @common | Out-Null
+          foreach ($round in 1..3) {
+            foreach ($name in $calls.Keys) {
+              $file = Join-Path $env:RUNNER_TEMP "one-$round.json"
+              $arguments = $calls[$name] | ForEach-Object { if ($_ -eq 'OUT') { $file } else { $_ } }
+              $watch = [Diagnostics.Stopwatch]::StartNew()
+              $lines = @(winget @arguments 2>&1).Count
+              '{0,-22} round {1}: {2,6:n2} s, exit {3}, {4} lines' -f $name, $round, $watch.Elapsed.TotalSeconds, $LASTEXITCODE, $lines
+            }
+          }
+          exit 0
+
+      - name: Read the uninstall list
+        shell: pwsh
+        run: |
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $entries = Get-ItemProperty $keys -ErrorAction SilentlyContinue
+          'uninstall list: {0:n2} s, {1} entries' -f $watch.Elapsed.TotalSeconds, @($entries).Count
+
+      - name: Run them side by side
+        shell: pwsh
+        run: |
+          # Every answer has to equal the one of a call that ran alone.
+          $alone = @(winget list --source winget --accept-source-agreements --disable-interactivity).Count
+          "alone: $alone lines"
+          foreach ($together in 2, 4, 6) {
+            foreach ($round in 1..5) {
+              $watch = [Diagnostics.Stopwatch]::StartNew()
+              $results = 1..$together | ForEach-Object -ThrottleLimit $together -Parallel {
+                $out = @(winget list --source winget --accept-source-agreements --disable-interactivity 2>&1)
+                [pscustomobject]@{ Exit = $LASTEXITCODE; Lines = $out.Count }
+              }
+              $wrong = @($results | Where-Object { $_.Exit -ne 0 -or $_.Lines -ne $alone })
+              $what = ($wrong | ForEach-Object { "exit $($_.Exit) lines $($_.Lines)" }) -join '; '
+              '{0} together, round {1}: {2,6:n2} s, wrong answers {3} {4}' -f $together, $round, $watch.Elapsed.TotalSeconds, $wrong.Count, $what
+            }
+          }
+          exit 0
