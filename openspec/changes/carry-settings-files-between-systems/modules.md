@@ -143,6 +143,7 @@ them after that run.
 | google-antigravity | `GEMINI.md`, `AGENTS.md`, both also in `config`, and `rules`, `agents`, `skills` of `config` | `~/.gemini` | source: the documentation. A run cannot show the reading, because an agent starts only with an account | `mcp_config.json`, `hooks.json` and `plugins` can hold a key. The lists that name more folders hold paths. A script of a skill loses its right to execute, so an agent has to start it with its program |
 | handbrake | `presets.json` | `config/ghb` | read: all | `settings.json` belongs to the program for Windows |
 | helix | `config.toml`, `languages.toml`, `themes` | `config/helix` | read: all | |
+| hexchat | `colors.conf`, `pevents.conf` | `config/hexchat` | read in the source, no run yet | The options, the networks and the command lists: they can hold a login or a command |
 | heidisql | `*.sql` of `Snippets` | `~/.config/heidisql` | source: 12.22 lists and reads the `*.sql` files of this folder | The sessions with their passwords are never saved |
 | inkscape | `keys`, `templates` | `config/inkscape` | read: `keys` and the template `default.svg`. offered: the other templates | |
 | k9s | `aliases.yaml`, `hotkeys.yaml`, `views.yaml`, `skins` | `config/k9s` | read: all | `config.yaml` names a folder of the computer. `plugins.yaml`: see below |
@@ -261,4 +262,4 @@ The rows that name a file or a folder are about a part of a planned module, so t
 
 Some modules save files on Windows and name no package for Linux, so the app itself
 does not come over. The package comes first, then the question of its files. Examples
-are aseprite, claws-mail, hexchat, lmms, renoise, tabby, wezterm and windsurf.
+are aseprite, claws-mail, lmms, renoise, tabby, wezterm and windsurf.

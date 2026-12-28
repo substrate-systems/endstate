@@ -134,6 +134,50 @@ func TestAFlathubAppThatIsNotHereHasADescription(t *testing.T) {
 	}
 }
 
+func TestLocalDescriptionsSkipPlaceholders(t *testing.T) {
+	describedCatalogue(t)
+	host, desktop, flatpak, list := hostOSFn, desktopCommentFn, flatpakCommentFn, flatpakSummariesFn
+	t.Cleanup(func() {
+		hostOSFn, desktopCommentFn, flatpakCommentFn, flatpakSummariesFn = host, desktop, flatpak, list
+	})
+	chocolateySummaryFn = func() func(string) string { return func(string) string { return "  N/A. " } }
+	desktopCommentFn = func(string) string { return "  ExAmPlE — SKETCH! " }
+	flatpakCommentFn = func(string) string { return "T.B.D." }
+	flatpakSummariesFn = func() map[string]string {
+		return map[string]string{
+			"org.example.Journal":     "Keeps a journal",
+			"org.example.Tools.Paint": "Tools - Paint.",
+			"org.example.Scratch":     "None",
+			"org.example.Pad":         "Notes",
+		}
+	}
+	words := newDescriber(nil)
+	for _, row := range []struct {
+		goos, source, ref, name, want string
+		installed                     bool
+	}{
+		{"windows", "chocolatey", "example-notes", "Example Notes", "Takes notes", true},
+		{"linux", "dpkg", "example-drawing", "Example Sketch", "", true},
+		{"linux", "flatpak", "org.example.Journal", "Example Journal", "Keeps a journal", true},
+		{"linux", "flatpak", "org.example.Tools.Paint", "Example Notes", "Takes notes", false},
+		{"linux", "flatpak", "org.example.Scratch", "Example Scratch", "", false},
+		{"linux", "flatpak", "org.example.Pad", "Example Pad", "Notes", false},
+	} {
+		hostOSFn = func() string { return row.goos }
+		captureGOOSFn = hostOSFn
+		app := capturedApp{Installed: row.installed, SeenSource: row.source, Name: row.name, seenRef: row.ref}
+		var about modules.About
+		words.describe(&about, appOfRow(row.goos, row.source, row.ref, row.name), saysHere(app))
+		by := ""
+		if row.want != "" {
+			by = modules.ByPackage
+		}
+		if about.Description != row.want || about.DescriptionBy != by {
+			t.Errorf("%s %s: description = %q (%q), want %q (%q)", row.source, row.ref, about.Description, about.DescriptionBy, row.want, by)
+		}
+	}
+}
+
 func BenchmarkDescriptions(b *testing.B) {
 	was := resolveRepoRootFn
 	defer func() { resolveRepoRootFn = was }()

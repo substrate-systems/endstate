@@ -57,7 +57,7 @@ The other apps:
 
 > AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, FreeFileSync, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Insomnia, Internet Download Manager, iTunes, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Scoop, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
 
-For digiKam, Joplin, Kdenlive, KeePassXC, OBS Studio, Strawberry, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
+For digiKam, Heroic Games Launcher, Joplin, Kdenlive, KeePassXC, OBS Studio, Strawberry, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
 It never holds the bookmarks, the passwords or the extensions of a browser.
 
 ## From Windows to Linux
@@ -91,6 +91,7 @@ A save from Windows brings the settings files of these apps to Linux:
 | HandBrake | The presets |
 | HeidiSQL | The SQL snippets |
 | Helix | The options, the languages and the themes |
+| HexChat | The colours and the texts of the events |
 | Inkscape | The keyboard shortcuts and the templates |
 | Joplin | The keyboard shortcuts, the two style sheets and the plugins |
 | k9s | The aliases, the hotkeys, the views and the skins |
@@ -125,7 +126,7 @@ A save from Windows brings the settings files of these apps to Linux:
 | Zellij | The options, the layouts and the themes |
 | Zettlr | The style sheet and the dictionaries |
 
-The files go only to an app that is there after the installs. Close darktable, Emacs, Krita and Mixxx before you restore, because they write their files again when they end.
+The files go only to an app that is there after the installs. Close darktable, Emacs, HexChat, Krita and Mixxx before you restore, because they write their files again when they end.
 In CopyQ, Dolphin, Gajim, k9s, Lapce, SMPlayer and Typora, choose the theme or the skin again, and in Mixxx the controller mapping, because the options stay behind. In Zed, choose it again when it comes from an extension or from your own folder `themes`, or when you use one theme for light and one for dark.
 If Dolphin has files in `Documents\Dolphin Emulator` and in `%APPDATA%\Dolphin Emulator`, the older folder in `Documents` goes first for each kind of file. A kind that only the other folder has comes too, although Dolphin did not use it.
 The files of LibreOffice wait for its first start, because that start writes presets over some of them. Start LibreOffice once, close it and apply again. The answer says so. The same holds for DBeaver when it still has to take over the data of an older version.

@@ -83,11 +83,24 @@ type hostPlacement struct {
 
 // appHere is an app without a package that the uninstall list of this computer has.
 type appHere struct {
-	id, name, version string
-	entry             *arp.Entry
+	id, name, version, expected string
+	entry                       *arp.Entry
 }
 
 const messageHere = "It is on this computer already"
+
+func (app appHere) verifyItem() VerifyItem {
+	item := VerifyItem{Type: "app", ID: app.id, Driver: catalogDriverName, Name: app.name, Status: "pass", Version: app.version}
+	if app.expected != "" && app.version == "" {
+		item.Status = driver.StatusSkipped
+		item.Reason = "version_unknown"
+		item.Expected = app.expected
+		item.Message = "Installed version is unknown"
+	} else {
+		item.reportVersionDrift(app.version, app.expected)
+	}
+	return item
+}
 
 // takeHere moves the apps that this computer has out of the skipped ones. The save knows such an app only by its
 // uninstall entry, so the same key and publisher here prove it. A row with an offer or a note says more than that.
@@ -106,11 +119,13 @@ func (p *hostPlacement) takeHere(apps []manifest.App) {
 		saved[app.ID] = app
 	}
 	p.skipped = slices.DeleteFunc(slices.Clone(p.skipped), func(r modules.AppResolution) bool {
-		entry := listedEntry(saved[r.AppID], inventory)
+		app := saved[r.AppID]
+		entry := listedEntry(app, inventory)
 		if !unknown(r) || entry == nil {
 			return false
 		}
-		p.here = append(p.here, appHere{id: r.AppID, name: r.Name, version: observeAppPresence(false, "", saved[r.AppID], inventory).Version, entry: entry})
+		p.here = append(p.here, appHere{id: r.AppID, name: r.Name, version: observeAppPresence(false, "", app, inventory).Version,
+			expected: strings.TrimSpace(app.Version), entry: entry})
 		return true
 	})
 }
@@ -201,8 +216,8 @@ func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 }
 
 // markAppsHere notes which apps with a package of their module this computer has. A folder is no
-// answer: a restore of the same save writes there. So it asks the uninstall list, and for an app
-// with only settings also the package manager.
+// answer: a restore of the same save writes there. The uninstall list or the package manager
+// can prove the app is here, even when the latter knows it by another package of the module.
 func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	if !slices.ContainsFunc(mf.Apps, func(app manifest.App) bool { return app.OwnPackage != "" }) {
 		return
@@ -223,8 +238,26 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 			seen = appPresence{Present: true, Version: inventory[at].DisplayVersion}
 		}
 		app.Installed, app.InstalledVersion = seen.Present, seen.Version
-		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && app.StandsFor != "" && p != nil && p.Install != nil {
-			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: p.Install.Ref}})
+		if seen.Present {
+			continue
+		}
+		p := catalog[module].PlatformFor(modules.PlatformWindows)
+		if p == nil || p.Install == nil {
+			continue
+		}
+		manager, preferred, _ := strings.Cut(app.OwnPackage, ":")
+		refs := []string{p.Install.Ref}
+		for _, identity := range catalog[module].SourceIdentities() {
+			source, ref, _ := strings.Cut(identity, ":")
+			if source == manager && ref != "" && !strings.EqualFold(ref, preferred) {
+				refs = append(refs, ref)
+			}
+		}
+		if app.StandsFor == "" && len(refs) == 1 {
+			continue // the normal install lane will check the only package
+		}
+		for _, ref := range refs {
+			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: ref}})
 		}
 	}
 	lanes, routed, err := resolvePackageDriverLanes(asked)
@@ -235,7 +268,9 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	for _, route := range routed {
 		if there := found[route.laneKey].results[route.ref]; there.Installed && there.Err == nil {
 			at, _ := strconv.Atoi(route.app.ID)
-			mf.Apps[at].Installed, mf.Apps[at].InstalledVersion = true, there.Version
+			if app := &mf.Apps[at]; !app.Installed {
+				app.Installed, app.InstalledVersion = true, there.Version
+			}
 		}
 	}
 }
@@ -424,11 +459,18 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 		emitter.AddPhasePresent(phase, len(p.here))
 	}
 	for _, app := range p.here {
-		reason := driver.ReasonAlreadyInstalled
+		status, reason, message := driver.StatusPresent, driver.ReasonAlreadyInstalled, messageHere
 		if phase == "verify" {
-			reason = "" // as for each app that verify finds
+			item := app.verifyItem()
+			reason = item.Reason
+			switch item.Status {
+			case "fail":
+				status, message = driver.StatusFailed, item.Message
+			case driver.StatusSkipped:
+				status, message = driver.StatusSkipped, item.Message
+			}
 		}
-		emitter.EmitItem(app.id, catalogDriverName, driver.StatusPresent, reason, messageHere, app.name)
+		emitter.EmitItem(app.id, catalogDriverName, status, reason, message, app.name)
 	}
 	for _, r := range p.skipped {
 		if phase == "verify" && missingNative(r) {
@@ -542,19 +584,13 @@ func (p *hostPlacement) decorate(result interface{}) {
 			r.Results[i].Mapping = mapping(r.Results[i].ID)
 		}
 		for _, app := range p.here {
-			r.Summary.Total++
-			r.Summary.Pass++
-			r.Results = append(r.Results, VerifyItem{Type: "app", ID: app.id, Driver: catalogDriverName, Name: app.name, Status: "pass", Version: app.version})
+			r.Results = append(r.Results, app.verifyItem())
 		}
 		for _, s := range p.skipped {
-			r.Summary.Total++
 			if missingNative(s) {
 				r.Results = append(r.Results, VerifyItem{Type: "app", ID: s.AppID, Mapping: s.Mapping(), Driver: modules.NativeDriver, Name: s.Name, Ref: s.Native.Package, Status: "fail", Reason: "missing", Message: "The native package is not installed."})
-				r.Summary.Fail++
-
 				continue
 			}
-			r.Summary.Skipped++
 			r.Results = append(r.Results, VerifyItem{
 				Type: "app", ID: s.AppID, Mapping: s.Mapping(), Driver: catalogDriverName, Name: s.Name,
 				Status: driver.StatusSkipped, Reason: s.Reason, Message: p.skipMessage(s),

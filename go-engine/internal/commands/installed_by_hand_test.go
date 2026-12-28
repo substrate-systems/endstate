@@ -373,6 +373,68 @@ func TestLeftOverSettingsAreAnOffer(t *testing.T) {
 	}
 }
 
+func TestModulePackageUsesInstalledEdition(t *testing.T) {
+	const stable, longTerm = "Example.Notes", "Example.Notes.LongTerm"
+	const id = "example-notes"
+	const moduleID = "apps." + id
+	catalog := map[string]*modules.Module{
+		moduleID: {
+			ID: moduleID, DisplayName: "Example Notes",
+			Matches: modules.MatchCriteria{
+				Winget: []string{stable, longTerm}, PathExists: []string{"example-notes.ini"},
+			},
+			Platforms: map[string]modules.PlatformVariant{
+				"windows": {Class: modules.ClassExact, Install: &modules.PlatformInstall{Driver: "winget", Ref: stable}},
+			},
+		},
+	}
+	for name, saved := range map[string]manifest.Manifest{
+		"settings": {Version: 1, ConfigModules: []string{moduleID}},
+		"uninstall entry": {Version: 1, Apps: []manifest.App{{
+			ID: id, DisplayName: "Example Notes", Fingerprint: &manifest.InstallFingerprint{Key: "example-notes", Publisher: "Example"},
+		}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			onEmptyComputer(t, catalog, func(pc *emptyComputer) {
+				path := pc.write("saved.jsonc", saved)
+				var choices string
+				if len(saved.ConfigModules) != 0 {
+					choices = pc.write("choices.json", map[string]any{"version": 1, "target": "windows", "apps": map[string]any{
+						"winget:" + stable: map[string]any{"alternative": id},
+					}})
+				}
+				pc.winget.installed[longTerm] = true
+				if row := one(t, pc.plan(PlanFlags{Manifest: path}), id); row.Status != driver.StatusPresent || row.Ref != stable {
+					t.Errorf("plan with long-term edition: %+v", row)
+				}
+				if row := one(t, pc.verify(VerifyFlags{Manifest: path}), id); row.Status != "pass" {
+					t.Errorf("verify with long-term edition: %+v", row)
+				}
+				row := one(t, pc.apply(ApplyFlags{Manifest: path, Choices: choices}), id)
+				if row.Status != driver.StatusPresent || len(pc.installs()) != 0 {
+					t.Errorf("apply with long-term edition: %+v, installs %v", row, pc.installs())
+				}
+
+				clear(pc.winget.installed)
+				pc.winget.installCalls = nil
+				row = one(t, pc.plan(PlanFlags{Manifest: path}), id)
+				if choices != "" {
+					if row.Status != driver.StatusSkipped || row.Mapping == nil || len(row.Mapping.Suggestions) != 1 ||
+						row.Mapping.Suggestions[0].Install == nil || row.Mapping.Suggestions[0].Install.Ref != stable {
+						t.Fatalf("plan on an empty computer: %+v", row)
+					}
+				} else if row.Status != "to_install" || row.Ref != stable {
+					t.Errorf("plan on an empty computer: %+v", row)
+				}
+				row = one(t, pc.apply(ApplyFlags{Manifest: path, Choices: choices}), id)
+				if row.Status != driver.StatusInstalled || !slices.Equal(pc.installs(), []string{"winget:" + stable}) {
+					t.Errorf("apply on an empty computer: %+v, installs %v", row, pc.installs())
+				}
+			})
+		})
+	}
+}
+
 // The package depends on the row alone, not on the settings of other apps beside it.
 func TestAnUninstallEntryIsEnoughForThePackage(t *testing.T) {
 	catalog := readableCatalog(t)

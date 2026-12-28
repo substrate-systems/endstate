@@ -1,0 +1,17 @@
+# Heroic 2.22.4 configStore and the settings shown in its UI.
+# https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/blob/v2.22.4/src/frontend/helpers/electronStores.ts#L112-L114
+# https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/blob/v2.22.4/src/frontend/state/GlobalState.tsx#L287-L339
+# https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/blob/v2.22.4/src/frontend/screens/Accessibility/index.tsx#L116-L128
+# https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/blob/v2.22.4/src/frontend/components/UI/LanguageSelector/index.tsx#L21-L65
+# https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/blob/v2.22.4/src/frontend/components/UI/ThemeSelector/index.tsx#L10-L25
+# https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/wiki/Troubleshooting#config-files
+
+windows jsonc AppData/Roaming/heroic/store/config.json
+linux jsonc .var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json
+  allTilesInColor: boolean: allTilesInColor
+  disableAnimations: boolean: disableAnimations
+  disableDialogBackdropClose: boolean: disableDialogBackdropClose
+  language: choice ar|az|be|bg|bs|ca|cs|de|el|en|es|et|eu|fa|fi|fr|ga|gl|he|hu|hr|ja|ko|id|it|lt|ml|nb_NO|nl|pl|pt|pt_BR|ro|ru|sk|sr|sv|ta|tr|uk|vi|zh_Hans|zh_Hant: language
+  theme: choice midnightMirage|cyberSpaceOasis|cyberSpaceOasisAlt|high-contrast|old-school|dracula|marine|marine-classic|zombie|zombie-classic|nord-light|nord-dark|gruvbox_dark|sweet: theme
+  titlesAlwaysVisible: boolean: titlesAlwaysVisible
+  zoomPercent: integer 60..200: zoomPercent

@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -570,5 +571,121 @@ func TestLibreOfficeCarriesMinutesOnlyWithinTheirBounds(t *testing.T) {
 		if carried != (change != nil) || carried == (result.Reason == "invalid_setting") {
 			t.Errorf("%s minutes: plan gives %+v", minutes, result)
 		}
+	}
+}
+
+func TestHeroicPreferences(t *testing.T) {
+	catalog := shippedCatalog(t)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	const module = "apps.heroic"
+	m := catalog[module]
+	if m == nil {
+		t.Error("Heroic module is missing")
+	} else if m.Capture.HasCaptureWork() || len(m.Restore) != 0 {
+		t.Error("Heroic's stores contain local and private data")
+	} else if !m.PortableSettingsRequireAppClosed ||
+		!slices.Contains(m.ProcessNames("windows"), "Heroic.exe") ||
+		!slices.Contains(m.ProcessNames("linux"), "heroic") {
+		t.Error("Heroic must be closed before its store is edited")
+	}
+
+	type installation struct {
+		os, driver, ref, file string
+		copy                  manifest.InstalledCopy
+	}
+	windows := installation{os: "windows", driver: "winget", ref: "HeroicGamesLauncher.HeroicGamesLauncher", file: "AppData/Roaming/heroic/store/config.json"}
+	flatpak := installation{os: "linux", driver: "flatpak", ref: "com.heroicgameslauncher.hgl", file: ".var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json"}
+	native := flatpak
+	native.file = ".config/heroic/store/config.json"
+	native.copy.Package = "pacman:heroic-games-launcher-bin"
+	apps := func(i installation) []manifest.App {
+		return []manifest.App{{ID: "app", Installed: true, Driver: i.driver, Refs: map[string]string{i.os: i.ref}, Copy: i.copy}}
+	}
+
+	const source = `{
+  "language": "pt_BR",
+  "theme": "nord-dark",
+  "zoomPercent": 120,
+  "allTilesInColor": true,
+  "titlesAlwaysVisible": false,
+  "disableAnimations": true,
+  "disableDialogBackdropClose": false,
+  "settings": {"defaultInstallPath": "C:/source-only", "steamGridDbApiKey": "source-only"},
+  "userInfo": {"token": "source-only"},
+  "games": {"recent": ["source-only"]},
+  "window-props": {"width": 900}
+}`
+	const destination = `{
+  "theme": "marine",
+  "settings": {"defaultInstallPath": "/destination-only"},
+  "userInfo": {"token": "destination-only"},
+  "window-props": {"width": 600}
+}`
+	want := map[string]string{
+		"language": `"pt_BR"`, "theme": `"nord-dark"`, "zoomPercent": "120",
+		"allTilesInColor": "true", "titlesAlwaysVisible": "false",
+		"disableAnimations": "true", "disableDialogBackdropClose": "false",
+	}
+
+	for name, route := range map[string][2]installation{
+		"Windows to Flatpak":      {windows, flatpak},
+		"Flatpak to Windows":      {flatpak, windows},
+		"Windows to native Linux": {windows, native},
+		"native Linux to Windows": {native, windows},
+	} {
+		t.Run(name, func(t *testing.T) {
+			from, to := route[0], route[1]
+			sourceHome, destHome := t.TempDir(), t.TempDir()
+			putSettings(t, sourceHome, from.file, source)
+			putSettings(t, destHome, to.file, destination)
+			values, issues := catalog.Capture(sourceHome, from.os, apps(from), nil)
+			captured := make(map[string]string)
+			for _, value := range values {
+				captured[value.ID] = string(value.Value)
+			}
+			if len(issues) != 0 || len(values) != len(want) || !maps.Equal(captured, want) {
+				t.Fatalf("captured %+v, issues %+v", values, issues)
+			}
+
+			var changes []Change
+			for _, obs := range catalog.InspectAll(destHome, to.os, apps(to), values) {
+				if obs.Change == nil {
+					t.Fatalf("no change for %+v", obs.Result)
+				}
+				if err := catalog.Execute(destHome, to.os, *obs.Change, false, false); err != nil {
+					t.Fatal(err)
+				}
+				changes = append(changes, *obs.Change)
+			}
+
+			file := filepath.Join(destHome, filepath.FromSlash(to.file))
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got, expected map[string]any
+			if err := json.Unmarshal([]byte(destination), &expected); err != nil {
+				t.Fatal(err)
+			}
+			for key, raw := range want {
+				var value any
+				if err := json.Unmarshal([]byte(raw), &value); err != nil {
+					t.Fatal(err)
+				}
+				expected[key] = value
+			}
+			if err := json.Unmarshal(data, &got); err != nil || !reflect.DeepEqual(got, expected) {
+				t.Fatalf("wrote %s (%v), want %v", data, err, expected)
+			}
+
+			for i := len(changes) - 1; i >= 0; i-- {
+				if err := catalog.Execute(destHome, to.os, changes[i], true, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if data, err := os.ReadFile(file); err != nil || string(data) != destination {
+				t.Fatalf("undo left %s (%v)", data, err)
+			}
+		})
 	}
 }

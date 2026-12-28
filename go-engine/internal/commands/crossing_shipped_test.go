@@ -54,6 +54,7 @@ var shippedCrossings = []struct{ app, names, windows, linux string }{
 	{"google-antigravity", "config-GEMINI.md", `%USERPROFILE%\.gemini\config\GEMINI.md`, ".gemini/config/GEMINI.md"},
 	{"google-antigravity", "config-AGENTS.md", `%USERPROFILE%\.gemini\config\AGENTS.md`, ".gemini/config/AGENTS.md"},
 	{"handbrake", "presets.json", `%APPDATA%\HandBrake\`, ".var/app/fr.handbrake.ghb/config/ghb/"},
+	{"hexchat", "colors.conf pevents.conf", `%APPDATA%\HexChat\`, ".var/app/io.github.Hexchat/config/hexchat/"},
 	{"heidisql", "Snippets/", `%USERPROFILE%\Documents\HeidiSQL\Snippets`, "settings/heidisql/Snippets"},
 	{"helix", "config.toml languages.toml themes/", `%APPDATA%\helix\`, "settings/helix/"},
 	{"inkscape", "keys/ templates/", `%APPDATA%\inkscape\`, ".var/app/org.inkscape.Inkscape/config/inkscape/"},
@@ -185,6 +186,9 @@ func linuxWithPackages(t *testing.T, catalog map[string]*modules.Module, osRelea
 	flatpaks, packages, present := map[string]bool{}, map[string]bool{}, []string{}
 	for _, app := range apps {
 		linux := catalog["apps."+app].Platforms[modules.PlatformLinux]
+		if linux.Install == nil {
+			t.Fatalf("%s has no Linux install", app)
+		}
 		if linux.Install.Driver == "flatpak" {
 			flatpaks[linux.Install.Ref] = true
 		} else if linux.Install.Driver == "packagekit" {
@@ -446,6 +450,35 @@ func TestMpvCrossingUsesTheInstalledDistributionCopy(t *testing.T) {
 	}
 }
 
+func TestHexChatCrossingUsesTheInstalledDistributionCopy(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if catalog["apps.hexchat"].Platforms[modules.PlatformLinux].Install == nil {
+		t.Fatal("HexChat has no Linux install")
+	}
+	home := linuxWith(t, catalog)
+	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{}, nil }, fakeHostPackages{
+		manager: distro.APT, installed: map[string]bool{"hexchat": true},
+	})
+	source := map[string]string{
+		`%APPDATA%\HexChat\colors.conf`:  "color_0 = 1122 3344 5566\n",
+		`%APPDATA%\HexChat\pevents.conf`: "event_name=Channel Message\nevent_text=$1: $2\n\n",
+	}
+	save, choices := shippedWindowsSave(t, catalog, []string{"hexchat"}, source)
+	if _, failure := RunApply(ApplyFlags{Manifest: save, Choices: choices, EnableRestore: true}); failure != nil {
+		t.Fatalf("apply: %+v", failure)
+	}
+	want := map[string]string{
+		"settings/hexchat/colors.conf":  source[`%APPDATA%\HexChat\colors.conf`],
+		"settings/hexchat/pevents.conf": source[`%APPDATA%\HexChat\pevents.conf`],
+	}
+	if got := readTree(t, home); !maps.Equal(got, want) {
+		t.Fatalf("distribution settings: %v, want %v", got, want)
+	}
+}
+
 // A save that was made on Linux has the Linux places. It restores as before.
 func TestASaveFromLinuxKeepsTheFilesOfVSCode(t *testing.T) {
 	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
@@ -490,6 +523,8 @@ var ownFiles = []struct {
 		"History/1ff09767/entries.json globalStorage/conversation-search.db globalStorage/state.vscdb globalStorage/state.vscdb-wal globalStorage/storage.json workspaceStorage/empty-window/state.vscdb"},
 	{"darktable", "darktable/", "~/.var/app/org.darktable.Darktable/config/", `%LOCALAPPDATA%\`, "shortcutsrc", "data.db library.db shortcutsrc.defaults"},
 	{"gajim", "gajim/", "~/.var/app/org.gajim.Gajim/config/", `%APPDATA%\`, "", "settings.sqlite"},
+	{"hexchat", "hexchat/", "~/.var/app/io.github.Hexchat/config/", `%APPDATA%\HexChat\`, "colors.conf pevents.conf",
+		"hexchat.conf servlist.conf commands.conf keybindings.conf popup.conf replace.conf usermenu.conf ctcpreply.conf dlbutton.conf buttons.conf ignore.conf sounds/one.ogg addons/one.conf certs/one.pem logs/one.log scrollback/one.txt downloads/one.txt cache/one.txt"},
 	{"joplin", ".config/joplin-desktop/", "~/", `%USERPROFILE%\`, "",
 		"cache/7zip/7za database.sqlite internal/Cookies internal/Preferences ipc_secret_key.txt log.txt resources/8d553b591a64428eb8b6b1ed041a397a.png settings.json spell-checker-migration-done tmp/plugin_io.github.jackgruber.backup.js window-state-prod.json"},
 	{"k9s", "k9s/", "${xdg.config}/", `%LOCALAPPDATA%\`, "aliases.yaml", ""},

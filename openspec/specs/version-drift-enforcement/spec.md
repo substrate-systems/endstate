@@ -1,7 +1,7 @@
 # version-drift-enforcement Specification
 
 ## Purpose
-Makes declared package versions enforceable. `verify` reports drift when an installed version differs from the declared one, and an opt-in apply mode reinstalls the declared version, on per-package backends that can install a specific version.
+Makes declared versions checkable for version-capable packages and Windows programs identified in the uninstall list. An opt-in apply mode reinstalls the declared version on backends that can install it.
 
 ## Requirements
 ### Requirement: Verify reports version drift for declared versions
@@ -66,7 +66,7 @@ already-installed package's version.
 - **THEN** the engine SHALL leave the installed package unchanged
 
 ### Requirement: Drift detection and convergence are scoped to the backend with per-package versions
-Version drift detection and convergence SHALL apply only to per-package backends that implement specific-version installation (the Winget and Chocolatey drivers). A whole-set realizer that pins exact versions through its own reference (the Nix realizer) SHALL ignore declared per-package versions for drift, and this SHALL NOT be an error. A per-package driver without version-selection support SHALL retain its existing advisory behavior.
+For managed packages, version drift detection and convergence SHALL apply only to per-package backends that implement specific-version installation (the Winget and Chocolatey drivers). A whole-set realizer that pins exact versions through its own reference (the Nix realizer) SHALL ignore declared per-package versions for drift, and this SHALL NOT be an error. A per-package driver without version-selection support SHALL retain its existing advisory behavior.
 
 #### Scenario: Winget and Chocolatey enforce per-package version drift
 - **WHEN** `verify` or confirmed repin runs for a versioned app routed to Winget or Chocolatey
