@@ -54,8 +54,10 @@ jobs:
 
       - name: Build endstate.exe
         shell: pwsh
+        env:
+          TAG: ${{ github.event.inputs.tag_name || github.event.release.tag_name }}
         run: |
-          $tag = "${{ github.event.inputs.tag_name || github.event.release.tag_name }}"
+          $tag = $env:TAG
           $version = $tag.TrimStart('v')
           $schemaVersion = (Get-Content SCHEMA_VERSION -Raw).Trim()
           Set-Location go-engine
@@ -96,8 +98,9 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag_name || github.event.release.tag_name }}
         run: |
-          $tag = "${{ github.event.inputs.tag_name || github.event.release.tag_name }}"
+          $tag = $env:TAG
           $release = gh release view "$tag" --json assets | ConvertFrom-Json
           $names = $release.assets | ForEach-Object { $_.name }
           $missing = @()
