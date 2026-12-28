@@ -195,8 +195,9 @@ func TestOneListOfBothSourcesHidesNoApp(t *testing.T) {
 		cut            bool // that cuts an ID in its table
 		calls          string
 	}{
-		"no app from the Store": {both: []string{list("winget", notes, paint)}, winget: []string{notes, paint}, calls: "both"},
-		"an older Winget":       {both: []string{list("winget", notes, paint)}, winget: []string{notes, paint}, older: true, calls: "both"},
+		"no app from the Store":                       {both: []string{list("winget", notes, paint)}, winget: []string{notes, paint}, calls: "both, msstore"},
+		"an older Winget":                             {both: []string{list("winget", notes, paint)}, winget: []string{notes, paint}, older: true, calls: "both, msstore"},
+		"the Store is searched only when it is named": {both: []string{list("winget", notes)}, winget: []string{notes}, store: []string{player}, calls: "both, msstore"},
 		"a save has an app from the Store": {both: []string{list("winget", notes)}, winget: []string{notes}, store: []string{player},
 			savedFromStore: true, calls: "both, winget, msstore"},
 		"an app of winget is with the Store": {both: []string{list("winget", notes), list("msstore", player)}, winget: []string{notes, paint}, store: []string{player},

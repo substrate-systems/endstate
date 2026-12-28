@@ -158,8 +158,8 @@ func (e sourceWingetCaptureEnumerator) EnumerateInstalled() ([]driver.InstalledP
 }
 
 // readBothSources asks Winget once for the packages of both sources. ok says that this answer can stand for
-// one of each source. Winget searched both then, and it could read the installed apps, because it names some.
-// So a Store without an app has none, and nobody has to ask a second time.
+// one of each source: Winget searched both then, and it could read the installed apps, because it names some.
+// A Store without an app in it is asked again alone.
 func (e sourceWingetCaptureEnumerator) readBothSources(ctx context.Context) (bySource map[string][]driver.InstalledPackage, ok bool) {
 	packages, err := enumerateWingetSourceFn(e.flags.winget(ctx), "")
 	if err != nil {
@@ -188,7 +188,12 @@ func (e sourceWingetCaptureEnumerator) EnumerateInstalledWithWarnings() ([]drive
 		}
 		var sourcePackages []driver.InstalledPackage
 		var err error
-		if together {
+		if together && source == packagesource.MSStore && len(both[source]) == 0 {
+			// A person can mark the Store as a source that Winget searches only when it is named. One question
+			// is enough: Winget can read the apps now.
+			together = false
+			sourcePackages, err = enumerateWingetSourceWithRetry(ctx, e.flags.winget(ctx), source)
+		} else if together {
 			sourcePackages = both[source]
 		} else {
 			sourcePackages, err = e.readSource(ctx, source)
