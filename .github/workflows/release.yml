@@ -33,7 +33,52 @@ env:
   BACKFILL_GO_VERSION: '1.26'
 
 jobs:
+  # One line for each app of the public catalogues of Winget and Homebrew. The archives hold the list, so the
+  # engine asks no server for it. Without it they hold the short list of the repository.
+  describe-apps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      made: ${{ steps.upload.outcome == 'success' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.tag_name || github.event.release.tag_name }}
+
+      - name: Make the list from the public catalogues
+        id: make
+        run: |
+          make_list() {
+            timeout 600 git clone --quiet --depth 1 -c core.symlinks=false https://github.com/microsoft/winget-pkgs "$RUNNER_TEMP/winget-pkgs" &&
+            curl -sSfL -m 180 --retry 3 -o "$RUNNER_TEMP/formula.json" https://formulae.brew.sh/api/formula.json &&
+            curl -sSfL -m 180 --retry 3 -o "$RUNNER_TEMP/cask.json" https://formulae.brew.sh/api/cask.json &&
+            node scripts/app-descriptions.mjs --winget-pkgs "$RUNNER_TEMP/winget-pkgs" \
+              --brew-formulae "$RUNNER_TEMP/formula.json" --brew-casks "$RUNNER_TEMP/cask.json" \
+              --out "$RUNNER_TEMP/app-descriptions.json"
+          }
+          if make_list; then
+            echo "made=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No list from the public catalogues. This release has the short list of the repository."
+          fi
+
+      - name: Upload the list
+        id: upload
+        continue-on-error: true
+        if: steps.make.outputs.made == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-descriptions
+          path: ${{ runner.temp }}/app-descriptions.json
+          if-no-files-found: error
+
   publish-artifacts:
+    needs: describe-apps
+    if: ${{ !cancelled() }} # also without the list
     runs-on: windows-latest
     permissions:
       contents: write
@@ -65,6 +110,26 @@ jobs:
             -ldflags "-X github.com/Artexis10/endstate/go-engine/internal/config.version=$version -X github.com/Artexis10/endstate/go-engine/internal/config.schemaVersion=$schemaVersion" `
             -o ../endstate.exe `
             ./cmd/endstate
+
+      - name: Take the list of descriptions
+        if: needs.describe-apps.outputs.made == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-descriptions
+          path: ${{ runner.temp }}/app-descriptions
+
+      # Only a whole list takes the place of the short one of the repository.
+      - name: Put the list into the catalogue
+        shell: bash
+        run: |
+          list="$RUNNER_TEMP/app-descriptions/app-descriptions.json"
+          if [ -f "$list" ] && node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' "$list"; then
+            cp "$list" catalog/app-descriptions.json
+            echo "$(grep -c '^    "' catalog/app-descriptions.json) apps have a description"
+          else
+            echo "::warning::This archive has the short list of descriptions of the repository."
+          fi
 
       - name: Build Windows catalogue archive
         shell: pwsh
@@ -116,6 +181,8 @@ jobs:
           Write-Host "Verified Windows executable, distribution and checksums for $tag"
 
   publish-unix-artifacts:
+    needs: describe-apps
+    if: ${{ !cancelled() }} # also without the list
     runs-on: ${{ matrix.goos == 'linux' && matrix.goarch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     permissions:
       contents: write
@@ -163,6 +230,26 @@ jobs:
         run: |
           artifact="endstate-${GOOS}-${GOARCH}"
           sha256sum "$artifact" | cut -d ' ' -f 1 | tr -d '\n' > "$artifact.sha256"
+
+      - name: Take the list of descriptions
+        if: needs.describe-apps.outputs.made == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-descriptions
+          path: ${{ runner.temp }}/app-descriptions
+
+      # Only a whole list takes the place of the short one of the repository.
+      - name: Put the list into the catalogue
+        shell: bash
+        run: |
+          list="$RUNNER_TEMP/app-descriptions/app-descriptions.json"
+          if [ -f "$list" ] && node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' "$list"; then
+            cp "$list" catalog/app-descriptions.json
+            echo "$(grep -c '^    "' catalog/app-descriptions.json) apps have a description"
+          else
+            echo "::warning::This archive has the short list of descriptions of the repository."
+          fi
 
       - name: Package Unix distribution
         env:
