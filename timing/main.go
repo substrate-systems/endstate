@@ -42,7 +42,7 @@ func main() {
 	name := strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe")
 	if name != "timing" {
 		at := since()
-		cmd := exec.Command(os.Getenv("REAL_"+strings.ToUpper(name)), os.Args[1:]...)
+		cmd := exec.Command(os.Getenv("REAL_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))), os.Args[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		err := cmd.Run()
 		write(fmt.Sprintf("%7.2f  %5.2f s  exit %d  %s %s", at, since()-at, code(err), name, strings.Join(os.Args[1:], " ")))
