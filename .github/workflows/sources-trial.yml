@@ -1,0 +1,31 @@
+name: Trial of the Winget sources
+on:
+  push:
+    branches: [test/winget-sources]
+jobs:
+  sources:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .github/go-release-version
+          cache-dependency-path: go-engine/go.sum
+      - name: What Winget prints, and what the engine makes of it
+        shell: pwsh
+        run: |
+          winget --version
+          winget source export --disable-interactivity
+          Measure-Command { winget source export --disable-interactivity } | Select-Object TotalMilliseconds
+          Set-Location go-engine
+          @'
+          package snapshot
+          import ("context";"testing";"time")
+          func TestRealSources(t *testing.T) {
+            s := time.Now(); own := Looking(context.Background()).AsksOnlyItsOwn(); t.Log("ONLY ITS OWN", own, time.Since(s))
+            s = time.Now(); apps, err := Within(context.Background()).Export(""); t.Log("BOTH", len(apps), err, time.Since(s))
+          }
+          '@ | Set-Content internal/snapshot/zz_real_test.go
+          go test ./internal/snapshot -run TestRealSources -v
+          winget source add --name corp --arg https://cdn.winget.microsoft.com/cache --type Microsoft.PreIndexed.Package --accept-source-agreements --disable-interactivity
+          winget source export --disable-interactivity
