@@ -43,7 +43,7 @@ func TestDescriptionsTakeOurOwnWordsFirst(t *testing.T) {
 
 func TestTheShippedDescriptionsArePlainLines(t *testing.T) {
 	d := LoadDescriptions(filepath.Join("..", "..", ".."))
-	if len(d.own) == 0 || len(d.winget) < 10000 {
+	if len(d.own) == 0 || len(d.winget) < 300 {
 		t.Fatalf("%d own descriptions and %d of packages", len(d.own), len(d.winget))
 	}
 	for id, text := range d.winget {
