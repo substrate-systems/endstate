@@ -100,6 +100,9 @@ func (p *hostPlacement) takeHere(apps []manifest.App) {
 	}
 	inventory, saved := readARPInventoryFn(), map[string]manifest.App{}
 	for _, app := range apps {
+		if _, twice := saved[app.ID]; twice {
+			app = manifest.App{} // a row names its app only by the ID, so nobody knows which of the two it is
+		}
 		saved[app.ID] = app
 	}
 	p.skipped = slices.DeleteFunc(slices.Clone(p.skipped), func(r modules.AppResolution) bool {

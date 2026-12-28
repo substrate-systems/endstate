@@ -12,6 +12,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 // phaseEnd is the summary event of a phase, and what the item events of that phase add up to.
@@ -182,4 +183,23 @@ func TestAProgramHereKeepsTheNoteOfItsRow(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Two apps with one ID come from a file that a person wrote. Neither says for the other that it is here.
+func TestTwoAppsWithOneIDDoNotSpeakForEachOther(t *testing.T) {
+	entry := listedAs("Example Studio Suite")
+	list := readARPInventoryFn
+	t.Cleanup(func() { readARPInventoryFn = list })
+	readARPInventoryFn = func() []arp.Entry { return []arp.Entry{entry} }
+	app := func(id, key string) manifest.App {
+		return manifest.App{ID: id, Fingerprint: &manifest.InstallFingerprint{Key: key, Publisher: entry.Publisher}}
+	}
+	row := func(id string) modules.AppResolution {
+		return modules.AppResolution{AppID: id, Reason: modules.ReasonNoPackageIdentity}
+	}
+	p := &hostPlacement{skipped: []modules.AppResolution{row("same"), row("same"), row("alone")}}
+	p.takeHere([]manifest.App{app("same", "gone"), app("same", entry.Key), app("alone", entry.Key)})
+	if len(p.here) != 1 || p.here[0].id != "alone" || len(p.skipped) != 2 {
+		t.Errorf("here %+v, skipped %+v", p.here, p.skipped)
+	}
 }
