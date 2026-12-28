@@ -52,6 +52,7 @@ func nameOwners(result *CaptureResult, saved []capturedApp, settings []manifest.
 	for i, app := range buildModuleMatchApps(saved) {
 		row := &result.AppsIncluded[i]
 		row.ExcludeID, row.ModuleIDs = excludeEscapes.Replace(exactName(saved[i])), []string{}
+		row.Kind = kindOfApp(saved[i])
 		row.Names = append([]string{}, names[saved[i].detectedID]...)
 		for id := range users.of(app) {
 			if delete(alone, id); spoken[id] {

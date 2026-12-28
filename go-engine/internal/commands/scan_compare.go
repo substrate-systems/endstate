@@ -29,6 +29,7 @@ type ScanApp struct {
 	Maker   string `json:"maker,omitempty"`
 	Version string `json:"version,omitempty"` // on this computer
 	Icon    string `json:"icon,omitempty"`    // a small PNG as a data address
+	modules.About
 	// Installed says whether this computer has the app. It is absent when the engine cannot say.
 	Installed *bool `json:"installed,omitempty"`
 	// NeededByEndstate is a package manager that Endstate works with.

@@ -102,7 +102,9 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 		apps[i].hideLogins()
 	}
 	for i := range apps {
+		apps[i].Kind = kindOf(apps[i].Source, apps[i].Ref, apps[i].Name, nil)
 		if apps[i].app != nil {
+			apps[i].Kind = cmp.Or(apps[i].Kind, kindOfApp(*apps[i].app))
 			look := looks.read(*apps[i].app)
 			apps[i].Maker, apps[i].Icon = looks.takeMaker(look.Maker), iconAddress(look.Icon) // read counted the icon
 		}

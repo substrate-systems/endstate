@@ -23,6 +23,7 @@ type AppLook struct {
 	Version string `json:"version,omitempty"`
 	Maker   string `json:"maker,omitempty"`
 	Icon    string `json:"icon,omitempty"` // a small PNG as a data address
+	modules.About
 }
 
 // Seams for tests, so that they read no icon of this computer.
@@ -263,6 +264,7 @@ func (p *PlanResult) showLooks(flags PlanFlags) {
 			look.Icon = offered
 		}
 		p.Actions[i].Maker, p.Actions[i].Icon = answer.show(look)
+		p.Actions[i].Kind = kindOf(row.Driver, row.Ref, row.DisplayName, nil)
 	}
 }
 
@@ -287,6 +289,7 @@ func (r *ApplyResult) showLooks(flags ApplyFlags) {
 			look.Icon = offered
 		}
 		r.Actions[i].Maker, r.Actions[i].Icon = answer.show(look)
+		r.Actions[i].Kind = kindOf(row.Driver, derefRef(row.Ref), row.Name, nil)
 	}
 }
 

@@ -490,15 +490,16 @@ type ApplySummary struct {
 
 // ApplyAction records the planned or executed action for a single app entry.
 type ApplyAction struct {
-	AddedOnFailure bool                `json:"addedOnFailure,omitempty"`
-	ID             string              `json:"id"`
-	Ref            *string             `json:"ref"`
-	Driver         string              `json:"driver"`
-	Source         string              `json:"source,omitempty"`
-	OtherSource    string              `json:"otherSource,omitempty"` // the source when it is not the standard one of the driver
-	Name           string              `json:"name,omitempty"`
-	Maker          string              `json:"maker,omitempty"` // from the save, as Icon, and only in a preview
-	Icon           string              `json:"icon,omitempty"`  // a small PNG as a data address
+	AddedOnFailure bool    `json:"addedOnFailure,omitempty"`
+	ID             string  `json:"id"`
+	Ref            *string `json:"ref"`
+	Driver         string  `json:"driver"`
+	Source         string  `json:"source,omitempty"`
+	OtherSource    string  `json:"otherSource,omitempty"` // the source when it is not the standard one of the driver
+	Name           string  `json:"name,omitempty"`
+	Maker          string  `json:"maker,omitempty"` // from the save, as Icon, and only in a preview
+	Icon           string  `json:"icon,omitempty"`  // a small PNG as a data address
+	modules.About
 	Status         string              `json:"status"`
 	Reason         string              `json:"reason,omitempty"`
 	Message        string              `json:"message,omitempty"`

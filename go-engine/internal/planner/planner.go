@@ -38,6 +38,7 @@ type PlanAction struct {
 	// does not have. Icon is a small PNG as a data address.
 	Maker string `json:"maker,omitempty"`
 	Icon  string `json:"icon,omitempty"`
+	modules.About
 	// StandsFor is manifest.App.StandsFor of the app of the row.
 	StandsFor string `json:"standsFor,omitempty"`
 	// Reason is a stable code for an app that the plan skips.

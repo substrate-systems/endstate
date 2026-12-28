@@ -13,6 +13,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - More apps have an icon: on Windows also from Windows Installer, the start menu, the folder of the program and the package of a Store app, on Linux also from desktop entries and the lists of apps on the computer. So a replacement has one before it is installed.
 - `capture` works on a Mac that has Homebrew and no Nix, and writes no empty save when Homebrew has nothing either.
 - The questions to Homebrew that only read run side by side.
+- A row says when it is a tool, a library, a runtime or a driver and no app that a person opens.
 
 ## Out of scope
 
@@ -30,6 +31,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `program-on-this-computer`: a program that no package manager can place is present when the uninstall list proves it.
 - `icon-places`: where the engine looks for an icon.
 - `mac-without-nix`: a Mac without Nix can save its Homebrew packages.
+- `app-kind`: a row says when it is a tool and no app.
 
 ## Impact
 

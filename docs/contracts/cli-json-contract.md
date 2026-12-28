@@ -724,6 +724,18 @@ On Windows, with `--events jsonl`, [`installed-app` events](event-contract.md#in
 
 `version`, `maker` and `icon` have the values that [`scan`](#command-scan) gives for the same app. With `--update`, an app that stays in the save keeps the maker and the icon of the earlier save when this computer does not give them, or not in time. The limit of ten seconds is not for the earlier save, so a slow computer does not lose its icons, and an update can take longer. The save holds the same makers and icons, also without `--json`. An app without an icon is normal and gives no warning. With `--share` and `--sanitize`, no app has a `version`, and an app that only the uninstall list of Windows knows has no `maker` and no `icon`. With `--portable`, no app has any of the three.
 
+#### What an app is
+
+A row of `appsIncluded[]`, of [`scan`](#command-scan), of `profile inspect` in `apps[]`, and of `plan` and `apply --dry-run` in `actions[]` can have `kind`. The only value is `tool`: a tool, a library, a runtime or a driver, which a person does not open as an app. The engine decides by general rules:
+
+- the name ends with "Redistributable", "Runtime", "SDK" or a driver of a named kind, such as "Graphics Driver". A version or an architecture can follow
+- Winget: a runtime that `--include-runtimes` is for
+- Chocolatey: a package for other packages (`.extension`, `.template`, `.hook`) or an update of Windows (`KB...`)
+- Homebrew: a formula. A cask is an app
+- Nix: an installed package that has programs, but no desktop entry and no app of macOS
+
+Without a certain answer, `kind` is absent, and a client shows an app. So a row without it can still be a tool. A client MUST NOT hide a row for its `kind` without a way to see it, and treats an unknown value as absent.
+
 #### Where an icon comes from
 
 The engine reads an icon only from files on this computer. It asks no server for one, because that would tell others which apps a person has. It takes the first place that has a picture it can read:
@@ -2995,7 +3007,8 @@ for the programs of the uninstall list. They are no part of the answer. An insta
 | `apps[]` | array | Yes | One row for each app, sorted by name. Runtimes and Endstate itself have none. A package that a profile of Nix has twice, with two revisions, is one app |
 | `apps[].source`, `apps[].ref` | string | Yes | Where the installed app came from, and its name there. `updates` uses the same pair. A gone app has the values of the save. The words are those of [`seenSource`](profile-contract.md). One more is `by_hand`: an app of the manifest without a package, for which the manifest says how a person installs it. Its `ref` is its ID, and the engine looks only for the path that proves the app |
 | `apps[].name` | string | Yes | The name to show |
-| `apps[].group` | string | No | `manual` when no package manager knows the app and a module saves its settings. The person updates it by hand. It is absent when Chocolatey has a package of the app too, also when nothing says that the uninstall entry belongs to this package, and when Chocolatey did not answer and the module names a package there: then nobody can say how the app is updated. There is no word for tools or for settings, because neither the catalogue nor every package manager says which app is one |
+| `apps[].group` | string | No | `manual` when no package manager knows the app and a module saves its settings. The person updates it by hand. It is absent when Chocolatey has a package of the app too, also when nothing says that the uninstall entry belongs to this package, and when Chocolatey did not answer and the module names a package there: then nobody can say how the app is updated. |
+| `apps[].kind` | string | No | `tool` for a tool, a library, a runtime or a driver: something that a person does not open as an app. See [What an app is](#what-an-app-is) |
 | `apps[].maker` | string | No | Who makes the app. Absent when a screen cannot show it as it is, or when it is longer than 256 bytes. All makers of one answer have at most 1 MiB, counted in each row that shows one. Later rows then have none |
 | `apps[].version` | string | No | The installed version. Absent when it is not known, and for a gone app |
 | `apps[].icon` | string | No | A PNG of at most 128 pixels on each side, as a data address. All icons of one answer have at most 8 MiB, counted in each row that shows one, and the engine reads them for at most ten seconds. Later rows then have none. Only with `--json`. See [Where an icon comes from](#where-an-icon-comes-from) |

@@ -6,7 +6,9 @@ package appicon
 import (
 	"compress/gzip"
 	"encoding/xml"
+	"errors"
 	"io"
+	"io/fs"
 	"slices"
 	"strconv"
 	"strings"
@@ -112,6 +114,33 @@ func FromNix(storePaths []string) ([]byte, error) {
 		}
 	}
 	return nil, errKind
+}
+
+// IsNixTool says that an installed Nix package has programs and no app: none of its store paths has a
+// desktop entry or a folder with apps of macOS. What cannot be read is no proof.
+func IsNixTool(storePaths []string) bool { return isNixTool(nix.StoreRoot, storePaths) }
+
+func isNixTool(store string, storePaths []string) (programs bool) {
+	for _, path := range storePaths {
+		name, inside := strings.CutPrefix(path, store+"/")
+		if !inside {
+			return false
+		}
+		for _, folder := range []string{"/share/applications", "/Applications", "/bin"} {
+			f, err := openInside(store, name+folder)
+			switch {
+			case err == nil:
+				f.Close()
+				if folder != "/bin" {
+					return false
+				}
+				programs = true
+			case !errors.Is(err, fs.ErrNotExist):
+				return false
+			}
+		}
+	}
+	return programs
 }
 
 // nixIcon takes the PNG of a package when all sizes have one name. With more
