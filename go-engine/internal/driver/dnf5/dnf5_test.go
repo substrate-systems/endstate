@@ -116,7 +116,7 @@ func TestCommitRefusesAPlanThatOthersCanReach(t *testing.T) {
 	}
 	for name, change := range map[string]func(dir string) error{
 		"private folder": open(0o755),
-		"plan folder":    open(0o777, "stored"),
+		"plan folder":    open(0o770, "stored"),
 		"package folder": open(0o777, "stored", "packages"),
 		"package":        open(0o666, "stored", "packages", "editor.rpm"),
 		"additional file": func(dir string) error {
