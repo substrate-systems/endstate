@@ -199,7 +199,7 @@ func useWindows(answer func(source string) ([]driver.InstalledPackage, error), l
 
 // exportOfBoth is the list of Winget without a source. An app that both sources have is in one of them only.
 func exportOfBoth(answer func(source string) ([]driver.InstalledPackage, error)) (list []snapshot.SnapshotApp, err error) {
-	seen := map[string]bool{}
+	seen := map[int]bool{}
 	first := []string{"winget", "msstore"}
 	if packages, _ := answer("winget"); len(packages)%2 == 0 {
 		slices.Reverse(first)
@@ -208,11 +208,13 @@ func exportOfBoth(answer func(source string) ([]driver.InstalledPackage, error))
 		packages, failed := answer(source)
 		err = errors.Join(err, failed)
 		for _, p := range packages {
-			name, _, _ := strings.Cut(p.DisplayName, " ")
-			if name != "Base" && seen[name] {
-				continue
+			// Winget knows an app also when its list has no name for it.
+			if i := modelNumber(ScanApp{Ref: p.Ref}); i >= 0 {
+				if seen[i] {
+					continue
+				}
+				seen[i] = true
 			}
-			seen[name] = true
 			list = append(list, snapshot.SnapshotApp{ID: p.Ref, Version: p.Version, Source: source})
 		}
 	}
