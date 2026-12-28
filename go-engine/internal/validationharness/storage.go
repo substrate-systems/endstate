@@ -93,7 +93,7 @@ func validateRebuildStorageEvidence(
 		return rebuildEvidenceBinding{}, after, fail(CodeEnvelopeContract, "rebuild", "storage", "rebuild storage iteration is invalid")
 	}
 
-	binding, err := rebuildBindingFromEvidence(raw)
+	binding, err := rebuildBindingFromEvidence(raw, runtime.Plan)
 	repeat := iteration == 2
 	expectedBackupCount := runtime.Plan.OperationCount()
 	if repeat {
@@ -160,10 +160,9 @@ func validateRebuildStorageEvidence(
 	journal, err := restore.ParseJournal(journalData)
 	exact := false
 	if err == nil {
-		journal.Entries, exact = withoutWithheld(runtime.Plan, journal.Entries, func(entry restore.JournalEntry) string { return entry.TargetPath },
-			func(entry restore.JournalEntry) bool {
-				return entry.Action == "skipped_missing_source" && !entry.BackupCreated && entry.BackupPath == ""
-			})
+		journal.Entries, exact = withoutWithheld(runtime.Plan, journal.Entries, func(entry restore.JournalEntry) restoreRow {
+			return restoreRow{target: entry.TargetPath, source: entry.ResolvedSourcePath, status: entry.Action, wrote: entry.BackupCreated || entry.BackupPath != ""}
+		})
 	}
 	if !exact || strings.TrimSpace(journal.RunID) == "" || len(journal.Entries) != runtime.Plan.OperationCount() {
 		return rebuildEvidenceBinding{}, after, fail(CodeEnvelopeContract, "rebuild", "journal", "rebuild journal is malformed or incomplete")

@@ -177,6 +177,10 @@ type rebuildRestoreItem struct {
 	RestoreType         string `json:"restoreType"`
 }
 
+func (item rebuildRestoreItem) row() restoreRow {
+	return restoreRow{target: item.Target, source: item.Source, status: item.Status, wrote: item.BackupCreated || item.BackupPath != ""}
+}
+
 type rebuildEvidenceBinding struct {
 	Journal         string
 	StoreMemberID   string
@@ -184,7 +188,7 @@ type rebuildEvidenceBinding struct {
 	SourcesByTarget map[string]string
 }
 
-func rebuildBindingFromEvidence(raw []byte) (rebuildEvidenceBinding, error) {
+func rebuildBindingFromEvidence(raw []byte, plan *FixturePlan) (rebuildEvidenceBinding, error) {
 	var data rebuildEvidence
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return rebuildEvidenceBinding{}, err
@@ -193,10 +197,11 @@ func rebuildBindingFromEvidence(raw []byte) (rebuildEvidenceBinding, error) {
 		BackupsByTarget: make(map[string]string, len(data.RestoreItems)),
 		SourcesByTarget: make(map[string]string, len(data.RestoreItems)),
 	}
-	for _, item := range data.RestoreItems {
-		if item.Status == "skipped_missing_source" {
-			continue
-		}
+	items := data.RestoreItems
+	if plan != nil {
+		items, _ = withoutWithheld(plan, items, rebuildRestoreItem.row) // validateRebuildEvidence tells what is wrong
+	}
+	for _, item := range items {
 		key := strings.ToLower(item.Target)
 		binding.SourcesByTarget[key] = item.Source
 		if item.BackupPath != "" {
@@ -225,10 +230,7 @@ func validateRebuildEvidence(raw []byte, runtime *scenarioRuntime, iteration int
 		!reflect.DeepEqual(data.ConfigResolutions, data.Apply.ConfigResolutions) || !reflect.DeepEqual(data.RestoreItems, data.Apply.RestoreItems) {
 		return fail(CodeEnvelopeContract, "rebuild", "apply", "nested and outer restore evidence differ")
 	}
-	items, exact := withoutWithheld(runtime.Plan, data.RestoreItems, func(item rebuildRestoreItem) string { return item.Target },
-		func(item rebuildRestoreItem) bool {
-			return item.Status == "skipped_missing_source" && !item.BackupCreated && item.BackupPath == ""
-		})
+	items, exact := withoutWithheld(runtime.Plan, data.RestoreItems, rebuildRestoreItem.row)
 	if !exact || len(data.ConfigResolutions) != 1 || data.ConfigResolutionSummary.Total != 1 || data.ConfigResolutionSummary.Failed != 0 || len(items) != runtime.Plan.OperationCount() {
 		return fail(CodeEnvelopeContract, "rebuild", "config", "rebuild config evidence does not cover the exact fixture plan")
 	}
@@ -237,8 +239,8 @@ func validateRebuildEvidence(raw []byte, runtime *scenarioRuntime, iteration int
 		if data.ConfigResolutionSummary.Selected != 0 || data.ConfigResolutionSummary.Skipped != 1 ||
 			data.ConfigResolutions[0].Status != "skipped" ||
 			// A file that the save does not have keeps the engine from saying that all is up to date.
-			len(runtime.Plan.Withheld) == 0 && !exactOptionalString(data.ConfigResolutions[0].Reason, "already_up_to_date") ||
-			len(runtime.Plan.Withheld) != 0 && data.ConfigResolutions[0].Reason != nil {
+			!runtime.Plan.lacksFiles() && !exactOptionalString(data.ConfigResolutions[0].Reason, "already_up_to_date") ||
+			runtime.Plan.lacksFiles() && data.ConfigResolutions[0].Reason != nil {
 			return fail(CodeEnvelopeContract, "rebuild", "configResolutions", "repeat rebuild did not report exact convergence")
 		}
 	} else if data.ConfigResolutionSummary.Selected != 1 || data.ConfigResolutionSummary.Skipped != 0 ||
@@ -312,13 +314,15 @@ func validateV1RebuildEvents(events []map[string]any, runtime *scenarioRuntime, 
 	if len(segment) != wantCount || segment[0]["event"] != "phase" || segment[1]["event"] != "config-resolution" {
 		return fail(CodeEventContract, "rebuild", "restore", fmt.Sprintf("schema-v1 restore event segment differs: got=%d want=%d", len(segment), wantCount))
 	}
-	segment, exact := withoutWithheld(runtime.Plan, segment, func(event map[string]any) string {
-		if event["event"] != "restore-item" || event["status"] == "restoring" {
-			return ""
+	segment, exact := withoutWithheld(runtime.Plan, segment, func(event map[string]any) restoreRow {
+		reason := map[any]string{"skipped_missing_source": "source_missing", "skipped_up_to_date": "already_up_to_date"}[event["status"]]
+		if event["event"] != "restore-item" || reason == "" || event["reason"] != reason {
+			return restoreRow{}
 		}
-		return restoreEventString(event["target"])
-	}, func(event map[string]any) bool {
-		return event["status"] == "skipped_missing_source" && event["reason"] == "source_missing" && event["backupPath"] == nil
+		return restoreRow{
+			target: restoreEventString(event["target"]), source: restoreEventString(event["source"]),
+			status: restoreEventString(event["status"]), wrote: event["backupPath"] != nil,
+		}
 	})
 	if !exact {
 		return fail(CodeEventContract, "rebuild", "restore-item", "schema-v1 event of a withheld file differs")
@@ -398,8 +402,13 @@ func validateRevertEvidence(raw []byte, runtime *scenarioRuntime, binding rebuil
 		data.JournalUsed != binding.Journal || len(binding.BackupsByTarget) != runtime.Plan.OperationCount() {
 		return fail(CodeEnvelopeContract, "revert", "data", "revert lacks an exact nonempty journal result")
 	}
-	results, exact := withoutWithheld(runtime.Plan, data.Results, func(result revertedTarget) string { return result.TargetPath },
-		func(result revertedTarget) bool { return result.Action == "skipped" && result.BackupUsed == "" })
+	results, exact := withoutWithheld(runtime.Plan, data.Results, func(result revertedTarget) restoreRow {
+		row := restoreRow{target: result.TargetPath, status: "skipped_missing_source", wrote: result.BackupUsed != ""}
+		if result.Action != "skipped" {
+			row.status = result.Action
+		}
+		return row
+	})
 	if !exact || len(results) != runtime.Plan.OperationCount() {
 		return fail(CodeEnvelopeContract, "revert", "data", "revert lacks an exact nonempty journal result")
 	}

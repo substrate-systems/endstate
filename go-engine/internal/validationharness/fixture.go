@@ -832,23 +832,45 @@ func (definition fixtureDefinition) sharesFolder(first fixtureDefinition) bool {
 		})
 }
 
-// withoutWithheld gives rows without those of the withheld files. The setup still names each of these files, so
-// each has one row, and idle must say of it that nothing was written.
-func withoutWithheld[T any](plan *FixturePlan, rows []T, target func(T) string, idle func(T) bool) ([]T, bool) {
-	left := map[string]bool{}
-	for _, file := range plan.Withheld {
-		left[strings.ToLower(file.Authored)] = true
+// restoreRow is what one row of a report says about a restore: its two ends, its status, and whether it wrote something.
+// A report that names no source leaves it empty.
+type restoreRow struct {
+	target, source, status string
+	wrote                  bool
+}
+
+// hasRow reports that row is the one of this withheld file, of which nothing was written. An entry of a shared folder has
+// the target of the first entry, so its source tells them apart. Its own folder is in the save, and is empty.
+func (file FixtureTarget) hasRow(moduleID string, row restoreRow) bool {
+	if row.wrote || !strings.EqualFold(row.target, file.Authored) {
+		return false
 	}
+	if !file.Unseeded {
+		return row.status == "skipped_missing_source"
+	}
+	return (row.source == "" || filepath.ToSlash(row.source) == v1RestoreSource(moduleID, file.Destination)) &&
+		(row.status == "skipped_up_to_date" || row.status == "skipped_missing_source")
+}
+
+// withoutWithheld gives rows without those of the withheld files. The setup still names each of these files, so
+// each has one row. A row that wrote one of them stays in the rest, and its file is then without a row.
+func withoutWithheld[T any](plan *FixturePlan, rows []T, read func(T) restoreRow) ([]T, bool) {
+	left := slices.Clone(plan.Withheld)
 	var rest []T
 	for _, row := range rows {
-		key := strings.ToLower(target(row))
-		if !left[key] || !idle(row) { // a row that is not idle leaves its file in left, or belongs to an entry that shares the folder
+		index := slices.IndexFunc(left, func(file FixtureTarget) bool { return file.hasRow(plan.context.Descriptor().ModuleID, read(row)) })
+		if index < 0 {
 			rest = append(rest, row)
 			continue
 		}
-		delete(left, key)
+		left = slices.Delete(left, index, index+1)
 	}
 	return rest, len(left) == 0
+}
+
+// lacksFiles reports that the setup names files that the save does not have, so the engine never says that all is up to date.
+func (plan *FixturePlan) lacksFiles() bool {
+	return slices.ContainsFunc(plan.Withheld, func(file FixtureTarget) bool { return !file.Unseeded })
 }
 
 func (plan *FixturePlan) MaterializeCaptured() *Failure {
