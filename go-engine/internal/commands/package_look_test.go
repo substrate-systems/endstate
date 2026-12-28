@@ -6,13 +6,20 @@ package commands
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os/exec"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/winget"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
+	"github.com/Artexis10/endstate/go-engine/internal/wingettable/tabletest"
 )
 
 // questionsDriver has an answer for each app and writes down each question.
@@ -142,5 +149,43 @@ func TestAPreviewAsksOnceAndAnApplyLooksAgainAfterItsInstalls(t *testing.T) {
 				t.Errorf("asked %d times, want %d", chocolatey.batchCalls, tt.asked)
 			}
 		})
+	}
+}
+
+// One question about each missing app would make the first look on a new computer take minutes. The list has
+// the line of a program with a cut in its name, which is no ID.
+func TestMissingAppsNeedNoQuestionOfTheirOwn(t *testing.T) {
+	list := snapshot.ExecCommand
+	t.Cleanup(func() { snapshot.ExecCommand = list })
+	table := tabletest.Table(tabletest.English, []string{"Notes", "Example.Notes", "1.0", "", ""}) + "Example Library 2015 … Files\r\n"
+	for _, missing := range []int{1, 60} {
+		apps := []string{`{"id":"notes","refs":{"windows":"Example.Notes"}}`}
+		for i := range missing {
+			apps = append(apps, fmt.Sprintf(`{"id":"app-%d","refs":{"windows":"Example.App%d"}}`, i, i))
+		}
+		path := writeLaneManifest(t, strings.Join(apps, ","))
+		for name, look := range map[string]func() (any, *envelope.Error){
+			"plan":    func() (any, *envelope.Error) { return RunPlan(PlanFlags{Manifest: path}) },
+			"preview": func() (any, *envelope.Error) { return RunApply(ApplyFlags{Manifest: path, DryRun: true}) },
+			"preview of every row": func() (any, *envelope.Error) {
+				return RunApply(ApplyFlags{Manifest: path, DryRun: true, ShowLeftOut: true, Only: NoIDs, RestoreFilter: NoIDs})
+			},
+		} {
+			lists, alone := 0, 0
+			snapshot.ExecCommand = func(context.Context, string, ...string) ([]byte, error) { lists++; return []byte(table), nil }
+			lane := &winget.WingetDriver{ExecCommand: func(string, ...string) *exec.Cmd { alone++; return exec.Command("false") }}
+			withNamedDriverLanes(t, map[string]driver.Driver{"winget": lane}, nil, func() {
+				raw, err := look()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if lists != 1 || alone != 0 {
+					t.Errorf("%s with %d missing apps: %d lists and %d questions about one app", name, missing, lists, alone)
+				}
+				if result, ok := raw.(*ApplyResult); ok && result.Actions[0].Status != driver.StatusPresent {
+					t.Errorf("%s: %+v", name, result.Actions[0])
+				}
+			})
+		}
 	}
 }

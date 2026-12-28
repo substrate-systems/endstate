@@ -62,6 +62,7 @@ func TestInstalledSaysWhatItCannotRead(t *testing.T) {
 		"whole":                 {out: table, want: whole, sure: "Example.Other"},
 		"a cut ID":              {out: tabletest.Table(tabletest.English, notes, []string{strings.Repeat("Long name ", 12), long, "3", "", ""}), want: whole[:1], lacks: long, sure: "Example.Other"},
 		"a row out of line":     {out: strings.Replace(table, "Example Paint ", "Example  Paint ", 1), want: whole[:1], lacks: "Example.Paint", sure: "Example.Other"},
+		"a cut in a name":       {out: table + "Example Library 2015 … Files\r\n", want: whole, sure: "Example.Other"},
 		"an error and a table":  {out: table, err: exitCode(1), want: whole, lacks: "Example.Other"},
 		"a silent source":       {out: "Failed when searching source: winget\r\n" + table, want: whole, lacks: "Example.Other", problem: driver.ErrUpdatesUnreachable},
 		"an old copy of it":     {out: "Failed in attempting to update the source: winget\r\n" + table, want: whole, sure: "Example.Other"},

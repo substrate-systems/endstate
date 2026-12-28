@@ -165,9 +165,10 @@ func cell(text []rune) string { return strings.TrimSpace(string(text)) }
 // storeID is the ID of a package of the Store.
 var storeID = regexp.MustCompile(`^[0-9A-Z]{12,}$`)
 
-// isID says that a cell can be an ID, whole or cut. A version can look the same.
+// isID says that a cell can be an ID, whole or cut. A version can look the same. A lone "…" is of a name:
+// the column of the IDs is at least as wide as its heading, so some letters of an ID always stay.
 func isID(text string) bool {
-	if text == "" || strings.ContainsFunc(text, func(r rune) bool { return r == '\\' || unicode.IsSpace(r) }) {
+	if text == "" || text == "…" || strings.ContainsFunc(text, func(r rune) bool { return r == '\\' || unicode.IsSpace(r) }) {
 		return false
 	}
 	return strings.HasSuffix(text, "…") || storeID.MatchString(text) ||
