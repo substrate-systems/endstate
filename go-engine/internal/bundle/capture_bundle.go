@@ -20,6 +20,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
@@ -771,6 +773,86 @@ type legacyCaptureCollection struct {
 	stages []stagedLegacyRestores
 }
 
+// legacyModuleRead is what the settings of one module gave, before a save says anything about it.
+type legacyModuleRead struct {
+	workRoot        string
+	left            []leftOut
+	kept            *keptOnlyCollector
+	emptyFolders    map[string]struct{}
+	files           []string
+	large           map[int]struct{}
+	secretsExcluded int
+	fileErr         error // this module fails, and the save goes on
+	registryKeys    RegistryCollection
+	registryErr     error
+	registryValues  RegistryCollection
+	valuesErr       error
+	err             error // the save fails
+}
+
+// readLegacyModule copies the settings of mod to a work folder that the caller removes. It touches nothing
+// that the reading of another module uses.
+func readLegacyModule(mod *modules.Module, context *validationmode.Context, omitKeptOnly func(string) bool) *legacyModuleRead {
+	read := &legacyModuleRead{emptyFolders: map[string]struct{}{}}
+	if read.workRoot, read.err = createCaptureWorkRoot(context, LegacyStagingPrefix); read.err != nil {
+		read.err = fmt.Errorf("capture bundle: create legacy staging for %s: %w", mod.ID, read.err)
+		return read
+	}
+	if len(mod.KeptOnly) > 0 && mod.Config == nil {
+		read.kept = &keptOnlyCollector{
+			omit:  omitKeptOnly != nil && omitKeptOnly(mod.ID),
+			rules: mod.KeptOnly, sources: map[string][]int{}, aliases: map[string][]int{}, omitted: map[int]bool{},
+		}
+	}
+	isolated := func(err error) bool { // it ends the save, and nothing more is read
+		var isolation *CaptureIsolationError
+		if errors.As(err, &isolation) {
+			read.err = err
+		}
+		return read.err != nil
+	}
+	read.files, read.secretsExcluded, read.fileErr = collectConfigFiles(mod, read.workRoot, context, &read.left, read.kept, read.emptyFolders)
+	isolated(read.fileErr)
+	if read.fileErr != nil {
+		return read
+	}
+	if read.registryKeys, read.registryErr = collectRegistryKeyCapture(mod, read.workRoot, context); isolated(read.registryErr) {
+		return read
+	}
+	if read.registryValues, read.valuesErr = collectRegistryValueCapture(mod, read.workRoot, context); isolated(read.valuesErr) {
+		return read
+	}
+	var err error
+	if read.files, read.large, err = removeTooLarge(mod, legacyModuleDirName(mod.ID), read.workRoot, read.files, &read.left); err != nil {
+		read.err = fmt.Errorf("capture bundle: module %s: %w", mod.ID, err)
+	}
+	return read
+}
+
+// maxModulesAtOnce bounds the modules whose settings are read side by side: each can hold a file of its
+// settings in memory and start a program that reads the registry.
+var maxModulesAtOnce = 6
+
+// eachModule calls read for each index below n, in any order and side by side. In a validation one follows
+// the other, and none follows one that gives false.
+func eachModule(n int, context *validationmode.Context, read func(int) (goOn bool)) {
+	if context != nil {
+		for i := 0; i < n && read(i); i++ {
+		}
+		return
+	}
+	var next atomic.Int64
+	var all sync.WaitGroup
+	for range min(maxModulesAtOnce, runtime.NumCPU(), n) {
+		all.Go(func() {
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				read(i)
+			}
+		})
+	}
+	all.Wait()
+}
+
 func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string, mixedV2 bool, context *validationmode.Context, omitKeptOnly func(string) bool) (*legacyCaptureCollection, error) {
 	legacy := &legacyCaptureCollection{capturedValues: map[string][]CapturedRegistryValue{}, omittedKeptOnly: map[string]map[int]bool{}}
 	mods := append([]*modules.Module(nil), candidates...)
@@ -784,15 +866,33 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 		return mods[left].ID < mods[right].ID
 	})
 	seen := make(map[string]struct{}, len(mods))
-	staged := make([]stagedLegacyRestores, 0, len(mods))
-	for _, mod := range mods {
+	mods = slices.DeleteFunc(mods, func(mod *modules.Module) bool {
 		if mod == nil || mod.EffectiveSchemaVersion() != 1 {
-			continue
+			return true
 		}
-		if _, duplicate := seen[mod.ID]; duplicate {
-			continue
-		}
+		_, duplicate := seen[mod.ID]
 		seen[mod.ID] = struct{}{}
+		return duplicate
+	})
+	// Each module has a work folder of its own, so their settings are read side by side. What a save says
+	// about them is put together below, in the order of the modules.
+	reads := make([]*legacyModuleRead, len(mods))
+	defer func() {
+		for _, read := range reads {
+			if read != nil && read.workRoot != "" {
+				_ = os.RemoveAll(read.workRoot)
+			}
+		}
+	}()
+	eachModule(len(mods), context, func(i int) bool {
+		if mixedV2 && len(mods[i].Restore) == 0 {
+			return true
+		}
+		reads[i] = readLegacyModule(mods[i], context, omitKeptOnly)
+		return reads[i].err == nil
+	})
+	staged := make([]stagedLegacyRestores, 0, len(mods))
+	for i, mod := range mods {
 		shortID := legacyModuleDirName(mod.ID)
 		if mixedV2 && len(mod.Restore) == 0 {
 			legacy.skipped = append(legacy.skipped, shortID)
@@ -800,65 +900,36 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 			legacy.modules = append(legacy.modules, LegacyModuleCaptureResult{ModuleID: mod.ID, Paths: []string{}, Status: LegacyCaptureStatusSkipped, Reason: CaptureReasonNoRestore})
 			continue
 		}
-		workRoot, err := createCaptureWorkRoot(context, LegacyStagingPrefix)
-		if err != nil {
-			return nil, fmt.Errorf("capture bundle: create legacy staging for %s: %w", mod.ID, err)
+		read := reads[i]
+		if read.err != nil {
+			return nil, read.err
 		}
-		var left []leftOut
-		var kept *keptOnlyCollector
-		if len(mod.KeptOnly) > 0 && mod.Config == nil {
-			kept = &keptOnlyCollector{
-				omit:  omitKeptOnly != nil && omitKeptOnly(mod.ID),
-				rules: mod.KeptOnly, sources: map[string][]int{}, aliases: map[string][]int{}, omitted: map[int]bool{},
-			}
+		workRoot, left, emptyFolders := read.workRoot, read.left, read.emptyFolders
+		fileCollected, secretsExcluded := read.files, read.secretsExcluded
+		if read.kept != nil {
+			legacy.omittedKeptOnly[mod.ID] = read.kept.omitted
 		}
-		emptyFolders := make(map[string]struct{})
-		fileCollected, secretsExcluded, fileErr := collectConfigFiles(mod, workRoot, context, &left, kept, emptyFolders)
-		if kept != nil {
-			legacy.omittedKeptOnly[mod.ID] = kept.omitted
-		}
-		if fileErr != nil {
+		if read.fileErr != nil {
 			_ = os.RemoveAll(workRoot)
-			var isolation *CaptureIsolationError
-			if errors.As(fileErr, &isolation) {
-				return nil, fileErr
-			}
 			legacy.skipped = append(legacy.skipped, shortID)
-			legacy.warnings = append(legacy.warnings, fmt.Sprintf("module %s: %v", mod.ID, fileErr))
+			legacy.warnings = append(legacy.warnings, fmt.Sprintf("module %s: %v", mod.ID, read.fileErr))
 			legacy.modules = append(legacy.modules, LegacyModuleCaptureResult{
 				ModuleID: mod.ID, Paths: []string{}, SecretsExcluded: secretsExcluded, Status: LegacyCaptureStatusFailed,
-				Reason: collectionFailureReason(fileErr, workRoot),
+				Reason: collectionFailureReason(read.fileErr, workRoot),
 			})
 			continue
 		}
-		registryKeys, registryErr := collectRegistryKeyCapture(mod, workRoot, context)
-		hadCollectionError := false
+		registryKeys, registryErr := read.registryKeys, read.registryErr
+		registryValues, registryValuesErr := read.registryValues, read.valuesErr
+		hadCollectionError := registryErr != nil || registryValuesErr != nil
 		if registryErr != nil {
-			var isolation *CaptureIsolationError
-			if errors.As(registryErr, &isolation) {
-				_ = os.RemoveAll(workRoot)
-				return nil, registryErr
-			}
-			hadCollectionError = true
 			legacy.warnings = append(legacy.warnings, fmt.Sprintf("module %s registry: %v", mod.ID, registryErr))
 		}
-		registryValues, registryValuesErr := collectRegistryValueCapture(mod, workRoot, context)
 		if registryValuesErr != nil {
-			var isolation *CaptureIsolationError
-			if errors.As(registryValuesErr, &isolation) {
-				_ = os.RemoveAll(workRoot)
-				return nil, registryValuesErr
-			}
-			hadCollectionError = true
 			legacy.warnings = append(legacy.warnings, fmt.Sprintf("module %s registry values: %v", mod.ID, registryValuesErr))
 		}
 		secretsExcluded += registryKeys.SecretsExcluded
 		conflicts := append(append([]modules.RegistryCaptureConflict(nil), registryKeys.Conflicts...), registryValues.Conflicts...)
-		fileCollected, large, err := removeTooLarge(mod, shortID, workRoot, fileCollected, &left)
-		if err != nil {
-			_ = os.RemoveAll(workRoot)
-			return nil, fmt.Errorf("capture bundle: module %s: %w", mod.ID, err)
-		}
 		moduleWarnings := leftOutWarnings(mod, left)
 		if len(conflicts) > 0 {
 			warning := RegistrySecretConflictWarning(mod)
@@ -869,7 +940,7 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 		// exit below: a module whose every value is absent still owes the user
 		// one warning per value.
 		unbound, unboundWarnings := unboundRegistryRestores(mod, registryValues, registryValuesErr)
-		maps.Copy(unbound, large)
+		maps.Copy(unbound, read.large)
 		for index, restore := range mod.Restore {
 			if _, empty := emptyFolders[PortableSource(rewriteSourcePath(restore.Source, shortID))]; empty {
 				unbound[index] = struct{}{}
@@ -903,6 +974,7 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 
 		layoutID := shortID
 		legacyCaptureID := ""
+		var err error
 		if mixedV2 {
 			legacyCaptureID = LegacyCaptureID(mod.ID)
 			// The full LegacyCaptureID stays the lane's identity; the on-disk
