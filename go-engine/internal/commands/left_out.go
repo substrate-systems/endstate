@@ -67,6 +67,7 @@ func applyEveryRow(flags ApplyFlags) (interface{}, *envelope.Error) {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "--show-left-out is for a preview: it lists what a run leaves out, and changes nothing.").
 			WithRemediation("Add --dry-run, or leave out --show-left-out.")
 	}
+	flags.everyRow = true
 	flags.looks = packageLooks{} // both looks are at one moment, and neither changes anything
 	raw, runErr := runApplyOnce(flags)
 	r, ok := raw.(*ApplyResult)

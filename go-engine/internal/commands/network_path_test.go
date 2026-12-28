@@ -542,6 +542,7 @@ func TestApplyPreviewNamesTheChecksOnANetworkShare(t *testing.T) {
 		"preview":               {ApplyFlags{DryRun: true}, want},
 		"preview with settings": {ApplyFlags{DryRun: true, EnableRestore: true}, want},
 		"preview with --only":   {ApplyFlags{DryRun: true, Only: "tool"}, want},
+		"preview of every row":  {ApplyFlags{DryRun: true, Only: "tool", ShowLeftOut: true}, want},
 		"run":                   {ApplyFlags{}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -559,6 +560,13 @@ func TestApplyPreviewNamesTheChecksOnANetworkShare(t *testing.T) {
 				}
 				if !slices.EqualFunc(got, run.want, sameWarning) {
 					t.Errorf("warnings = %+v, want %+v", got, run.want)
+				}
+				var named []string
+				if run.flags.DryRun {
+					named = paths
+				}
+				if got := raw.(*ApplyResult).NetworkPaths; !slices.Equal(got, named) {
+					t.Errorf("networkPaths = %q, want %q", got, named)
 				}
 			})
 		})

@@ -155,6 +155,8 @@ type ApplyFlags struct {
 	ShowLeftOut bool
 	// leftOut is set for the look at what the options leave out.
 	leftOut bool
+	// everyRow is set for the look of --show-left-out at the run itself.
+	everyRow bool
 	// looks has the answers of the package managers that both looks of --show-left-out share.
 	looks packageLooks
 	// unevaluatedHome is the homeManager configuration in the look of leftOut. Only its
@@ -281,6 +283,7 @@ type ApplyResult struct {
 	ConfigModuleMap         map[string]string   `json:"configModuleMap,omitempty"`
 	PackageModuleMap        map[string][]string `json:"packageModuleMap,omitempty"`
 	Warnings                []CommandWarning    `json:"warnings,omitempty"`
+	NetworkPaths            []string            `json:"networkPaths,omitempty"` // as in PlanResult, in a dry run only
 	Unread                  *SaveUnread         `json:"unread,omitempty"`
 	RestoreModulesAvailable []RestoreModuleRef  `json:"restoreModulesAvailable,omitempty"`
 	// RestoreEntries lists what a restore of this manifest can write.
@@ -652,9 +655,9 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if needsHostConfigProjection(mf) && !mf.DroppedConfig {
 		placementWarnings = projectHostConfig(mf, placementCatalog)
 	}
-	var checksOnShares []CommandWarning
+	var checksOnShares []string
 	if flags.DryRun { // the check after the run looks there; plan says the same
-		checksOnShares = verifyShareWarning(verifySharePaths(mf.Verify))
+		checksOnShares = verifySharePaths(mf.Verify)
 	}
 	if flags.readsFilesOf(mf) {
 		extracted, remove, failure := unpackSave(flags.Manifest, "apply.bundle.extraction", mf)
@@ -747,7 +750,8 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			return
 		}
 		v.Manifest.Hash, v.fileApps, v.Unread = mf.Hash, fileApps, unread
-		appendCommandWarnings(v, checksOnShares)
+		v.NetworkPaths = checksOnShares
+		appendCommandWarnings(v, verifyShareWarning(checksOnShares))
 		if flags.leftOut {
 			packages := map[string]string{}
 			for _, a := range v.Actions {
@@ -860,9 +864,14 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	defer func() {
 		if v, ok := result.(*ApplyResult); ok && v != nil {
 			v.RestoreEntries, v.selection = restoreRows, selection
+			var secrets []CommandWarning
 			if flags.EnableRestore {
-				appendCommandWarnings(v, homeSecretsWarning(&listed, whole, hostOSFn(), selection))
+				secrets = homeSecretsWarning(&listed, whole, hostOSFn(), selection)
 			}
+			if flags.everyRow && len(secrets) == 0 { // as in plan, for the setup and not for the choice
+				secrets = homeSecretsWarning(&listed, whole, hostOSFn(), nil)
+			}
+			appendCommandWarnings(v, secrets)
 		}
 	}()
 	if currentValidationMode != nil {

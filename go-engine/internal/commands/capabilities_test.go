@@ -122,6 +122,7 @@ func TestCapabilitiesGiveTheWordForEntriesWithoutAModuleAndSayThatCaptureNamesTh
 		Features struct {
 			RestoreFilter map[string]any `json:"restoreFilter"`
 			CaptureNames  bool           `json:"captureNames"`
+			NetworkPaths  bool           `json:"previewNetworkPaths"`
 		} `json:"features"`
 	}
 	if err := json.Unmarshal(encoded, &got); err != nil {
@@ -132,6 +133,9 @@ func TestCapabilitiesGiveTheWordForEntriesWithoutAModuleAndSayThatCaptureNamesTh
 	}
 	if !got.Features.CaptureNames {
 		t.Error("features.captureNames is not true")
+	}
+	if !got.Features.NetworkPaths {
+		t.Error("features.previewNetworkPaths is not true")
 	}
 }
 

@@ -65,6 +65,9 @@ type FeaturesInfo struct {
 	// CaptureNames says that the answer of capture has names, excludeId and moduleIds at each
 	// app, and modulesWithoutApp, so a client can compare two answers.
 	CaptureNames bool `json:"captureNames"`
+	// PreviewNetworkPaths says that apply --dry-run has networkPaths, and with --show-left-out the
+	// warning about secrets that do not come, so a client needs no plan beside it.
+	PreviewNetworkPaths bool `json:"previewNetworkPaths"`
 }
 
 // RestoreFilterFeature says that --restore-filter limits everything that a restore
@@ -280,6 +283,8 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			DesktopSettings: desktopSettingsFeatureFor(runtime.GOOS),
 			RestoreFilter:   RestoreFilterFeature{ManifestEntries: manifestEntriesWord},
 			CaptureNames:    true,
+
+			PreviewNetworkPaths: true,
 		},
 		Platform:           platformInfoFor(runtime.GOOS),
 		GitCommit:          nil,
