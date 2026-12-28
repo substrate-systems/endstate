@@ -1,4 +1,4 @@
-# Measures the calls that Endstate makes to Winget, one by one and side by side. Runs on its own branch alone.
+# Measures the calls that Endstate makes to other programs, and Winget side by side. Runs on its own branch alone.
 name: Winget timing trial
 on:
   push:
@@ -8,61 +8,90 @@ permissions:
 jobs:
   time:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
-      - name: Time each call
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: trial
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: feat/faster-look
+          path: engine
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go-engine/go.mod
+          cache: false
+      - name: Build both
         shell: pwsh
         run: |
-          $common = '--accept-source-agreements', '--disable-interactivity'
-          $calls = [ordered]@{
-            'version'             = @('--version')
-            'list'                = @('list') + $common
-            'list source winget'  = @('list', '--source', 'winget') + $common
-            'list details winget' = @('list', '--details', '--source', 'winget') + $common
-            'list details both'   = @('list', '--details') + $common
-            'list id'             = @('list', '--id', 'Git.Git', '--exact') + $common
-            'export winget'       = @('export', '-o', 'OUT', '--source', 'winget') + $common
-            'export msstore'      = @('export', '-o', 'OUT', '--source', 'msstore') + $common
-            'export both'         = @('export', '-o', 'OUT') + $common
-            'upgrade'             = @('upgrade') + $common
-          }
+          New-Item -ItemType Directory bin, shim | Out-Null
+          Push-Location engine/go-engine; go build -o ../../bin/endstate.exe ./cmd/endstate; Pop-Location
+          Push-Location trial/timing; go build -o ../../bin/timing.exe .; Pop-Location
+          foreach ($name in 'winget', 'choco', 'reg') { Copy-Item bin/timing.exe "shim/$name.exe" }
+          winget --version
           winget source update | Out-Null
-          winget list @common | Out-Null
-          foreach ($round in 1..3) {
-            foreach ($name in $calls.Keys) {
-              $file = Join-Path $env:RUNNER_TEMP "one-$round.json"
-              $arguments = $calls[$name] | ForEach-Object { if ($_ -eq 'OUT') { $file } else { $_ } }
-              $watch = [Diagnostics.Stopwatch]::StartNew()
-              $lines = @(winget @arguments 2>&1).Count
-              '{0,-22} round {1}: {2,6:n2} s, exit {3}, {4} lines' -f $name, $round, $watch.Elapsed.TotalSeconds, $LASTEXITCODE, $lines
-            }
+
+      - name: Trace each command
+        shell: pwsh
+        env:
+          ENDSTATE_ROOT: ${{ github.workspace }}\engine
+        run: |
+          foreach ($i in 1..120) {
+            $key = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Example$i"
+            New-Item -Force $key | Out-Null
+            Set-ItemProperty $key DisplayName "Example Program $i"
+            Set-ItemProperty $key DisplayVersion "1.$i"
+            Set-ItemProperty $key UninstallString 'C:\Example\uninstall.exe'
+          }
+          foreach ($name in 'winget', 'choco', 'reg') {
+            [Environment]::SetEnvironmentVariable("REAL_$($name.ToUpper())", (Get-Command $name).Source)
+          }
+          $env:TIMING_LOG = Join-Path $PWD 'timing.log'
+          $env:PATH = "$PWD\shim;$env:PATH"
+          $save = Join-Path $PWD 'example.endstate'
+          $commands = [ordered]@{
+            'scan'                = @('scan')
+            'scan again'          = @('scan')
+            'updates'             = @('updates')
+            'capture'             = @('capture', '--out', $save)
+            'apply --dry-run'     = @('apply', '--manifest', $save, '--dry-run', '--show-left-out')
+            'apply with settings' = @('apply', '--manifest', $save, '--dry-run', '--show-left-out', '--enable-restore')
+          }
+          foreach ($what in $commands.Keys) {
+            Set-Content $env:TIMING_LOG "=== $what"
+            $arguments = $commands[$what]
+            & bin/timing.exe run (Resolve-Path bin/endstate.exe) @arguments --json --events jsonl
+            Get-Content $env:TIMING_LOG
           }
           exit 0
 
-      - name: Read the uninstall list
+      - name: Ask Winget side by side
         shell: pwsh
         run: |
-          $watch = [Diagnostics.Stopwatch]::StartNew()
-          $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
-          $entries = Get-ItemProperty $keys -ErrorAction SilentlyContinue
-          'uninstall list: {0:n2} s, {1} entries' -f $watch.Elapsed.TotalSeconds, @($entries).Count
-
-      - name: Run them side by side
-        shell: pwsh
-        run: |
-          # Every answer has to equal the one of a call that ran alone.
-          $alone = @(winget list --source winget --accept-source-agreements --disable-interactivity).Count
-          "alone: $alone lines"
-          foreach ($together in 2, 4, 6) {
-            foreach ($round in 1..5) {
+          # The answer is the set of packages in the file, not the lines on the screen.
+          function Read-Packages($file) {
+            if (-not (Test-Path $file)) { return 'no file' }
+            (((Get-Content $file -Raw | ConvertFrom-Json).Sources.Packages.PackageIdentifier | Sort-Object) -join ' ')
+          }
+          winget export -o alone.json --accept-source-agreements --disable-interactivity | Out-Null
+          $alone = Read-Packages alone.json
+          "alone: $(($alone -split ' ').Count) packages"
+          foreach ($together in 2, 4) {
+            $wrong = 0; $seconds = @()
+            foreach ($round in 1..15) {
               $watch = [Diagnostics.Stopwatch]::StartNew()
-              $results = 1..$together | ForEach-Object -ThrottleLimit $together -Parallel {
-                $out = @(winget list --source winget --accept-source-agreements --disable-interactivity 2>&1)
-                [pscustomobject]@{ Exit = $LASTEXITCODE; Lines = $out.Count }
+              $folder = $PWD.Path
+              1..$together | ForEach-Object -ThrottleLimit $together -Parallel {
+                winget export -o "$using:folder\side-$_.json" --accept-source-agreements --disable-interactivity | Out-Null
               }
-              $wrong = @($results | Where-Object { $_.Exit -ne 0 -or $_.Lines -ne $alone })
-              $what = ($wrong | ForEach-Object { "exit $($_.Exit) lines $($_.Lines)" }) -join '; '
-              '{0} together, round {1}: {2,6:n2} s, wrong answers {3} {4}' -f $together, $round, $watch.Elapsed.TotalSeconds, $wrong.Count, $what
+              $seconds += $watch.Elapsed.TotalSeconds
+              foreach ($n in 1..$together) {
+                if ((Read-Packages "side-$n.json") -ne $alone) { $wrong++ }
+                Remove-Item "side-$n.json" -ErrorAction SilentlyContinue
+              }
             }
+            '{0} together, 15 rounds: {1} wrong answers, {2:n2} s on average' -f $together, $wrong, ($seconds | Measure-Object -Average).Average
           }
           exit 0
