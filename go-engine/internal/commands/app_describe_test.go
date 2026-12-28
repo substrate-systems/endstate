@@ -97,6 +97,21 @@ func TestASavedAppHasADescription(t *testing.T) {
 	}
 }
 
+func TestAFlathubAppThatIsNotHereHasADescription(t *testing.T) {
+	describedCatalogue(t)
+	host, list := hostOSFn, flatpakSummariesFn
+	t.Cleanup(func() { hostOSFn, flatpakSummariesFn = host, list })
+	flatpakSummariesFn = func() map[string]string { return map[string]string{"org.example.Paint": "Draw and paint"} }
+	for goos, want := range map[string]string{"linux": "Draw and paint", "windows": ""} {
+		hostOSFn = func() string { return goos }
+		var about modules.About
+		newDescriber(nil).describe(&about, appOfRow("linux", "flatpak", "org.example.Paint", ""), nil)
+		if about.Description != want {
+			t.Errorf("on %s: %+v", goos, about)
+		}
+	}
+}
+
 func BenchmarkDescriptions(b *testing.B) {
 	was := resolveRepoRootFn
 	defer func() { resolveRepoRootFn = was }()

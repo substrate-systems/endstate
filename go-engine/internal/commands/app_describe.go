@@ -20,6 +20,8 @@ var (
 	desktopCommentFn = appicon.CommentOfDesktopEntry
 	flatpakCommentFn = appicon.CommentOfFlatpak
 	nixCommentFn     = appicon.CommentOfNix
+	// flatpakSummariesFn reads the lists of Flatpak on this computer once.
+	flatpakSummariesFn = sync.OnceValue(appicon.FlatpakSummaries)
 	// chocolateySummaryFn looks for the folder of Chocolatey once.
 	chocolateySummaryFn = sync.OnceValue(func() func(string) string { return chocolatey.New().Summary })
 )
@@ -85,6 +87,9 @@ func (d *describer) describe(about *modules.About, app manifest.App, here func()
 		if whole := here(); !holdsLogin(nil, strings.Join(strings.Fields(whole), " ")) {
 			text, by = plainLine(whole), modules.ByPackage
 		}
+	}
+	if ref, ok := strings.CutPrefix(modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs["linux"]), "linux:flatpak:"); ok && text == "" && hostOSFn() == "linux" {
+		text, by = plainLine(flatpakSummariesFn()[ref]), modules.ByPackage
 	}
 	if text != "" {
 		about.Description, about.DescriptionBy = text, by

@@ -23,7 +23,7 @@ func TestDescriptionsTakeOurOwnWordsFirst(t *testing.T) {
 		}
 	}
 	write("app-facts.json", `{"version":1,"apps":[{"from":["winget:Example.Paint"],"name":"Example Paint","what":"Image editor"},{"broken":1}]}`)
-	write("app-descriptions.json", `{"winget":{"Example.Paint":"Paints","Example.Notes":"Takes notes"}}`)
+	write("app-descriptions.json", `{"winget":{"Example.Paint":"Paints","Example.Notes":"Takes notes"},"brew":{"example-lines":"Counts lines","cask:example-lines":"Shows lines"}}`)
 	check := func(d Descriptions, name, text, by string) {
 		t.Helper()
 		if gotText, gotBy := d.Of("", name); gotText != text || gotBy != by {
@@ -34,6 +34,8 @@ func TestDescriptionsTakeOurOwnWordsFirst(t *testing.T) {
 	check(d, "winget:example.paint", "Image editor", ByEndstate)
 	check(d, "winget:EXAMPLE.Notes", "Takes notes", ByPackage)
 	check(d, "winget:Example.Other", "", "")
+	check(d, PackageIdentity(PlatformDarwin, "brew", "example-lines"), "Counts lines", ByPackage)
+	check(d, PackageIdentity(PlatformDarwin, "brew", "cask:example-lines"), "Shows lines", ByPackage)
 
 	write("app-descriptions.json", `{"winget":{`) // it costs only what it says
 	d = LoadDescriptions(root)
@@ -43,10 +45,10 @@ func TestDescriptionsTakeOurOwnWordsFirst(t *testing.T) {
 
 func TestTheShippedDescriptionsArePlainLines(t *testing.T) {
 	d := LoadDescriptions(filepath.Join("..", "..", ".."))
-	if len(d.own) == 0 || len(d.winget) < 300 {
-		t.Fatalf("%d own descriptions and %d of packages", len(d.own), len(d.winget))
+	if len(d.own) == 0 || len(d.packages) < 300 {
+		t.Fatalf("%d own descriptions and %d of packages", len(d.own), len(d.packages))
 	}
-	for id, text := range d.winget {
+	for id, text := range d.packages {
 		if text == "" || len([]rune(text)) > 120 || strings.TrimSpace(text) != text || strings.ContainsFunc(text, func(r rune) bool { return !unicode.IsPrint(r) }) {
 			t.Errorf("%s: %q", id, text)
 		}

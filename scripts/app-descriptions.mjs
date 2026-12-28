@@ -1,16 +1,21 @@
-// Makes catalog/app-descriptions.json: one short line for each app of the public Winget catalogue.
+// Makes catalog/app-descriptions.json: one short line for each app of the public catalogues of Winget and Homebrew.
 //
-//   node scripts/app-descriptions.mjs --winget-pkgs FOLDER --out FILE
+//   node scripts/app-descriptions.mjs --winget-pkgs FOLDER --brew-formulae FILE --brew-casks FILE --out FILE
 //
 // FOLDER is a checkout of https://github.com/microsoft/winget-pkgs (MIT). Each package folder has one folder for each
-// version, and the line comes from the newest one. Endstate shows it as the words of the package, never as its own.
+// version, and the line comes from the newest one. The two FILEs are formula.json and cask.json from
+// https://formulae.brew.sh/api (BSD-2-Clause). Endstate shows a line as the words of the package, never as its own.
+//
+// The release makes the full file. The one in the repository has only the apps that the catalogue of Endstate names,
+// and stands in when a public catalogue does not answer.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values: options } = parseArgs({ options: { 'winget-pkgs': { type: 'string' }, out: { type: 'string' } } });
-if (!options['winget-pkgs'] || !options.out) {
-  console.error('usage: app-descriptions.mjs --winget-pkgs FOLDER --out FILE');
+const names = ['winget-pkgs', 'brew-formulae', 'brew-casks', 'out'];
+const { values: options } = parseArgs({ options: Object.fromEntries(names.map((name) => [name, { type: 'string' }])) });
+if (names.some((name) => !options[name])) {
+  console.error('usage: app-descriptions.mjs --winget-pkgs FOLDER --brew-formulae FILE --brew-casks FILE --out FILE');
   process.exit(2);
 }
 
@@ -73,14 +78,31 @@ function walk(folder, id) {
 }
 for (const letter of readdirSync(join(options['winget-pkgs'], 'manifests'))) walk(join(options['winget-pkgs'], 'manifests', letter), []);
 
-const lines = Object.keys(found).sort().map((id) => `    ${JSON.stringify(id)}: ${JSON.stringify(found[id])}`);
+// A cask is an app and a formula a program for the terminal. Both can have the same name.
+const brew = {};
+for (const [file, refOf] of [['brew-formulae', (entry) => entry.name], ['brew-casks', (entry) => `cask:${entry.token}`]]) {
+  for (const entry of JSON.parse(readFileSync(options[file], 'utf8'))) {
+    const line = oneLine(entry.desc ?? '');
+    if (line && !saysNothing(entry.token ?? entry.name, line)) brew[refOf(entry)] = line;
+  }
+}
+
+// A catalogue that lost most of its lines has a new form. The release then keeps the file of the repository.
+for (const [name, lines, least] of [['winget', found, 10000], ['brew', brew, 10000]]) {
+  if (Object.keys(lines).length < least) throw new Error(`only ${Object.keys(lines).length} descriptions from ${name}`);
+}
+
+const block = (lines) => Object.keys(lines).sort().map((id) => `    ${JSON.stringify(id)}: ${JSON.stringify(lines[id])}`).join(',\n');
 writeFileSync(options.out, `{
   "version": 1,
-  "source": "https://github.com/microsoft/winget-pkgs",
-  "licence": "MIT, see app-descriptions.LICENSE.txt",
+  "source": "https://github.com/microsoft/winget-pkgs and https://formulae.brew.sh",
+  "licence": "MIT and BSD-2-Clause, see app-descriptions.LICENSE.txt",
   "winget": {
-${lines.join(',\n')}
+${block(found)}
+  },
+  "brew": {
+${block(brew)}
   }
 }
 `);
-console.log(`${packages} packages, ${Object.keys(found).length} with a line, ${withoutEnglish} without English`);
+console.log(`${packages} packages, ${Object.keys(found).length} with a line, ${withoutEnglish} without English; ${Object.keys(brew).length} from Homebrew`);
