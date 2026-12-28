@@ -1,0 +1,50 @@
+# Counts from which places of a computer an icon of its apps can be read. Runs on its own branch alone.
+name: Icon sources trial
+on:
+  push:
+    branches: [test/icon-sources]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Count
+        shell: pwsh
+        run: |
+          $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $entries = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName })
+          $shell = New-Object -ComObject WScript.Shell
+          $links = Get-ChildItem "$env:ProgramData\Microsoft\Windows\Start Menu", "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
+            $link = $shell.CreateShortcut($_.FullName); [pscustomobject]@{ Name = $_.BaseName; Target = $link.TargetPath; Icon = $link.IconLocation }
+          }
+          function Plain($name) { ($name -replace '\(.*?\)', '' -replace '\bv?\d+(\.\d+)+\S*', '' -replace '[^\p{L}\p{N}]', '').ToLower() }
+          $rows = foreach ($entry in $entries) {
+            $icon = ("$($entry.DisplayIcon)" -replace '"', '' -replace ',-?\d+$', '').Trim()
+            $folder = "$($entry.InstallLocation)".Trim('"', ' ')
+            $programs = @(if ($folder -and (Test-Path -LiteralPath $folder)) { Get-ChildItem -LiteralPath $folder -Filter *.exe -File -ErrorAction SilentlyContinue })
+            $plain = Plain $entry.DisplayName
+            $link = @($links | Where-Object { $_.Target -like '*.exe' -and ((Plain $_.Name) -eq $plain -or ($folder.Length -gt 3 -and $_.Target.StartsWith($folder, 'OrdinalIgnoreCase'))) })
+            $msi = if ($entry.PSChildName -match '^\{[0-9A-F-]{36}\}$') {
+              $code = $entry.PSChildName -replace '[{}-]', ''
+              $order = 7,6,5,4,3,2,1,0,11,10,9,8,15,14,13,12,17,16,19,18,21,20,23,22,25,24,27,26,29,28,31,30
+              $packed = -join ($order | ForEach-Object { $code[$_] })
+              (Get-ItemProperty "HKLM:\SOFTWARE\Classes\Installer\Products\$packed" -ErrorAction SilentlyContinue).ProductIcon
+            }
+            [pscustomobject]@{
+              Name = $entry.DisplayName; Own = [bool]($icon -and (Test-Path -LiteralPath $icon)); Msi = [bool]($msi -and (Test-Path -LiteralPath $msi))
+              Link = [bool]$link; Folder = $programs.Count -gt 0 }
+          }
+          "uninstall entries: $($rows.Count)"
+          "DisplayIcon that exists: $(@($rows | Where-Object Own).Count)"
+          $left = @($rows | Where-Object { -not $_.Own })
+          "of the other $($left.Count): product icon of the installer $(@($left | Where-Object Msi).Count), start menu $(@($left | Where-Object Link).Count), program in the folder $(@($left | Where-Object Folder).Count), any $(@($left | Where-Object { $_.Msi -or $_.Link -or $_.Folder }).Count)"
+          'still without: ' + (($left | Where-Object { -not ($_.Msi -or $_.Link -or $_.Folder) }).Name -join ' | ')
+          $store = @(Get-AppxPackage | Where-Object { -not $_.IsFramework -and $_.SignatureKind -eq 'Store' })
+          $logos = @($store | Where-Object { $m = Get-AppxPackageManifest $_; $l = $m.Package.Properties.Logo; $l -and (Get-ChildItem (Join-Path $_.InstallLocation (Split-Path $l)) -Filter "$([IO.Path]::GetFileNameWithoutExtension($l))*" -ErrorAction SilentlyContinue) })
+          "store apps: $($store.Count), with a logo that can be read: $($logos.Count)"
+          $lib = @(Get-ChildItem C:\ProgramData\chocolatey\lib -Directory)
+          $names = $entries | ForEach-Object { Plain $_.DisplayName }
+          "chocolatey packages: $($lib.Count), with an iconUrl in their file: $(@($lib | Where-Object { Select-String -Path "$($_.FullName)\*.nuspec" -Pattern '<iconUrl>' -Quiet }).Count), with an uninstall entry of the same name: $(@($lib | Where-Object { $names -contains (Plain $_.Name) }).Count)"
+          'chocolatey: ' + ($lib.Name -join ' | ')
