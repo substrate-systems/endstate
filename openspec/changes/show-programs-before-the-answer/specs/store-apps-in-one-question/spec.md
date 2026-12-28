@@ -17,7 +17,7 @@
 #### Scenario: A company added a source of its own
 
 - **WHEN** Winget searches a third source for each question that names none
-- **THEN** each of the two sources is asked alone, and the third one hears nothing
+- **THEN** that question is not used, and each of the two sources is asked alone
 
 #### Scenario: A computer without an app of the Store
 

@@ -5,7 +5,9 @@ package commands
 
 import (
 	"errors"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -68,6 +70,48 @@ func TestAnIconComesFromTheFirstPlaceThatHasIt(t *testing.T) {
 				t.Errorf("asked for %q without need", *asked)
 			}
 		})
+	}
+}
+
+// A person can write a desktop entry and a start menu entry, with a picture of their own. No file for others takes it.
+func TestAFileForOthersTakesNoIconFromAnEntryOfThePerson(t *testing.T) {
+	goos := captureGOOSFn
+	t.Cleanup(func() { captureGOOSFn = goos })
+	of := func(source, ref string) capturedApp {
+		return capturedApp{ID: ref, Installed: true, SeenSource: source, seenRef: ref, Refs: map[string]string{"linux": ref}}
+	}
+	listed := capturedApp{ID: "notes", Installed: true, SeenSource: "winget", entries: []arp.Entry{{Key: "notes", DisplayIcon: "gone.exe"}}}
+	for system, test := range map[string]struct {
+		apps        []capturedApp
+		own, others map[string]string
+	}{
+		"linux": {[]capturedApp{of("dnf", "notes"), of("dnf", "paint"), of("other", "editor")},
+			map[string]string{"notes": "desktop notes", "paint": "desktop paint", "editor": "desktop editor"},
+			map[string]string{"notes": "", "paint": "catalogue paint"}},
+		"windows": {[]capturedApp{listed}, map[string]string{"notes": "entry notes"}, map[string]string{"notes": ""}},
+	} {
+		captureGOOSFn = func() string { return system }
+		asked := iconPlaces(t, "desktop notes", "desktop paint", "catalogue paint", "desktop editor", "catalogue editor", "entry notes")
+		for name, flags := range map[string]CaptureFlags{"own": {}, "share": {Share: true}, "sanitize": {Sanitize: true, Icons: true}} {
+			*asked = nil
+			want := test.others
+			if name == "own" {
+				want = test.own
+			}
+			got := map[string]string{}
+			_, saved := captureLooks(flags, test.apps)
+			for id, look := range saved {
+				got[id] = string(look.Icon)
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("%s, %s: %q, want %q", system, name, got, want)
+			}
+			for _, place := range *asked {
+				if name != "own" && !strings.HasPrefix(place, "display ") && !strings.HasPrefix(place, "catalogue ") {
+					t.Errorf("%s, %s: looked at %q", system, name, place)
+				}
+			}
+		}
 	}
 }
 

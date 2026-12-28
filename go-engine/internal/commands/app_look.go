@@ -52,6 +52,9 @@ type lookReader struct {
 	makers int // and for the makers of an answer
 	end    time.Time
 	icons  readIcons
+	// forOthers keeps to what a package manager or the uninstall list names. A desktop entry or a start menu entry
+	// can be one that the person wrote, with a picture of their own.
+	forOthers bool
 }
 
 func newLookReader(icons bool) *lookReader {
@@ -97,7 +100,7 @@ func (r *lookReader) read(app capturedApp) (look bundle.Look) {
 		case app.storePackage != "":
 			look.Icon, _ = storeIconFn(app.storePackage)
 		case captureGOOSFn() == "linux":
-			look.Icon = linuxIcon(cmp.Or(leftOutEntry(app).Ref, app.Refs["linux"]))
+			look.Icon = r.linuxIcon(cmp.Or(leftOutEntry(app).Ref, app.Refs["linux"]))
 		}
 	}
 	look.Icon = r.take(look.Icon)
@@ -116,7 +119,7 @@ func (r *lookReader) listed(entry arp.Entry) (icon []byte) {
 	if entry.DisplayIcon != "" {
 		icon = readOnce(r, r.icons.named, entry.DisplayIcon, displayIconFn)
 	}
-	if icon == nil {
+	if icon == nil && !r.forOthers {
 		icon = readOnce(r, r.icons.placed, entry, entryIconFn)
 	}
 	return icon
@@ -134,9 +137,11 @@ func readOnce[K comparable](r *lookReader, known map[K][]byte, key K, read func(
 
 // linuxIcon gives the icon of a Linux app by its reference: of its desktop entry when it is installed, else
 // of the lists of apps that the package managers keep on the computer.
-func linuxIcon(ref string) []byte {
-	if icon, err := desktopIconFn(nameOfRef(ref)); err == nil {
-		return icon
+func (r *lookReader) linuxIcon(ref string) []byte {
+	if !r.forOthers {
+		if icon, err := desktopIconFn(nameOfRef(ref)); err == nil {
+			return icon
+		}
 	}
 	icon, _ := catalogueIconFn(nameOfRef(ref))
 	return icon
@@ -218,9 +223,10 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 	}
 	icons, forOthers := flags.Icons || !flags.Sanitize, flags.Share || flags.Sanitize
 	reader := newLookReader(icons)
+	reader.forOthers = forOthers
 	reader.goOnAfter(flags.first)
 	for _, app := range apps {
-		if forOthers && (app.SeenSource == "" || app.SeenSource == "uninstall_list") {
+		if forOthers && (app.SeenSource == "" || !isPackageManager(app.SeenSource)) {
 			continue
 		}
 		var look bundle.Look

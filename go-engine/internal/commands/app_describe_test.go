@@ -6,6 +6,7 @@ package commands
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -37,7 +38,8 @@ func describedCatalogue(t *testing.T) {
 	captureGOOSFn = func() string { return "windows" }
 	chocolateySummaryFn = func() func(string) string {
 		return func(ref string) string {
-			return map[string]string{"example-three": "  Three\n things ", "example-login": "https://me:secret@example.com/x", "example-odd": "a\u202eb"}[ref]
+			return map[string]string{"example-three": "  Three\n things ", "example-login": "https://me:secret@example.com/x",
+				"example-long": strings.Repeat("Many words. ", 11) + "https://me:" + strings.Repeat("secret", 9) + "@example.com/x", "example-odd": "a\u202eb"}[ref]
 		}
 	}
 }
@@ -53,6 +55,7 @@ func TestEachAppGetsTheBestDescription(t *testing.T) {
 		{"winget", "Example.Two.A", "", "Two tools", "endstate"},       // the catalogue names the module
 		{"chocolatey", "example-three", "", "Three things", "package"}, // two packages, so nobody knows which one
 		{"chocolatey", "example-login", "", "", ""},
+		{"chocolatey", "example-long", "", "", ""}, // the limit cuts the login
 		{"chocolatey", "example-odd", "", "", ""},
 		{"winget", "Example.Other", "", "", ""},
 	} {

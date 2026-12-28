@@ -81,8 +81,9 @@ func (d *describer) describe(about *modules.About, app manifest.App, here func()
 		}
 	}
 	if text = plainLine(text); text == "" && here != nil {
-		if text, by = plainLine(here()), modules.ByPackage; holdsLogin(nil, text) {
-			text = ""
+		// The whole text counts. Its first part can hold a login that nobody recognises without the rest.
+		if whole := here(); !holdsLogin(nil, strings.Join(strings.Fields(whole), " ")) {
+			text, by = plainLine(whole), modules.ByPackage
 		}
 	}
 	if text != "" {
