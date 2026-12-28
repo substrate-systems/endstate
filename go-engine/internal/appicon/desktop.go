@@ -34,7 +34,7 @@ func desktopIcon(folders []string, name string) ([]byte, error) {
 		if file == "" {
 			continue
 		}
-		icon := iconOfEntry(folder, "applications/"+file)
+		icon := valueOfEntry(folder, "applications/"+file, "Icon")
 		if path.IsAbs(icon) {
 			return read(icon, 0)
 		}
@@ -68,8 +68,8 @@ func entryNamed(folder, name string) (found string) {
 	return found
 }
 
-// iconOfEntry is the value of Icon in the main part of a desktop entry.
-func iconOfEntry(root, name string) string {
+// valueOfEntry is the value of key in the main part of a desktop entry.
+func valueOfEntry(root, name, key string) string {
 	f, err := openInside(root, name)
 	if err != nil {
 		return ""
@@ -84,7 +84,7 @@ func iconOfEntry(root, name string) string {
 			}
 			main = line == "[Desktop Entry]"
 		}
-		if key, value, ok := strings.Cut(line, "="); main && ok && strings.TrimSpace(key) == "Icon" {
+		if found, value, ok := strings.Cut(line, "="); main && ok && strings.TrimSpace(found) == key {
 			return strings.TrimSpace(value)
 		}
 	}

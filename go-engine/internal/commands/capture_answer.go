@@ -48,11 +48,16 @@ func nameOwners(result *CaptureResult, saved []capturedApp, settings []manifest.
 	if flags.Exclude != "" {
 		result.LeftOutModules = answerModules(flags.exclusion.modules, catalog, nil)
 	}
+	var words *describer
+	if flags.Icons && !flags.Portable && currentValidationMode == nil {
+		words = newDescriber(catalog)
+	}
 	alone, users := maps.Clone(spoken), newModuleUsers(catalog, settings)
 	for i, app := range buildModuleMatchApps(saved) {
 		row := &result.AppsIncluded[i]
 		row.ExcludeID, row.ModuleIDs = excludeEscapes.Replace(exactName(saved[i])), []string{}
 		row.Kind = kindOfApp(saved[i])
+		words.describe(&row.About, app, saysHere(saved[i]))
 		row.Names = append([]string{}, names[saved[i].detectedID]...)
 		for id := range users.of(app) {
 			if delete(alone, id); spoken[id] {

@@ -26,3 +26,16 @@ func TestANixPackageWithProgramsAndNoEntryIsATool(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCommentOfADesktopEntry(t *testing.T) {
+	store := t.TempDir()
+	app := filepath.Join(store, "0a-notes")
+	entry := []byte("[Desktop Entry]\nName=Notes\nComment[xx]=Other\nComment=Take notes\n[Desktop Action new]\nComment=New\n")
+	file(t, filepath.Join(app, "share/applications/notes.desktop"), entry)
+	if got := nixComment(store, []string{app}); got != "Take notes" {
+		t.Errorf("Nix says %q", got)
+	}
+	if got := desktopComment([]string{filepath.Join(app, "share")}, "notes"); got != "Take notes" {
+		t.Errorf("the distribution says %q", got)
+	}
+}

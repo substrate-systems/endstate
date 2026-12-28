@@ -251,6 +251,22 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 	return show, saved
 }
 
+// wordsFor gives the describer of an answer about a save, and none when nobody sends the answer.
+func wordsFor(sent bool) *describer {
+	if !sent {
+		return nil
+	}
+	return newDescriber(nil)
+}
+
+// mappedNames are the names in the catalogue of an app that comes from another system.
+func mappedNames(mapping *modules.PlatformMapping) []string {
+	if mapping == nil {
+		return nil
+	}
+	return []string{mapping.SourceID, mapping.ModuleID}
+}
+
 // showLooks adds the makers and the icons that a save holds to the rows of its plan.
 func (p *PlanResult) showLooks(flags PlanFlags) {
 	ids := make([]string, 0, len(p.Actions))
@@ -258,6 +274,7 @@ func (p *PlanResult) showLooks(flags PlanFlags) {
 		ids = append(ids, row.ID)
 	}
 	looks, answer, here := bundle.ReadLooks(flags.Manifest, ids, flags.Icons), newLookReader(flags.Icons), newLookReader(flags.Icons)
+	words := wordsFor(flags.Icons)
 	for i, row := range p.Actions {
 		look := looks[row.ID]
 		if offered := here.offered(row.Driver, row.Ref, row.Mapping, answer); look.Icon == nil {
@@ -265,6 +282,7 @@ func (p *PlanResult) showLooks(flags PlanFlags) {
 		}
 		p.Actions[i].Maker, p.Actions[i].Icon = answer.show(look)
 		p.Actions[i].Kind = kindOf(row.Driver, row.Ref, row.DisplayName, nil)
+		words.describe(&p.Actions[i].About, appOfRow(cmp.Or(flags.Target, hostOSFn()), row.Driver, row.Ref, row.DisplayName), nil, mappedNames(row.Mapping)...)
 	}
 }
 
@@ -276,6 +294,7 @@ func (r *ApplyResult) showLooks(flags ApplyFlags) {
 		ids = append(ids, row.ID)
 	}
 	looks, answer, here := bundle.ReadLooks(flags.Manifest, ids, flags.Icons), newLookReader(flags.Icons), newLookReader(flags.Icons)
+	words := wordsFor(flags.Icons)
 	for i, row := range r.Actions {
 		look := looks[row.ID]
 		if row.Listed != nil && (look.Maker == "" || look.Icon == nil) {
@@ -290,6 +309,7 @@ func (r *ApplyResult) showLooks(flags ApplyFlags) {
 		}
 		r.Actions[i].Maker, r.Actions[i].Icon = answer.show(look)
 		r.Actions[i].Kind = kindOf(row.Driver, derefRef(row.Ref), row.Name, nil)
+		words.describe(&r.Actions[i].About, appOfRow(hostOSFn(), row.Driver, derefRef(row.Ref), row.Name), nil, mappedNames(row.Mapping)...)
 	}
 }
 
@@ -300,7 +320,9 @@ func (r *ProfileInspectResult) showLooks(path string, icons bool) {
 		ids = append(ids, app.ManifestAppID)
 	}
 	looks, answer := bundle.ReadLooks(path, ids, icons), newLookReader(icons)
+	words := wordsFor(icons)
 	for i, app := range r.Apps {
+		words.describe(&r.Apps[i].About, app.saved, nil)
 		r.Apps[i].Maker, r.Apps[i].Icon = answer.show(looks[app.ManifestAppID])
 	}
 }

@@ -11,7 +11,8 @@
 - [x] 1.9 Save a Mac that has no Nix, and ask Homebrew its questions side by side.
 - [x] 1.10 Say which row is a tool and no app.
 - [x] 1.11 Let a scan give way to another command.
-- [x] 1.12 Update `event-contract.md` and `cli-json-contract.md`.
+- [x] 1.12 Say in one line what each app is.
+- [x] 1.13 Update `event-contract.md` and `cli-json-contract.md`.
 
 ## 2. The desktop app
 

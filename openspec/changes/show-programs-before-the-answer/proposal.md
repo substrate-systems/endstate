@@ -15,11 +15,13 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - The questions to Homebrew that only read run side by side.
 - A row says when it is a tool, a library, a runtime or a driver and no app that a person opens.
 - `scan` gives way when another command wants the package managers, as `updates` does.
+- A row says in one line what the app is, and whose words these are. The lines come with Endstate or are on the computer already.
 
 ## Out of scope
 
 - Early events of `plan` and `apply --dry-run`: `profile inspect` already gives the names, makers and icons of a save without a question to a package manager.
-- Apps of the Store, and Linux and macOS.
+- Early `installed-app` events of apps of the Store, and on Linux and macOS. Their rows come with the answer.
+- Icons on macOS.
 
 ## Capabilities
 
@@ -34,6 +36,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `mac-without-nix`: a Mac without Nix can save its Homebrew packages.
 - `app-kind`: a row says when it is a tool and no app.
 - `scan-gives-way`: a scan does not hold up a save or a setup.
+- `app-descriptions`: a row says in one line what the app is.
 
 ## Impact
 

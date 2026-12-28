@@ -179,21 +179,30 @@ func nixIcon(store, storePath string) ([]byte, error) {
 }
 
 func nixEntryIcon(store, name string) ([]byte, error) {
-	f, err := openInside(store, name+"/share/applications")
+	entry := onlyEntry(store, name+"/share/applications")
+	if entry == "" {
+		return nil, errKind
+	}
+	icon := valueOfEntry(store, entry, "Icon")
+	if inside, ok := strings.CutPrefix(icon, store+"/"); ok {
+		return readInside(store, inside)
+	}
+	return namedIcon(store, name+"/share/", icon)
+}
+
+// onlyEntry is the desktop entry in a folder below root when it has one and no more.
+func onlyEntry(root, folder string) string {
+	f, err := openInside(root, folder)
 	if err != nil {
-		return nil, err
+		return ""
 	}
 	files, _ := f.Readdirnames(maxNames)
 	f.Close()
 	files = slices.DeleteFunc(files, func(file string) bool { return !strings.HasSuffix(file, ".desktop") })
 	if len(files) != 1 {
-		return nil, errKind
+		return ""
 	}
-	icon := iconOfEntry(store, name+"/share/applications/"+files[0])
-	if inside, ok := strings.CutPrefix(icon, store+"/"); ok {
-		return readInside(store, inside)
-	}
-	return namedIcon(store, name+"/share/", icon)
+	return folder + "/" + files[0]
 }
 
 func readInside(root, name string) ([]byte, error) {

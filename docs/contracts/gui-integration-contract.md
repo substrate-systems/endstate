@@ -306,6 +306,7 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - Show `not_checked` as "not checked", never as a change and never as "no change". For a source with the status `failed`, say that its apps were not checked.
 - `group` `manual` is a group of its own: Endstate finds no updates for these apps, and the person updates them by hand.
 - Offer neither "Remove" nor "Install again" for a row with `neededByEndstate`.
+- Show `description` as plain text below the name. With `descriptionBy` `package`, they are the words of the maker, not of Endstate. Without a description, show nothing.
 - A row with `kind` `tool` is no app that a person opens. Show these rows in a group of their own, or behind a switch, and never drop them from the list or from a number.
 - Without `icon`, draw a placeholder. That is normal and no warning. A suggestion in `mapping.suggestions[]` can have an `icon` too.
 - `name`, `maker` and `version` are text from the computer. Show them as plain text.

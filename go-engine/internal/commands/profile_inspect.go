@@ -51,6 +51,7 @@ type ProfileInspectApp struct {
 	Maker string `json:"maker,omitempty"`
 	Icon  string `json:"icon,omitempty"`
 	modules.About
+	saved manifest.App
 }
 
 type ProfileInspectSettingsApp struct {
@@ -459,7 +460,7 @@ func profileInspectApps(entries []manifest.App) []ProfileInspectApp {
 		if label == "" {
 			label = humanizeProfileInspect(entry.ID)
 		}
-		apps = append(apps, ProfileInspectApp{ID: fmt.Sprintf("app:%s:%d", key, counts[key]), ManifestAppID: entry.ID, DisplayName: label, PackageRefs: refs, About: modules.About{Kind: kindOfSaved(entry)}})
+		apps = append(apps, ProfileInspectApp{ID: fmt.Sprintf("app:%s:%d", key, counts[key]), ManifestAppID: entry.ID, DisplayName: label, PackageRefs: refs, About: modules.About{Kind: kindOfSaved(entry)}, saved: entry})
 	}
 	return apps
 }

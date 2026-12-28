@@ -105,12 +105,19 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 	for i := range apps {
 		apps[i].hideLogins()
 	}
+	var words *describer
+	if flags.Icons {
+		words = newDescriber(comparison.catalog)
+	}
 	for i := range apps {
 		apps[i].Kind = kindOf(apps[i].Source, apps[i].Ref, apps[i].Name, nil)
 		if apps[i].app != nil {
 			apps[i].Kind = cmp.Or(apps[i].Kind, kindOfApp(*apps[i].app))
 			look := looks.read(*apps[i].app)
 			apps[i].Maker, apps[i].Icon = looks.takeMaker(look.Maker), iconAddress(look.Icon) // read counted the icon
+			words.describe(&apps[i].About, buildModuleMatchApps([]capturedApp{*apps[i].app})[0], saysHere(*apps[i].app))
+		} else {
+			words.describe(&apps[i].About, appOfRow(captureGOOSFn(), apps[i].Source, apps[i].Ref, apps[i].Name), nil)
 		}
 	}
 	result := ScanResult{Apps: apps, Changes: &changes, Sources: scanSources(reading, capture), SystemPackages: systemPackages(reading, capture.sources)}
@@ -205,7 +212,7 @@ func comparisonWith(save *manifest.Manifest, reading *installedReading, sources 
 	packages, err := packagecatalog.Load(filepath.Join(root, "catalog", "packages"))
 	computer, _ := readComputerID()
 
-	c := saveComparison{save: save, computer: computer, sources: sources, listed: reading.listed, unread: slices.Concat(reading.unread, reading.closed, reading.unsaved, sourcePlaces(reading.unowned)), modules: manualModules(moduleCatalog), settings: map[string]bool{}, noCatalog: err != nil,
+	c := saveComparison{catalog: moduleCatalog, save: save, computer: computer, sources: sources, listed: reading.listed, unread: slices.Concat(reading.unread, reading.closed, reading.unsaved, sourcePlaces(reading.unowned)), modules: manualModules(moduleCatalog), settings: map[string]bool{}, noCatalog: err != nil,
 		excluded: excluded, apps: reading.apps, owners: reading.owners, unowned: reading.unowned}
 	c.found = reading.withManualApps(c.modules)
 	for _, id := range modulesWithFiles(save) {

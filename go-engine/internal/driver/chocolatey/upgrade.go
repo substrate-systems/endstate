@@ -77,6 +77,21 @@ func (c *ChocolateyDriver) packages() ([]string, error) {
 	return names, nil
 }
 
+// Summary is the line of an installed package that says what it is. Its maker wrote it.
+func (c *ChocolateyDriver) Summary(ref string) string {
+	if c.Folder == "" || !packageName.MatchString(ref) {
+		return ""
+	}
+	var description struct {
+		Summary string `xml:"metadata>summary"`
+	}
+	raw, err := os.ReadFile(filepath.Join(c.Folder, "lib", ref, ref+".nuspec"))
+	if err != nil || xml.Unmarshal(raw, &description) != nil {
+		return ""
+	}
+	return description.Summary
+}
+
 func (c *ChocolateyDriver) state(folder string) (driver.AppState, error) {
 	var description struct {
 		Version string `xml:"metadata>version"`

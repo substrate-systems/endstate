@@ -734,6 +734,13 @@ A row of `appsIncluded[]`, of [`scan`](#command-scan), of `profile inspect` in `
 - Homebrew: a formula. A cask is an app
 - Nix: an installed package that has programs, but no desktop entry and no app of macOS
 
+The same rows can have `description`: one line of plain text, of at most 160 letters, that says what the app is. `descriptionBy` is there with it and says whose words it has:
+
+- `endstate`: ours, from the catalogue of Endstate
+- `package`: those of the maker, or of the people who made the package. A client shows them as such and never mixes them into a sentence of its own. They can be in another language than the app
+
+The engine takes the first one that it has: its own words, the line of the app's Winget package from `catalog/app-descriptions.json`, and for an installed app what the computer says itself (the summary of a Chocolatey package, or the comment in the desktop entry of a Linux app). An app from another source uses the Winget package that its module names, when it names only one. The descriptions are there only with `--json`, and none with `capture --portable`. No server is asked, and no save holds one. An app without a description is normal, and `mapping.facts.what` stays as it is.
+
 Without a certain answer, `kind` is absent, and a client shows an app. So a row without it can still be a tool. A client MUST NOT hide a row for its `kind` without a way to see it, and treats an unknown value as absent.
 
 #### Where an icon comes from
@@ -3008,6 +3015,7 @@ for the programs of the uninstall list. They are no part of the answer. An insta
 | `apps[].source`, `apps[].ref` | string | Yes | Where the installed app came from, and its name there. `updates` uses the same pair. A gone app has the values of the save. The words are those of [`seenSource`](profile-contract.md). One more is `by_hand`: an app of the manifest without a package, for which the manifest says how a person installs it. Its `ref` is its ID, and the engine looks only for the path that proves the app |
 | `apps[].name` | string | Yes | The name to show |
 | `apps[].group` | string | No | `manual` when no package manager knows the app and a module saves its settings. The person updates it by hand. It is absent when Chocolatey has a package of the app too, also when nothing says that the uninstall entry belongs to this package, and when Chocolatey did not answer and the module names a package there: then nobody can say how the app is updated. |
+| `apps[].description`, `apps[].descriptionBy` | string | No | What the app is, in one line, and whose words it has: `endstate` or `package`. Only with `--json`. See [What an app is](#what-an-app-is) |
 | `apps[].kind` | string | No | `tool` for a tool, a library, a runtime or a driver: something that a person does not open as an app. See [What an app is](#what-an-app-is) |
 | `apps[].maker` | string | No | Who makes the app. Absent when a screen cannot show it as it is, or when it is longer than 256 bytes. All makers of one answer have at most 1 MiB, counted in each row that shows one. Later rows then have none |
 | `apps[].version` | string | No | The installed version. Absent when it is not known, and for a gone app |

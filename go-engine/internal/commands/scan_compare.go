@@ -139,6 +139,7 @@ type computerApp struct {
 
 // saveComparison is all that a comparison needs, so that it reads nothing itself.
 type saveComparison struct {
+	catalog   map[string]*modules.Module
 	save      *manifest.Manifest
 	saved     []savedApp
 	waiting   []waitingApp // the apps that wait in the save, which it has in no list
