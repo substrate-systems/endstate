@@ -121,7 +121,7 @@ func TestKeptOnlySetupReportsOnceAcrossHostsAndRestoreChoices(t *testing.T) {
 		}
 		if len(notices) != 1 || notices[0].ModuleID != keptFixtureModule ||
 			!strings.HasPrefix(notices[0].Path, "configs/fixture/Profiles/card-") ||
-			notices[0].Message != "The card files stay in configs/fixture/Profiles." {
+			notices[0].Message != `The card files stay in "configs/fixture/Profiles".` {
 			t.Errorf("kept-only notice = %+v from %+v", notices, staying)
 		}
 	}

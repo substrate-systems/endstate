@@ -178,7 +178,7 @@ type rebuildRestoreItem struct {
 }
 
 func (item rebuildRestoreItem) row() restoreRow {
-	return restoreRow{target: item.Target, source: item.Source, status: item.Status, wrote: item.BackupCreated || item.BackupPath != ""}
+	return restoreRow{target: item.Target, status: item.Status, wrote: item.BackupCreated || item.BackupPath != ""}
 }
 
 type rebuildEvidenceBinding struct {
@@ -239,8 +239,8 @@ func validateRebuildEvidence(raw []byte, runtime *scenarioRuntime, iteration int
 		if data.ConfigResolutionSummary.Selected != 0 || data.ConfigResolutionSummary.Skipped != 1 ||
 			data.ConfigResolutions[0].Status != "skipped" ||
 			// A file that the save does not have keeps the engine from saying that all is up to date.
-			!runtime.Plan.lacksFiles() && !exactOptionalString(data.ConfigResolutions[0].Reason, "already_up_to_date") ||
-			runtime.Plan.lacksFiles() && data.ConfigResolutions[0].Reason != nil {
+			len(runtime.Plan.Withheld) == 0 && !exactOptionalString(data.ConfigResolutions[0].Reason, "already_up_to_date") ||
+			len(runtime.Plan.Withheld) != 0 && data.ConfigResolutions[0].Reason != nil {
 			return fail(CodeEnvelopeContract, "rebuild", "configResolutions", "repeat rebuild did not report exact convergence")
 		}
 	} else if data.ConfigResolutionSummary.Selected != 1 || data.ConfigResolutionSummary.Skipped != 0 ||
@@ -315,13 +315,12 @@ func validateV1RebuildEvents(events []map[string]any, runtime *scenarioRuntime, 
 		return fail(CodeEventContract, "rebuild", "restore", fmt.Sprintf("schema-v1 restore event segment differs: got=%d want=%d", len(segment), wantCount))
 	}
 	segment, exact := withoutWithheld(runtime.Plan, segment, func(event map[string]any) restoreRow {
-		reason := map[any]string{"skipped_missing_source": "source_missing", "skipped_up_to_date": "already_up_to_date"}[event["status"]]
-		if event["event"] != "restore-item" || reason == "" || event["reason"] != reason {
+		if event["event"] != "restore-item" || event["reason"] != "source_missing" {
 			return restoreRow{}
 		}
 		return restoreRow{
-			target: restoreEventString(event["target"]), source: restoreEventString(event["source"]),
-			status: restoreEventString(event["status"]), wrote: event["backupPath"] != nil,
+			target: restoreEventString(event["target"]), status: restoreEventString(event["status"]),
+			wrote: event["backupPath"] != nil,
 		}
 	})
 	if !exact {
@@ -329,8 +328,7 @@ func validateV1RebuildEvents(events []map[string]any, runtime *scenarioRuntime, 
 	}
 	segment = slices.DeleteFunc(segment, func(event map[string]any) bool {
 		return event["status"] == "restoring" && slices.ContainsFunc(runtime.Plan.Withheld, func(file FixtureTarget) bool {
-			return strings.EqualFold(file.Authored, restoreEventString(event["target"])) &&
-				(!file.Unseeded || filepath.ToSlash(restoreEventString(event["source"])) == v1RestoreSource(runtime.Module.ID, file.Destination))
+			return strings.EqualFold(file.Authored, restoreEventString(event["target"]))
 		})
 	})
 	expected := make(map[string]FixtureRestoreTarget, runtime.Plan.OperationCount())

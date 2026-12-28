@@ -33,7 +33,7 @@ The rule reaches each module that names one Windows package itself (`platforms.w
 | `ffmpeg` | Winget `Gyan.FFmpeg` | FFmpeg | nothing |
 | `filezilla` | Chocolatey `filezilla` | FileZilla, FileZilla Client | offer |
 | `ghidra` | Chocolatey `ghidra` | Ghidra | offer |
-| `gradle` | Chocolatey `gradle` | Gradle | offer |
+| `gradle` | Chocolatey `gradle` | Gradle | nothing |
 | `intellij-idea` | Winget `JetBrains.IntelliJIDEA` | IntelliJ IDEA | nothing |
 | `keypirinha` | Chocolatey `keypirinha` | Keypirinha | offer |
 | `kopia` | Winget `Kopia.KopiaUI` | KopiaUI, Kopia | nothing |
@@ -63,7 +63,7 @@ Outside the rule are also modules that name a package only to recognise an app. 
 
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
 - **New modules**: AntiDupl and Ghidra have no trace in a save that an earlier release made, because no module knew them.
-- **Apps without an installer**: AntiDupl, Ghidra and Gradle usually have no uninstall entry. They mostly come as offers.
+- **Apps without an installer**: AntiDupl and Ghidra usually have no uninstall entry. They mostly come as offers. Gradle usually has none either, and a new save has no settings of it, so nothing offers it. A save from an earlier version can still have Gradle settings and give an offer.
 - **No record of program files**: a save does not say whether it found a program file or a settings folder. Without an uninstall entry, both give an offer.
 - **Older versions**: the package brings the newest released version, also for an entry of an older version, as for every app of a save.
 - **`capture --pin`**: it holds the version of a package. An app that the save has only by its uninstall entry has no package there, so its newest version comes.

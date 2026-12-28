@@ -111,7 +111,7 @@ func TestNamingEverythingIsTheWholeRun(t *testing.T) {
 				captureGOOSFn = func() string { return goos }
 			}
 			t.Run(source+" to "+goos+"/save", func(t *testing.T) {
-				put, capture := computerWith(t, source, programs)
+				put, capture := computerWithCatalogue(t, source, programs, true)
 				var installed []aCopy
 				for i, p := range programs {
 					if i%5 != 0 { // else only its folder is there

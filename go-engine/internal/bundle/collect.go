@@ -67,10 +67,10 @@ func CollectConfigFiles(module *modules.Module, stagingDir string) ([]string, in
 // production the registry collectors handle that boundary entry by entry, so
 // it never blocks file capture.
 func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string, context *validationmode.Context) ([]string, int, error) {
-	return collectConfigFiles(module, stagingDir, context, nil, nil)
+	return collectConfigFiles(module, stagingDir, context, nil, nil, nil)
 }
 
-func collectConfigFiles(module *modules.Module, stagingDir string, context *validationmode.Context, left *[]leftOut, kept *keptOnlyCollector) ([]string, int, error) {
+func collectConfigFiles(module *modules.Module, stagingDir string, context *validationmode.Context, left *[]leftOut, kept *keptOnlyCollector, emptyFolders map[string]struct{}) ([]string, int, error) {
 	if context != nil {
 		if err := validateRegistryCaptureBoundary(module); err != nil {
 			return nil, 0, registryCaptureBoundaryFailure(module, context, err)
@@ -202,10 +202,16 @@ func collectConfigFiles(module *modules.Module, stagingDir string, context *vali
 		judged, kind := takeFile, "file"
 		if info.IsDir() {
 			// Copy directory recursively, excluding secret files within.
-			var n int
+			var files, n int
 			kind = "directory"
-			n, err = copyDirWithValidation(links, sourcePath, destPath, fileEntry.IncludeGlobs, context, module.ID, fmt.Sprintf("capture.files[%d].source", index), fileEntry.Source)
+			files, n, err = copyDirWithValidation(links, sourcePath, destPath, fileEntry.IncludeGlobs, context, module.ID, fmt.Sprintf("capture.files[%d].source", index), fileEntry.Source)
 			secretsExcluded += n
+			if files == 0 {
+				judged = leaveFile
+				if emptyFolders != nil {
+					emptyFolders[relativePath] = struct{}{}
+				}
+			}
 		} else if judged, err = links.save("", sourcePath, destPath, nil); judged == withholdFile {
 			secretsExcluded++
 		}
@@ -973,16 +979,18 @@ func copyDir(src, dst string, excludeGlobs, secretsFiles []string) (int, error) 
 	}
 	links := newLinkedSettings(resolvedSecrets, excludeGlobs, false, nil)
 	links.captures(src, nil)
-	return copyDirWithValidation(links, src, dst, nil, nil, "", "", "")
+	_, withheld, err := copyDirWithValidation(links, src, dst, nil, nil, "", "", "")
+	return withheld, err
 }
 
 // copyDirWithValidation copies what the module lets travel. A file or folder below src that
-// cannot be read stays out by its name; only when no file is left does the whole folder fail.
-func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs []string, context *validationmode.Context, moduleID, coordinate, authored string) (int, error) {
+// cannot be read stays out by its name; only when no file is left does an unreadable file fail the folder.
+// It returns the number of files copied and the number withheld.
+func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs []string, context *validationmode.Context, moduleID, coordinate, authored string) (int, int, error) {
 	// Remove existing destination to prevent nesting (matches PS behaviour).
 	if _, err := os.Stat(dst); err == nil {
 		if err := os.RemoveAll(dst); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	}
 
@@ -1085,11 +1093,13 @@ func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs 
 		}
 		return nil
 	})
-	if err == nil && unread && files == 0 {
-		_ = os.RemoveAll(dst)
-		err = &readError{errNothingRead}
+	if err == nil && files == 0 {
+		err = os.RemoveAll(dst)
+		if err == nil && unread {
+			err = &readError{errNothingRead}
+		}
 	}
-	return secretsExcluded, err
+	return files, secretsExcluded, err
 }
 
 // expandPath expands %VAR% / $VAR environment variables and a leading ~ in a path.

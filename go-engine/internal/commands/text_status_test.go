@@ -27,15 +27,17 @@ import (
 )
 
 // engineWords reads from the source of the engine each word that it gives to a status or a
-// reason: constants with such a name, and literals in a field or variable with such a name.
-func engineWords(t *testing.T) (statuses, reasons map[string]bool) {
+// reason, and the states of a planned module's files.
+func engineWords(t *testing.T) (statuses, reasons, planFiles map[string]bool) {
 	t.Helper()
-	statuses, reasons = map[string]bool{}, map[string]bool{}
+	statuses, reasons, planFiles = map[string]bool{}, map[string]bool{}, map[string]bool{}
 	plain := regexp.MustCompile(`^[a-z][a-z_-]*$`)
 	take := func(name string, values ...ast.Expr) {
 		name = strings.ToLower(name)
 		into := map[string]bool(nil)
 		switch {
+		case strings.HasPrefix(name, "planfiles"):
+			into = planFiles
 		case strings.Contains(name, "reason"):
 			into = reasons
 		case strings.Contains(name, "status") || name == "plannedaction" || name == "state":
@@ -62,6 +64,7 @@ func engineWords(t *testing.T) (statuses, reasons map[string]bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			planTarget := filepath.Base(name) == "plan_target.go"
 			ast.Inspect(file, func(node ast.Node) bool {
 				switch n := node.(type) {
 				case *ast.ValueSpec:
@@ -76,6 +79,9 @@ func engineWords(t *testing.T) (statuses, reasons map[string]bool) {
 				case *ast.KeyValueExpr:
 					if key, ok := n.Key.(*ast.Ident); ok {
 						take(key.Name, n.Value)
+						if planTarget && key.Name == "Files" {
+							take("planFiles", n.Value)
+						}
 					}
 				case *ast.AssignStmt:
 					if len(n.Lhs) != len(n.Rhs) {
@@ -87,6 +93,9 @@ func engineWords(t *testing.T) (statuses, reasons map[string]bool) {
 							take(name.Name, n.Rhs[i])
 						case *ast.SelectorExpr:
 							take(name.Sel.Name, n.Rhs[i])
+							if planTarget && name.Sel.Name == "Files" {
+								take("planFiles", n.Rhs[i])
+							}
 						}
 					}
 				}
@@ -94,7 +103,7 @@ func engineWords(t *testing.T) (statuses, reasons map[string]bool) {
 			})
 		}
 	}
-	return statuses, reasons
+	return statuses, reasons, planFiles
 }
 
 // The words that say that a thing is as the setup wants it, those that say it in a preview,
@@ -332,7 +341,23 @@ func counted(t *testing.T, text, line string) map[string]int {
 // Each thing stands under a heading that says what its status says, with its reason, and the
 // closing line counts it there. So no status can read as done that is none.
 func TestEachStatusStandsUnderItsHeading(t *testing.T) {
-	statuses, reasons := engineWords(t)
+	statuses, reasons, planFiles := engineWords(t)
+	t.Run("plan files", func(t *testing.T) {
+		if !planFiles[planFilesPartly] {
+			t.Fatal("engineWords did not find the partial file state")
+		}
+		for _, state := range slices.Sorted(maps.Keys(planFiles)) {
+			words := planModuleFileWords[state]
+			if words == "" || words == state {
+				t.Errorf("plan file state %q has no words", state)
+				continue
+			}
+			result := &PlanResult{Modules: []PlanModule{{DisplayName: thing, Files: state}}}
+			if got := result.String(); !strings.Contains(got, words+": "+thing) {
+				t.Errorf("plan file state %q should read %q in\n%s", state, words, got)
+			}
+		}
+	})
 	for _, word := range slices.Concat(doneWords, []string{"to_install", "planned", "drift", "failed", "skipped", "rolled_back", "not_available", "install"}) {
 		if !statuses[word] {
 			t.Errorf("the source of the engine does not have the status %q; does engineWords still find them?", word)

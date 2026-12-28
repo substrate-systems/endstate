@@ -36,6 +36,7 @@ var (
 	scheduleWriteLastRunFn   = schedule.WriteLastRun
 	scheduleRemoveLastRunFn  = os.Remove
 	scheduleWriteConfigFn    = schedule.WriteConfig
+	scheduleDisableLockFn    = (*flock.Flock).Lock
 	scheduleRemoveArtifactFn = os.Remove
 	scheduleRenameArtifactFn = os.Rename
 )
@@ -369,7 +370,7 @@ func runScheduleDisable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		return nil, envelope.NewError(envelope.ErrInternalError, "Create schedule state directory: "+err.Error())
 	}
 	lock := flock.New(filepath.Join(stateDir, "schedule", "run.lock"))
-	if err := lock.Lock(); err != nil {
+	if err := scheduleDisableLockFn(lock); err != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError, "Failed to acquire schedule state lock: "+err.Error())
 	}
 	defer func() { _ = lock.Unlock() }()

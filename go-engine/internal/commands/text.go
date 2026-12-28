@@ -282,7 +282,7 @@ func label(name string, parts ...string) string {
 	return name + " (" + strings.Join(more, ", ") + ")"
 }
 
-// mappingLines are the texts of the catalogue about an app that said does not have.
+// mappingLines are the catalogue notes and suggestions that the row still needs.
 func mappingLines(m *modules.PlatformMapping, said string) (lines []string) {
 	if m == nil {
 		return nil
@@ -303,9 +303,13 @@ func mappingLines(m *modules.PlatformMapping, said string) (lines []string) {
 	if m.Note == "" { // the note is complete, the short texts are parts of it
 		about(m.Facts)
 	}
+	left := 0
 	for _, s := range m.Suggestions {
-		if s.SameApp && s.Note != "" && s.Note == m.Note {
-			continue // the line before says it all
+		if s.ID != m.Alternative {
+			left++
+		}
+		if s.ID == m.Alternative || s.SameApp && s.Note != "" && s.Note == m.Note {
+			continue // it is chosen already, or the line before says it all
 		}
 		name := label(s.Name, s.ID)
 		if s.Installed {
@@ -316,7 +320,7 @@ func mappingLines(m *modules.PlatformMapping, said string) (lines []string) {
 		}
 		add("Instead of it: ", name)
 	}
-	if m.SourceID != "" && (len(m.Suggestions) > 0 || m.Reason == modules.ReasonNeedsConsent || m.Reason == modules.ReasonNeedsUnfree) {
+	if m.SourceID != "" && (left > 0 || m.Reason == modules.ReasonNeedsConsent || m.Reason == modules.ReasonNeedsUnfree) {
 		add("To choose, name it in a file for --choices: ", m.SourceID)
 	}
 	if m.Native != nil && m.Reason == "native_preview_required" {
@@ -339,6 +343,14 @@ func oneReason(reason string, more []string, m *modules.PlatformMapping) (string
 }
 
 var systemNames = map[string]string{"windows": "Windows", "linux": "Linux", "darwin": "macOS"}
+
+var planModuleFileWords = map[string]string{
+	planFilesRestored: "come back when restore is on",
+	planFilesPartly:   "some come back when restore is on, and the rest stay behind",
+	planFilesByHand:   "you take them from the file by hand",
+	planFilesStay:     "do not go to another system",
+	planFilesUnknown:  "only the new computer can tell",
+}
 
 func (r *PlanResult) String() string {
 	var p page
@@ -424,10 +436,7 @@ func (r *PlanResult) String() string {
 
 	var files byReason
 	for _, m := range r.Modules {
-		files.add(cmp.Or(map[string]string{
-			"restored": "come back when restore is on", "by_hand": "you take them from the file by hand",
-			"stays": "do not go to another system", "unknown": "only the new computer can tell",
-		}[m.Files], m.Files), m.DisplayName)
+		files.add(cmp.Or(planModuleFileWords[m.Files], m.Files), m.DisplayName)
 	}
 	p.list("Saved files of the apps", nil, &files)
 	p.list("Left out by your options", notChosen, &open)

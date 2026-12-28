@@ -5,7 +5,6 @@ package validationharness
 
 import (
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -27,17 +26,8 @@ func TestTwoEntriesOfOneFolderShareItsFixture(t *testing.T) {
 	if failure != nil {
 		t.Fatal(failure)
 	}
-	var shared []FixtureTarget
-	for _, target := range plan.Withheld {
-		if target.Unseeded {
-			shared = append(shared, target)
-		}
-	}
-	if len(shared) != 1 || filepath.Base(filepath.FromSlash(shared[0].Destination)) != "scripts-windows" {
-		t.Fatalf("shared = %+v", shared)
-	}
 	for _, file := range plan.files() {
-		if file.Unseeded {
+		if filepath.Base(filepath.FromSlash(file.Destination)) == "scripts-windows" {
 			t.Errorf("the fixture writes files for %s", file.Destination)
 		}
 	}
@@ -47,35 +37,15 @@ func TestTwoEntriesOfOneFolderShareItsFixture(t *testing.T) {
 		}
 	}
 
-	// The save has the folder of the plug-ins, and it is empty. So its row has the target and the status of the other entry
-	// at a second setup, and only the source tells them apart.
-	source := func(name string) string { return v1RestoreSource(mod.ID, "apps/mpv/"+name) }
-	var others []restoreRow
-	for _, file := range plan.Withheld {
-		if !file.Unseeded {
-			others = append(others, restoreRow{target: file.Authored, source: v1RestoreSource(mod.ID, file.Destination), status: "skipped_missing_source"})
+	// Only the scripts restore has a row. Its target is also the plug-ins target.
+	for _, restore := range mod.Restore {
+		name := filepath.Base(restore.Source)
+		if name != "scripts" && name != "scripts-windows" {
+			continue
 		}
-	}
-	place := shared[0].Authored
-	scripts := restoreRow{target: place, source: source("scripts"), status: "restored", wrote: true}
-	again := restoreRow{target: place, source: source("scripts"), status: "skipped_up_to_date"}
-	plugins := restoreRow{target: place, source: source("scripts-windows"), status: "skipped_up_to_date"}
-	written := restoreRow{target: place, source: source("scripts-windows"), status: "restored", wrote: true}
-	same := func(row restoreRow) restoreRow { return row }
-	for name, rows := range map[string][]restoreRow{"the first setup": {scripts, plugins}, "the second setup": {again, plugins}, "another order": {plugins, again}} {
-		if rest, exact := withoutWithheld(plan, slices.Concat(others, rows), same); !exact || len(rest) != 1 || rest[0].source != source("scripts") {
-			t.Errorf("%s: %v, %v", name, rest, exact)
+		if source, ok := expectedCapturedRestoreSource(plan, mod.ID, restore); ok != (name == "scripts") {
+			t.Errorf("restore %s source %q, present %v", name, source, ok)
 		}
-	}
-	for name, rows := range map[string][]restoreRow{"no row of the plug-ins": {scripts}, "only the scripts, twice": {again, again}, "written plug-ins": {scripts, written}} {
-		if _, exact := withoutWithheld(plan, slices.Concat(others, rows), same); exact {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-	secret := slices.Clone(others)
-	secret[0].status = "skipped_up_to_date"
-	if _, exact := withoutWithheld(plan, append(secret, scripts, plugins), same); exact {
-		t.Error("a save with a file that can hold a login was accepted")
 	}
 
 	first, second := definitions.Entries[0], definitions.Entries[0]

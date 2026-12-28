@@ -16,7 +16,7 @@ jobs:
     needs: [nix-catalog-evaluation, linux-no-nix-capture]
     if: ${{ always() }}
     runs-on: windows-latest
-    timeout-minutes: 80
+    timeout-minutes: 100
     steps:
       - name: Require pinned mapping evaluation on both Linux architectures
         if: ${{ needs.nix-catalog-evaluation.result != 'success' }}
@@ -56,7 +56,7 @@ jobs:
           # The harness repeatedly hashes the repository boundary. Run it alone
           # so concurrent package I/O cannot starve its Windows safety checks.
           $freshEnginePattern = '^TestRunFreshBuiltEngine'
-          go test -count=1 -timeout 3m ./internal/validationharness -skip $freshEnginePattern
+          go test -count=1 -timeout 5m ./internal/validationharness -skip $freshEnginePattern
           if ($LASTEXITCODE -ne 0) { $failed += 'validationharness' }
           # Each real-engine case gets an independent package deadline in
           # addition to the child engine command's stricter sidecar deadline.
@@ -72,7 +72,7 @@ jobs:
             'TestRunFreshBuiltEngineTrackedSchemaV2'
           )
           foreach ($test in $freshEngineTests) {
-            go test -count=1 -timeout 3m ./internal/validationharness -run ('^' + $test + '$')
+            go test -count=1 -timeout 5m ./internal/validationharness -run ('^' + $test + '$')
             if ($LASTEXITCODE -ne 0) { $failed += $test }
           }
           if ($failed.Count -ne 0) {

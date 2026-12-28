@@ -459,7 +459,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		// and the sniff decides on those bytes. Doing it the other way round could
 		// classify a file that redaction then changes.
 		var redactErr error
-		redaction, redactErr = redactShareTree(stagingRoot, captureHostname())
+		redaction, redactErr = redactShareTree(stagingRoot, captureHostname(), captureAccount())
 		if redactErr != nil {
 			if request.ValidationContext != nil {
 				return nil, captureIsolation(captureRequestModuleID(request), "share.redaction", "portable", "configs", validationmode.ErrUnsafePath)
@@ -812,7 +812,8 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 				rules: mod.KeptOnly, sources: map[string][]int{}, aliases: map[string][]int{}, omitted: map[int]bool{},
 			}
 		}
-		fileCollected, secretsExcluded, fileErr := collectConfigFiles(mod, workRoot, context, &left, kept)
+		emptyFolders := make(map[string]struct{})
+		fileCollected, secretsExcluded, fileErr := collectConfigFiles(mod, workRoot, context, &left, kept, emptyFolders)
 		if kept != nil {
 			legacy.omittedKeptOnly[mod.ID] = kept.omitted
 		}
@@ -869,6 +870,11 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 		// one warning per value.
 		unbound, unboundWarnings := unboundRegistryRestores(mod, registryValues, registryValuesErr)
 		maps.Copy(unbound, large)
+		for index, restore := range mod.Restore {
+			if _, empty := emptyFolders[PortableSource(rewriteSourcePath(restore.Source, shortID))]; empty {
+				unbound[index] = struct{}{}
+			}
+		}
 		moduleWarnings = append(moduleWarnings, unboundWarnings...)
 		collected := append(fileCollected, registryKeys.Paths...)
 		collected = append(collected, registryValues.Paths...)
@@ -1068,8 +1074,8 @@ type stagedLegacyRestores struct {
 	// values are the named registry values captured for this module.
 	values []CapturedRegistryValue
 	// unbound lists registry-set restore indices that name a captured value
-	// which was absent or of an unsupported type, and those whose file is too
-	// large for them; they are never emitted.
+	// which was absent or of an unsupported type, and restores whose source
+	// file is too large or whose source folder yielded no file.
 	unbound map[int]struct{}
 }
 
@@ -1632,6 +1638,15 @@ func restoreSortKey(entry manifest.RestoreEntry) string {
 
 func legacyModuleDirName(moduleID string) string {
 	return strings.TrimPrefix(moduleID, "apps.")
+}
+
+// captureAccount is the name of the person's own home folder.
+func captureAccount() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Base(home)
 }
 
 func captureHostname() string {

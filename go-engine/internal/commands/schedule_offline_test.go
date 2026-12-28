@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/backup"
@@ -111,10 +112,10 @@ func TestScheduleOffline_TwoDaysThenOnlineMakesOneVersion(t *testing.T) {
 func TestScheduleOffline_ServiceGoneAfterItReceivedALegacyCreateStaysUncertain(t *testing.T) {
 	pp := newPushPullBackend(t)
 	q := newScheduledQueue(t, pp)
-	creates := 0
+	var creates atomic.Int32
 	pp.createVersionFn = func(_ http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
-		creates++
+		creates.Add(1)
 		pp.down.Store(true)
 		panic(http.ErrAbortHandler)
 	}
@@ -126,7 +127,9 @@ func TestScheduleOffline_ServiceGoneAfterItReceivedALegacyCreateStaysUncertain(t
 	pp.goOnline()
 	q.run("upload_uncertain")
 	q.run("upload_uncertain")
-	if creates != 1 {
+	// The client can finish when the connection closes. Wait for the handlers too.
+	pp.srv.Close()
+	if creates := creates.Load(); creates != 1 {
 		t.Fatalf("create requests = %d, want 1", creates)
 	}
 }

@@ -849,8 +849,7 @@ func (c saveComparison) matchTheRest(m *matched) {
 			switch {
 			case sure:
 				app.saved, m.here[unmatched[n]] = &saved[unmatched[n]], app
-				oldKey, newKey := strings.TrimSpace(known[n].Key), strings.TrimSpace(list[entry].Key)
-				app.likeness = oldKey != "" && newKey != "" && !strings.EqualFold(oldKey, newKey)
+				app.likeness = arp.OtherKey(known[n].Key, list[entry].Key)
 			case ofSave:
 				m.doubtful[unmatched[n]] = true
 				if free {

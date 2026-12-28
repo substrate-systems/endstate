@@ -2,6 +2,7 @@ package bundle
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -108,5 +109,87 @@ func requireIncludedFiles(t *testing.T, payload string) {
 	want := []string{"scripts/deep/other.LUA", "scripts/tool.lua", "single.ini", "themes/dark.theme"}
 	if slices.Sort(saved); err != nil || !slices.Equal(saved, want) {
 		t.Errorf("saved %v (%v), want %v", saved, err, want)
+	}
+}
+
+func TestCaptureFolderWithoutSavedFiles(t *testing.T) {
+	for _, test := range []struct {
+		name, file, reason         string
+		optional, exclude, private bool
+	}{
+		{name: "required with no match", file: "draft.txt", reason: CaptureReasonNotFound},
+		{name: "optional with no match", file: "draft.txt", optional: true, reason: CaptureReasonNotFound},
+		{name: "excluded", file: "settings.lua", exclude: true, reason: CaptureReasonNotFound},
+		{name: "withheld", file: "settings.lua", private: true, reason: CaptureReasonWithheld},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source, staging := t.TempDir(), t.TempDir()
+			writeIncludeFile := filepath.Join(source, "sub", test.file)
+			writeCaptureFile(t, writeIncludeFile, []byte("settings"))
+			mod := &modules.Module{ID: "apps.example", Capture: &modules.CaptureDef{
+				Files: []modules.CaptureFile{{Source: source, Dest: "scripts", IncludeGlobs: []string{"*.lua"}, Optional: test.optional}},
+			}}
+			if test.exclude {
+				mod.Capture.ExcludeGlobs = []string{"*.lua"}
+			}
+			wantWithheld := 0
+			if test.private {
+				mod.Secrets = &modules.SecretsDef{Files: []string{writeIncludeFile}}
+				wantWithheld = 1
+			}
+			paths, withheld, err := CollectConfigFiles(mod, staging)
+			if err != nil || len(paths) != 0 || withheld != wantWithheld {
+				t.Errorf("collected paths %v, withheld %d, error %v", paths, withheld, err)
+			}
+			if _, err := os.Stat(filepath.Join(staging, "configs", "example", "scripts")); !os.IsNotExist(err) {
+				t.Errorf("the staging folder exists or could not be checked: %v", err)
+			}
+			legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := legacy.modules[0]
+			if got.Status != LegacyCaptureStatusSkipped || got.Reason != test.reason || len(got.Paths) != 0 || got.SecretsExcluded != wantWithheld {
+				t.Errorf("capture = %+v, want skipped with reason %s", got, test.reason)
+			}
+		})
+	}
+}
+
+func TestCaptureFolderWhenNoneOfItsFilesCanBeRead(t *testing.T) {
+	root := t.TempDir()
+	writeSettings(t, root, "locked/no.lua", "other/settings.lua")
+	open := openSettingsFile
+	t.Cleanup(func() { openSettingsFile = open })
+	openSettingsFile = func(name string) (*os.File, error) {
+		if filepath.Base(name) == "no.lua" {
+			return nil, fs.ErrPermission
+		}
+		return open(name)
+	}
+	staging := t.TempDir()
+	mod := demoModule([]modules.CaptureFile{
+		{Source: filepath.Join(root, "locked"), Dest: "locked", Optional: true},
+		{Source: filepath.Join(root, "other"), Dest: "other"},
+	}, nil, nil)
+	mod.Restore = []modules.RestoreDef{
+		{Type: "copy", Source: "./payload/apps/demo/locked", Target: filepath.Join(root, "locked"), Optional: true},
+		{Type: "copy", Source: "./payload/apps/demo/other", Target: filepath.Join(root, "other")},
+	}
+	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, staging, false, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := legacy.modules[0]
+	if got.Status != LegacyCaptureStatusCaptured || got.Reason != CaptureReasonNotReadable ||
+		!slices.Equal(got.Warnings, []string{"The save does not hold locked/no.lua of Demo, because " + whyUnreadable}) ||
+		!slices.Equal(got.Paths, []string{"configs/demo/other"}) {
+		t.Errorf("capture = %+v", got)
+	}
+	if len(legacy.restores) != 1 || legacy.restores[0].Source != "./configs/demo/other" {
+		t.Errorf("restore entries = %+v", legacy.restores)
+	}
+	if _, err := os.Stat(filepath.Join(staging, "configs", "demo", "locked")); !os.IsNotExist(err) {
+		t.Errorf("the staging folder exists or could not be checked: %v", err)
 	}
 }

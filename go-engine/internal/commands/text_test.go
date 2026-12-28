@@ -99,6 +99,31 @@ To install: endstate apply --manifest setup.endstate
 To install, and to put back the settings too: endstate apply --manifest setup.endstate --enable-restore`)
 }
 
+func TestPlanOffersOnlyTheOtherReplacements(t *testing.T) {
+	result := &PlanResult{Actions: []planner.PlanAction{{
+		ID: "example-viewer", CurrentStatus: "missing", PlannedAction: "install",
+		Mapping: &modules.PlatformMapping{
+			Alternative: "example-paint", Note: "Draws only.",
+			Suggestions: []modules.Suggestion{
+				{Alternative: modules.Alternative{ID: "example-paint", Name: "Example Paint", Note: "Draws only."}},
+				{Alternative: modules.Alternative{ID: "example-sketch", Name: "Example Sketch"}},
+			},
+		},
+	}}}
+	got := result.String()
+	if strings.Contains(got, "Instead of it: Example Paint") || !strings.Contains(got, "Instead of it: Example Sketch") || !strings.Contains(got, "Draws only.") {
+		t.Fatalf("plan should keep the chosen app's note and offer only the other replacement:\n%s", got)
+	}
+	result.Actions[0].Mapping.SourceID = "winget:Example.Viewer"
+	if got := result.String(); !strings.Contains(got, "To choose, name it") {
+		t.Fatalf("plan should say how to choose the other replacement:\n%s", got)
+	}
+	result.Actions[0].Mapping.Suggestions = result.Actions[0].Mapping.Suggestions[:1]
+	if got := result.String(); strings.Contains(got, "To choose, name it") {
+		t.Fatalf("plan should ask for no choice when none is left:\n%s", got)
+	}
+}
+
 // The first plan on a Linux system without Nix: each program waits, and the next command starts the setup.
 func TestPlanBeforeTheSetupIsReadable(t *testing.T) {
 	result := &PlanResult{

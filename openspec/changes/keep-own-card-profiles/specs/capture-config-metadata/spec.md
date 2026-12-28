@@ -32,7 +32,7 @@ An update that did not read the module anew SHALL keep its kept-only files byte 
 
 #### Scenario: The update does not read the module anew
 
-- **WHEN** `capture --update` names only another app, or the app is not on this computer, or the module is for another system
+- **WHEN** `capture --update` names only another app, or this computer has no settings of the module, or the module is for another system
 - **THEN** the new save has the kept-only files with the bytes of the earlier save, also when it replaces that save
 - **AND** no `kept_only_replaced` and no `earlier_settings_left_out` warning names them
 

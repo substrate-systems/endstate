@@ -169,6 +169,10 @@ func (p *page) unread(saved *SaveUnread) {
 	p.names("Settings the capture could not read completely", settings)
 	p.names("Sources the capture could not read completely", saved.Sources)
 	if len(saved.withSavedApps) > 0 {
-		p.line("The save can still hold apps from an earlier reading of " + strings.Join(saved.withSavedApps, ", ") + ".")
+		var sources []string
+		for _, source := range saved.withSavedApps {
+			sources = append(sources, modules.Quoted(source))
+		}
+		p.line("The save can still hold apps from an earlier reading of " + strings.Join(sources, ", ") + ".")
 	}
 }

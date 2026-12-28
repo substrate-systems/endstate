@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
@@ -396,6 +397,11 @@ func validateCapturedProjection(runtime *scenarioRuntime, captured *manifest.Man
 			}
 			restore.ValueType, restore.Data = engineRegistryValue(value.Captured)
 			expectedRestores = append(expectedRestores, expectedRestore{restore: restore})
+			continue
+		}
+		if slices.ContainsFunc(runtime.Plan.unseeded, func(entry fixtureDefinition) bool {
+			return entry.Target == restore.Target && filepath.ToSlash(entry.Destination) == payloadDestination(restore.Source)
+		}) {
 			continue
 		}
 		rewritten, ok := expectedCapturedRestoreSource(runtime.Plan, runtime.Module.ID, restore)

@@ -322,8 +322,9 @@ func validationModuleDeclaresCaptureOnlyProvenance(mod *modules.Module) bool {
 }
 
 // validationContractKey is one manifest entry that a module projects. An
-// optional entry is a capture-bound registry value or a check for a settings file:
-// capture leaves it out when the captured PC did not have the value or the file.
+// optional entry is a capture-bound registry value, a folder of which only some files
+// are captured, or a check for a settings file: capture leaves it out when the captured
+// PC did not have the value or a file for it.
 type validationContractKey struct {
 	key      string
 	optional bool
@@ -343,9 +344,16 @@ func projectModuleRestores(mod *modules.Module, layoutID, legacyCaptureID string
 			Key: value.Key, ValueName: value.ValueName, ValueType: value.ValueType, Data: value.Data,
 			LegacyCaptureID: legacyCaptureID,
 		})
-		result = append(result, validationContractKey{key: key, optional: bound})
+		result = append(result, validationContractKey{key: key, optional: bound || takesSomeFiles(mod, value.Source)})
 	}
 	return result
+}
+
+// takesSomeFiles reports whether a restore source is a captured folder of which only the files that fit come along.
+func takesSomeFiles(mod *modules.Module, source string) bool {
+	return mod.Capture != nil && slices.ContainsFunc(mod.Capture.Files, func(file modules.CaptureFile) bool {
+		return len(file.IncludeGlobs) > 0 && "./payload/"+file.Dest == source
+	})
 }
 
 // restoreContractKey renders a restore entry for the contract check. A

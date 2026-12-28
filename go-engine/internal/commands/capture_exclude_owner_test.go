@@ -94,6 +94,12 @@ func (s savedSetup) says(code, module string) bool {
 // returned functions install copies, capture the computer, and plan a setup elsewhere.
 func computerWith(t *testing.T, goos string, programs []aProgram) (func([]aCopy), func(CaptureFlags) (savedSetup, *envelope.Error)) {
 	t.Helper()
+	return computerWithCatalogue(t, goos, programs, false)
+}
+
+// Tests that leave the module files alone can reuse the validated catalogue.
+func computerWithCatalogue(t *testing.T, goos string, programs []aProgram, fixed bool) (func([]aCopy), func(CaptureFlags) (savedSetup, *envelope.Error)) {
+	t.Helper()
 	keepCaptureSeams(t)
 	load := loadModuleCatalogFn
 	t.Cleanup(func() { loadModuleCatalogFn = load })
@@ -140,12 +146,36 @@ func computerWith(t *testing.T, goos string, programs []aProgram) (func([]aCopy)
 		folder := map[string]string{"windows": "AppData/Roaming/", "linux": ".config/", "darwin": "Library/Application Support/"}[goos]
 		putHome(t, home, map[string]string{"." + p.id + "/settings.json": `{"file":"of ` + p.id + `"}`, folder + p.id + "/s.json": `{"tabs":true}`})
 	}
-	if _, diagnostics, err := modules.GetCatalogWithDiagnostics(root); err != nil || len(diagnostics) != 0 {
+	catalog, diagnostics, err := modules.GetCatalogWithDiagnostics(root)
+	if err != nil || len(diagnostics) != 0 {
 		t.Fatalf("the derived catalogue is not valid: %v %+v", err, diagnostics[:min(len(diagnostics), 2)])
 	}
 	resolveRepoRootFn = func() string { return root }
 	captureGOOSFn = func() string { return goos }
 	loadCaptureModuleCatalogFn = modules.GetCatalogWithDiagnostics
+	if fixed {
+		place := loadPlacementCatalogFn
+		t.Cleanup(func() { loadPlacementCatalogFn = place })
+		loadCaptureModuleCatalogFn = func(dir string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
+			if dir != root {
+				return modules.GetCatalogWithDiagnostics(dir)
+			}
+			return catalog, diagnostics, nil
+		}
+		loadPlacementCatalogFn = func(dir string) (map[string]*modules.Module, error) {
+			if dir != root {
+				return place(dir)
+			}
+			return catalog, nil
+		}
+		loadModuleCatalogFn = func(dir string) (map[string]*modules.Module, error) {
+			if dir != root {
+				return load(dir)
+			}
+			// A save can be applied on a different system from the one that captured it.
+			return modules.FilterCatalogForPlatform(catalog, captureGOOSFn()), nil
+		}
+	}
 	desktopSettingsBackend = nil
 	desktopShellInstalledFn = func(string) bool { return false }
 	return func(copies []aCopy) { install(goos, copies) }, func(flags CaptureFlags) (savedSetup, *envelope.Error) {
@@ -302,7 +332,7 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 	programs := shippedPrograms(t)
 	for _, goos := range playedSystems() {
 		t.Run(goos, func(t *testing.T) {
-			put, capture := computerWith(t, goos, programs)
+			put, capture := computerWithCatalogue(t, goos, programs, true)
 			random := rand.New(rand.NewSource(7))
 			var installed, first, second []aCopy
 			seen := map[string]bool{}

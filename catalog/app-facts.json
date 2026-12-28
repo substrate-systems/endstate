@@ -350,6 +350,11 @@
       "sources": {"lose": "https://www.gimp.org/"}
     },
     {
+      "platform": "linux", "id": "rapidraw", "what": "Raw photo editor",
+      "lose": "Lightroom presets open in it, but usually need small changes.",
+      "sources": {"lose": "https://www.getrapidraw.com/docs/other-panels/presets"}
+    },
+    {
       "platform": "linux", "id": "darktable", "what": "Raw photo editor",
       "lose": "It reads only some of your Lightroom edits.",
       "sources": {"lose": "https://docs.darktable.org/usermanual/stable/en/overview/sidecar-files/sidecar-import/"}
@@ -358,6 +363,15 @@
       "platform": "linux", "id": "scarlett-controls", "what": "Scarlett mixer",
       "need": "It works only with the models on its list, such as Scarlett or Vocaster.",
       "sources": {"need": "https://raw.githubusercontent.com/geoffreybennett/alsa-scarlett-gui/0.5.1/README.md"}
+    },
+    {
+      "platform": "linux", "id": "easyeffects", "what": "Equaliser for all sound",
+      "do": "To bring simple filters, import your Equalizer APO file in its equaliser.",
+      "lose": "Other Equalizer APO commands stay behind.",
+      "sources": {
+        "do": "https://raw.githubusercontent.com/wwmm/easyeffects/v8.3.3/src/equalizer_apo.cpp",
+        "lose": "https://raw.githubusercontent.com/wwmm/easyeffects/v8.3.3/src/equalizer_apo.cpp"
+      }
     },
     {
       "platform": "linux", "id": "mangohud", "what": "Performance overlay",

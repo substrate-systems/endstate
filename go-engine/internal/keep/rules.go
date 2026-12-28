@@ -704,8 +704,7 @@ func pair(apps, leftOut, entries []App) paired {
 				p.leftOut[i] = true
 			case match.Sure && p.owner[i] < 0 && !has(leftOut, entries[i].Is) && !has(entries, apps[n].sameKey):
 				p.at[n], p.owner[i] = i, n
-				oldKey, newKey := strings.TrimSpace(lost[k].Key), strings.TrimSpace(entries[i].Key)
-				p.likeness[n] = oldKey != "" && newKey != "" && !strings.EqualFold(oldKey, newKey)
+				p.likeness[n] = arp.OtherKey(lost[k].Key, entries[i].Key)
 			default:
 				p.apps[n], p.entries[i] = true, true
 			}
