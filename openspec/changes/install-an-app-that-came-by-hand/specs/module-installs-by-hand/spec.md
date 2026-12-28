@@ -202,3 +202,22 @@ A module of the major version in the entry SHALL come first. Otherwise every mod
 
 - **WHEN** the catalogue has a module for Example and one for Example 3, and the entry is "Example 3.0.4"
 - **THEN** the entry is placed as the package of Example 3
+
+#### Scenario: What an installer adds to the name
+
+- **WHEN** the entry is "Example Notes release 4.2 (User)" and a module lists "Example Notes" for the uninstall list
+- **THEN** the entry is Example Notes
+
+### Requirement: An app without a module is found by its name on another system
+
+On another system, an uninstall entry of a save from Windows whose name is exactly the name of an app in `catalog/app-facts.json` SHALL be placed as the first Winget package of that app, when no module has the package. The rules for what the save leaves out and for doubles SHALL be the same as for an app with a module.
+
+#### Scenario: An app that has only a replacement
+
+- **WHEN** no module is for Example Launcher, the catalogue names it with its package and has a replacement for Linux, and the entry is "Example Launcher"
+- **THEN** the row offers the replacement, and nothing installs before the person chooses
+
+#### Scenario: A helper of that app
+
+- **WHEN** the entry is "Example Launcher Prerequisites"
+- **THEN** the row brings nothing

@@ -82,8 +82,9 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 }
 
 // onAnotherSystem also counts the one Windows package that a module without an own package
-// recognises its app by. There the package names the app and installs nothing.
-func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module) moduleUsers {
+// recognises its app by, and the package of each app in named that no module is for. There the
+// package names the app and installs nothing.
+func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module, named map[string]string) moduleUsers {
 	users.crossing = true
 	windows := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows)
 	for id, n := range users.names {
@@ -92,7 +93,23 @@ func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module) mod
 			users.names[id] = n
 		}
 	}
+	for name, identity := range named {
+		if len(users.packages[strings.ToLower(identity)]) == 0 {
+			users.names[identity] = moduleNames{same: []string{nameKey(name)}, own: identity}
+		}
+	}
 	return users
+}
+
+// An installer can put more into the name of its entry than the program and its version.
+var (
+	forWhomInName       = regexp.MustCompile(`(?i)\((?:(?:current |all )?users?|machine|system|installed for [^()]*)\)`)
+	beforeVersionInName = regexp.MustCompile(`(?i)\b(?:release|version) (v?[0-9])`)
+)
+
+// installedProgram is arp.ProgramName without whom the program is for and without the word before its version.
+func installedProgram(name string) string {
+	return arp.ProgramName(beforeVersionInName.ReplaceAllString(forWhomInName.ReplaceAllString(name, " "), "$1"))
 }
 
 // crossingModuleOf is the module whose Windows package names the uninstall entry app on another system, or "".
@@ -100,7 +117,7 @@ func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module) mod
 // modules may fit when all of them have the same package.
 func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 	name, version := strings.TrimSpace(app.DisplayName), app.Fingerprint.Version
-	program := arp.ProgramName(name)
+	program := installedProgram(name)
 	if major := arp.MajorVersion(name, version); major != "" {
 		for _, id := range slices.Sorted(maps.Keys(users.names)) {
 			n := users.names[id]
@@ -109,20 +126,34 @@ func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 			}
 		}
 	}
+	fits := users.of(app)
+	if len(fits) == 0 {
+		fits = users.of(manifest.App{DisplayName: program})
+	}
 	module, own := "", ""
-	for _, id := range slices.Sorted(maps.Keys(users.of(app))) {
+	for _, id := range slices.Sorted(maps.Keys(fits)) {
 		n := users.names[id]
 		if own != "" && !strings.EqualFold(n.own, own) || n.own == "" {
 			return ""
 		}
 		own = n.own
-		listed := func(known *regexp.Regexp) bool { return known.MatchString(name) || known.MatchString(program) }
-		// Its ID or display name can also be the name of another program of the same maker.
-		if module == "" && n.isApp(name, version) && (!n.recognised || len(n.listed) == 0 || slices.ContainsFunc(n.listed, listed)) {
+		if module == "" && n.isEntryOf(name, program, version) {
 			module = id
 		}
 	}
 	return module
+}
+
+// isEntryOf says whether an uninstall entry of a save is the app of the module, for another system. A listed name
+// that describes all of the program is enough, also without an end in the pattern.
+func (n moduleNames) isEntryOf(name, program, version string) bool {
+	listed := slices.ContainsFunc(n.listed, func(own *regexp.Regexp) bool { return own.MatchString(name) || own.MatchString(program) })
+	if n.recognised && len(n.listed) > 0 && !listed {
+		return false // its ID or display name can also be the name of another program of the same maker
+	}
+	_, ref, _ := strings.Cut(n.own, ":")
+	return n.hasMajor(name, version) && (n.isProgram(program) || nameKey(program) == nameKey(ref) ||
+		slices.ContainsFunc(n.listed, func(own *regexp.Regexp) bool { return program != "" && own.FindString(program) == program }))
 }
 
 // of finds the modules of app by its package, else by its name. A package that no
@@ -184,13 +215,21 @@ func (users moduleUsers) onlyModuleOf(app manifest.App) string {
 // isApp says whether an uninstall entry is the program of that own package. Its version counts only
 // when the package has a major version as its last part.
 func (n moduleNames) isApp(name, version string) bool {
-	last, program := n.own[strings.LastIndexAny(n.own, ":.")+1:], arp.ProgramName(name)
-	if _, err := strconv.Atoi(last); err == nil && arp.MajorVersion(name, version) != last {
-		return false
-	}
-	return nameKey(program) == nameKey(last) || slices.Contains(n.same, nameKey(program)) ||
+	return n.hasMajor(name, version) && n.isProgram(arp.ProgramName(name))
+}
+
+func (n moduleNames) hasMajor(name, version string) bool {
+	last := n.lastPart()
+	_, err := strconv.Atoi(last)
+	return err != nil || arp.MajorVersion(name, version) == last
+}
+
+func (n moduleNames) isProgram(program string) bool {
+	return nameKey(program) == nameKey(n.lastPart()) || slices.Contains(n.same, nameKey(program)) ||
 		slices.ContainsFunc(n.whole, func(own *regexp.Regexp) bool { return own.MatchString(program) })
 }
+
+func (n moduleNames) lastPart() string { return n.own[strings.LastIndexAny(n.own, ":.")+1:] }
 
 // ownPackage is the module whose own package app can get, or "": app is the row for the settings of that
 // module, or its uninstall entry is that very app. A manual app that a person wrote stays manual.

@@ -63,6 +63,9 @@ On Linux the rule also reaches each module without `platforms.windows.install` t
 - The entry also has to fit a name that the module lists for the uninstall list, when it lists one. So "Plex", the player, is not Plex Media Server.
 - When several modules fit the entry, all of them have to name the same package. Git is such a case.
 - A module of one major version comes first: "GIMP 3.0.4" is GIMP 3, and "GIMP 2.10.38" is GIMP.
+- What an installer adds to the name does not count: whom the program is for, as in "Microsoft Visual Studio Code (User)", and the word before the version, as in "PuTTY release 0.81".
+- The whole name can also be one that the module lists without its end, or the whole ID of the package.
+- An app that no module is for, and that `catalog/app-facts.json` names with a Winget package, is found by exactly that name. Epic Games Launcher is one, and its row then offers the replacement.
 
 On Windows, modules with a definition for each system (`moduleSchemaVersion` 3) are outside the rule. GIMP 3 is one: installed by hand, it gets there what it gets today.
 
@@ -79,7 +82,7 @@ On Windows, modules that name a package only to recognise an app are also outsid
 ## Limits
 
 - **Several packages**: a module that recognises its app by several Windows packages names none of them alone, so an uninstall entry of that app finds nothing on Linux.
-- **Names that Endstate does not match**: some entries have more in their name than the app, for example "Microsoft Visual Studio Code (User)", "KeePass Password Safe 2.57" or "PuTTY release 0.81". They find nothing on Linux yet. The same holds for Python 3.14, Temurin 8 JRE, PyCharm Community, Gpg4win the command line of YubiKey Manager, AWS CLI and Moonlight. A test holds the list of modules whose own display name is not enough, so a new one shows in review.
+- **Names that Endstate does not match**: a name with more in it than the app finds nothing on Linux, because it can be an add-on or another edition. The same holds for Python 3.14, Temurin 8 JRE, PyCharm Community, Gpg4win, the command line of YubiKey Manager, AWS CLI and Moonlight.
 - **The same name from another maker**: the rule compares names and no publisher. A program with exactly the name of another one finds the wrong app.
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
 - **New modules**: AntiDupl and Ghidra have no trace in a save that an earlier release made, because no module knew them.

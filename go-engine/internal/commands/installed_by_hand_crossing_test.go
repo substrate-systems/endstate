@@ -1,6 +1,10 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
 package commands
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -92,7 +96,7 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 	placed := func(from, goos, name string) manifest.App {
 		mf := &manifest.Manifest{Version: 1, CaptureOS: from, Apps: []manifest.App{{ID: "example", DisplayName: name, Fingerprint: &manifest.InstallFingerprint{Key: "Example"}}}}
 		projectTransfer(mf, goos)
-		addModuleRows(mf, catalog, nil, "", goos)
+		addModuleRows(mf, catalog, nil, filepath.Join("..", "..", ".."), goos)
 		return mf.Apps[0]
 	}
 	var missed []string
@@ -124,6 +128,12 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 		"VLC media player": "winget:VideoLAN.VLC", "Krita (x64) 5.2.2": "winget:KDE.Krita",
 		"Git": "winget:Git.Git", "Plex Media Server": "winget:Plex.PlexMediaServer", "Plex": "",
 		"GIMP 3.0.4": "winget:GIMP.GIMP.3", "GIMP 2.10.38": "winget:GIMP.GIMP", "Aria 2.1": "",
+		"Microsoft Visual Studio Code (User)": "winget:Microsoft.VisualStudioCode", "KeePass Password Safe 2.57": "winget:DominikReichl.KeePass",
+		"PuTTY release 0.81 (64-bit)": "winget:PuTTY.PuTTY", "FreeCAD 1.0.0 (Installed for Current User)": "winget:FreeCAD.FreeCAD",
+		"Microsoft Visual Studio Code Insiders (User)": "", "PuTTY Tray": "", "Git LFS version 3.5.1": "",
+		// No module is for these, and catalog/app-facts.json names them.
+		"Epic Games Launcher": "winget:EpicGames.EpicGamesLauncher", "GOG GALAXY": "winget:GOG.Galaxy", "ImgBurn": "winget:LIGHTNINGUK.ImgBurn",
+		"Epic Games Launcher Prerequisites (x64)": "", "Google Drive Plug-in": "",
 		"VLC media player skin pack": "", "Firefox Developer Edition": "",
 	} {
 		if got := placed("windows", "linux", name).OwnPackage; got != want {
