@@ -466,6 +466,7 @@ type capturedApp struct {
 	byName           bool                         // entries only have the name of the package, and no record names them
 	namesakes        []arp.Entry                  // programs of the save that only have the name of the package, see besideSave
 	storePaths       []string                     // of a Nix package
+	storePackage     string                       // as driver.InstalledPackage.StorePackage
 	seenRef          string                       // the name in SeenSource, when Refs has another
 	blind            bool                         // its source does not say which uninstall entries it has
 	exact            string                       // exactName, once forgetSeen took out its source

@@ -165,6 +165,8 @@ func TestMain(m *testing.M) {
 	// Each save reads icons. A test that wants some replaces this with withIcons.
 	noIcon := func(string) ([]byte, error) { return nil, os.ErrNotExist }
 	displayIconFn, flatpakIconFn = noIcon, noIcon
+	storeIconFn, desktopIconFn, catalogueIconFn = noIcon, noIcon, noIcon
+	entryIconFn = func(arp.Entry) ([]byte, error) { return nil, os.ErrNotExist }
 	nixIconFn = func([]string) ([]byte, error) { return nil, os.ErrNotExist }
 	flatpakMakerFn = func(string) (string, error) { return "", os.ErrNotExist }
 

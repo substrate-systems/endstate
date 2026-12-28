@@ -306,7 +306,7 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - Show `not_checked` as "not checked", never as a change and never as "no change". For a source with the status `failed`, say that its apps were not checked.
 - `group` `manual` is a group of its own: Endstate finds no updates for these apps, and the person updates them by hand.
 - Offer neither "Remove" nor "Install again" for a row with `neededByEndstate`.
-- Without `icon`, draw a placeholder. That is normal and no warning.
+- Without `icon`, draw a placeholder. That is normal and no warning. A suggestion in `mapping.suggestions[]` can have an `icon` too.
 - `name`, `maker` and `version` are text from the computer. Show them as plain text.
 - `systemPackages` is a number of packages that Endstate does not check. Without it, show no number. On Linux, say then that other packages of the system are not checked. Never show 0 for it.
 - For a source with the reason `needs_answer`, say that Winget waits for an answer: the person runs `winget list --source <source>` in a terminal once and accepts the agreements there.

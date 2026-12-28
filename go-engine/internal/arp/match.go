@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Known is an uninstall entry as an earlier reading named it. Each part can be missing.
@@ -215,4 +216,15 @@ func plainName(name string) string {
 // apps as well.
 func looseName(name string) string {
 	return plainName(numberInName.ReplaceAllString(WithoutArchitecture(name), " "))
+}
+
+// NameKey is name without what two writings of it differ in, so that "Example Notes"
+// and "example-notes" are the same, and "Example" and "Example++" are not.
+func NameKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || r == '+' || r == '#' {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, name)
 }

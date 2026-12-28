@@ -10,6 +10,7 @@ package snapshot
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,7 @@ type SnapshotApp struct {
 	Source                     string
 	InventoryLocalIdentifiers  []string
 	InventoryRelationshipKnown bool
+	StorePackage               string // as in driver.InstalledPackage
 }
 
 // ExecCommand is injectable for tests. Default runs actual command.
@@ -441,6 +443,7 @@ func (r Reader) Details(source string) (map[string]SnapshotApp, error) {
 }
 
 var arpLocalIdentifier = regexp.MustCompile(`ARP\\(?:Machine|User)\\(?i:X64|X86|ARM64)\\[^\r\n]+`)
+var storeLocalIdentifier = regexp.MustCompile(`MSIX\\([\w.~-]+)`)
 var wingetDetailsOrdinal = regexp.MustCompile(`^\(\d+/\d+\)\s+`)
 
 func parseWingetDetails(output []byte) map[string]SnapshotApp {
@@ -465,6 +468,11 @@ func parseWingetDetails(output []byte) map[string]SnapshotApp {
 		}
 		if currentID == "" {
 			continue
+		}
+		if local := storeLocalIdentifier.FindStringSubmatch(line); local != nil {
+			evidence := result[strings.ToLower(currentID)]
+			evidence.StorePackage = cmp.Or(evidence.StorePackage, local[1])
+			result[strings.ToLower(currentID)] = evidence
 		}
 		if local := arpLocalIdentifier.FindString(line); local != "" {
 			evidence := result[strings.ToLower(currentID)]

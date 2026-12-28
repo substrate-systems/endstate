@@ -8,11 +8,13 @@ import (
 	"encoding/base64"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/appicon"
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 // AppLook is what a screen shows of an installed app beside its name. A part that is
@@ -25,10 +27,14 @@ type AppLook struct {
 
 // Seams for tests, so that they read no icon of this computer.
 var (
-	displayIconFn  = appicon.FromDisplayIcon
-	flatpakIconFn  = appicon.FromFlatpak
-	flatpakMakerFn = appicon.FlatpakMaker
-	nixIconFn      = appicon.FromNix
+	displayIconFn   = appicon.FromDisplayIcon
+	entryIconFn     = appicon.FromEntry
+	storeIconFn     = appicon.FromStorePackage
+	flatpakIconFn   = appicon.FromFlatpak
+	flatpakMakerFn  = appicon.FlatpakMaker
+	nixIconFn       = appicon.FromNix
+	desktopIconFn   = appicon.FromDesktopEntry
+	catalogueIconFn = appicon.FromCatalogue
 )
 
 // maxIconBytes limits all icons of one answer, and of one save.
@@ -44,20 +50,21 @@ type lookReader struct {
 	left   int // the bytes that are left for icons
 	makers int // and for the makers of an answer
 	end    time.Time
-	first  *firstLook // has icons that need no second reading
+	icons  readIcons
 }
 
 func newLookReader(icons bool) *lookReader {
-	if !icons {
-		return &lookReader{makers: maxMakerBytes}
+	reader := &lookReader{makers: maxMakerBytes, icons: readIcons{named: map[string][]byte{}, placed: map[arp.Entry][]byte{}}}
+	if icons {
+		reader.left, reader.end = maxIconBytes, time.Now().Add(bundle.MaxIconTime)
 	}
-	return &lookReader{left: maxIconBytes, makers: maxMakerBytes, end: time.Now().Add(bundle.MaxIconTime)}
+	return reader
 }
 
 // goOnAfter takes the icons that first has. Both together keep to the time for icons.
 func (r *lookReader) goOnAfter(first *firstLook) {
 	if first != nil {
-		r.first, r.end = first, r.end.Add(-first.spent)
+		r.icons, r.end = first.icons, r.end.Add(-first.spent)
 	}
 }
 
@@ -79,16 +86,84 @@ func (r *lookReader) read(app capturedApp) (look bundle.Look) {
 		if look.Maker == "" {
 			look.Maker = bundle.ReadableMaker(entry.Publisher)
 		}
-		if look.Icon == nil && entry.DisplayIcon != "" {
-			icon, read := r.first.icon(entry.DisplayIcon) // which needs no time
-			if !read && r.mayRead() {
-				icon, _ = displayIconFn(entry.DisplayIcon)
-			}
-			look.Icon = icon
+		if look.Icon == nil {
+			look.Icon = r.listed(entry)
+		}
+	}
+	if look.Icon == nil && r.mayRead() {
+		switch {
+		case app.storePackage != "":
+			look.Icon, _ = storeIconFn(app.storePackage)
+		case captureGOOSFn() == "linux":
+			look.Icon = linuxIcon(cmp.Or(leftOutEntry(app).Ref, app.Refs["linux"]))
 		}
 	}
 	look.Icon = r.take(look.Icon)
 	return look
+}
+
+// readIcons has what the places of the uninstall list gave, also nothing. An early look hands it on.
+type readIcons struct {
+	named  map[string][]byte // by DisplayIcon, which several entries of one program can share
+	placed map[arp.Entry][]byte
+}
+
+// listed gives the icon of an entry in the uninstall list: the one that it names itself, else one
+// from the other places where Windows has it.
+func (r *lookReader) listed(entry arp.Entry) (icon []byte) {
+	if entry.DisplayIcon != "" {
+		icon = readOnce(r, r.icons.named, entry.DisplayIcon, displayIconFn)
+	}
+	if icon == nil {
+		icon = readOnce(r, r.icons.placed, entry, entryIconFn)
+	}
+	return icon
+}
+
+// readOnce reads an icon when there is time and nobody read it before.
+func readOnce[K comparable](r *lookReader, known map[K][]byte, key K, read func(K) ([]byte, error)) []byte {
+	icon, done := known[key]
+	if !done && r.mayRead() {
+		icon, _ = read(key)
+		known[key] = icon
+	}
+	return icon
+}
+
+// linuxIcon gives the icon of a Linux app by its reference: of its desktop entry when it is installed, else
+// of the lists of apps that the package managers keep on the computer.
+func linuxIcon(ref string) []byte {
+	if icon, err := desktopIconFn(nameOfRef(ref)); err == nil {
+		return icon
+	}
+	icon, _ := catalogueIconFn(nameOfRef(ref))
+	return icon
+}
+
+// nameOfRef is the name of the package that ref names, without the place that a Nix reference has.
+func nameOfRef(ref string) string { return ref[strings.LastIndexByte(ref, '#')+1:] }
+
+// offered gives the icon of a package that this Linux computer can install, and adds those of the
+// suggestions in mapping to answer.
+func (r *lookReader) offered(driverName, ref string, mapping *modules.PlatformMapping, answer *lookReader) (icon []byte) {
+	if hostOSFn() != "linux" {
+		return nil
+	}
+	of := func(ref string) (icon []byte) {
+		if ref != "" && r.mayRead() {
+			icon, _ = catalogueIconFn(nameOfRef(ref))
+		}
+		return icon
+	}
+	if mapping != nil {
+		for i, s := range mapping.Suggestions {
+			mapping.Suggestions[i].Icon = iconAddress(answer.take(of(s.App.Refs["linux"])))
+		}
+	}
+	if driverName != "flatpak" && driverName != nixDriver {
+		return nil
+	}
+	return of(ref)
 }
 
 // take gives the icon when the limit for all has room for it.
@@ -181,9 +256,13 @@ func (p *PlanResult) showLooks(flags PlanFlags) {
 	for _, row := range p.Actions {
 		ids = append(ids, row.ID)
 	}
-	looks, answer := bundle.ReadLooks(flags.Manifest, ids, flags.Icons), newLookReader(flags.Icons)
+	looks, answer, here := bundle.ReadLooks(flags.Manifest, ids, flags.Icons), newLookReader(flags.Icons), newLookReader(flags.Icons)
 	for i, row := range p.Actions {
-		p.Actions[i].Maker, p.Actions[i].Icon = answer.show(looks[row.ID])
+		look := looks[row.ID]
+		if offered := here.offered(row.Driver, row.Ref, row.Mapping, answer); look.Icon == nil {
+			look.Icon = offered
+		}
+		p.Actions[i].Maker, p.Actions[i].Icon = answer.show(look)
 	}
 }
 
@@ -203,6 +282,9 @@ func (r *ApplyResult) showLooks(flags ApplyFlags) {
 			if look.Icon == nil {
 				look.Icon = listed.Icon
 			}
+		}
+		if offered := here.offered(row.Driver, derefRef(row.Ref), row.Mapping, answer); look.Icon == nil {
+			look.Icon = offered
 		}
 		r.Actions[i].Maker, r.Actions[i].Icon = answer.show(look)
 	}

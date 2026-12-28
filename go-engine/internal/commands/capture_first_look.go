@@ -16,8 +16,7 @@ import (
 // firstLook reads the uninstall list of Windows and its icons while the package managers still work.
 // Nothing in a save rests on what it lists: the save reads the list again after them.
 type firstLook struct {
-	// icons has what each address in the uninstall list gave, also nothing. Only for use after end, as spent.
-	icons map[string][]byte
+	icons readIcons // only for use after end, as spent
 	spent time.Duration
 	ended atomic.Bool
 	work  sync.WaitGroup
@@ -38,10 +37,11 @@ func startFirstLook(flags CaptureFlags, emitter *events.Emitter, phase string) *
 	if tell {
 		emitter.EmitPhase(phase)
 	}
-	look := &firstLook{icons: map[string][]byte{}}
+	reader := newLookReader(icons)
+	look := &firstLook{icons: reader.icons}
 	look.work.Go(func() {
 		started := time.Now()
-		look.read(newLookReader(icons), emitter, tell, flags.Icons)
+		look.read(reader, emitter, tell, flags.Icons)
 		look.spent = time.Since(started)
 	})
 	return look
@@ -72,21 +72,10 @@ func (l *firstLook) read(reader *lookReader, emitter *events.Emitter, tell, show
 		told[app.Name] = seen
 	}
 	for _, app := range apps {
-		address := app.entries[0].DisplayIcon
 		if l.ended.Load() || !reader.mayRead() {
 			return
 		}
-		if address == "" {
-			continue
-		}
-		if _, read := l.icons[address]; !read {
-			icon := reader.read(app).Icon
-			if icon == nil && reader.left == 0 {
-				return // no room, which says nothing about this icon
-			}
-			l.icons[address] = icon
-		}
-		icon := l.icons[address]
+		icon := reader.read(app).Icon
 		if icon == nil {
 			continue
 		}
@@ -104,13 +93,4 @@ func (l *firstLook) end() {
 		l.ended.Store(true)
 		l.work.Wait()
 	}
-}
-
-// icon gives what the look got from an address, when it read that one.
-func (l *firstLook) icon(address string) (icon []byte, read bool) {
-	if l == nil {
-		return nil, false
-	}
-	icon, read = l.icons[address]
-	return icon, read
 }

@@ -10,6 +10,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `apply --dry-run` has `networkPaths`, and with `--show-left-out` the warning about secrets that nothing places. So a client that opens a save looks once and not twice, and `features.previewNetworkPaths` tells it so.
 - `updates` sends the updates of each package manager as an event as soon as that manager answers, and names those that still look. So a slow package manager keeps no other list from the person.
 - `plan`, `apply` and `verify` say of a program without a package that it is here, when the uninstall list of this Windows computer has it. So a save opened on its own computer does not call its programs missing.
+- More apps have an icon: on Windows also from Windows Installer, the start menu, the folder of the program and the package of a Store app, on Linux also from desktop entries and the lists of apps on the computer. So a replacement has one before it is installed.
 
 ## Out of scope
 
@@ -25,6 +26,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `setup-preview`: one preview says what `plan` says about a run.
 - `available-updates`: the updates of one package manager do not wait for another one.
 - `program-on-this-computer`: a program that no package manager can place is present when the uninstall list proves it.
+- `icon-places`: where the engine looks for an icon.
 
 ## Impact
 
@@ -33,4 +35,5 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - The event stream: a new optional event type `installed-app`. A client that does not know it ignores it.
 - `updates`: a new optional event type `updates`, after a `phase` event. The answer stays as it is.
 - `plan`, `apply`, `verify`: such a program has a `present` or `pass` row under driver `catalog`, where it was `skipped`.
+- `plan`, `apply --dry-run`: an optional field `icon` in `mapping.suggestions[]`, and icons in Linux rows whose save holds none.
 - The desktop app needs a change of its own to show these programs.

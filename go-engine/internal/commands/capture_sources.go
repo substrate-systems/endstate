@@ -128,6 +128,7 @@ func addDetails(ctx context.Context, winget snapshot.Reader, source string, pack
 		if detail, known := details[strings.ToLower(packages[i].Ref)]; known {
 			packages[i].DisplayName = cmp.Or(detail.Name, packages[i].DisplayName)
 			packages[i].InventoryLocalIdentifiers, packages[i].InventoryRelationshipKnown = detail.InventoryLocalIdentifiers, true
+			packages[i].StorePackage = detail.StorePackage
 		}
 	}
 	return err == nil && len(details) > 0 && haveAll(packages, slices.Collect(maps.Keys(details)))

@@ -896,3 +896,13 @@ func TestExport_AListThatLacksAPart(t *testing.T) {
 		})
 	}
 }
+
+func TestParseWingetDetailsReadsThePackageOfAStoreApp(t *testing.T) {
+	apps := parseWingetDetails([]byte("(1/2) Example Notes [9NEXAMPLE001]\r\nVersion: 1.2\r\nLocal Identifier: MSIX\\Example.Notes_1.2.0.0_x64__8wekyb3d8bbwe\r\n\r\n(2/2) Player [Vendor.Player]\r\nLocal Identifier: ARP\\Machine\\X64\\player\r\n"))
+	if got := apps["9nexample001"].StorePackage; got != "Example.Notes_1.2.0.0_x64__8wekyb3d8bbwe" {
+		t.Errorf("the Store app has the package %q", got)
+	}
+	if got := apps["vendor.player"].StorePackage; got != "" {
+		t.Errorf("a program has the package %q", got)
+	}
+}

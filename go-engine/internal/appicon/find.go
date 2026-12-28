@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"encoding/xml"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -114,7 +115,7 @@ func FromNix(storePaths []string) ([]byte, error) {
 }
 
 // nixIcon takes the PNG of a package when all sizes have one name. With more
-// names, nothing says which one is the app.
+// names, its only desktop entry says which one is the app.
 func nixIcon(store, storePath string) ([]byte, error) {
 	name, inside := strings.CutPrefix(storePath, store+"/")
 	if !inside {
@@ -136,16 +137,38 @@ func nixIcon(store, storePath string) ([]byte, error) {
 			switch {
 			case !strings.HasSuffix(file, ".png") || file == icon:
 			case icon != "":
-				return nil, errKind
+				return nixEntryIcon(store, name)
 			default:
 				icon, path = file, folder+"/"+file
 			}
 		}
 	}
 	if icon == "" {
+		return nixEntryIcon(store, name)
+	}
+	return readInside(store, path)
+}
+
+func nixEntryIcon(store, name string) ([]byte, error) {
+	f, err := openInside(store, name+"/share/applications")
+	if err != nil {
+		return nil, err
+	}
+	files, _ := f.Readdirnames(maxNames)
+	f.Close()
+	files = slices.DeleteFunc(files, func(file string) bool { return !strings.HasSuffix(file, ".desktop") })
+	if len(files) != 1 {
 		return nil, errKind
 	}
-	f, err := openInside(store, path)
+	icon := iconOfEntry(store, name+"/share/applications/"+files[0])
+	if inside, ok := strings.CutPrefix(icon, store+"/"); ok {
+		return readInside(store, inside)
+	}
+	return namedIcon(store, name+"/share/", icon)
+}
+
+func readInside(root, name string) ([]byte, error) {
+	f, err := openInside(root, name)
 	if err != nil {
 		return nil, err
 	}

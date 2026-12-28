@@ -1105,7 +1105,7 @@ func TestScanLimitsTheTimeForIcons(t *testing.T) {
 func TestTheIconsOfTheEarlyLookNeedNoTime(t *testing.T) {
 	entry := arp.Entry{DisplayIcon: "read"}
 	reader := newLookReader(true)
-	reader.goOnAfter(&firstLook{icons: map[string][]byte{"read": {1}, "refused": nil}, spent: bundle.MaxIconTime})
+	reader.goOnAfter(&firstLook{icons: readIcons{named: map[string][]byte{"read": {1}, "refused": nil}}, spent: bundle.MaxIconTime})
 	asked := withIcons(t, textIcon)
 	for address, want := range map[string]int{"read": 1, "refused": 0, "later": 0} {
 		entry.DisplayIcon = address
