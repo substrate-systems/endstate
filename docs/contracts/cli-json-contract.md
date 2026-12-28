@@ -3058,8 +3058,8 @@ endstate updates --json --events jsonl
 
 It waits while another command uses the package managers, and it ends early when another command
 wants them. See [One run of the package managers at a time](#one-run-of-the-package-managers-at-a-time).
-The answer is then complete for the package managers that had answered. The command sends events only
-when it waits.
+The answer is then complete for the package managers that had answered. With `--events jsonl`,
+the updates of each package manager come at once, in an [`updates` event](event-contract.md#updates-event).
 
 ### Response
 

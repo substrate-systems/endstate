@@ -196,6 +196,13 @@ func (e *Emitter) EmitInstalledApp(app InstalledApp) {
 	}
 }
 
+// EmitUpdates gives what package managers just answered, and names those that still work.
+func (e *Emitter) EmitUpdates(sources, updates, notChecked any, remaining []string) {
+	if e.enabled {
+		e.emit(UpdatesEvent{BaseEvent: e.base("updates"), Sources: sources, Updates: updates, NotChecked: notChecked, Remaining: remaining})
+	}
+}
+
 // Enabled says whether somebody asked for the events of this run.
 func (e *Emitter) Enabled() bool { return e.enabled }
 

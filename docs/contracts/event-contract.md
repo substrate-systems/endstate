@@ -46,7 +46,7 @@ Every event **MUST** include:
 | `version` | integer | Event schema version (always `1` for this contract) |
 | `runId` | string | Run identifier, unique per run (e.g., `"apply-20250101-120000-123-9f3a1c2e"`) |
 | `timestamp` | string | RFC3339 UTC timestamp (informational; NDJSON line order is authoritative) |
-| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"`, `"waiting"`, `"installed-app"` |
+| `event` | string | Event type: `"phase"`, `"progress"`, `"item"`, `"summary"`, `"error"`, `"artifact"`, `"restore-item"`, `"backup-chunk"`, `"consent"`, `"config-resolution"`, `"config-migration"`, `"discovery-source"`, `"discovery-item"`, `"waiting"`, `"installed-app"`, `"updates"` |
 
 ### Event Types
 
@@ -98,7 +98,7 @@ The run waits: for another run of Endstate, for the person, or for an installer.
 - A run that waits sends this event directly after its first `phase` event, and once more for each app that it then learns of. A run that does not wait does not send it. Only [`installed-app`](#installed-app-event) events can come between.
 - There is no time limit, except beside an installer that does not end, and no event for the end of the wait. The next event of the run that is no `installed-app` shows that the wait is over. In `apply`, `rebuild`, `restore` and `rollback --confirm` this can be the `phase` event from before the wait once more: the run looks whether somebody still reads its events before it changes something.
 - Until then the run changed nothing, so a client can end its process.
-- `rollback`, `scan` (except its `installed-app` events), `updates`, `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan`, `updates` or `saves`, and then this event. After the wait, only `rollback --confirm` sends its `phase` event once more. No summary follows.
+- `rollback`, `scan` (except its `installed-app` events), `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan` or `saves`, and then this event. `updates` sends its [`updates` events](#updates-event) after the wait. After the wait, only `rollback --confirm` sends its `phase` event once more. No summary follows.
 
 `install-updates` sends the event with two more meanings, while it changes the computer:
 
@@ -148,6 +148,38 @@ On Windows, `capture` and `scan` read the uninstall list at once and name its pr
 - They are no complete list, and their absence says nothing. An app of the Store, for example, is not among them.
 - A program whose name, version or maker holds an address with a login is not among them.
 - A `capture` sends none with `--portable`, `--share`, `--sanitize` or `--only`, or when `--drivers` does not name `winget`. On Linux and macOS there are none.
+
+---
+
+#### Updates Event
+
+`updates` sends this event each time a package manager, or several that one command asks, has answered. A client can show its updates while the others still work. This is a non-breaking addition (new event type, no version bump).
+
+```json
+{
+  "version": 1,
+  "runId": "updates-...",
+  "timestamp": "2026-12-28T12:00:00Z",
+  "event": "updates",
+  "sources": [{ "source": "winget", "status": "succeeded" }],
+  "updates": [{ "source": "winget", "ref": "Example.Notes", "name": "Example Notes", "version": "2.5.0", "available": "2.6.0" }],
+  "notChecked": [],
+  "remaining": ["chocolatey"]
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sources[]` | array | Yes | The package managers that just answered, as in [`sources[]` of the answer](cli-json-contract.md#command-updates), also one that failed |
+| `updates[]` | array | Yes | Their rows, as in `updates[]` of the answer. `install-updates` takes them as they are |
+| `notChecked[]` | array | Yes | Their rows, as in `notChecked[]` of the answer |
+| `remaining[]` | array of strings | Yes | The package managers that still work, by the name in `sources[].source`. The last event has none |
+
+**Guarantees:**
+- A run sends `phase` with `updates` first, then one event for each package manager that it asks, in the order of the answers. A run that waits sends the `waiting` event between them. No summary follows.
+- An event has only what is new. No package manager comes twice, and no event takes a row back.
+- The answer has all of it, and replaces it. It alone names the sources that nobody asks, such as the Microsoft Store, and it has `count` and `checkedAt`.
+- When another command needs the package managers, those in `remaining` come with the status `failed` and the reason `stopped`.
 
 ---
 
@@ -656,7 +688,7 @@ Reports engine-owned progress for staging, each ordered migration edge, validati
 ### Ordering
 
 1. **First event:** Phase event
-2. **Last event:** Summary event (for final phase). A `scan` never sends one. A `rollback` or an `updates` that waits sends none, and neither does a run that waits and then ends with an error
+2. **Last event:** Summary event (for final phase). A `scan` and an `updates` never send one. A `rollback` that waits sends none, and neither does a run that waits and then ends with an error
 3. **Authoritative order:** NDJSON line order (timestamps are informational only)
 4. **Phase boundaries:** Summary event closes each phase
 5. **RunId consistency:** All events in a single file share the same `runId`

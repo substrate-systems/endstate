@@ -53,6 +53,16 @@ type InstalledAppEvent struct {
 	InstalledApp
 }
 
+// UpdatesEvent has the answer of one or more package managers, while others still work. Its lists are
+// those of the answer of `updates`, with only what is new.
+type UpdatesEvent struct {
+	BaseEvent
+	Sources    any      `json:"sources"`
+	Updates    any      `json:"updates"`
+	NotChecked any      `json:"notChecked"`
+	Remaining  []string `json:"remaining"` // the package managers that still work
+}
+
 // WaitingEvent says that the run waits: for another one to end, for an installer, or for the person.
 type WaitingEvent struct {
 	BaseEvent

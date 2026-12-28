@@ -325,7 +325,8 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - Take the name of an app from its row in `scan`, with the same `source` and `ref`. Without such a row, show `name`, and `ref` when that is absent too.
 - `version` and `available` are text from a package manager. Show them as they are, and do not compare them. Without `available`, say that there is an update and name no version.
 - Do not start the update of a row with a `reason`, and leave it out of "Update all". `count` leaves it out too. Name the app there with the reason: with `new_version_unknown`, Endstate could not read the new version.
-- The command can take two minutes. Show that it is running.
+- The command can take two minutes, because one package manager can be slow. With `--events jsonl`, show the rows of each [`updates` event](event-contract.md#updates-event) as it comes, and say which package managers in `remaining` still look. Say nothing about "everything is up to date" before the answer. The answer replaces all rows of the events.
+- When the person starts `install-updates` while `updates` still runs, start it at once with the rows that are there. `updates` stops by itself.
 - With `--events jsonl`, a [`waiting` event](event-contract.md#waiting-event) says that another command uses the package managers.
 - The reason `stopped` says that another command, such as a save, needed the package managers. Start `updates` again when that command has ended and the screen is still open.
 

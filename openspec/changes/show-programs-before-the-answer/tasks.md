@@ -5,12 +5,14 @@
 - [x] 1.3 Do the same in `scan`.
 - [x] 1.4 Give the makers and icons of the save in `apply --dry-run`.
 - [x] 1.5 Give `networkPaths` and the warning about secrets in the preview, with a capability.
-- [x] 1.6 Update `event-contract.md` and `cli-json-contract.md`.
+- [x] 1.6 Send the updates of each package manager when it answers, and name those that still look.
+- [x] 1.7 Update `event-contract.md` and `cli-json-contract.md`.
 
 ## 2. The desktop app
 
 - [ ] 2.1 Show the early programs and drop them at the first `item` event or at the answer.
 - [ ] 2.2 Open a save with the preview alone when `features.previewNetworkPaths` is `true`.
+- [ ] 2.3 Show the updates of each package manager as they come, and which ones still look.
 
 ## 3. Proof
 

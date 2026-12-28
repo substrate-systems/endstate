@@ -8,6 +8,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - The icons that it read then are the ones of the answer and of the save, so nothing is read twice.
 - The rows of `apply --dry-run` have the maker and the icon that the save holds, as those of `plan` have, or else those that this computer gives.
 - `apply --dry-run` has `networkPaths`, and with `--show-left-out` the warning about secrets that nothing places. So a client that opens a save looks once and not twice, and `features.previewNetworkPaths` tells it so.
+- `updates` sends the updates of each package manager as an event as soon as that manager answers, and names those that still look. So a slow package manager keeps no other list from the person.
 
 ## Out of scope
 
@@ -21,10 +22,12 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `early-programs`: what a run tells before the package managers have answered.
 - `saved-app-look`: the preview of a setup shows the looks too.
 - `setup-preview`: one preview says what `plan` says about a run.
+- `available-updates`: the updates of one package manager do not wait for another one.
 
 ## Impact
 
 - `apply --dry-run`: two optional fields in its rows, and the optional list `networkPaths`.
 - `capabilities`: `features.previewNetworkPaths`.
 - The event stream: a new optional event type `installed-app`. A client that does not know it ignores it.
+- `updates`: a new optional event type `updates`, after a `phase` event. The answer stays as it is.
 - The desktop app needs a change of its own to show these programs.
