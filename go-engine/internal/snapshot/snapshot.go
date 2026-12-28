@@ -285,9 +285,6 @@ func (r Reader) AsksOnlyItsOwn() bool {
 // the apps and when none is from that source. The list without a source tells the two apart: it has every app of
 // the computer, and names the Store beside the apps from it.
 func (r Reader) storeOfAll() (store []SnapshotApp, reads bool) {
-	if !r.AsksOnlyItsOwn() {
-		return nil, false
-	}
 	output, _ := r.list()
 	answer := wingettable.Read(string(output))
 	if r.context().Err() != nil || len(answer.Rows)+len(answer.Unclear) == 0 || wingettable.NotSearched(strings.Join(answer.Before, "\n"), packagesource.MSStore) {

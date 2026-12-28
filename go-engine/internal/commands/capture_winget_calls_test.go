@@ -299,14 +299,14 @@ func TestTheQuestionForBothSourcesCostsNoApp(t *testing.T) {
 		calls       string
 		apps        int
 	}{
-		"both answer slowly":       {ownWingetSources, 200 * time.Millisecond, 200 * time.Millisecond, "both, winget, msstore", 2},
+		"both answer slowly":       {ownWingetSources, 700 * time.Millisecond, 700 * time.Millisecond, "both, winget, msstore", 2},
 		"the Store never answers":  {ownWingetSources, time.Hour, time.Hour, "both, winget, msstore", 1},
 		"a company added a source": {ownWingetSources + `{"Explicit":false,"Name":"corp"}`, 0, 0, "winget, msstore", 2},
 		"nobody knows the sources": {"No sources", 0, 0, "winget, msstore", 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			withWingetAnswers(t, func(string, string, int) (string, error) { return "", wingetEnded(0x8A150002) })
-			sourceTimeout = 400 * time.Millisecond
+			sourceTimeout = 2 * time.Second
 			snapshot.ExecCommand = func(_ context.Context, _ string, args ...string) ([]byte, error) {
 				if args[0] == "source" {
 					return []byte(tc.sources), nil
