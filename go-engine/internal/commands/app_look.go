@@ -43,6 +43,7 @@ type lookReader struct {
 	left   int // the bytes that are left for icons
 	makers int // and for the makers of an answer
 	end    time.Time
+	first  *firstLook // has icons that need no second reading
 }
 
 func newLookReader(icons bool) *lookReader {
@@ -71,7 +72,9 @@ func (r *lookReader) read(app capturedApp) (look bundle.Look) {
 			look.Maker = bundle.ReadableMaker(entry.Publisher)
 		}
 		if look.Icon == nil && entry.DisplayIcon != "" && r.mayRead() {
-			look.Icon, _ = displayIconFn(entry.DisplayIcon)
+			if look.Icon = r.first.icon(entry.DisplayIcon); look.Icon == nil {
+				look.Icon, _ = displayIconFn(entry.DisplayIcon)
+			}
 		}
 	}
 	look.Icon = r.take(look.Icon)
@@ -128,6 +131,7 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 	}
 	icons, forOthers := flags.Icons || !flags.Sanitize, flags.Share || flags.Sanitize
 	reader := newLookReader(icons)
+	reader.first = flags.first
 	for _, app := range apps {
 		if forOthers && (app.SeenSource == "" || app.SeenSource == "uninstall_list") {
 			continue

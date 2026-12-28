@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -105,6 +107,8 @@ type CaptureFlags struct {
 	// looking is a run that saves nothing. A source that fails then costs only its own
 	// apps, because no later setup removes what is missing.
 	looking bool
+	// first is what was read while the package managers worked.
+	first *firstLook
 	// linuxFlatpakListing is how discovery's listing of Flatpak apps ended.
 	linuxFlatpakListing discovery.SourceState
 	// linuxSettingsApps/linuxSettingsModules allow a Linux --only selection to
@@ -559,8 +563,34 @@ func enumerateWindowsCapturePackages(flags CaptureFlags) ([]enumeratedCapturePac
 	var packages []enumeratedCapturePackage
 	var warnings []CommandWarning
 	seenIdentities := make(map[string]bool)
-	for _, name := range captureDriverNames(flags) {
-		enumerator, err := resolveCaptureEnumeratorFn(name, flags.Events == "jsonl")
+	names := captureDriverNames(flags)
+	type source struct {
+		enumerator driver.InstalledEnumerator
+		err        error
+		read       func() ([]driver.InstalledPackage, error)
+	}
+	sources := make([]source, len(names))
+	// The other package managers answer while Winget works. Winget asks its own sources one after the
+	// other. What the answers mean is decided below, in the order of the names.
+	all, stop := context.WithCancel(context.Background())
+	var others sync.WaitGroup
+	defer others.Wait()
+	defer stop()
+	for i, name := range names {
+		s := &sources[i]
+		s.enumerator, s.err = resolveCaptureEnumeratorFn(name, flags.Events == "jsonl")
+		if _, isWinget := s.enumerator.(captureEnumeratorWithWarnings); isWinget || s.err != nil {
+			continue
+		}
+		s.read = sync.OnceValues(func() ([]driver.InstalledPackage, error) {
+			ctx, cancel := context.WithTimeout(all, sourceTimeout)
+			defer cancel()
+			return driver.EnumerateInstalled(ctx, s.enumerator)
+		})
+		others.Go(func() { _, _ = s.read() })
+	}
+	for i, name := range names {
+		enumerator, err := sources[i].enumerator, sources[i].err
 		if sourceEnumerator, ok := enumerator.(sourceWingetCaptureEnumerator); ok {
 			sourceEnumerator.excludeStore = flags.ExcludeStoreApps
 			sourceEnumerator.flags = flags
@@ -575,9 +605,7 @@ func enumerateWindowsCapturePackages(flags CaptureFlags) ([]enumeratedCapturePac
 				installed, sourceWarnings, err = withWarnings.EnumerateInstalledWithWarnings()
 				warnings = append(warnings, sourceWarnings...)
 			} else {
-				ctx, cancel := flags.sourceContext()
-				installed, err = driver.EnumerateInstalled(ctx, enumerator)
-				cancel()
+				installed, err = sources[i].read()
 			}
 			if _, ownAnswers := enumerator.(sourceWingetCaptureEnumerator); !ownAnswers {
 				flags.listed(name, len(installed), err)
@@ -905,17 +933,20 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		}
 	}
 
+	// --- 1. Emit phase event (first event per event-contract.md) ---
+	emitter.EmitPhase("capture")
+	flags.first = startFirstLook(flags, emitter, "capture")
+	defer flags.first.end()
+
 	release, busy := usePackageManagers(emitter, "capture")
 	if busy != nil {
 		return nil, busy
 	}
 	defer release()
 
-	// --- 1. Emit phase event (first event per event-contract.md) ---
-	emitter.EmitPhase("capture")
-
 	// --- 2 and 3. Read what is installed ---
 	reading, readErr := readInstalledApps(&flags, emitter)
+	flags.first.end()
 	if readErr != nil {
 		return nil, readErr
 	}

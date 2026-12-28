@@ -47,7 +47,8 @@ type ScanSource struct {
 type ScanFlags struct {
 	// Manifest is the save to compare with. Without it, the answer names no change.
 	Manifest string
-	// Events controls streaming event output. The command sends events only when it waits.
+	// Events controls streaming event output. The command sends events when it waits, and for the programs
+	// that the uninstall list of Windows names.
 	Events string
 	// Icons adds the icons.
 	Icons bool
@@ -63,15 +64,19 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 			return nil, loadErr
 		}
 	}
-	capture := CaptureFlags{Events: flags.Events, looking: true}
+	capture := CaptureFlags{Events: flags.Events, Icons: flags.Icons, looking: true}
+	emitter := events.NewEmitter(buildRunID("scan"), flags.Events == "jsonl")
+	first := startFirstLook(capture, emitter, "scan")
+	defer first.end()
 	read := readInstalledApps
-	release, busy := usePackageManagers(events.NewEmitter(buildRunID("scan"), flags.Events == "jsonl"), "scan")
+	release, busy := usePackageManagers(emitter, "scan")
 	if busy == nil {
 		defer release()
 	} else if captureGOOSFn() == "windows" {
 		read = readAppsBesideInstaller // the person must see their computer, and what is in the way
 	}
 	reading, readErr := read(&capture, events.NewEmitter("", false))
+	first.end()
 	if readErr != nil {
 		return nil, readErr
 	}
@@ -91,6 +96,7 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 		sayWhatIsKept(apps, save, reading, capture.sources)
 	}
 	looks := newLookReader(flags.Icons)
+	looks.first = first
 	for i := range apps {
 		apps[i].hideLogins()
 	}

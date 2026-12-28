@@ -1,0 +1,14 @@
+## 1. The engine
+
+- [x] 1.1 Read the uninstall list and its icons beside the package managers, and use these icons in the answer and in the save.
+- [x] 1.2 Send `installed-app` events, and none where the answer holds something back.
+- [x] 1.3 Do the same in `scan`.
+- [x] 1.4 Update `event-contract.md` and `cli-json-contract.md`.
+
+## 2. The desktop app
+
+- [ ] 2.1 Show the early programs and drop them at the first `item` event or at the answer.
+
+## 3. Proof
+
+- [ ] 3.1 See the early programs in a capture on real Windows.

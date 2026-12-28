@@ -572,7 +572,7 @@ endstate capture --profile "Chocolatey-Only" --driver chocolatey --json
 
 `--driver <name>` is repeatable. With no filter, capture enumerates every available installed-package driver. An explicitly selected unavailable driver fails capture; an optional driver that is not installed produces `optional_driver_unavailable` during unfiltered capture while available drivers continue. One whose list fails produces `capture_source_unavailable`.
 
-WinGet capture reads the built-in `winget` and `msstore` sources by default, one after the other. It does not sweep arbitrary configured sources. `--include-store-apps` remains accepted as a deprecated no-op; `--exclude-store-apps` prevents Store access and wins if both flags are supplied. If one selected source fails while the other provides inventory, capture continues with a structured source warning. If the combined selected-source inventory is empty after retry, capture fails even in discovery mode.
+WinGet capture reads the built-in `winget` and `msstore` sources by default, one after the other. Other package managers answer at the same time. It does not sweep arbitrary configured sources. `--include-store-apps` remains accepted as a deprecated no-op; `--exclude-store-apps` prevents Store access and wins if both flags are supplied. If one selected source fails while the other provides inventory, capture continues with a structured source warning. If the combined selected-source inventory is empty after retry, capture fails even in discovery mode.
 
 Winget gives up to three answers for each source: its list, the details, which have the names and say which entries of the uninstall list a package has, and the names alone. Endstate asks for the names alone only when a package still has none after the details, as with a Winget before 1.28, which has no details. A later answer that fails takes nothing from an earlier one.
 
@@ -714,6 +714,8 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
 | `warnings` | array | No | Structured `CommandWarning` entries. `null` or `[]` on a success means that nothing failed: see [What failed](#what-failed-capture) |
 | `configCapture.modules` | array | No | The modules that this run read, each with `id`, `displayName`, `entries` and `files`. `files` holds the `dest` of each capture file of the module that is in the save, and `entries` is the number of its restore entries that have their file there or need none. What this computer does not have, and what gave way to another module, does not count |
 | `configCapture.configSets` | array | No | Per-instance/per-config-set generation provenance and capture results |
+
+On Windows, with `--events jsonl`, [`installed-app` events](event-contract.md#installed-app-event) name the programs of the uninstall list before this answer. They are no part of it.
 
 `version`, `maker` and `icon` have the values that [`scan`](#command-scan) gives for the same app. With `--update`, an app that stays in the save keeps the maker and the icon of the earlier save when this computer does not give them, or not in time. The limit of ten seconds is not for the earlier save, so a slow computer does not lose its icons, and an update can take longer. The save holds the same makers and icons, also without `--json`. An app without an icon is normal and gives no warning. With `--share` and `--sanitize`, no app has a `version`, and an app that only the uninstall list of Windows knows has no `maker` and no `icon`. With `--portable`, no app has any of the three.
 
@@ -2911,7 +2913,8 @@ codes of `verify`, before a package manager starts. Changes do not change the ex
 
 The command waits while another command uses the package managers. See
 [One run of the package managers at a time](#one-run-of-the-package-managers-at-a-time). It sends
-events only when it waits. An installer that does not end does not stop it: see
+events when it waits, and on Windows [`installed-app` events](event-contract.md#installed-app-event)
+for the programs of the uninstall list. They are no part of the answer. An installer that does not end does not stop it: see
 [An installer that does not end](#an-installer-that-does-not-end).
 
 ### Response

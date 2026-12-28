@@ -122,7 +122,9 @@ func (e *Emitter) emit(v interface{}) {
 	if _, err := e.writer.Write(append(b, '\n')); err != nil {
 		e.closed = true
 	}
-	_, e.waits = v.(WaitingEvent)
+	if _, early := v.(InstalledAppEvent); !early { // it comes also while the run waits
+		_, e.waits = v.(WaitingEvent)
+	}
 }
 
 // base constructs a BaseEvent with the emitter's runID and a fresh timestamp.
@@ -185,6 +187,13 @@ func (e *Emitter) EmitProgress(phase, stage string) {
 		Phase:     phase,
 		Stage:     stage,
 	})
+}
+
+// EmitInstalledApp shows a program before the package managers have answered.
+func (e *Emitter) EmitInstalledApp(app InstalledApp) {
+	if e.enabled {
+		e.emit(InstalledAppEvent{BaseEvent: e.base("installed-app"), InstalledApp: app})
+	}
 }
 
 // Enabled says whether somebody asked for the events of this run.

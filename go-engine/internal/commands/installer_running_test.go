@@ -562,7 +562,11 @@ func TestInstaller_NoCommandStartsAPackageManagerBesideALongOne(t *testing.T) {
 				} else if cmdErr == nil || cmdErr.Code != envelope.ErrInstallerRunning {
 					t.Errorf("error = %+v, want INSTALLER_RUNNING", cmdErr)
 				}
-				if said := lines.rest(); len(said) != 0 {
+				early := command.name == "capture" || strings.HasPrefix(command.name, "scan") // they show the uninstall list at once
+				said := slices.DeleteFunc(lines.rest(), func(event string) bool {
+					return early && (event == "phase capture" || event == "phase scan" || event == "installed-app")
+				})
+				if len(said) != 0 {
 					t.Errorf("events = %q", said)
 				}
 				if after := filesBelow(t, stateDir); !slices.Equal(before, after) {
