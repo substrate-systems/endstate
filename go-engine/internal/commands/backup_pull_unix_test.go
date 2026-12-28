@@ -8,6 +8,7 @@ package commands_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/backup"
@@ -15,15 +16,21 @@ import (
 )
 
 // A download can be complete and still not unpack, for example on a full disk. Half of a backup must not
-// take the place of the folder that the person has. Here the pull refuses a name that Windows cannot have.
+// take the place of the folder that the person has. Here a path of the backup is too long for the new place.
 func TestBackupPull_KeepsTheFolderWhenTheBackupDoesNotUnpack(t *testing.T) {
 	pp := newPushPullBackend(t)
 	st, _ := stackForPushPull(pp)
 	defer commands.ReplaceBackupStackFactoryForTest(func() *backup.Stack { return st })()
 
-	profile, target := filepath.Join(t.TempDir(), "profile"), filepath.Join(t.TempDir(), "target")
+	level := strings.Repeat("d", 200)
+	profile, place := filepath.Join(t.TempDir(), "profile"), filepath.Join(t.TempDir(), level, level, level)
+	target := filepath.Join(place, "target")
 	ifcWriteProfile(t, profile, "from the backup")
-	if err := os.WriteFile(filepath.Join(profile, "a:b"), nil, 0o600); err != nil {
+	deep := level
+	for os.MkdirAll(filepath.Join(place, "probe", deep), 0o700) == nil {
+		deep = filepath.Join(deep, level)
+	}
+	if err := os.MkdirAll(filepath.Join(profile, deep), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := commands.RunBackup(commands.BackupFlags{Subcommand: "push", Profile: profile, BackupID: "b-1"}); err != nil {
