@@ -689,6 +689,10 @@ func settingsFiles(m *modules.Module) (files []string) {
 	paths := []string{}
 	if m.Capture != nil {
 		for _, file := range m.Capture.Files {
+			if len(file.IncludeGlobs) > 0 { // only a file that fits makes the folder a saved one
+				paths = append(paths, file.Source+`\`+strings.ReplaceAll(file.IncludeGlobs[0], "**", "example"))
+				continue
+			}
 			paths = append(paths, file.Source)
 		}
 	}
