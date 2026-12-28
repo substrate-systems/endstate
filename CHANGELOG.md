@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.42.0](https://github.com/substrate-systems/endstate/compare/v2.41.0...v2.42.0) (2026-12-28)
+
+
+### Features
+
+* name two more Linux replacements and count only settings that came along ([#319](https://github.com/substrate-systems/endstate/issues/319)) ([df13294](https://github.com/substrate-systems/endstate/commit/df1329466a01f1608a40cc429aea2f80351383cf))
+
 ## [2.41.0](https://github.com/substrate-systems/endstate/compare/v2.40.1...v2.41.0) (2026-12-28)
 
 
