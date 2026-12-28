@@ -87,8 +87,8 @@ func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module) mod
 	users.crossing = true
 	windows := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows)
 	for id, n := range users.names {
-		if n.own == "" {
-			n.own, n.recognised = windows[id].WindowsPackage(), true
+		if w := windows[id]; w != nil && n.own == "" {
+			n.own, n.recognised = w.WindowsPackage(), true
 			users.names[id] = n
 		}
 	}
@@ -104,7 +104,7 @@ func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 	if major := arp.MajorVersion(name, version); major != "" {
 		for _, id := range slices.Sorted(maps.Keys(users.names)) {
 			n := users.names[id]
-			if n.own != "" && strings.HasSuffix(strings.ToLower(id), major) && slices.Contains(n.same, nameKey(program+major)) {
+			if n.own != "" && strings.HasSuffix(id, "-"+major) && slices.Contains(n.same, nameKey(program+major)) {
 				return id
 			}
 		}

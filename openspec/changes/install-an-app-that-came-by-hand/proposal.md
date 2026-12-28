@@ -79,7 +79,7 @@ On Windows, modules that name a package only to recognise an app are also outsid
 ## Limits
 
 - **Several packages**: a module that recognises its app by several Windows packages names none of them alone, so an uninstall entry of that app finds nothing on Linux.
-- **Names that Endstate does not match**: some entries have more in their name than the app, for example "Microsoft Visual Studio Code (User)", "KeePass Password Safe 2.57" or "PuTTY release 0.81". They find nothing on Linux yet. The same holds for Python 3.14, Temurin 8 JRE, PyCharm Community, Gpg4win and the command line of YubiKey Manager. A test holds the list for the display names, so a new miss shows in review.
+- **Names that Endstate does not match**: some entries have more in their name than the app, for example "Microsoft Visual Studio Code (User)", "KeePass Password Safe 2.57" or "PuTTY release 0.81". They find nothing on Linux yet. The same holds for Python 3.14, Temurin 8 JRE, PyCharm Community, Gpg4win the command line of YubiKey Manager, AWS CLI and Moonlight. A test holds the list of modules whose own display name is not enough, so a new one shows in review.
 - **The same name from another maker**: the rule compares names and no publisher. A program with exactly the name of another one finds the wrong app.
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
 - **New modules**: AntiDupl and Ghidra have no trace in a save that an earlier release made, because no module knew them.

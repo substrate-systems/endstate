@@ -88,6 +88,7 @@ func TestTheWayToLinuxNeedsTheWholeCatalogue(t *testing.T) {
 // is enough on the way to Linux, and changes nothing on Windows.
 func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 	catalog := readableCatalog(t)
+	catalog["apps.linux-only"] = &modules.Module{ID: "apps.linux-only", DisplayName: "Linux Only", SourceSchemaVersion: 3, Platform: "linux"}
 	placed := func(from, goos, name string) manifest.App {
 		mf := &manifest.Manifest{Version: 1, CaptureOS: from, Apps: []manifest.App{{ID: "example", DisplayName: name, Fingerprint: &manifest.InstallFingerprint{Key: "Example"}}}}
 		projectTransfer(mf, goos)
@@ -122,7 +123,7 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 	for name, want := range map[string]string{
 		"VLC media player": "winget:VideoLAN.VLC", "Krita (x64) 5.2.2": "winget:KDE.Krita",
 		"Git": "winget:Git.Git", "Plex Media Server": "winget:Plex.PlexMediaServer", "Plex": "",
-		"GIMP 3.0.4": "winget:GIMP.GIMP.3", "GIMP 2.10.38": "winget:GIMP.GIMP",
+		"GIMP 3.0.4": "winget:GIMP.GIMP.3", "GIMP 2.10.38": "winget:GIMP.GIMP", "Aria 2.1": "",
 		"VLC media player skin pack": "", "Firefox Developer Edition": "",
 	} {
 		if got := placed("windows", "linux", name).OwnPackage; got != want {
