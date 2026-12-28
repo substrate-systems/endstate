@@ -107,7 +107,8 @@ Profile versioning follows these rules:
 - Version `3` is written for a save that has an app in `leftOut` or in [`waitingApps`](#apps-that-wait), and for no other file. Its member `form` is `1` or `2`, and the rest of the file is read as that version. When the last such app is in the save again, the next save has version `1` or `2`
 - Future versions will be backward-compatible where possible
 - A new field needs a new version when its absence changes what is installed, saved, left out or removed: an engine that does not know the field must refuse the file, and never read it as if the field were not there. A field that only says more about what the file already holds needs none
-- `unreadApps` alone keeps version `1` or `2`: it names apps that the save does not hold, and its absence changes nothing that is saved. An engine that does not know it does not know `readSources` either, and a save without `readSources` counts as one that read no source completely
+- `unreadApps` alone keeps version `1` or `2`: it records gaps in the capture, and its absence changes no setup action or choice. An engine that does not know it does not know `readSources` either, and a save without `readSources` counts as one that read no source completely
+- `unreadSources` follows the same version rule as `unreadApps`. An older engine ignores the field and can drop it when writing a save again
 - A save of version `1` or `2` that has `leftOut` comes from a build between two releases. Endstate reads it as it is, and writes version `3` at its next save
 - `manifestVersion` in `metadata.json` and in the answers of the commands is the form, `1` or `2`, also for a save of version `3`
 
@@ -153,15 +154,16 @@ A file is considered a **valid profile manifest** if and only if:
 
 ### What a Capture Read and Left Out
 
-`capture` also writes five fields for the save as a whole. A later comparison of the computer with the save uses them to tell a new app from one that was left out. They ask for nothing, so `apply` and `verify` ignore them. A file without them is valid. A file made with `--share`, `--portable` or `--sanitize` has none of them.
+`capture` also writes optional fields about the save as a whole. A later comparison of the computer with the save uses them to tell a new app from one that was left out. `plan`, `apply` and `rebuild` show what the capture could not read. These fields ask for no action. A file without them is valid. A file made with `--share`, `--portable` or `--sanitize` has none of them.
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `leftOut` | array | The apps that the capture found and that `--only`, `--exclude` or `--exclude-store-apps` kept out of the save, by `source` and `ref`, with `name`, `key`, `publisher` and `version` when they are known. `also` has earlier values of the same app, or its other entries of the uninstall list, in the same form. `by` on the entry and on each name of `also` says who gave that name. A save that has this field has `version` 3. Absent when there are none |
 | `waitingApps` | array | Only in a kept save: the apps that [wait](#apps-that-wait). Absent when there are none |
 | `readSources` | `string[]` | The sources of which the capture knows all apps: each one that answered, and each one that is not installed and has no app in the save. Absent when there are none |
-| `unreadApps` | array | The apps that are on the computer and that the save does not hold, by `source` and `ref`, because their source could not read them. Or nobody could say which app it is: a package without a name in an update, or an entry of the uninstall list that can belong to a package whose manager failed or gave no details. A later comparison does not call it new. Absent when there are none |
-| `unreadSettings` | `string[]` | The modules whose settings the capture could not read, or only in part. `*` stands for all of them: the capture had no catalogue of settings. Absent when there are none |
+| `unreadSources` | `string[]` | The sources that failed or returned only part of their list, and in an update those of the earlier save of this computer that were not read since. A source that a new capture did not ask is not in it. Absent when there are none |
+| `unreadApps` | array | The apps that are on the computer and that the save does not hold, by `source` and `ref`, because their source could not read them. Or nobody could say which app it is: a package without a name in an update, or an entry of the uninstall list that can belong to a package whose manager failed or gave no details. A Windows uninstall entry includes its display `name` when known. It has `unmatched: true` when it could belong to a package whose ownership the capture could not establish. Both fields are optional and need no version change. A later comparison does not call the entry new. Absent when there are none |
+| `unreadSettings` | `string[]` | The modules whose settings the capture could not read or did not look for, or only in part. `*` stands for all of them: the capture had no catalogue of settings. Absent when there are none |
 | `computerId` | string | 128 random bits as 32 lowercase hexadecimal digits, the same in each save of one user on one computer. It says nothing about the computer. Absent when the engine could not read or write it |
 
 ```jsonc
@@ -175,7 +177,7 @@ A file is considered a **valid profile manifest** if and only if:
 }
 ```
 
-`source` and `readSources` use the words of `seenSource`, in small letters. `ref` is the name that the app has in that source, which can differ from the install in `refs`. From `source` alone a reader knows what kind of name `ref` is, and no entry has an empty `ref`:
+`source`, `readSources` and `unreadSources` use the words of `seenSource`, in small letters. `ref` is the name that the app has in that source, which can differ from the install in `refs`. From `source` alone a reader knows what kind of name `ref` is, and no entry has an empty `ref`:
 
 - `uninstall_list`: the key of the entry.
 - `nix`, `nix_user` and `other`: an ID of Endstate and no package, because the reference of a Nix package changes with each package set. It is the ID that the capture gave the app: the name of the package or the program, and when another app of that capture has this ID already, the name of its source after it, and then a number. So it is the ID of the row of the app, unless a person gave the row another one. A computer that has another app with the same name can give the app another ID, and the entry does not find the app there.
@@ -216,13 +218,17 @@ A name is in `leftOut` or in `also` for one of two reasons, and `by` on the name
 - Only the names of `leftOut` have `by`. The entry `mayBe` of an [app that waits](#apps-that-wait) has none, and `unreadApps` has none.
 - `by` says more about a name that the file already has, so it needs no new `version`.
 
+An app in the save can follow a likeness when its old uninstall entry is gone and just one new entry has the same name apart from the version and the same publisher. The answer says that the save took the new entry. Kept saves also say so in their history. The choices in `leftOut` still need proof or the word of the person.
+
 No command writes a name because an installed app only looks like a left-out one: there is no word for that. Such a likeness makes an app [wait](#apps-that-wait) or keeps it out of both lists, and the answer names it. An app that waits never gets into `leftOut` in that way: `saves keep` reads an entry that joins it with the entry that it can be without the names of the app, except a name that has `by` `person`.
 
 An app is not in `leftOut` when it is a runtime that `capture` passes over without `--include-runtimes`, or a distribution package that no catalogue entry knows. Settings that were left out are not there either.
 
 A source is absent from `readSources` when it failed, or when this capture did not ask it, for example because of `--driver`. `uninstall_list` is absent when the capture skipped that list, with the warning `inventory_union_skipped`. It skips the list when it did not ask Winget or got no answer from it. When only the details of a package are missing, the list was read: `readSources` names it, and `unreadApps` has the entries that nobody could assign. `other` is there only on Linux, where the capture looks for programs that no package manager reports.
 
-With `--update`, an app of `leftOut` stays out of the save, also when it is installed and no option names it. It comes back only when `--only` names it by its ID or as `<source>:<ref>`, or when the save holds it already. An app that could be a left-out one stays out as well, with a warning. The entry stays also while the app is not installed, and no update takes a field from it. A new capture, a scheduled save and a save by hand start a new list. `--update --only` adds the named apps and writes no new entry, because nobody left the other apps out. `--update --exclude` writes one for each app that it takes out, also for one that is not installed. How an update tells which app is which is in [cli-json-contract.md](cli-json-contract.md) under *Updating a Save*. `readSources` is about this capture alone.
+With `--update`, an app of `leftOut` stays out of the save, also when it is installed and no option names it. It comes back only when `--only` names it by its ID or as `<source>:<ref>`, or when the save holds it already. An app that could be a left-out one stays out as well, with a warning. The entry stays also while the app is not installed, and no update takes a field from it. A new capture, a scheduled save and a save by hand start a new list. `--update --only` adds the named apps and writes no new entry, because nobody left the other apps out. `--update --exclude` writes one for each app that it takes out, also for one that is not installed. How an update tells which app is which is in [cli-json-contract.md](cli-json-contract.md) under *Updating a Save*. `readSources` describes this capture. An update adds the sources that failed now to `unreadSources`, clears each source that it read completely, and keeps the mark of a source that it did not ask. A kept copy keeps the marks of the capture that it comes from. A refresh only clears marks, also when no app changed. It never adds one, because the save still holds what the capture read.
+
+The save can have a row without a package for the same app: its uninstall entry, or its settings alone. `apply` does not install the app for such a row. See [cli-json-contract.md](cli-json-contract.md#what-a-person-gets-for-an-app-mappingoutcome-mappingfacts).
 
 When `--update` reads a save of another computer, `leftOut` stays, because it is the choice of the person. An app that this capture did not find, or that `--only` did not name, loses `seenVersion` and `seenSource`, because they were about the other computer.
 
@@ -460,6 +466,10 @@ endstate profile validate <path>
 Both `apply` and `plan` validate the manifest before execution:
 - Invalid manifests are rejected with clear error messages
 - Validation is the same as for `profile validate`
+
+The destination's `--choices` file can leave an app out by any of its package names. The names come from the row's refs for any system, its install here, and the system packages that lead to that install. A module match alone adds no name. A skip holds every row it names, including rows that reach the same package through exact mappings. Selecting just one of those rows still holds it.
+
+An app that reaches the same package through a replacement can still need that package. The command names both apps when the package stays. If the person chose the held app's install as another app's replacement, both stay out until the choices change. The command names any skip that reaches no row.
 
 ### Inspect Command
 

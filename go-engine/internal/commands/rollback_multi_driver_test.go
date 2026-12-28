@@ -5,6 +5,7 @@ package commands
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -231,6 +232,48 @@ func TestRollback_Driver_AllUnavailableReturnsRollbackFailed(t *testing.T) {
 		_, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env == nil || env.Code != envelope.ErrRollbackFailed {
 			t.Fatalf("want ROLLBACK_FAILED, got %+v", env)
+		}
+	})
+}
+
+func TestRollback_Driver_RetriesOnlyThePackageLeftBehind(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	const run = "apply-packages"
+	seedDriverGeneration(t, "winget", run, "Example.One")
+	seedDriverGeneration(t, "chocolatey", run, "Example.Two")
+	winget := &namedFakeUninstaller{name: "winget"}
+	choco := &namedFakeUninstaller{name: "chocolatey", results: map[string]*driver.UninstallResult{
+		"Example.Two": {Status: driver.StatusFailed},
+	}}
+
+	withRollbackDrivers(t, winget, map[string]driver.Driver{"winget": winget, "chocolatey": choco}, func() {
+		rollback := func(flags RollbackFlags) *RollbackResult {
+			t.Helper()
+			raw, err := RunRollback(flags)
+			if err != nil {
+				t.Fatalf("rollback: %+v", err)
+			}
+			return raw.(*RollbackResult)
+		}
+		flags := RollbackFlags{RunID: run, Confirm: true}
+		first := rollback(flags)
+		if !first.Partial || !slices.Equal(first.RemovedRefs, []string{"Example.One"}) ||
+			!slices.Equal(first.FailedRefs, []string{"Example.Two"}) {
+			t.Fatalf("first rollback = %+v, want one removal and one named failure", first)
+		}
+
+		delete(choco.results, "Example.Two")
+		winget.calls, choco.calls = nil, nil
+		second := rollback(flags)
+		if second.Partial || len(second.FailedRefs) != 0 ||
+			!slices.Equal(second.RemovedRefs, []string{"Example.Two"}) || len(winget.calls) != 0 || !slices.Equal(choco.calls, second.RemovedRefs) {
+			t.Fatalf("retry = %+v, Winget calls = %v, Chocolatey calls = %v, want only Example.Two", second, winget.calls, choco.calls)
+		}
+
+		choco.calls = nil
+		empty := rollback(RollbackFlags{To: "1", Confirm: true})
+		if len(winget.calls)+len(choco.calls) != 0 || empty.Warning != "There is nothing to roll back." {
+			t.Fatalf("empty rollback = %+v, Winget calls = %v, Chocolatey calls = %v", empty, winget.calls, choco.calls)
 		}
 	})
 }

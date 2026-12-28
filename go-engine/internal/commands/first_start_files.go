@@ -4,9 +4,11 @@
 package commands
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 
@@ -32,7 +34,7 @@ func waitForLibreOffice(inputs *configRestoreInputs, opts restore.RestoreOptions
 		}
 		var asked []string
 		for _, entry := range lane.restoreEntries {
-			file, found := modules.LibreOfficeOptions(hostOSFn(), entry.Target)
+			file, found := optionsOfLane(entry)
 			if !found || slices.Contains(asked, file) {
 				continue
 			}
@@ -44,9 +46,14 @@ func waitForLibreOffice(inputs *configRestoreInputs, opts restore.RestoreOptions
 			lane.selected, lane.reason = false, planner.ReasonFirstStartNeeded
 			lane.cause = "The first start of LibreOffice would replace some of these settings, and Endstate found no sign of that start."
 			lane.remedy = planner.FirstStartRemedy(lane.moduleID)
+			after := "restore its settings alone: " + planner.RestoreAlone(lane.moduleID)
+			if lane.crosses() {
+				after = applyAgain(lane.moduleID)
+				lane.waitForStart("LibreOffice", lane.cause)
+			}
 			if err != nil {
 				lane.cause = "Endstate cannot read the settings file of LibreOffice, so it does not know whether LibreOffice was started. Its first start would replace some of these settings."
-				lane.remedy = strings.TrimSuffix(anewText("Start", "LibreOffice", "", "LibreOffice", "restore its settings alone: "+planner.RestoreAlone(lane.moduleID)), ".")
+				lane.remedy = strings.TrimSuffix(anewText("Start", "LibreOffice", "", "LibreOffice", after), ".")
 			}
 			break
 		}
@@ -84,6 +91,29 @@ func waitForLibreOffice(inputs *configRestoreInputs, opts restore.RestoreOptions
 			places + ". Start LibreOffice once and close it. Then restore again.",
 		TerminalHint: "This command restores every entry that belongs to no app: " + planner.RestoreAlone(manifestEntriesWord),
 	}}
+}
+
+// waitForStart leaves out the files of lane, which come from another system, until its app was
+// started.
+func (lane *configRestoreLegacyLane) waitForStart(app, cause string) {
+	lane.selected, lane.reason, lane.cause = false, planner.ReasonFirstStartNeeded, cause
+	lane.remedy = "Start " + app + " once and close it. Then " + applyAgain(lane.moduleID)
+}
+
+// applyAgain asks for another apply, because restore writes no file of another system.
+func applyAgain(moduleID string) string {
+	return "apply again. With --restore-filter " + moduleID + " it brings these settings alone."
+}
+
+// optionsOfLane gives the settings file of the profile that entry writes into. The target of a
+// file from another system can be a resolved path, so there its declared place names the app.
+func optionsOfLane(entry manifest.RestoreEntry) (string, bool) {
+	file, found := modules.LibreOfficeOptions(hostOSFn(), cmp.Or(entry.Place, entry.Target))
+	if found && entry.Place != "" {
+		inside := strings.TrimPrefix(entry.Place, path.Dir(file))
+		file = strings.TrimSuffix(entry.Target, inside) + "/" + path.Base(file)
+	}
+	return file, found
 }
 
 // beforeFirstStart reports whether the settings file has no sign of a first start and written

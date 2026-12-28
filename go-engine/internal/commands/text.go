@@ -208,6 +208,7 @@ var reasonWords = map[string]string{
 	"two_copies":                "two copies of the app are installed",
 	"unsafe_location":           "a link, no plain file, or outside the folders that Endstate reads",
 	"version_drift":             "another version than in the setup",
+	"build_not_supported":       "another build of the app, or one that starts in another way, than Endstate knows",
 	"version_not_supported":     "the version of the app is unknown or not supported",
 	"withheld":                  "kept private",
 	"":                          "no reason given",
@@ -232,12 +233,21 @@ var placementWords = map[string]string{
 	"native_approval_unavailable":         "your system could not promise the exact package, so nothing was changed",
 	"native_missing":                      "the repositories of your system do not have it",
 	"native_ambiguous":                    "several packages of your system fit it",
-	"native_unknown":                      "your system did not say whether it has the package",
+	"native_unknown":                      "Endstate could not find out whether the package exists",
 }
+
+// nativeListsLoading are the words for native_unknown after a refresh that ran out of time.
+const nativeListsLoading = "Endstate could not find out whether the package exists; trying again in a few minutes can help, because the package lists may still be loading"
 
 // placed is because for an app row. The words for a reason of the catalogue go before its
 // message, unless the message has a note that m does not repeat.
 func placed(message, reason string, m *modules.PlatformMapping) string {
+	if reason == modules.ReasonNoPackageIdentity && m != nil && m.Note != "" && len(m.Suggestions) == 0 {
+		return m.Note // it says why this app gets no package
+	}
+	if m != nil && m.Native != nil && m.Native.ListsLoading && reason == "native_unknown" {
+		return nativeListsLoading
+	}
 	if words, ok := placementWords[reason]; ok && (m != nil || !strings.Contains(message, ": ")) {
 		return words
 	}
@@ -294,6 +304,9 @@ func mappingLines(m *modules.PlatformMapping, said string) (lines []string) {
 		about(m.Facts)
 	}
 	for _, s := range m.Suggestions {
+		if s.SameApp && s.Note != "" && s.Note == m.Note {
+			continue // the line before says it all
+		}
 		name := label(s.Name, s.ID)
 		if s.Installed {
 			name += ", which is here already"
@@ -334,6 +347,7 @@ func (r *PlanResult) String() string {
 		title += " on a new computer with " + systemNames[r.Target]
 	}
 	p.line(title)
+	p.unread(r.Unread)
 
 	setup := r.waitsFor()
 	var install, byHand, waits, out, unknown, other, notChosen []textRow

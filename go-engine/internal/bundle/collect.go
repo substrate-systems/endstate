@@ -67,10 +67,10 @@ func CollectConfigFiles(module *modules.Module, stagingDir string) ([]string, in
 // production the registry collectors handle that boundary entry by entry, so
 // it never blocks file capture.
 func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string, context *validationmode.Context) ([]string, int, error) {
-	return collectConfigFiles(module, stagingDir, context, nil)
+	return collectConfigFiles(module, stagingDir, context, nil, nil)
 }
 
-func collectConfigFiles(module *modules.Module, stagingDir string, context *validationmode.Context, left *[]leftOut) ([]string, int, error) {
+func collectConfigFiles(module *modules.Module, stagingDir string, context *validationmode.Context, left *[]leftOut, kept *keptOnlyCollector) ([]string, int, error) {
 	if context != nil {
 		if err := validateRegistryCaptureBoundary(module); err != nil {
 			return nil, 0, registryCaptureBoundaryFailure(module, context, err)
@@ -98,8 +98,20 @@ func collectConfigFiles(module *modules.Module, stagingDir string, context *vali
 	var collected []string
 	secretsExcluded := 0
 	links := newLinkedSettings(resolvedSecrets, excludeGlobs, context != nil, left)
+	links.keptOnly = kept
 	for _, fileEntry := range module.Capture.Files {
-		links.captures(expandPath(fileEntry.Source), fileEntry.IncludeGlobs)
+		source := expandPath(fileEntry.Source)
+		links.captures(source, fileEntry.IncludeGlobs)
+		if context == nil {
+			kept.addSource(fileEntry.Dest, source)
+		}
+	}
+	if kept != nil {
+		for _, entry := range links.entries {
+			if indices := kept.sources[entry.source]; entry.folder && len(indices) > 0 {
+				kept.aliases[entry.place] = indices
+			}
+		}
 	}
 
 	for index, fileEntry := range module.Capture.Files {
@@ -110,6 +122,7 @@ func collectConfigFiles(module *modules.Module, stagingDir string, context *vali
 			if err != nil {
 				return collected, secretsExcluded, err
 			}
+			kept.addSource(fileEntry.Dest, sourcePath)
 		}
 
 		destFileName := path.Base(catalogPath(fileEntry.Dest))
@@ -907,6 +920,9 @@ func (l *linkedSettings) save(root, path, dst string, include []string) (verdict
 		return judged, nil
 	}
 	defer in.Close()
+	if l.keptOnly.omitFile(root, path) {
+		return omitKeptFile, nil
+	}
 	if err := copySettings(in, dst); err != nil {
 		return leaveFile, err
 	}
@@ -1062,6 +1078,8 @@ func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs 
 			secretsExcluded++
 		case judged == takeFile:
 			files++
+		case judged == omitKeptFile:
+			// A choice to leave out a kept file is reported in keptOnly.
 		case isLink && len(includeGlobs) > 0 && !isBloatDirSegment(relPath):
 			links.leave(belowName(src, relPath), whyOtherName) // the name of the link itself is one of those
 		}

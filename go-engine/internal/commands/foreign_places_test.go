@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -367,22 +368,65 @@ func TestAnAppThatTheRunInstallsBringsItsPrograms(t *testing.T) {
 	}
 	apps := []manifest.App{{ID: "shell", Refs: map[string]string{"windows": catalog["apps.powershell-profile"].Matches.Winget[0]}}}
 	for _, test := range []struct {
-		action ApplyAction
-		want   bool
+		action     ApplyAction
+		want       bool
+		afterSetup bool
 	}{
-		{ApplyAction{Status: "to_install"}, true},
-		{ApplyAction{Status: "installed"}, true},
-		{ApplyAction{Status: "present"}, true},
-		{ApplyAction{Status: "failed", AddedOnFailure: true}, true},
-		{ApplyAction{Status: "failed"}, false},
-		{ApplyAction{Status: "skipped"}, false},
-		{ApplyAction{Status: "to_install", Reason: "manual_required"}, false},
-		{ApplyAction{}, false},
+		{ApplyAction{Status: "skipped", Reason: "backend_unavailable"}, true, true},
+		{ApplyAction{Status: "skipped", Reason: "backend_unavailable"}, false, false},
+		{ApplyAction{Status: "to_install"}, true, false},
+		{ApplyAction{Status: "installed"}, true, false},
+		{ApplyAction{Status: "present"}, true, false},
+		{ApplyAction{Status: "failed", AddedOnFailure: true}, true, false},
+		{ApplyAction{Status: "failed"}, false, false},
+		{ApplyAction{Status: "skipped"}, false, false},
+		{ApplyAction{Status: "to_install", Reason: "manual_required"}, false, false},
+		{ApplyAction{}, false, false},
 	} {
 		test.action.ID = "shell"
-		there := programsThere("linux", false, []ApplyAction{test.action}, apps, catalog)
+		there := programsThere("linux", false, test.afterSetup, []ApplyAction{test.action}, apps, catalog)
 		if there("pwsh") != test.want || there("powershell") {
 			t.Errorf("%+v: pwsh %v, powershell %v", test.action, there("pwsh"), there("powershell"))
+		}
+	}
+}
+
+// Before the setup of Nix, PowerShell counts as coming when the same run sets up Nix and installs it.
+func TestAProgramThatComesAfterTheSetupIsNotMissing(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := func(id, module string) string {
+		return `{"id":"` + id + `","refs":{"windows":"` + catalog["apps."+module].Matches.Winget[0] + `"}}`
+	}
+	entry, _ := json.Marshal(manifest.RestoreEntry{Type: "copy", Source: "./configs/zellij/config.kdl", Target: `%APPDATA%\Zellij\config\config.kdl`, Backup: true, Optional: true, FromModule: "apps.zellij"})
+	for apps, warns := range map[string]bool{
+		app("zellij", "zellij"): true,
+		app("zellij", "zellij") + "," + app("powershell", "powershell-profile"): false,
+	} {
+		linuxWith(t, catalog)
+		t.Setenv("PATH", t.TempDir())
+		setup, ensure := newBootstrapperFn, bootstrapBackendsFn
+		t.Cleanup(func() { newBootstrapperFn, bootstrapBackendsFn = setup, ensure })
+		bootstrapBackendsFn = realEnsureBackends
+		newBootstrapperFn = func() *bootstrap.Bootstrapper { return bootstrapperWithoutNix(t, false) }
+		file := writeTempManifest(t, `{"version":1,"name":"shells","captureOs":"windows","apps":[`+apps+`],"restore":[`+string(entry)+`]}`)
+		putHome(t, filepath.Dir(file), map[string]string{"configs/zellij/config.kdl": "default_shell \"pwsh\"\n"})
+		check := func(command string, warnings []CommandWarning) {
+			if slices.ContainsFunc(warnings, func(w CommandWarning) bool { return w.Code == WarningNamesOtherSystem }) != warns {
+				t.Errorf("%s of %s: want a warning %t, got %+v", command, apps, warns, warnings)
+			}
+		}
+		check("plan", runTargetPlan(t, PlanFlags{Manifest: file}).Warnings)
+		raw, e := RunApply(ApplyFlags{Manifest: file, DryRun: true, EnableRestore: true})
+		if e != nil {
+			t.Fatal(e)
+		}
+		applied := raw.(*ApplyResult)
+		check("preview", applied.Warnings)
+		if got := resolutionOf(applied, "apps.zellij"); got != "planned" {
+			t.Errorf("the file of Zellij: %s, want planned", got)
 		}
 	}
 }

@@ -120,7 +120,7 @@ func homeManagerNotEvaluatedWarning() CommandWarning {
 	}
 }
 
-// Warning codes of the one-time backend setup on Linux. The first two come before
+// Warning codes of the one-time setup of Nix on Linux and of Chocolatey on Windows. The first two come before
 // the setup, the others say how a consented setup ended.
 const (
 	WarningBackendSetupRequired      = "backend_setup_required"
@@ -131,9 +131,9 @@ const (
 	WarningBackendSetupFailed        = "backend_setup_failed"
 )
 
-func (c Consent) warn(w CommandWarning) {
+func (c Consent) warn(b bootstrap.Backend, w CommandWarning) {
 	if c.Warn != nil {
-		w.Driver = string(bootstrap.BackendNix)
+		w.Driver = string(b)
 		c.Warn(w)
 	}
 }

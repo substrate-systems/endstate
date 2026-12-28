@@ -36,13 +36,21 @@ type onlyRequest struct {
 
 // onlySettings is what a run with --only restores.
 type onlySettings struct {
-	modules  map[string]bool
-	own      bool            // the setup's own part, which the reserved word of the filter names
-	left     map[string]bool // the rows of the file that --only leaves out
-	waiting  map[string]bool // the modules whose captured sets need an app that --only leaves out
-	catalog  map[string]*modules.Module
-	owners   *restoreEntryOwners // nil for another computer
-	warnings []CommandWarning
+	skipScope *manifest.Manifest // the complete setup for choices that hold shared installs
+	modules   map[string]bool
+	own       bool            // the setup's own part, which the reserved word of the filter names
+	left      map[string]bool // the rows of the file that --only leaves out
+	waiting   map[string]bool // the modules whose captured sets need an app that --only leaves out
+	catalog   map[string]*modules.Module
+	owners    *restoreEntryOwners // nil for another computer
+	warnings  []CommandWarning
+}
+
+func (chosen *onlySettings) choicesScope() *manifest.Manifest {
+	if chosen == nil {
+		return nil
+	}
+	return chosen.skipScope
 }
 
 // names gives the module that entry belongs to, and the one that an older save has for it.
@@ -93,7 +101,7 @@ func (chosen onlySettings) entries(all []manifest.RestoreEntry) (some []manifest
 // --only cannot name is an error. The inventory is resolved with the same catalogue and
 // choices as the placement that follows, so both see the same rows. It leaves mf as it is.
 func limitToOnly(mf *manifest.Manifest, r onlyRequest) (*manifest.Manifest, onlySettings, *envelope.Error) {
-	chosen := onlySettings{modules: map[string]bool{}, left: map[string]bool{}, waiting: map[string]bool{}, catalog: r.catalog}
+	chosen := onlySettings{skipScope: mf, modules: map[string]bool{}, left: map[string]bool{}, waiting: map[string]bool{}, catalog: r.catalog}
 	ids, err := onlyIDs(r.ids, r.prune)
 	if err != nil {
 		return nil, chosen, err

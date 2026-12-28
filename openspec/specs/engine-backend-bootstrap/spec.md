@@ -1,7 +1,7 @@
 # engine-backend-bootstrap Specification
 
 ## Purpose
-Defines consent-gated, verified bootstrap of absent optional package backends across macOS, Linux, and Windows: Nix and Homebrew use their official installers, Chocolatey uses its official Windows bootstrap, Winget is never bootstrapped, and installed backends are never silently removed.
+Defines consent-gated, verified bootstrap of absent optional package backends across macOS, Linux, and Windows: Nix and Homebrew use their official installers, Chocolatey comes as its official package through Winget, Winget is never bootstrapped, and installed backends are never silently removed.
 ## Requirements
 ### Requirement: A missing backend is bootstrapped only with explicit consent
 The engine SHALL bootstrap a package backend a run needs (the Nix realizer, the Homebrew driver, or the Chocolatey driver) only after explicit, plain-language user consent. An already working backend SHALL be used without prompting or reinstalling it. When more than one backend is absent, the engine SHALL request consent once for the combined set rather than once per backend. The engine SHALL NOT install a backend silently or without consent. When consent is declined or unanswered, the engine SHALL skip each absent backend's lane visibly and continue any available lanes and configuration. Installation SHALL be attempted only during mutating apply/rebuild execution; read-only commands, including plan, verify, and dry-run, SHALL surface unavailability without installing or requesting consent.

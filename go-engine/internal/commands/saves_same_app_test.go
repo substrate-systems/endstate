@@ -114,6 +114,10 @@ func hasWord(lines []string, word string) bool {
 	return slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(strings.ToLower(line), strings.ToLower(word)) })
 }
 
+// changed says that a look changed an app of the save. A look that reads a source for the first time makes a
+// save too, which only loses the mark of that source.
+func changed(result SavesRefresh) bool { return result.Save != nil && len(result.Save.Changes) > 0 }
+
 // warnedOf says that one of warnings has code and names ref.
 func warnedOf(warnings []string, code, ref string) bool {
 	return slices.ContainsFunc(warnings, func(line string) bool { return strings.HasPrefix(line, code+" ") && strings.Contains(line, ref) })
@@ -244,7 +248,7 @@ func TestAnAppWaitsWithTheEntryThatThePersonLeftOut(t *testing.T) {
 			clear(c.fails)
 		}
 		result := c.refresh(SavesFlags{})
-		if result.Save != nil || len(result.NotSaved) > 0 {
+		if changed(result) || len(result.NotSaved) > 0 {
 			t.Errorf("Chocolatey silent %v: a look saved %+v and leaves %q waiting", silent, result.Save, waitingLines(result))
 		}
 		c.wantApps("the save after a look", c.has(), "winget Example.Notes 1")
@@ -395,7 +399,7 @@ func TestAWaitingAppIsNeverLeftOutByALikeness(t *testing.T) {
 			}
 			c.switchOn(true)
 			result := c.refresh(SavesFlags{})
-			if lines := waitingLines(result); result.Save != nil || !hasWord(lines, "may_be_left_out: new winget Example.Tool.3.11") {
+			if lines := waitingLines(result); changed(result) || !hasWord(lines, "may_be_left_out: new winget Example.Tool.3.11") {
 				t.Errorf("a look saved %+v and leaves %q waiting, want the older one as may_be_left_out", result.Save, lines)
 			}
 			without("the save after a look", c.newest())
@@ -679,7 +683,7 @@ func TestAnUndoNamesTheAppThatCameBack(t *testing.T) {
 	c.wantLines("the waiting record after the undo", waitingRecord(c.newest()), toolWaits)
 	notLeftOut(t, "the save after the undo", c.newest())
 	result := c.refresh(SavesFlags{})
-	if lines := waitingLines(result); result.Save != nil || !hasWord(lines, "undone: new winget Example.Tool.3.11") {
+	if lines := waitingLines(result); changed(result) || !hasWord(lines, "undone: new winget Example.Tool.3.11") {
 		t.Errorf("the next look saved %+v and leaves %q waiting, want the tool as undone", result.Save, lines)
 	}
 }

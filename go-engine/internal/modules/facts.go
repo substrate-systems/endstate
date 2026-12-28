@@ -238,6 +238,19 @@ func (p Preferences) suggest(options []Alternative, identities []string, goos st
 	return suggestions
 }
 
+// offer is the package of mod for the row of its settings. The person chooses it by the name of the module.
+func (p Preferences) offer(mod *Module, identities []string, goos string) Suggestion {
+	platform := hostPlatform(mod, goos)
+	note := "The save does not show that this app was installed: settings stay when somebody removes an app. Endstate installs it only when you choose it. Do not choose it if you have the app here already, for example unpacked from a ZIP file."
+	if platform.Note != "" {
+		note += " " + platform.Note
+	}
+	option := Alternative{ID: InventoryAppID(mod.ID), Name: mod.DisplayName, Note: note, Platform: goos, From: identities, ModuleID: mod.ID, Install: platform.Install}
+	offer := p.suggest([]Alternative{option}, identities, goos)[0]
+	offer.SameApp = true
+	return offer
+}
+
 func (f Facts) orNil() *Facts {
 	if f == (Facts{}) {
 		return nil

@@ -1,0 +1,74 @@
+# Kdenlive 26.12.0, src/kdenlivesettings.kcfg. The limits are those of src/ui/config*_ui.ui.
+
+windows kconfig AppData/Local/kdenliverc
+linux kconfig .var/app/org.kde.kdenlive/config/kdenliverc
+  files.openLastProject: boolean: [misc] openlastproject
+  files.autosave: boolean: [misc] crashrecovery
+  files.autosaveSeconds: integer 5..600: [misc] autosave_time
+  files.autosaveSteps: integer 10..200: [misc] autosave_ops
+  import.checkFirstClip: boolean: [misc] checkfirstprojectclip
+  import.keepFrameSize: boolean: [misc] keep_original_frame_size
+  import.imageSequences: boolean: [misc] autoimagesequence
+  import.ignoreSubfolders: boolean: [misc] ignoresubdirstructure
+  import.allStreams: boolean: [misc] automultistreams
+  view.tabPosition: integer 0..1: [misc] tabposition
+  effects.lockDisabled: boolean: [misc] disable_effect_parameters
+  render.exportFrameAtSourceSize: boolean: [misc] exportframe_usingsourceres
+  project.videoTracks: integer 0..99: [project] videotracks
+  project.audioTracks: integer 0..99: [project] audiotracks
+  project.audioChannels: integer 0..2: [project] audio_channels
+  proxy.enabled: boolean: [project] enableproxy
+  proxy.forVideos: boolean: [project] generateproxy
+  proxy.videoMinimumSize: integer 0..10000: [project] proxyminsize
+  proxy.videoSize: integer 200..100000: [project] proxyscale
+  proxy.forImages: boolean: [project] generateimageproxy
+  proxy.imageMinimumSize: integer 500..100000: [project] proxyimageminsize
+  proxy.imageSize: integer 200..100000: [project] proxyimagesize
+  import.replaceAfterTranscoding: boolean: [project] transcodingReplace
+  timeline.videoThumbnails: boolean: [timeline] videothumbnails
+  timeline.audioThumbnails: boolean: [timeline] audiothumbnails
+  timeline.allChannels: boolean: [timeline] displayallchannels
+  timeline.normalizeChannels: boolean: [timeline] normalizechannels
+  timeline.markerComments: boolean: [timeline] showmarkers
+  timeline.follow: boolean: [timeline] autoscroll
+  timeline.centerPlayhead: boolean: [timeline] centeredplayhead
+  timeline.restartAtEnd: boolean: [timeline] jumptostart
+  timeline.pauseOnSeek: boolean: [timeline] pauseonseek
+  timeline.rewindOnStop: boolean: [timeline] rewindOnStop
+  timeline.seekOnNewEffect: boolean: [timeline] seekonaddeffect
+  timeline.wheelScrollsVertically: boolean: [timeline] scrollvertically
+  timeline.streamsOnImport: integer 0..2: [timeline] multistream
+  timeline.checkTracksForStreams: boolean: [timeline] multistream_checktrack
+  timeline.raiseForClips: boolean: [timeline] raisepropsclips
+  timeline.raiseForCompositions: boolean: [timeline] raisepropscompositions
+  timeline.raiseForMixes: boolean: [timeline] raisepropsmixes
+  timeline.raiseForTracks: boolean: [timeline] raisepropstracks
+  preview.automatic: boolean: [timeline] autopreview
+  preview.useProxies: boolean: [timeline] proxypreview
+  monitor.playOnClick: boolean: [sdl] play_monitor_on_click
+  monitor.dropFrames: boolean: [sdl] monitor_dropframes
+  monitor.audioScrubbing: boolean: [sdl] audio_scrub
+  monitor.mirrorFullscreen: boolean: [sdl] mirrorMonitorOnFullscreen
+  monitor.grid: boolean: [sdl] showMonitorGrid
+  monitor.gridWidth: integer 2..2000: [sdl] monitorGridH
+  monitor.gridHeight: integer 2..2000: [sdl] monitorGridV
+  capture.noCountdown: boolean: [sdl] disablereccountdown
+  subtitles.razorMode: integer 0..1: [tools] subtitle_razor_mode
+  files.cacheLimit: integer 0..10000000: [env] maxcachesize
+  system.noSleep: boolean: [env] usePowerManagement
+  system.niceTasks: boolean: [env] nice_tasks
+  timeline.framesInsteadOfTime: boolean: [unmanaged] frametimecode
+  timeline.snap: boolean: [unmanaged] snaptopoints
+  timeline.clipOverlays: boolean: [unmanaged] showClipOverlays
+  timeline.ripple: boolean: [unmanaged] rippleResize
+  timeline.lockGuides: boolean: [unmanaged] lockedGuides
+  timeline.colorTags: boolean: [unmanaged] tagsintimeline
+  timeline.zoomOnPlayhead: boolean: [unmanaged] timelinemousezoomonplayhead
+  effects.automaticKeyframes: boolean: [unmanaged] autoKeyframe
+  effects.seekToKeyframe: boolean: [unmanaged] keyframeseek
+  effects.applyToGroup: boolean: [unmanaged] applyEffectParamsToGroup
+  monitor.clipSafeZone: boolean: [unmanaged] showClipMonitorSafeZone
+  monitor.projectSafeZone: boolean: [unmanaged] showProjectMonitorSafeZone
+  view.titleBars: boolean: [unmanaged] showtitlebars
+  view.welcome: boolean: [startup] showWelcome
+  titles.guides: boolean: [titles] titlerShowGuides

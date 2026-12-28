@@ -12,8 +12,8 @@
     "winget": [],
     "chocolatey": ["filezilla"],
     "exe": ["filezilla.exe"],
-    // Not FileZilla Server
-    "uninstallDisplayName": ["^FileZilla( Client)?( \\d|$)"],
+    // Not FileZilla Server. The pattern has the whole name, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^FileZilla( Client)?( \\d\\S*)?( \\(?(x64|arm64|(64|32)-bit)\\)?)?$"],
     "pathExists": [
       "%ProgramFiles%\\FileZilla FTP Client\\filezilla.exe"
     ]

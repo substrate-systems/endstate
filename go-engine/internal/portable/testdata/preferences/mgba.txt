@@ -1,0 +1,44 @@
+# mGBA, src/platform/qt/SettingsView.cpp. It writes a switch as 0 or 1.
+
+windows ini AppData/Roaming/mGBA/config.ini
+linux ini .var/app/io.mgba.mGBA/config/mgba/config.ini
+  sgb.borders: integer 0..1: [ports.qt] sgb.borders
+  skipBios: integer 0..1: [ports.qt] skipBios
+  videoSync: integer 0..1: [ports.qt] videoSync
+  audioSync: integer 0..1: [ports.qt] audioSync
+  lockAspectRatio: integer 0..1: [ports.qt] lockAspectRatio
+  lockIntegerScaling: integer 0..1: [ports.qt] lockIntegerScaling
+  interframeBlending: integer 0..1: [ports.qt] interframeBlending
+  resampleVideo: integer 0..1: [ports.qt] resampleVideo
+  showOSD: integer 0..1: [ports.qt] showOSD
+  showFps: integer 0..1: [ports.qt] showFps
+  showFrameCounter: integer 0..1: [ports.qt] showFrameCounter
+  showResetInfo: integer 0..1: [ports.qt] showResetInfo
+  mute: integer 0..1: [ports.qt] mute
+  fastForwardMute: integer 0..1: [ports.qt] fastForwardMute
+  rewindEnable: integer 0..1: [ports.qt] rewindEnable
+  allowOpposingDirections: integer 0..1: [ports.qt] allowOpposingDirections
+  suspendScreensaver: integer 0..1: [ports.qt] suspendScreensaver
+  pauseOnFocusLost: integer 0..1: [ports.qt] pauseOnFocusLost
+  pauseOnMinimize: integer 0..1: [ports.qt] pauseOnMinimize
+  muteOnFocusLost: integer 0..1: [ports.qt] muteOnFocusLost
+  muteOnMinimize: integer 0..1: [ports.qt] muteOnMinimize
+  showLibrary: integer 0..1: [ports.qt] showLibrary
+  showFilenameInLibrary: integer 0..1: [ports.qt] showFilenameInLibrary
+  showFilename: integer 0..1: [ports.qt] showFilename
+  dynamicTitle: integer 0..1: [ports.qt] dynamicTitle
+  preload: integer 0..1: [ports.qt] preload
+  autoload: integer 0..1: [ports.qt] autoload
+  autosave: integer 0..1: [ports.qt] autosave
+  cheatAutoload: integer 0..1: [ports.qt] cheatAutoload
+  cheatAutosave: integer 0..1: [ports.qt] cheatAutosave
+  gba.forceGbp: integer 0..1: [ports.qt] gba.forceGbp
+  vbaBugCompat: integer 0..1: [ports.qt] vbaBugCompat
+  frameskip: integer 0..99: [ports.qt] frameskip
+  autofireThreshold: integer 1..60: [ports.qt] autofireThreshold
+  volume: integer 0..256: [ports.qt] volume
+  fastForwardVolume: integer 0..256: [ports.qt] fastForwardVolume
+  rewindBufferCapacity: integer 0..3600: [ports.qt] rewindBufferCapacity
+  rewindBufferInterval: integer 1..10: [ports.qt] rewindBufferInterval
+  videoScale: integer 1..16: [ports.qt] videoScale
+  idleOptimization: choice ignore|remove|detect: [ports.qt] idleOptimization

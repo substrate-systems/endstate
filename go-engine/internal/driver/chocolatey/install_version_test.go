@@ -12,7 +12,7 @@ import (
 
 func TestInstallVersionRequestsExactVersion(t *testing.T) {
 	var calls [][]string
-	d := &ChocolateyDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: scriptedCommand(map[string]scriptedResponse{
 		"install git --yes --no-progress --limit-output --version 2.46.0": {},
 	}, &calls)}
 
@@ -31,7 +31,7 @@ func TestInstallVersionRequestsExactVersion(t *testing.T) {
 
 func TestReinstallVersionUsesDowngradeCapableUpgrade(t *testing.T) {
 	var calls [][]string
-	d := &ChocolateyDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: scriptedCommand(map[string]scriptedResponse{
 		"upgrade git --yes --no-progress --limit-output --version 2.45.0 --allow-downgrade": {},
 	}, &calls)}
 

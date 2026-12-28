@@ -32,10 +32,11 @@ It is a job of `cross-os-transfer.yml` because GitHub [starts a workflow by hand
 | `TestTheListOfProcesses` | Start time, parent and path of a process are those of Windows. |
 | `TestTheTaskOfAnotherAccountStays` | The daily run of another account stays as it is, with the reason `OTHER_ACCOUNT`, when Windows gives the account by its name and by its ID. |
 | `TestOneRealUpdate` | A pin holds an app, and the log has what Winget answers to each call with the pin and without it. One app of Winget and one of Chocolatey go from an old version to the offered one. The offer, the result, the scan and the save name the versions that the two programs themselves say. |
+| `TestWingetSetsChocolateyUp` | The test puts the Chocolatey of the runner aside. A look and a run without a yes then change nothing and say what waits, and a Chocolatey that does not answer stays as it is. After a yes, Winget sets Chocolatey up and the same run installs an app with it, although `PATH` does not have the new folder yet. An undo removes the app and leaves Chocolatey. |
 
 ## What they cannot prove
 
-- The account of the runner is an administrator, and Windows does not ask it for permission. So nobody sees the permission window, and no test says no in it.
+- The account of the runner is an administrator, and Windows does not ask it for permission. So nobody sees the permission window, and no test says no in it. That holds for the setup of Chocolatey too, and for how often one run asks.
 - The runner has no battery, does not sleep, and nobody looks at its screen.
 - Windows starts the daily run only while the person is signed in. When the runner has no such session, the test says so and starts the same task without one.
 - The computer does not restart, so the restart that 3010 asks for stays open.
@@ -58,3 +59,4 @@ Use an everyday account, and have two apps with an update.
 8. Shut the computer down over the time of the daily run. After you sign in, the look happens by itself.
 9. When Endstate asks for a restart after an update, restart. The hint is gone afterwards.
 10. Turn "Save what changed" off. The next day there is no new look.
+11. On a computer without Chocolatey, set up three apps that come from it. Windows asks once for Chocolatey and once for the three apps. Do it again on another such computer and say no to the first question: Endstate names the apps that are left out, and Windows asks no second time.

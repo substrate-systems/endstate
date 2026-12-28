@@ -27,6 +27,9 @@ func observeAppPresence(ledgerPresent bool, ledgerVersion string, app manifest.A
 	if ledgerPresent {
 		return appPresence{Present: true, Version: strings.TrimSpace(ledgerVersion)}
 	}
+	if app.Installed { // see markAppsHere
+		return appPresence{Present: true, Version: app.InstalledVersion}
+	}
 	if app.Fingerprint == nil {
 		return appPresence{}
 	}

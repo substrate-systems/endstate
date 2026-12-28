@@ -100,6 +100,7 @@ const (
 	//   "CLAIM_TOKEN_EXPIRED"   (HTTP 401)
 	//   "CLAIM_TOKEN_CONSUMED"  (HTTP 409)
 	//   "KDF_TOO_WEAK"          (HTTP 400)
+	//   "EMAIL_TAKEN"           (HTTP 409, from `/api/auth/signup`)
 )
 
 // Error is the structured error object included in the JSON envelope when success is false.
@@ -109,6 +110,10 @@ type Error struct {
 	Detail      interface{} `json:"detail,omitempty"`
 	Remediation string      `json:"remediation,omitempty"`
 	DocsKey     string      `json:"docsKey,omitempty"`
+
+	// Refused says that a server answered the request with a refusal of its own, so
+	// the request changed nothing there. Not part of the envelope.
+	Refused bool `json:"-"`
 }
 
 // NewError constructs an Error with the given code and message.

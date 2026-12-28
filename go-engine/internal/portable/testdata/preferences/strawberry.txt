@@ -1,0 +1,11 @@
+# As shipped in Endstate 2.40.0
+
+linux alsa-device .var/app/org.strawberrymusicplayer.strawberry/config/strawberry/strawberry.conf
+  audio.directPlayback: direct-playback: [Backend] device while output=alsasink
+
+linux ini .var/app/org.strawberrymusicplayer.strawberry/config/strawberry/strawberry.conf
+  audio.alsaPlugin: integer 1..3: [Backend] alsa_plugin
+  audio.fadeout: boolean: [Backend] fadeout_enabled
+
+windows registry-string HKCU\Software\Strawberry\Strawberry\Backend
+  audio.fadeout: boolean: fadeout_enabled

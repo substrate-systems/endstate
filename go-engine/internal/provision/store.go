@@ -27,8 +27,7 @@ func Dir() string {
 	return filepath.Join(state.StateDir(), "generations")
 }
 
-// Write assigns the next generation number and writes g to the default
-// generations directory. See WriteTo.
+// Write writes g to the default generations directory. See WriteTo.
 func Write(g *Generation) error {
 	return WriteTo(Dir(), g)
 }
@@ -39,34 +38,45 @@ func List() ([]*Generation, error) {
 	return ListFrom(Dir())
 }
 
-// WriteTo assigns g.Number = one greater than the highest existing number in
-// dir, defaults g.SchemaVersion, and writes g to
-// dir/<zero-padded number>.json using the atomic temp-file + rename pattern
-// (matching internal/state). The directory is created if it does not exist.
+// WriteTo writes g to dir/<zero-padded number>.json. A new generation gets the number after
+// the highest one in dir; one that has its number already is written again in its place, so
+// that a run can keep one record that grows. The write is atomic and reaches the disk, with its
+// name in the folder: a run that ends at any moment, also by a power cut, leaves the record
+// before the write or the one after it. The directory is created if it does not exist.
 func WriteTo(dir string, g *Generation) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	n, err := nextNumber(dir)
-	if err != nil {
-		return err
+	n := g.Number
+	if n == 0 {
+		var err error
+		if n, err = nextNumber(dir); err != nil {
+			return err
+		}
 	}
-	g.Number = n
-	if g.SchemaVersion == "" {
-		g.SchemaVersion = SchemaVersion
+	record := *g
+	record.Number = n
+	if record.SchemaVersion == "" {
+		record.SchemaVersion = SchemaVersion
 	}
-	data, err := json.MarshalIndent(g, "", "  ")
+	data, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(dir, fmt.Sprintf("%06d.json", n))
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
+	write := func() error { return safepath.AtomicWriteFile(path, data, 0644) }
+	if g.Number != 0 { // only a record that was there already can have a reader
+		err = safepath.Insist(write)
+	} else {
+		err = write()
+	}
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		return err
-	}
+	*g = record // only now the number belongs to g
+	// The record is there for everybody already. A disk that cannot bring its folder to a safe state
+	// must not let the run say that the history was not saved.
+	_ = safepath.SyncDirectory(dir)
 	if g.Backend == "nix" {
 		for _, item := range g.Items {
 			r := item.Resolution
@@ -85,10 +95,25 @@ func WriteTo(dir string, g *Generation) error {
 	return nil
 }
 
+// RemoveUnfinished removes the files of writes that something ended in the middle. The caller holds the
+// lock of the machine state, so no run is writing now.
+func RemoveUnfinished() {
+	for _, dir := range []string{Dir(), resolutionsDir(Dir())} {
+		entries, _ := os.ReadDir(dir)
+		for _, entry := range entries {
+			if entry.Type().IsRegular() && strings.HasPrefix(entry.Name(), safepath.TemporaryPrefix) {
+				_ = os.Remove(filepath.Join(dir, entry.Name()))
+			}
+		}
+	}
+}
+
+func resolutionsDir(dir string) string { return filepath.Join(dir, "resolutions") }
+
 // Only the wrapper and attribute observed in the active profile can select a
 // generation. The index is a hint, never a substitute for matching its outputs.
 func resolutionIndexPath(dir, wrapper, attr string) string {
-	return filepath.Join(dir, "resolutions", fmt.Sprintf("%x", sha256.Sum256([]byte(wrapper+"\x00"+attr))))
+	return filepath.Join(resolutionsDir(dir), fmt.Sprintf("%x", sha256.Sum256([]byte(wrapper+"\x00"+attr))))
 }
 
 type resolutionKey struct{ wrapper, attr string }

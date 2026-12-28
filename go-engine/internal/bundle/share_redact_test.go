@@ -196,16 +196,13 @@ func TestShareModuleDenied(t *testing.T) {
 
 // TestRedactText_HandlesFileURIs covers percent-encoded drive colons.
 //
-// Found by scanning a real share bundle: a VSCodium extensions.json leaked the
-// username as "file:///c%3A/Users/<name>/..." after every plain path in the same
-// bundle had been redacted. Editors store file URIs routinely, so this is a
-// common shape, not an exotic one.
+// Editors store the addresses of files routinely, as in "file:///c%3A/Users/<name>/...".
 func TestRedactText_HandlesFileURIs(t *testing.T) {
-	in := `{"external":"file:///c%3A/Users/hugo/.vscode-oss/extensions/pkg"}`
+	in := `{"external":"file:///c%3A/Users/anna/.vscode-oss/extensions/pkg"}`
 
 	got, counts := redactText(in, "", false)
 
-	if strings.Contains(got, "hugo") {
+	if strings.Contains(got, "anna") {
 		t.Errorf("username survived in a file URI: %s", got)
 	}
 	if !strings.Contains(got, "c%3A/Users/REDACTED/") {
@@ -216,7 +213,7 @@ func TestRedactText_HandlesFileURIs(t *testing.T) {
 	}
 }
 
-// The name of a home folder of Linux or macOS goes too. A folder of that name inside another path stays.
+// The name of a home folder goes, however the path is written. A folder of that name inside another path stays.
 func TestRedactText_ReplacesHomeFolders(t *testing.T) {
 	for text, want := range map[string]string{
 		"dir=/home/anna/Music":                   "dir=/home/REDACTED/Music",
@@ -228,6 +225,29 @@ func TestRedactText_ReplacesHomeFolders(t *testing.T) {
 		"https://example.com/home/page":          "https://example.com/home/page",
 		"/srv/home/page and ./home/page":         "/srv/home/page and ./home/page",
 		"/home/REDACTED/Music":                   "/home/REDACTED/Music",
+		"/var/home/anna/Music":                   "/var/home/REDACTED/Music",
+		"-I/home/anna/include -L/home/anna/lib":  "-I/home/REDACTED/include -L/home/REDACTED/lib",
+		`{"a":"\/home\/anna\/x"}`:                `{"a":"\/home\/REDACTED\/x"}`,
+		"folder=%2Fhome%2Fanna%2Fx":              "folder=%2Fhome%2FREDACTED%2Fx",
+		"file%3A%2F%2F%2Fhome%2Fanna%2Fx":        "file%3A%2F%2F%2Fhome%2FREDACTED%2Fx",
+		"https%3A%2F%2Fexample.com%2Fhome%2Fa":   "https%3A%2F%2Fexample.com%2Fhome%2Fa",
+		"/srv/var/home/page and some-I/home/x":   "/srv/var/home/page and some-I/home/x",
+		`C:\Users\Anna Lee\Music`:                `C:\Users\REDACTED\Music`,
+		`"C:\\Users\\Anna Lee\\a b\\c"`:          `"C:\\Users\\REDACTED\\a b\\c"`,
+		`c%3A%5CUsers%5Canna%5Cx`:                `c%3A%5CUsers%5CREDACTED%5Cx`,
+		`open C:\Users\anna and "D:\x"`:          `open C:\Users\REDACTED and "D:\x"`,
+
+		// What stands behind a variable or a percent sign stays.
+		`{"d": "C:\\Users\\%USERNAME%\\Documents", "x": 1}`: `{"d": "C:\\Users\\REDACTED\\Documents", "x": 1}`,
+		`{"d": "C:\\Users\\%USERNAME%", "x": 1}`:            `{"d": "C:\\Users\\REDACTED", "x": 1}`,
+		"cd C:\\Users\\%USERNAME%\nstart notepad":           "cd C:\\Users\\REDACTED\nstart notepad",
+		`Run, C:\Users\%A_UserName%\Documents\x.exe`:        `Run, C:\Users\REDACTED\Documents\x.exe`,
+		`{"d": "/home/%USER%", "x": 1}`:                     `{"d": "/home/REDACTED", "x": 1}`,
+		`C:\Users\J%C3%BCrgen\x`:                            `C:\Users\REDACTED\x`,
+		`c%3A%5CUsers%5CJ%C3%BCrgen%5CDocuments%5Cx`:        `c%3A%5CUsers%5CREDACTED%5CDocuments%5Cx`,
+		"/home/x and %2Fhome%2Fj%C3%BCrgen%2FMusic":         "/home/REDACTED and %2Fhome%2FREDACTED%2FMusic",
+		`file:///c%3A/Users/Anna%20Lee/x`:                   `file:///c%3A/Users/REDACTED/x`,
+		`copy C:\Users\anna --out ..\build`:                 `copy C:\Users\REDACTED --out ..\build`,
 	} {
 		got, counts := redactText(text, "", false)
 		if got != want {

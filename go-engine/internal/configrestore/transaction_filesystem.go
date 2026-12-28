@@ -85,7 +85,7 @@ func commitCopyAction(
 		if err := verifyFilesystemEntryData(source.Entries["."], data); err != nil {
 			return err
 		}
-		if err := prepareTransactionFileDestination(ctx, action.Target, touch, afterMutation); err != nil {
+		if err := prepareTransactionFileDestination(ctx, action.Target, len(action.transferredPaths) == 0, touch, afterMutation); err != nil {
 			return err
 		}
 		if err := atomicWriteTransactionFile(ctx, action.Target, data, desired.Mode, touch, afterMutation); err != nil {
@@ -116,11 +116,12 @@ func commitDirectoryCopy(
 	touch func(),
 	afterMutation func() error,
 ) error {
+	allowTypeChange := len(action.transferredPaths) == 0
 	rootEntry, exists := desired.Entries["."]
 	if !exists || rootEntry.Kind != StateDirectory {
 		return fmt.Errorf("directory copy desired state has no root directory")
 	}
-	if err := ensureTransactionDirectory(ctx, action.Target, rootEntry.Mode, touch, afterMutation); err != nil {
+	if err := ensureTransactionDirectory(ctx, action.Target, rootEntry.Mode, allowTypeChange, touch, afterMutation); err != nil {
 		return err
 	}
 	paths := sortedFilesystemPaths(source.Entries)
@@ -150,7 +151,7 @@ func commitDirectoryCopy(
 		}
 		switch sourceEntry.Kind {
 		case StateDirectory:
-			if err := ensureTransactionDirectory(ctx, targetPath, desiredEntry.Mode, touch, afterMutation); err != nil {
+			if err := ensureTransactionDirectory(ctx, targetPath, desiredEntry.Mode, allowTypeChange, touch, afterMutation); err != nil {
 				return err
 			}
 		case StateFile:
@@ -161,7 +162,7 @@ func commitDirectoryCopy(
 			if err := verifyFilesystemEntryData(sourceEntry, data); err != nil {
 				return fmt.Errorf("copy source %q: %w", relative, err)
 			}
-			if err := prepareTransactionFileDestination(ctx, targetPath, touch, afterMutation); err != nil {
+			if err := prepareTransactionFileDestination(ctx, targetPath, allowTypeChange, touch, afterMutation); err != nil {
 				return err
 			}
 			if err := atomicWriteTransactionFile(ctx, targetPath, data, desiredEntry.Mode, touch, afterMutation); err != nil {
@@ -177,6 +178,7 @@ func commitDirectoryCopy(
 func prepareTransactionFileDestination(
 	ctx context.Context,
 	target string,
+	allowTypeChange bool,
 	touch func(),
 	afterMutation func() error,
 ) error {
@@ -199,7 +201,7 @@ func prepareTransactionFileDestination(
 	if info.Mode().IsRegular() && !isLinkOrReparse(info) {
 		return nil
 	}
-	if !info.IsDir() || isLinkOrReparse(info) {
+	if !allowTypeChange || !info.IsDir() || isLinkOrReparse(info) {
 		return fmt.Errorf("transaction file target has unsupported type")
 	}
 	if touch != nil {
@@ -323,6 +325,7 @@ func ensureTransactionDirectory(
 	ctx context.Context,
 	path string,
 	mode os.FileMode,
+	allowTypeChange bool,
 	touch func(),
 	afterMutation func() error,
 ) error {
@@ -365,7 +368,7 @@ func ensureTransactionDirectory(
 		return err
 	}
 	if !info.IsDir() || isLinkOrReparse(info) {
-		if !info.Mode().IsRegular() || isLinkOrReparse(info) {
+		if !allowTypeChange || !info.Mode().IsRegular() || isLinkOrReparse(info) {
 			return fmt.Errorf("transaction directory path has an incompatible type")
 		}
 		if touch != nil {
@@ -377,7 +380,7 @@ func ensureTransactionDirectory(
 		if err := runAfterTransactionMutation(afterMutation); err != nil {
 			return err
 		}
-		return ensureTransactionDirectory(ctx, path, mode, touch, afterMutation)
+		return ensureTransactionDirectory(ctx, path, mode, allowTypeChange, touch, afterMutation)
 	}
 	if info.Mode().Perm() != mode.Perm() {
 		if err := rejectExistingTargetLinks(path); err != nil {
@@ -579,7 +582,7 @@ func restoreRecordedDirectory(
 		}
 		switch entry.Kind {
 		case StateDirectory:
-			if err := ensureTransactionDirectory(ctx, target, entry.Mode, nil, nil); err != nil {
+			if err := ensureTransactionDirectory(ctx, target, entry.Mode, true, nil, nil); err != nil {
 				return err
 			}
 		case StateFile:
@@ -590,7 +593,7 @@ func restoreRecordedDirectory(
 			if err := verifyFilesystemEntryData(entry, data); err != nil {
 				return err
 			}
-			if err := prepareTransactionFileDestination(ctx, target, nil, nil); err != nil {
+			if err := prepareTransactionFileDestination(ctx, target, true, nil, nil); err != nil {
 				return err
 			}
 			if err := atomicWriteTransactionFile(ctx, target, data, entry.Mode, nil, nil); err != nil {

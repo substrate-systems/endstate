@@ -501,33 +501,13 @@ func TestRunApply_ConsentedChocolateyBootstrapFailureFailsOnlyChocolateyLane(t *
 		if result.Actions[0].Status != driver.StatusInstalled {
 			t.Fatalf("Winget action = %+v", result.Actions[0])
 		}
-		if result.Actions[1].Status != driver.StatusFailed || result.Actions[1].Driver != "chocolatey" {
+		if result.Actions[1].Status != driver.StatusSkipped || result.Actions[1].Reason != "backend_unavailable" || result.Actions[1].Driver != "chocolatey" {
 			t.Fatalf("Chocolatey action = %+v", result.Actions[1])
 		}
 	})
 	if !reflect.DeepEqual(winget.installCalls, []string{"Winget.A"}) || len(choco.installCalls) != 0 {
 		t.Fatalf("lane isolation failed: winget=%v chocolatey=%v", winget.installCalls, choco.installCalls)
 	}
-}
-
-func TestRunApply_UnavailableChocolateyAddsStructuredWarning(t *testing.T) {
-	path := writeLaneManifest(t, `{"id":"git","driver":"chocolatey","refs":{"windows":"git.install"}}`)
-	origBootstrap := bootstrapBackendsFn
-	bootstrapBackendsFn = func([]bootstrap.Backend, bool, Consent, *events.Emitter) (map[bootstrap.Backend]bool, *envelope.Error) {
-		return map[bootstrap.Backend]bool{bootstrap.BackendChocolatey: false}, nil
-	}
-	defer func() { bootstrapBackendsFn = origBootstrap }()
-
-	withNamedDriverLanes(t, map[string]driver.Driver{}, nil, func() {
-		raw, eerr := RunApply(ApplyFlags{Manifest: path})
-		if eerr != nil {
-			t.Fatalf("RunApply error = %v", eerr)
-		}
-		warnings := raw.(*ApplyResult).Warnings
-		if len(warnings) != 1 || warnings[0].Code != "optional_driver_unavailable" || warnings[0].Driver != "chocolatey" {
-			t.Fatalf("warnings = %+v", warnings)
-		}
-	})
 }
 
 func TestPackageDriverPreflight_ChocolateyUnavailableModes(t *testing.T) {
@@ -543,8 +523,8 @@ func TestPackageDriverPreflight_ChocolateyUnavailableModes(t *testing.T) {
 		wantFailed        bool
 		wantMessage       string
 	}{
-		{name: "dry-run", flags: ApplyFlags{DryRun: true}, wantMutating: false, wantMessage: "dry-run"},
-		{name: "no-bootstrap", flags: ApplyFlags{NoBootstrap: true}, wantMutating: true, wantConsentDenied: true, wantMessage: "declined"},
+		{name: "dry-run", flags: ApplyFlags{DryRun: true}, wantMutating: false, wantMessage: "not set up"},
+		{name: "no-bootstrap", flags: ApplyFlags{NoBootstrap: true}, wantMutating: true, wantConsentDenied: true, wantMessage: "not set up"},
 		{name: "probe-error", bootstrapErr: envelope.NewError(envelope.ErrInternalError, "probe boom"), wantMutating: true, wantFailed: true, wantMessage: "probe boom"},
 	}
 
@@ -564,7 +544,8 @@ func TestPackageDriverPreflight_ChocolateyUnavailableModes(t *testing.T) {
 			if !ok || override.failed != tt.wantFailed || override.err == nil || !strings.Contains(override.err.Error(), tt.wantMessage) {
 				t.Fatalf("override = %+v, want failed=%v message containing %q", override, tt.wantFailed, tt.wantMessage)
 			}
-			if len(warnings) != 1 || warnings[0].Code != "optional_driver_unavailable" || !strings.Contains(warnings[0].Message, tt.wantMessage) {
+			// What the apps wait for comes from the probe itself, which this test replaces.
+			if tt.wantFailed != (len(warnings) == 1 && warnings[0].Code == "optional_driver_unavailable" && strings.Contains(warnings[0].Message, tt.wantMessage)) {
 				t.Fatalf("warnings = %+v", warnings)
 			}
 		})

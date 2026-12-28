@@ -293,7 +293,7 @@ func TestRunApply_Linux_ConsentedSetupSaysHowItEnded(t *testing.T) {
 func TestRealEnsureBackends_ConsentShowsTheCommandOfThisHost(t *testing.T) {
 	emitter, stream := captureBootstrapEmitter()
 	withBootstrapper(bootstrapperWithoutNix(t, false), func() {
-		_, _ = realEnsureBackends([]bootstrap.Backend{bootstrap.BackendNix}, true, Consent{NixPrograms: 1}, emitter)
+		_, _ = realEnsureBackends([]bootstrap.Backend{bootstrap.BackendNix}, true, Consent{Programs: 1}, emitter)
 	})
 	requests := consentLines(t, stream)
 	if len(requests) != 1 {
@@ -319,9 +319,9 @@ func TestLastingRight_IsSaidBeforeThePassword(t *testing.T) {
 		bs.Install = func(bootstrap.Backend) error { _, err := os.Stderr.WriteString("Password: "); return err }
 		emitter, _ := captureBootstrapEmitter()
 		withBootstrapper(bs, func() {
-			_, _ = realEnsureBackends([]bootstrap.Backend{bootstrap.BackendNix}, true, Consent{NixPrograms: 1, Warn: func(w CommandWarning) { before, warned = before+w.Message, append(warned, w) }}, emitter)
+			_, _ = realEnsureBackends([]bootstrap.Backend{bootstrap.BackendNix}, true, Consent{Programs: 1, Warn: func(w CommandWarning) { before, warned = before+w.Message, append(warned, w) }}, emitter)
 			during = captureStderr(t, func() {
-				_, _ = realEnsureBackends([]bootstrap.Backend{bootstrap.BackendNix}, true, Consent{NixPrograms: 1, Granted: true}, emitter)
+				_, _ = realEnsureBackends([]bootstrap.Backend{bootstrap.BackendNix}, true, Consent{Programs: 1, Granted: true}, emitter)
 			})
 		})
 		if len(warned) != 1 || !slices.Equal(warned[0].UndoCommands, test.undo) {

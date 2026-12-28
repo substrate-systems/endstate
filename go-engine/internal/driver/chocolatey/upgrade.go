@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -98,10 +99,17 @@ func (c *ChocolateyDriver) state(folder string) (driver.AppState, error) {
 // SameVersion says whether two texts are one version. Chocolatey writes 1.4 also as 1.4.0.
 func SameVersion(a, b string) bool { return plainVersion(a) == plainVersion(b) }
 
-// OnePackage says that a name stands for one package. Chocolatey takes a name with ";" for several, and
-// "all" for each one that is installed.
+// packageName is a name as Chocolatey allows it for a package, so no option and no path.
+var packageName = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$`)
+
+// OnePackage says that a name stands for one package. Chocolatey takes a name with ";" for several,
+// "all" for each one that is installed, and the name of a file for what is in the file.
 func OnePackage(ref string) bool {
-	return !strings.EqualFold(ref, "all") && !strings.Contains(ref, ";")
+	switch strings.ToLower(filepath.Ext(ref)) {
+	case ".config", ".nupkg", ".nuspec":
+		return false
+	}
+	return packageName.MatchString(ref) && !strings.EqualFold(ref, "all")
 }
 
 // Update brings one package to exactly the version of the request. Only an administrator can do

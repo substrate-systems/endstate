@@ -1498,9 +1498,19 @@ func TestAWriteThatIsRefusedForAMoment(t *testing.T) {
 		faster.Revision += 7
 		text, err := json.Marshal(faster)
 		ok(t, err)
+		path := filepath.Join(s.dir, indexName)
+		old, err := os.ReadFile(path)
+		ok(t, err)
+		// One write over the old list, because nobody may read a half one. Spaces cover the rest of it.
+		text = append(text, strings.Repeat(" ", max(0, len(old)-len(text)))...)
 		s.hook = func(step string) {
 			if step == "before the new list" {
-				refuseFor(t, s, func() { _ = os.WriteFile(filepath.Join(s.dir, indexName), text, 0o600) })
+				refuseFor(t, s, func() {
+					if file, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
+						_, _ = file.Write(text)
+						_ = file.Close()
+					}
+				})
 			}
 		}
 		_, err = s.Note(list, Notes{})

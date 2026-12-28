@@ -94,24 +94,14 @@ func runBackupLogin(flags BackupFlags) (interface{}, *envelope.Error) {
 			WithRemediation("If you recently changed your passphrase out-of-band, run `endstate backup recover` instead.")
 	}
 
-	if serr := a.Session().StoreDEK(dek); serr != nil {
-		for i := range dek {
-			dek[i] = 0
-		}
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"login succeeded but DEK could not be cached in the OS keychain: "+serr.Error()).
-			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
-	}
-	if werr := a.Session().StoreWrappedDEK(resp.WrappedDEK); werr != nil {
-		for i := range dek {
-			dek[i] = 0
-		}
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"login succeeded but wrappedDEK could not be cached in the OS keychain: "+werr.Error()).
-			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
-	}
+	serr := a.StoreKeys(ctx, resp.UserID, dek, resp.WrappedDEK)
 	for i := range dek {
 		dek[i] = 0
+	}
+	if serr != nil {
+		return nil, envelope.NewError(envelope.ErrInternalError,
+			"login succeeded but the keys could not be cached in the OS keychain: "+serr.Error()).
+			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
 	}
 
 	return &LoginResult{

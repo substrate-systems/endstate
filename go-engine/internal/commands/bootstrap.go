@@ -64,6 +64,8 @@ func copyFile(src, dst string) error {
 // than a package-list exporter.
 var catalogDirs = []string{"modules", "payload", "catalog"}
 
+var publishCatalogTree = os.Rename
+
 // installCatalog refreshes the module catalog inside an install directory from
 // sourceRoot. Trees absent at the source are skipped, not an error: a bare
 // binary downloaded outside a repo or GUI layout has nothing to copy, and
@@ -120,7 +122,7 @@ func installCatalog(sourceRoot, installDir string, extraDirs ...string) ([]strin
 		err = os.Rename(dst, previous)
 		if err == nil || os.IsNotExist(err) {
 			switched = append(switched, name)
-			err = os.Rename(filepath.Join(staging, name), dst)
+			err = publishCatalogTree(filepath.Join(staging, name), dst)
 		}
 		if err == nil {
 			continue

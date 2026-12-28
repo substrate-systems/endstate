@@ -19,8 +19,8 @@ import (
 
 // maxReads limits the files of a save that are read and taken apart, each time that a row names one: the
 // module files of configCaptures, and the sources of the restore entries that change a part of a file.
-// Together they are at most 64 of the largest such files. All module files of the catalogue have 1.3 MB,
-// and one of the largest for each of maxBundleModules rows has less than half of the limit.
+// Together they are at most 64 of the largest such files. All module files of the catalogue have less
+// than a tenth of the limit, and a thousand rows that each name the largest have less than half of it.
 var maxReads = fileReads{bytes: 64 * configdoc.SavedJSON.Bytes, values: 64 * configdoc.SavedJSON.Values}
 
 // fileReads is what it costs to read files as a whole.

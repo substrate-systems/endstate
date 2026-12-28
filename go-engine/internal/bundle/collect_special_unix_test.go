@@ -26,7 +26,7 @@ func legacyResult(t *testing.T, mod *modules.Module) (LegacyModuleCaptureResult,
 	}
 	staging, done := t.TempDir(), make(chan outcome, 1)
 	go func() {
-		legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, staging, false, nil)
+		legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, staging, false, nil, nil)
 		done <- outcome{legacy, err}
 	}()
 	select {

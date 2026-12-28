@@ -21,7 +21,526 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "com.github.marktext.marktext", "driver": "flatpak" }
+      "install": { "ref": "com.github.marktext.marktext", "driver": "flatpak" },
+      "matches": { "exe": ["marktext"] }
+    }
+  },
+
+  // Single preferences that travel between Windows and Linux, by the names of MarkText's own list
+  // (shared/preferences/schema.json). MarkText reads the file at its start, keeps it in memory and writes it as
+  // a whole, so it must be closed.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "autoSave": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoSave" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoSave" }
+      }
+    },
+    "autoSaveDelay": {
+      "type": "integer", "minimum": 1000, "maximum": 600000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoSaveDelay" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoSaveDelay" }
+      }
+    },
+    "titleBarStyle": {
+      "type": "choice", "values": ["custom", "native"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "titleBarStyle" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "titleBarStyle" }
+      }
+    },
+    "openFilesInNewWindow": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "openFilesInNewWindow" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "openFilesInNewWindow" }
+      }
+    },
+    "openFolderInNewWindow": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "openFolderInNewWindow" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "openFolderInNewWindow" }
+      }
+    },
+    "hideScrollbar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "hideScrollbar" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "hideScrollbar" }
+      }
+    },
+    "smoothScrolling": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "smoothScrolling" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "smoothScrolling" }
+      }
+    },
+    "wordWrapInToc": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "wordWrapInToc" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "wordWrapInToc" }
+      }
+    },
+    "tocPosition": {
+      "type": "choice", "values": ["left", "right"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "tocPosition" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "tocPosition" }
+      }
+    },
+    "fileSortBy": {
+      "type": "choice", "values": ["modified", "created", "title"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "fileSortBy" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "fileSortBy" }
+      }
+    },
+    "fileSortOrder": {
+      "type": "choice", "values": ["asc", "desc"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "fileSortOrder" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "fileSortOrder" }
+      }
+    },
+    "defaultOpenMode": {
+      "type": "choice", "values": ["edit", "read"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "defaultOpenMode" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "defaultOpenMode" }
+      }
+    },
+    "fontSize": {
+      "type": "integer", "minimum": 12, "maximum": 32,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "fontSize" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "fontSize" }
+      }
+    },
+    "wrapCodeBlocks": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "wrapCodeBlocks" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "wrapCodeBlocks" }
+      }
+    },
+    "codeFontSize": {
+      "type": "integer", "minimum": 12, "maximum": 28,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "codeFontSize" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "codeFontSize" }
+      }
+    },
+    "codeBlockLineNumbers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "codeBlockLineNumbers" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "codeBlockLineNumbers" }
+      }
+    },
+    "sourceCodeLineNumbers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "sourceCodeLineNumbers" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "sourceCodeLineNumbers" }
+      }
+    },
+    "trimUnnecessaryCodeBlockEmptyLines": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "trimUnnecessaryCodeBlockEmptyLines" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "trimUnnecessaryCodeBlockEmptyLines" }
+      }
+    },
+    "autoPairBracket": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoPairBracket" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoPairBracket" }
+      }
+    },
+    "autoPairMarkdownSyntax": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoPairMarkdownSyntax" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoPairMarkdownSyntax" }
+      }
+    },
+    "autoPairQuote": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoPairQuote" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoPairQuote" }
+      }
+    },
+    "endOfLine": {
+      "type": "choice", "values": ["default", "lf", "crlf"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "endOfLine" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "endOfLine" }
+      }
+    },
+    "defaultEncoding": {
+      "type": "choice", "values": ["ascii", "utf8", "utf16be", "utf16le", "utf32be", "utf32le", "latin3", "iso885915", "cp1252", "arabic", "cp1256", "latin4", "cp1257", "iso88592", "windows1250", "cp866", "iso88595", "koi8r", "koi8u", "cp1251", "iso885913", "greek", "cp1253", "hebrew", "cp1255", "latin5", "cp1254", "gb2312", "gb18030", "gbk", "big5", "big5hkscs", "shiftjis", "eucjp", "euckr", "latin6"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "defaultEncoding" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "defaultEncoding" }
+      }
+    },
+    "autoGuessEncoding": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoGuessEncoding" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoGuessEncoding" }
+      }
+    },
+    "trimTrailingNewline": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "trimTrailingNewline" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "trimTrailingNewline" }
+      }
+    },
+    "textDirection": {
+      "type": "choice", "values": ["ltr", "rtl"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "textDirection" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "textDirection" }
+      }
+    },
+    "hideQuickInsertHint": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "hideQuickInsertHint" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "hideQuickInsertHint" }
+      }
+    },
+    "hideLinkPopup": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "hideLinkPopup" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "hideLinkPopup" }
+      }
+    },
+    "autoCheck": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoCheck" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoCheck" }
+      }
+    },
+    "autoNormalizeLineEndings": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoNormalizeLineEndings" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoNormalizeLineEndings" }
+      }
+    },
+    "preferLooseListItem": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "preferLooseListItem" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "preferLooseListItem" }
+      }
+    },
+    "bulletListMarker": {
+      "type": "choice", "values": ["-", "*", "+"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "bulletListMarker" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "bulletListMarker" }
+      }
+    },
+    "orderListDelimiter": {
+      "type": "choice", "values": [".", ")"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "orderListDelimiter" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "orderListDelimiter" }
+      }
+    },
+    "preferHeadingStyle": {
+      "type": "choice", "values": ["atx", "setext"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "preferHeadingStyle" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "preferHeadingStyle" }
+      }
+    },
+    "tabSize": {
+      "type": "integer", "minimum": 1, "maximum": 16,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "tabSize" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "tabSize" }
+      }
+    },
+    "frontmatterType": {
+      "type": "choice", "values": ["-", "+", ";", "{"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "frontmatterType" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "frontmatterType" }
+      }
+    },
+    "cjkEmphasis": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "cjkEmphasis" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "cjkEmphasis" }
+      }
+    },
+    "superSubScript": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "superSubScript" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "superSubScript" }
+      }
+    },
+    "footnote": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "footnote" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "footnote" }
+      }
+    },
+    "texMathDollars": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "texMathDollars" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "texMathDollars" }
+      }
+    },
+    "texMathGfm": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "texMathGfm" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "texMathGfm" }
+      }
+    },
+    "texMathSingleBackslash": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "texMathSingleBackslash" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "texMathSingleBackslash" }
+      }
+    },
+    "texMathDoubleBackslash": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "texMathDoubleBackslash" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "texMathDoubleBackslash" }
+      }
+    },
+    "fancyLists": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "fancyLists" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "fancyLists" }
+      }
+    },
+    "highlightSyntax": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "highlightSyntax" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "highlightSyntax" }
+      }
+    },
+    "inlineDiff": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "inlineDiff" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "inlineDiff" }
+      }
+    },
+    "githubAlerts": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "githubAlerts" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "githubAlerts" }
+      }
+    },
+    "multilineBlockquote": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "multilineBlockquote" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "multilineBlockquote" }
+      }
+    },
+    "isHtmlEnabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "isHtmlEnabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "isHtmlEnabled" }
+      }
+    },
+    "softNewlineAsSpace": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "softNewlineAsSpace" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "softNewlineAsSpace" }
+      }
+    },
+    "sequenceTheme": {
+      "type": "choice", "values": ["hand", "simple"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "sequenceTheme" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "sequenceTheme" }
+      }
+    },
+    "mermaidLightTheme": {
+      "type": "choice", "values": ["default", "forest", "neutral", "base", "dark", "neo", "neo-dark", "redux", "redux-dark", "redux-color", "redux-dark-color"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "mermaidLightTheme" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "mermaidLightTheme" }
+      }
+    },
+    "mermaidDarkTheme": {
+      "type": "choice", "values": ["default", "forest", "neutral", "base", "dark", "neo", "neo-dark", "redux", "redux-dark", "redux-color", "redux-dark-color"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "mermaidDarkTheme" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "mermaidDarkTheme" }
+      }
+    },
+    "theme": {
+      "type": "choice", "values": ["ayu-light", "light", "catppuccin-latte", "everforest-light", "graphite", "gruvbox-light", "rose-pine-dawn", "solarized-light", "tokyo-night-light", "ulysses", "ayu-dark", "ayu-mirage", "dark", "catppuccin-mocha", "cyberdream", "dracula", "everforest-dark", "gruvbox-dark", "horizon-dark", "kanagawa", "material-dark", "monokai-pro", "nightfox", "nord", "one-dark", "oxocarbon-dark", "palenight", "rose-pine", "rose-pine-moon", "solarized-dark", "synthwave-84", "tokyo-night", "tokyo-night-storm"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "theme" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "theme" }
+      }
+    },
+    "followSystemTheme": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "followSystemTheme" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "followSystemTheme" }
+      }
+    },
+    "lightModeTheme": {
+      "type": "choice", "values": ["ayu-light", "light", "catppuccin-latte", "everforest-light", "graphite", "gruvbox-light", "rose-pine-dawn", "solarized-light", "tokyo-night-light", "ulysses", "ayu-dark", "ayu-mirage", "dark", "catppuccin-mocha", "cyberdream", "dracula", "everforest-dark", "gruvbox-dark", "horizon-dark", "kanagawa", "material-dark", "monokai-pro", "nightfox", "nord", "one-dark", "oxocarbon-dark", "palenight", "rose-pine", "rose-pine-moon", "solarized-dark", "synthwave-84", "tokyo-night", "tokyo-night-storm"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "lightModeTheme" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "lightModeTheme" }
+      }
+    },
+    "restoreEditors": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "restoreEditors" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "restoreEditors" }
+      }
+    },
+    "restoreViewState": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "restoreViewState" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "restoreViewState" }
+      }
+    },
+    "restoreLayoutState": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "restoreLayoutState" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "restoreLayoutState" }
+      }
+    },
+    "darkModeTheme": {
+      "type": "choice", "values": ["ayu-light", "light", "catppuccin-latte", "everforest-light", "graphite", "gruvbox-light", "rose-pine-dawn", "solarized-light", "tokyo-night-light", "ulysses", "ayu-dark", "ayu-mirage", "dark", "catppuccin-mocha", "cyberdream", "dracula", "everforest-dark", "gruvbox-dark", "horizon-dark", "kanagawa", "material-dark", "monokai-pro", "nightfox", "nord", "one-dark", "oxocarbon-dark", "palenight", "rose-pine", "rose-pine-moon", "solarized-dark", "synthwave-84", "tokyo-night", "tokyo-night-storm"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "darkModeTheme" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "darkModeTheme" }
+      }
+    },
+    "spellcheckerEnabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "spellcheckerEnabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "spellcheckerEnabled" }
+      }
+    },
+    "spellcheckerNoUnderline": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "spellcheckerNoUnderline" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "spellcheckerNoUnderline" }
+      }
+    },
+    "imagePreferRelativeDirectory": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "imagePreferRelativeDirectory" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "imagePreferRelativeDirectory" }
+      }
+    },
+    "imageRelativeDirectoryBase": {
+      "type": "choice", "values": ["file", "folder"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "imageRelativeDirectoryBase" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "imageRelativeDirectoryBase" }
+      }
+    },
+    "sourceCodeModeEnabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "sourceCodeModeEnabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "sourceCodeModeEnabled" }
+      }
+    },
+    "openedFilesInSidebar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "openedFilesInSidebar" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "openedFilesInSidebar" }
+      }
+    },
+    "autoRevealInSidebar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "autoRevealInSidebar" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "autoRevealInSidebar" }
+      }
+    },
+    "openFilesInPreviewMode": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "openFilesInPreviewMode" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "openFilesInPreviewMode" }
+      }
+    },
+    "showPandocConvert": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "showPandocConvert" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "showPandocConvert" }
+      }
+    },
+    "searchIncludeHidden": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "searchIncludeHidden" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "searchIncludeHidden" }
+      }
+    },
+    "searchNoIgnore": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "searchNoIgnore" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "searchNoIgnore" }
+      }
+    },
+    "searchFollowSymlinks": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "searchFollowSymlinks" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "searchFollowSymlinks" }
+      }
+    },
+    "watcherUsePolling": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/marktext/preferences.json", "key": "watcherUsePolling" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.github.marktext.marktext/config/marktext/preferences.json", "key": "watcherUsePolling" }
+      }
     }
   },
 
@@ -82,5 +601,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures MarkText user configuration from %APPDATA%\\marktext: preferences.json (editor/markdown/theme/spelling/image settings), keybindings.json (accelerator overrides), and the themes\\ directory (user-installed export themes). Electron/Chromium runtime artifacts (Cache, GPUCache, Code Cache, Crashpad, logs, Local/Session Storage, Dictionaries) are excluded. No login is saved; dataCenter.json, with the options of the picture upload, stays behind. preferences.json names the folder that was open last. A save from Windows brings keybindings.json to Linux, to ~/.var/app/com.github.marktext.marktext/config/marktext (https://github.com/marktext/marktext/blob/b35418715b/packages/website/content/docs/end-user/APPLICATION_DATA_DIRECTORY.md#L5-L6, https://github.com/marktext/marktext/blob/b35418715b/packages/website/content/docs/end-user/KEYBINDINGS.md#L7). preferences.json can name a folder of the old PC, so it stays. A hosted run of the app on Linux on 25 December 2026 read an invented file there, before its first start and after it. At its first start in an empty home the app makes no file at this place. Confidence: high - all paths confirmed by official MarkText docs (APPLICATION_DATA_DIRECTORY.md, PREFERENCES.md, KEYBINDINGS.md, EXPORT_THEMES.md)."
+  "notes": "Captures MarkText user configuration from %APPDATA%\\marktext: preferences.json (editor/markdown/theme/spelling/image settings), keybindings.json (accelerator overrides), and the themes\\ directory (user-installed export themes). Electron/Chromium runtime artifacts (Cache, GPUCache, Code Cache, Crashpad, logs, Local/Session Storage, Dictionaries) are excluded. No login is saved; dataCenter.json, with the options of the picture upload, stays behind. preferences.json names the folder that was open last. A save from Windows brings keybindings.json to Linux, to ~/.var/app/com.github.marktext.marktext/config/marktext (https://github.com/marktext/marktext/blob/b35418715b/packages/website/content/docs/end-user/APPLICATION_DATA_DIRECTORY.md#L5-L6, https://github.com/marktext/marktext/blob/b35418715b/packages/website/content/docs/end-user/KEYBINDINGS.md#L7). preferences.json can name a folder of the old PC, so the file stays and only its listed single preferences travel (source of 0.24.0: packages/desktop/src/main/preferences/preferenceFile.ts takes each option that fits its own list, and fills the others with its defaults). These stay: fonts, sizes with decimals, the line width, the start action and its folder, the place of pictures, the list indentation, the language, the spelling language, the style sheet, patterns and the address of the diagram server. A hosted run of the app on Linux on 25 December 2026 read an invented file there, before its first start and after it. At its first start in an empty home the app makes no file at this place. Confidence: high - all paths confirmed by official MarkText docs (APPLICATION_DATA_DIRECTORY.md, PREFERENCES.md, KEYBINDINGS.md, EXPORT_THEMES.md)."
 }

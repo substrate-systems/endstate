@@ -502,6 +502,7 @@ func saveByTheDailyRun() *schedule.LastRunSave {
 	save := &schedule.LastRunSave{Status: look.Status}
 	if look.Save != nil {
 		save.ID = look.Save.ID
+		save.Likenesses = likenesses(look.Save.Changes)
 	}
 	return save
 }

@@ -71,6 +71,8 @@ type sideLanes struct {
 	outside      []hostProvidedApp     // apps of filesOutsideRun, by module ID
 	flatpaks     map[string]flatpakApp // by app ID, or by module ID for outside
 	catalog      map[string]*modules.Module
+	// An in-process setup can make a Nix app available before files are restored.
+	nixSetupAvailable bool
 }
 
 func (s sideLanes) hasApps() bool { return len(s.packages)+len(s.hostProvided) > 0 }
@@ -81,10 +83,10 @@ func (s sideLanes) hasApps() bool { return len(s.packages)+len(s.hostProvided) >
 // phase of its own.
 type laneRunner interface {
 	plan() (present, toInstall int)
-	apply() (installed, skipped, failed int)
+	apply(history *runHistory) (installed, skipped, failed int)
 	verify() (pass, fail, skipped int)
 	laneActions() []ApplyAction
-	writeGeneration(runID string) error
+	writeGeneration(history *runHistory) error
 }
 
 // laneGroup runs its lanes in order and sums their counts. Lanes are
@@ -115,9 +117,9 @@ func (g laneGroup) plan() (present, toInstall int) {
 	return present, toInstall
 }
 
-func (g laneGroup) apply() (installed, skipped, failed int) {
+func (g laneGroup) apply(history *runHistory) (installed, skipped, failed int) {
 	for _, lane := range g {
-		i, s, f := lane.apply()
+		i, s, f := lane.apply(history)
 		installed, skipped, failed = installed+i, skipped+s, failed+f
 	}
 	return installed, skipped, failed
@@ -139,10 +141,10 @@ func (g laneGroup) laneActions() []ApplyAction {
 	return actions
 }
 
-func (g laneGroup) writeGeneration(runID string) error {
+func (g laneGroup) writeGeneration(history *runHistory) error {
 	var result error
 	for _, lane := range g {
-		if err := lane.writeGeneration(runID); err != nil && result == nil {
+		if err := lane.writeGeneration(history); err != nil && result == nil {
 			result = err
 		}
 	}
@@ -220,8 +222,9 @@ func (l *packageLane) plan() (present, toInstall int) {
 
 // apply installs the to_install apps (best-effort, per-package) and returns
 // (installed, skipped, failed). A present app counts skipped; an install
-// failure is a per-item failed that never aborts the realizer generation.
-func (l *packageLane) apply() (installed, skipped, failed int) {
+// failure is a per-item failed that never aborts the realizer generation. The
+// history has each installed app before its event.
+func (l *packageLane) apply(history *runHistory) (installed, skipped, failed int) {
 	if !l.active() {
 		return 0, 0, 0
 	}
@@ -250,6 +253,9 @@ func (l *packageLane) apply() (installed, skipped, failed int) {
 		l.actions[i].Status = result.Status
 		l.actions[i].Reason = result.Reason
 		l.actions[i].Message = result.Message
+		if l.actions[i].added() {
+			_ = writeProvisioningGeneration(history, name, l.actions, nil, "", true, nil)
+		}
 		switch result.Status {
 		case driver.StatusInstalled:
 			l.emitter.EmitPackage(ref, name, "installed", "", result.Message, itemName)
@@ -308,11 +314,11 @@ func (l *packageLane) laneActions() []ApplyAction {
 // writeGeneration records the lane's own provisioning generation (Backend =
 // the lane's driver). writeProvisioningGeneration no-ops when nothing was
 // installed.
-func (l *packageLane) writeGeneration(runID string) error {
+func (l *packageLane) writeGeneration(history *runHistory) error {
 	if !l.active() {
 		return nil
 	}
-	return writeProvisioningGeneration(runID, l.spec.driver, l.actions, nil, "", l.failed > 0, nil)
+	return writeProvisioningGeneration(history, l.spec.driver, l.actions, nil, "", l.failed > 0, nil)
 }
 
 // brewDetectBatch is detectPackages for a caller that reads every app without an

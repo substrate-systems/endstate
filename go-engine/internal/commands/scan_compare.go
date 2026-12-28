@@ -130,6 +130,7 @@ type computerApp struct {
 	identity
 	readings []int // its indexes in saveComparison.found
 	saved    *savedApp
+	likeness bool  // the uninstall entry only has the name and publisher of saved
 	leftOut  []int // its entries in saveComparison.leftOut
 	// Nothing proves that it is one of these: indexes of matched.saved and of saveComparison.leftOut.
 	couldBe, couldBeOut []int
@@ -848,6 +849,8 @@ func (c saveComparison) matchTheRest(m *matched) {
 			switch {
 			case sure:
 				app.saved, m.here[unmatched[n]] = &saved[unmatched[n]], app
+				oldKey, newKey := strings.TrimSpace(known[n].Key), strings.TrimSpace(list[entry].Key)
+				app.likeness = oldKey != "" && newKey != "" && !strings.EqualFold(oldKey, newKey)
 			case ofSave:
 				m.doubtful[unmatched[n]] = true
 				if free {

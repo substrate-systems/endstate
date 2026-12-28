@@ -31,6 +31,8 @@ type PackageEvidence struct {
 	Ref        string `json:"ref"`
 	Driver     string `json:"driver,omitempty"`
 	RawVersion string `json:"rawVersion,omitempty"`
+	// DefaultProfile proves the selected installation can use its standard profile.
+	DefaultProfile bool `json:"-"`
 }
 
 // InstanceEvidence records how a concrete config instance was found.
@@ -138,6 +140,16 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 				accumulateInstance(accumulators, instance)
 			}
 		case "path":
+			installedVersion := ""
+			if detector.ProfileMarker != "" {
+				if len(packages) != 1 || !packages[0].DefaultProfile {
+					continue
+				}
+				installedVersion = packages[0].RawVersion
+				if !NewVersionEvidence(installedVersion).Numeric {
+					continue
+				}
+			}
 			written := ""
 			if mod.SourceSchemaVersion == 3 {
 				if err := config.ValidateEnginePath(detector.Glob, mod.Platform); err != nil {
@@ -172,6 +184,21 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 				return nil, err
 			}
 			for _, instance := range instances {
+				if detector.ProfileMarker != "" {
+					if !matchesProfileVersion(installedVersion, instance.Version.Raw) {
+						continue
+					}
+					marker, err := os.Lstat(filepath.Join(instance.Root, detector.ProfileMarker))
+					if os.IsNotExist(err) {
+						continue
+					}
+					if err != nil {
+						return nil, fmt.Errorf("read profile marker for detector %q: %w", detector.ID, err)
+					}
+					if !marker.Mode().IsRegular() {
+						continue
+					}
+				}
 				if mod.SourceSchemaVersion == 3 {
 					instance.Evidence.Platform = mod.Platform
 				}
@@ -205,6 +232,18 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 		return instances[left].CanonicalLocator < instances[right].CanonicalLocator
 	})
 	return instances, nil
+}
+
+// matchesProfileVersion compares the number of components the app names in its
+// profile. Normalizing first would erase the zero in 3.0 and match every 3.x.
+func matchesProfileVersion(installed, profile string) bool {
+	parts := strings.Split(strings.TrimSpace(installed), ".")
+	count := strings.Count(profile, ".") + 1
+	if len(parts) < count {
+		return false
+	}
+	matched, err := CompareNumericVersions(strings.Join(parts[:count], "."), profile)
+	return err == nil && matched == 0
 }
 
 // servesVersion reports whether a config set of the module has a generation for the

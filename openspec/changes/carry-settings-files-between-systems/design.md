@@ -65,8 +65,10 @@ It learns two more pairs, and preferences get them too:
 function. So the module of an app that is no Flatpak writes `${xdg.config}/bat` and
 not `~/.config/bat`. A path that starts with `~` is for an app that does not ask for
 `XDG_CONFIG_HOME`, by its source. Starship, Joplin and the libraries of OpenSCAD are
-examples. A test over the catalogue lists the few modules whose place may start with
-`~/.config/` or `~/.local/share/`, each with its reason.
+examples. A single preference has the same two spellings: `.config/x` follows
+`XDG_CONFIG_HOME`, and `~/.config/x` does not. A test over the catalogue lists the few modules
+whose place may start with `~/.config/` or `~/.local/share/`, each with its reason, and
+refuses a module whose files and preferences differ in this.
 
 **Validation refuses `across`:**
 
@@ -111,7 +113,8 @@ So the run starts the app once in an empty home and lists the files that the app
 the declared places. When there is none, the first start replaces nothing. When there are
 some, one of two things has to show that the app keeps a file that is there: a run with
 files of exactly these names before the first start, or the maker's source. LibreOffice
-replaces such files, so its files stay (`modules.md`).
+replaces such files. The engine knows the sign of its first start, so its files wait for that
+start and then come (`modules.md`).
 
 **What the run is.** It installs the app as the module does, puts an invented file at
 the declared place, starts the app and ends it. It does this twice: with the file there
@@ -287,8 +290,10 @@ the answer.
 | The person left out the app or its settings | no row, or `restore_filtered` | the same | nothing |
 | Another app replaces the app on the host | `target_not_detected` | the same | nothing |
 | The app is not on the host after the install step | the place in the copy that the run installs | `target_not_detected` | nothing |
-| The Flatpak and another copy are there | the file of the Flatpak; `two_copies_installed` | the same | the file that was written |
 | The app runs, and the module needs it closed | `app_running` | `app_running`, nothing written | nothing |
+| The module needs the app closed, and nobody can read the list of running apps | `process_observation_failed` | the same, nothing written | nothing |
+| The app has to start first: LibreOffice shows no sign of its first start, or the app still has to take an older settings file over | `first_start_needed`. For LibreOffice only the preview has it, because `plan` does not look for the sign | `first_start_needed`, nothing written | nothing |
+| The Flatpak and another copy are there. This only chooses the place, so a row below also applies | the file of the Flatpak; `two_copies_installed` | the same | the file that was written |
 | The file is not there | the row of a new file | the folder and the file are made | removes the file, as today; an empty folder can stay |
 | The host has a file there | the row of a changed file | backup, then copy, or merge where the module merges today | gives the old file back |
 | The host has the same bytes | already up to date | the same | nothing |
@@ -298,12 +303,11 @@ system keeps its behaviour.
 
 **Another version of the app.** The engine compares no versions for a whole file. An
 app ignores or reports a key that it does not know, as after an update.
-`portableSettingsSince` says for the files too that an older app reads
-another place.
+`portableSettingsSince` counts for single preferences only, so a module with this field
+has no crossing files today.
 
-GIMP takes an older folder over once. If GIMP 3 has started before the restore, it
-does not look there again, and the brushes have no effect. The notes of the module name
-this limit.
+The brushes of GIMP 2.10 do not cross here: GIMP 3 takes an older folder over only at its first
+start. The settings of GIMP 3.2 go through `carry-versioned-settings-to-linux`.
 
 ## 8. Single preferences and whole files of one app
 
@@ -403,7 +407,7 @@ the row.
 | A new save would bring files, and a preference or another file of the module comes. This is the usual case of Krita in an older save | `partial` | the same |
 | A new save would bring files, but the person left restore off | `complete` | the switch of the run. Without it, no `staying[].reason` counts |
 | The same, but the person left out the app or its settings | `complete` | the choices of the run, as for a config set today. `--only` and a filter leave the item out of the list |
-| The app of a crossing file runs or is not there | `partial` | `configResolutions[].reason` of its module: `app_running` or `target_not_detected`. In a preview, `target_not_detected` does not count for an app that the run would install, as today |
+| The app of a crossing file runs, has to start first or is not there, or nobody can read whether it runs | `partial` | `configResolutions[].reason` of its module: `app_running`, `first_start_needed`, `target_not_detected` or `process_observation_failed`. In a preview, `target_not_detected` does not count for an app that the run would install, as today |
 | A preference waits or finds no app | `partial`, as today | `settings[].status` and `settings[].reason` |
 | A crossing file is written, or is the same already | `complete` | `configResolutions[].status` |
 | A file names a place of the other system, or two copies are there | unchanged: the file is there | nothing. `file_names_other_system` and `two_copies_installed` are not among the codes that count |

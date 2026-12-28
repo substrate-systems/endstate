@@ -5,14 +5,18 @@ package commands
 
 import (
 	"cmp"
+	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 )
 
 // moduleUsers answers which modules hold the settings of an app. Every command that
@@ -27,6 +31,8 @@ type moduleUsers struct {
 type moduleNames struct {
 	same   []string         // its ID and its display name
 	listed []*regexp.Regexp // in the list of installed software
+	whole  []*regexp.Regexp // those of listed that describe a name from its start to its end
+	own    string           // the package that it names itself for Windows
 }
 
 // installedNames holds the compiled patterns: one run asks for all of the catalogue
@@ -57,9 +63,13 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 		}
 		n := moduleNames{same: []string{nameKey(moduleDirName(id)), nameKey(m.DisplayName)}}
 		if w := windows[id]; w != nil {
+			n.own = w.OwnWindowsPackage()
 			for _, pattern := range w.Matches.UninstallDisplayName {
 				if listed := installedName(pattern); listed != nil {
 					n.listed = append(n.listed, listed)
+					if strings.HasPrefix(strings.TrimPrefix(pattern, "(?i)"), "^") && strings.HasSuffix(pattern, "$") {
+						n.whole = append(n.whole, listed)
+					}
 				}
 			}
 		}
@@ -94,15 +104,125 @@ func (users moduleUsers) of(app manifest.App, packages ...string) map[string]boo
 	if known {
 		return found
 	}
-	name := strings.TrimSpace(app.DisplayName)
+	name, own := strings.TrimSpace(app.DisplayName), nameKey(app.ID)
 	for id, n := range users.names {
-		same := func(own string) bool { return own != "" && (own == nameKey(name) || own == nameKey(app.ID)) }
-		listed := func(own *regexp.Regexp) bool { return own.MatchString(name) }
-		if slices.ContainsFunc(n.same, same) || slices.ContainsFunc(n.listed, listed) {
+		if n.fit(name) || own != "" && slices.Contains(n.same, own) {
 			found[id] = true
 		}
 	}
+	if program := arp.ProgramName(name); len(found) == 0 && program != name {
+		for id, n := range users.names {
+			if n.fit(program) {
+				found[id] = true
+			}
+		}
+	}
 	return found
+}
+
+// fit says whether a program with this name is the one of the module.
+func (n moduleNames) fit(name string) bool {
+	return slices.ContainsFunc(n.same, func(own string) bool { return own != "" && own == nameKey(name) }) ||
+		slices.ContainsFunc(n.listed, func(own *regexp.Regexp) bool { return own.MatchString(name) })
+}
+
+// onlyModuleOf is the module of app when exactly one holds its settings, or "".
+func (users moduleUsers) onlyModuleOf(app manifest.App) string {
+	if uses := slices.Collect(maps.Keys(users.of(app))); len(uses) == 1 {
+		return uses[0]
+	}
+	return ""
+}
+
+// isApp says whether an uninstall entry is the program of that own package. Its version counts only
+// when the package has a major version as its last part.
+func (n moduleNames) isApp(name, version string) bool {
+	last, program := n.own[strings.LastIndexAny(n.own, ":.")+1:], arp.ProgramName(name)
+	if _, err := strconv.Atoi(last); err == nil && arp.MajorVersion(name, version) != last {
+		return false
+	}
+	return nameKey(program) == nameKey(last) || slices.Contains(n.same, nameKey(program)) ||
+		slices.ContainsFunc(n.whole, func(own *regexp.Regexp) bool { return own.MatchString(program) })
+}
+
+// ownPackage is the module whose own package app can get, or "": app is the row for the settings of that
+// module, or its uninstall entry is that very app. A manual app that a person wrote stays manual.
+func (users moduleUsers) ownPackage(app manifest.App) string {
+	if len(modules.AppIdentities(app)) > 0 || app.StandsFor == "" && (app.Manual != nil || app.Fingerprint == nil) {
+		return ""
+	}
+	module := users.onlyModuleOf(app)
+	if n := users.names[module]; n.own == "" || app.StandsFor == "" && !n.isApp(app.DisplayName, app.Fingerprint.Version) {
+		return ""
+	}
+	return module
+}
+
+// chocolateyVariant is the end of the package that holds the program when Chocolatey splits an app in two.
+var chocolateyVariant = regexp.MustCompile(`^(chocolatey:.+)\.(install|portable)$`)
+
+// isOwn says whether identity is that own package, or the variant that holds the program.
+func (n moduleNames) isOwn(identity string) bool {
+	whole := func(identity string) string {
+		return chocolateyVariant.ReplaceAllString(strings.ToLower(identity), "$1")
+	}
+	return whole(identity) == whole(n.own)
+}
+
+// itself says whether something with this identity and name is the app of module. Another edition can be a
+// package of the same module, so the module decides only for one without a name.
+func (users moduleUsers) itself(module, identity, name, version string) bool {
+	n := users.names[module]
+	switch {
+	case n.isOwn(identity):
+		return true
+	case name == "":
+		_, ref, _ := strings.Cut(identity, ":")
+		return slices.Contains(users.packages[strings.ToLower(identity)], module) || n.isApp(ref, "")
+	}
+	return n.isApp(name, version)
+}
+
+// noPackage says for a person why app does not get the own package of module, or "": the save leaves the
+// app out, or has it as another package.
+func (users moduleUsers) noPackage(app manifest.App, module string, mf *manifest.Manifest) string {
+	for _, entry := range mf.LeftOut {
+		for _, name := range entry.Names() {
+			source, ref := strings.ToLower(strings.TrimSpace(name.Source)), strings.TrimSpace(name.Ref)
+			listed := source == "uninstall_list"
+			same := listed && ref != "" && app.Fingerprint != nil && strings.EqualFold(ref, app.Fingerprint.Key)
+			if listed && !same && app.StandsFor == "" {
+				continue // a second entry of an app that the save has
+			}
+			title, identity := cmp.Or(name.Name, ref), source+":"+ref
+			if ref != "" && isPackageManager(source) {
+				title = label(cmp.Or(name.Name, identity), identity)
+			}
+			if source == packagesource.MSStore {
+				identity = packagesource.Winget + ":" + ref // as the modules name it
+			}
+			if same || users.itself(module, identity, name.Name, name.Version) {
+				return "The setup leaves out " + title + ", so Endstate does not install it. If you want it and do not have it, install it yourself."
+			}
+		}
+	}
+	saved, n := slices.Clone(mf.Apps), users.names[module]
+	for _, waiting := range mf.WaitingApps {
+		if other, ok := waiting.Entry(); ok {
+			saved = append(saved, other)
+		}
+	}
+	for i, other := range saved {
+		identity := modules.PackageIdentity(modules.PlatformWindows, other.Driver, other.Refs[modules.PlatformWindows])
+		if i < len(mf.Apps) && strings.EqualFold(identity, n.own) {
+			continue // the two rows share the package
+		}
+		// Without a name it can be another edition.
+		if n.isOwn(identity) || slices.Contains(users.packages[strings.ToLower(identity)], module) && n.isApp(other.DisplayName, savedAppOf(other).versionInName()) {
+			return "The setup already has this app as " + identity + ", so this entry installs nothing."
+		}
+	}
+	return ""
 }
 
 // nameKey is name without what two writings of it differ in, so that "Example Notes"

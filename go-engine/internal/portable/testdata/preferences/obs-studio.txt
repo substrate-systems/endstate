@@ -1,0 +1,68 @@
+# OBS Studio, frontend/OBSApp.cpp, frontend/settings, frontend/widgets and frontend/components
+
+windows ini AppData/Roaming/obs-studio/user.ini
+linux ini .var/app/com.obsproject.Studio/config/obs-studio/user.ini
+  appearance.theme: choice com.obsproject.Yami.Original|com.obsproject.Yami.Acri|com.obsproject.Yami.Grey|com.obsproject.Yami.Light|com.obsproject.Yami.Rachni|com.obsproject.Yami.Classic|com.obsproject.System: [Appearance] Theme
+  tray.show: boolean: [BasicWindow] SysTrayEnabled
+  tray.startInTray: boolean: [BasicWindow] SysTrayWhenStarted
+  snapping.enabled: boolean: [BasicWindow] SnappingEnabled
+  snapping.screen: boolean: [BasicWindow] ScreenSnapping
+  snapping.sources: boolean: [BasicWindow] SourceSnapping
+  snapping.center: boolean: [BasicWindow] CenterSnapping
+  studioMode.labels: boolean: [BasicWindow] StudioModeLabels
+  appearance.fontSize: integer 8..12: [Appearance] FontScale
+  appearance.density: integer -5..1: [Appearance] Density
+  tray.minimizeToTray: boolean: [BasicWindow] SysTrayMinimizeToTray
+  snapping.spacingLines: boolean: [BasicWindow] SpacingHelpersEnabled
+  preview.overflowAlways: boolean: [BasicWindow] OverflowAlwaysVisible
+  preview.overflowHidden: boolean: [BasicWindow] OverflowHidden
+  preview.overflowSelectionHidden: boolean: [BasicWindow] OverflowSelectionHidden
+  preview.safeAreas: boolean: [BasicWindow] ShowSafeAreas
+  warn.exit: boolean: [General] ConfirmOnExit
+  warn.startingStream: boolean: [BasicWindow] WarnBeforeStartingStream
+  warn.stoppingStream: boolean: [BasicWindow] WarnBeforeStoppingStream
+  warn.stoppingRecording: boolean: [BasicWindow] WarnBeforeStoppingRecord
+  recording.withStream: boolean: [BasicWindow] RecordWhenStreaming
+  recording.keepAfterStream: boolean: [BasicWindow] KeepRecordingWhenStreamStops
+  replayBuffer.withStream: boolean: [BasicWindow] ReplayBufferWhileStreaming
+  replayBuffer.keepAfterStream: boolean: [BasicWindow] KeepReplayBufferStreamStops
+  hotkeys.focus: choice NeverDisableHotkeys|DisableHotkeysInFocus|DisableHotkeysOutOfFocus: [General] HotkeyFocusType
+  scenes.searchMissingFiles: boolean: [General] AutomaticCollectionSearch
+  scenes.grid: boolean: [BasicWindow] gridMode
+  sources.icons: boolean: [BasicWindow] ShowSourceIcons
+  window.alwaysOnTop: boolean: [BasicWindow] AlwaysOnTop
+  window.sideDocks: boolean: [BasicWindow] SideDocks
+  window.listToolbars: boolean: [BasicWindow] ShowListboxToolbars
+  window.sourceToolbar: boolean: [BasicWindow] ShowContextToolbars
+  window.statusBar: boolean: [BasicWindow] ShowStatusBar
+  projectors.hideCursor: boolean: [BasicWindow] HideProjectorCursor
+  projectors.alwaysOnTop: boolean: [BasicWindow] ProjectorAlwaysOnTop
+  projectors.save: boolean: [BasicWindow] SaveProjectors
+  projectors.onePerScreen: boolean: [BasicWindow] CloseExistingProjectors
+  studioMode.on: boolean: [BasicWindow] PreviewProgramMode
+  studioMode.portrait: boolean: [BasicWindow] StudioPortraitLayout
+  studioMode.doubleClick: boolean: [BasicWindow] TransitionOnDoubleClick
+  studioMode.duplicateScene: boolean: [BasicWindow] SceneDuplicationMode
+  studioMode.duplicateSources: boolean: [BasicWindow] EditPropertiesMode
+  studioMode.swapScenes: boolean: [BasicWindow] SwapScenesMode
+  multiview.layout: integer 0..9: [BasicWindow] MultiviewLayout
+  multiview.clickToSwitch: boolean: [BasicWindow] MultiviewMouseSwitch
+  multiview.names: boolean: [BasicWindow] MultiviewDrawNames
+  multiview.safeAreas: boolean: [BasicWindow] MultiviewDrawAreas
+  mixer.vertical: boolean: [BasicWindow] VerticalVolumeControl
+  mixer.showInactive: boolean: [BasicWindow] MixerShowInactive
+  mixer.inactiveLast: boolean: [BasicWindow] MixerKeepInactiveLast
+  mixer.showHidden: boolean: [BasicWindow] MixerShowHidden
+  mixer.hiddenLast: boolean: [BasicWindow] MixerKeepHiddenLast
+  media.countDown: boolean: [BasicWindow] MediaControlsCountdownTimer
+  colors.own: boolean: [Accessibility] OverrideColors
+  colors.preset: integer 0..99: [Accessibility] ColorPreset
+  colors.selectRed: integer 0..4294967295: [Accessibility] SelectRed
+  colors.selectGreen: integer 0..4294967295: [Accessibility] SelectGreen
+  colors.selectBlue: integer 0..4294967295: [Accessibility] SelectBlue
+  colors.mixerGreen: integer 0..4294967295: [Accessibility] MixerGreen
+  colors.mixerYellow: integer 0..4294967295: [Accessibility] MixerYellow
+  colors.mixerRed: integer 0..4294967295: [Accessibility] MixerRed
+  colors.mixerGreenActive: integer 0..4294967295: [Accessibility] MixerGreenActive
+  colors.mixerYellowActive: integer 0..4294967295: [Accessibility] MixerYellowActive
+  colors.mixerRedActive: integer 0..4294967295: [Accessibility] MixerRedActive

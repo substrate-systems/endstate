@@ -21,6 +21,7 @@ import (
 type transferredMember struct {
 	source, target string
 	actionIndex    int
+	directory      bool
 }
 
 func mappedTransferMembers(entries []resolvedRestore) ([]transferredMember, error) {
@@ -30,7 +31,7 @@ func mappedTransferMembers(entries []resolvedRestore) ([]transferredMember, erro
 			continue
 		}
 		if entry.definition.Type != "copy" || !entry.sourceInfo.IsDir() {
-			members = append(members, transferredMember{canonicalPortablePath(entry.definition.Source), entry.target, index})
+			members = append(members, transferredMember{source: canonicalPortablePath(entry.definition.Source), target: entry.target, actionIndex: index})
 			continue
 		}
 		err := filepath.WalkDir(entry.source, func(candidate string, d fs.DirEntry, err error) error {
@@ -63,7 +64,7 @@ func mappedTransferMembers(entries []resolvedRestore) ([]transferredMember, erro
 				target = filepath.Join(target, suffix)
 				source = filepath.Join(source, suffix)
 			}
-			members = append(members, transferredMember{canonicalPortablePath(source), target, index})
+			members = append(members, transferredMember{source: canonicalPortablePath(source), target: target, actionIndex: index, directory: info.IsDir()})
 			return nil
 		})
 		if err != nil {
@@ -132,11 +133,21 @@ func checkMappedTargetPolicy(request Request, instance modules.ConfigInstance, m
 			if err != nil {
 				return newError(CodeUnsafePath, -1, file.Source, err)
 			}
-			roots = append(roots, mappedCaptureRoot{pattern: pattern, literal: filepath.ToSlash(filepath.Clean(literal))})
+			roots = append(roots, mappedCaptureRoot{pattern: pattern, literal: filepath.ToSlash(filepath.Clean(literal)), include: file.IncludeGlobs})
 		}
 	}
 
 	for _, member := range members {
+		if err := validateMaterializePath(request.Boundary, member.target); err != nil {
+			return newError(CodeUnsafePath, member.actionIndex, member.target, err)
+		}
+		info, err := os.Lstat(member.target)
+		if err != nil && !os.IsNotExist(err) {
+			return newError(CodeUnsafePath, member.actionIndex, member.target, err)
+		}
+		if info != nil && (member.directory != info.IsDir() || !info.IsDir() && !info.Mode().IsRegular()) {
+			return newError(CodeUnsafePath, member.actionIndex, member.target, fmt.Errorf("a mapped copy cannot change the type of an existing target"))
+		}
 		forbidden, err := bundle.ResolvedPathMatchesSecrets(member.target, secrets, caseSensitive)
 		if err != nil {
 			return newError(CodeUnsafePath, member.actionIndex, member.target, err)
@@ -145,12 +156,12 @@ func checkMappedTargetPolicy(request Request, instance modules.ConfigInstance, m
 			return newError(CodeUnsafePath, member.actionIndex, member.target, fmt.Errorf("mapped member matches target secrets policy"))
 		}
 		for _, root := range roots {
-			forbidden, err := mappedCaptureRootExcludes(member.target, root, capture.ExcludeGlobs, caseSensitive)
+			forbidden, err := mappedCaptureRootExcludes(member, root, capture.ExcludeGlobs, caseSensitive)
 			if err != nil {
 				return newError(CodeUnsafePath, member.actionIndex, member.target, err)
 			}
 			if forbidden {
-				return newError(CodeUnsafePath, member.actionIndex, member.target, fmt.Errorf("mapped member matches target capture exclusions"))
+				return newError(CodeUnsafePath, member.actionIndex, member.target, fmt.Errorf("mapped member is outside target capture rules"))
 			}
 		}
 	}
@@ -262,14 +273,15 @@ func resolveMappedPolicyPattern(authored string, instance modules.ConfigInstance
 
 // mappedCaptureRoot keeps both readings of an authored capture source. Capture
 // reads the cleaned source literally, while the target policy also treats glob
-// spellings as patterns; a prefix in either reading enforces the exclusions.
+// spellings as patterns; a prefix in either reading enforces the capture rules.
 type mappedCaptureRoot struct {
 	pattern string
 	literal string
+	include []string
 }
 
-func mappedCaptureRootExcludes(target string, source mappedCaptureRoot, excludes []string, caseSensitive bool) (bool, error) {
-	target = filepath.ToSlash(target)
+func mappedCaptureRootExcludes(member transferredMember, source mappedCaptureRoot, excludes []string, caseSensitive bool) (bool, error) {
+	target := filepath.ToSlash(member.target)
 	sourcePattern, sourceLiteral := source.pattern, source.literal
 	if !caseSensitive {
 		sourcePattern, sourceLiteral = strings.ToLower(sourcePattern), strings.ToLower(sourceLiteral)
@@ -295,6 +307,9 @@ func mappedCaptureRootExcludes(target string, source mappedCaptureRoot, excludes
 			}
 			if root != target {
 				relative := strings.TrimPrefix(target, strings.TrimSuffix(root, "/")+"/")
+				if !member.directory && !bundle.ConfigPathIncluded(relative, source.include) {
+					return true, nil
+				}
 				excluded, err = mappedCaptureExcluded(root, relative, excludes)
 				if err != nil || excluded {
 					return excluded, err

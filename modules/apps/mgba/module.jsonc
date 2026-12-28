@@ -21,7 +21,295 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "io.mgba.mGBA", "driver": "flatpak" },
-      "equivalents": { "apt": ["mgba-qt"], "pacman": ["mgba-qt"] }
+      "equivalents": { "apt": ["mgba-qt"], "pacman": ["mgba-qt"] },
+      "matches": { "exe": ["mgba-qt"] }
+    }
+  },
+
+  // Single preferences that travel between Windows and Linux: options of the settings window of mGBA
+  // (SettingsView.cpp), which writes a switch as 0 or 1. mGBA keeps the file in memory and writes it as a whole,
+  // so it must be closed.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "sgb.borders": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "sgb.borders" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "sgb.borders" }
+      }
+    },
+    "skipBios": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "skipBios" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "skipBios" }
+      }
+    },
+    "videoSync": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "videoSync" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "videoSync" }
+      }
+    },
+    "audioSync": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "audioSync" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "audioSync" }
+      }
+    },
+    "lockAspectRatio": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "lockAspectRatio" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "lockAspectRatio" }
+      }
+    },
+    "lockIntegerScaling": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "lockIntegerScaling" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "lockIntegerScaling" }
+      }
+    },
+    "interframeBlending": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "interframeBlending" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "interframeBlending" }
+      }
+    },
+    "resampleVideo": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "resampleVideo" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "resampleVideo" }
+      }
+    },
+    "showOSD": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "showOSD" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "showOSD" }
+      }
+    },
+    "showFps": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "showFps" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "showFps" }
+      }
+    },
+    "showFrameCounter": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "showFrameCounter" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "showFrameCounter" }
+      }
+    },
+    "showResetInfo": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "showResetInfo" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "showResetInfo" }
+      }
+    },
+    "mute": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "mute" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "mute" }
+      }
+    },
+    "fastForwardMute": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "fastForwardMute" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "fastForwardMute" }
+      }
+    },
+    "rewindEnable": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "rewindEnable" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "rewindEnable" }
+      }
+    },
+    "allowOpposingDirections": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "allowOpposingDirections" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "allowOpposingDirections" }
+      }
+    },
+    "suspendScreensaver": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "suspendScreensaver" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "suspendScreensaver" }
+      }
+    },
+    "pauseOnFocusLost": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "pauseOnFocusLost" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "pauseOnFocusLost" }
+      }
+    },
+    "pauseOnMinimize": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "pauseOnMinimize" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "pauseOnMinimize" }
+      }
+    },
+    "muteOnFocusLost": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "muteOnFocusLost" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "muteOnFocusLost" }
+      }
+    },
+    "muteOnMinimize": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "muteOnMinimize" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "muteOnMinimize" }
+      }
+    },
+    "showLibrary": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "showLibrary" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "showLibrary" }
+      }
+    },
+    "showFilenameInLibrary": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "showFilenameInLibrary" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "showFilenameInLibrary" }
+      }
+    },
+    "showFilename": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "showFilename" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "showFilename" }
+      }
+    },
+    "dynamicTitle": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "dynamicTitle" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "dynamicTitle" }
+      }
+    },
+    "preload": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "preload" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "preload" }
+      }
+    },
+    "autoload": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "autoload" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "autoload" }
+      }
+    },
+    "autosave": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "autosave" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "autosave" }
+      }
+    },
+    "cheatAutoload": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "cheatAutoload" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "cheatAutoload" }
+      }
+    },
+    "cheatAutosave": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "cheatAutosave" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "cheatAutosave" }
+      }
+    },
+    "gba.forceGbp": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "gba.forceGbp" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "gba.forceGbp" }
+      }
+    },
+    "vbaBugCompat": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "vbaBugCompat" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "vbaBugCompat" }
+      }
+    },
+    "frameskip": {
+      "type": "integer", "minimum": 0, "maximum": 99,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "frameskip" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "frameskip" }
+      }
+    },
+    "autofireThreshold": {
+      "type": "integer", "minimum": 1, "maximum": 60,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "autofireThreshold" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "autofireThreshold" }
+      }
+    },
+    "volume": {
+      "type": "integer", "minimum": 0, "maximum": 256,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "volume" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "volume" }
+      }
+    },
+    "fastForwardVolume": {
+      "type": "integer", "minimum": 0, "maximum": 256,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "fastForwardVolume" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "fastForwardVolume" }
+      }
+    },
+    "rewindBufferCapacity": {
+      "type": "integer", "minimum": 0, "maximum": 3600,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "rewindBufferCapacity" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "rewindBufferCapacity" }
+      }
+    },
+    "rewindBufferInterval": {
+      "type": "integer", "minimum": 1, "maximum": 10,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "rewindBufferInterval" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "rewindBufferInterval" }
+      }
+    },
+    "videoScale": {
+      "type": "integer", "minimum": 1, "maximum": 16,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "videoScale" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "videoScale" }
+      }
+    },
+    "idleOptimization": {
+      "type": "choice", "values": ["ignore", "remove", "detect"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/mGBA/config.ini", "section": "ports.qt", "key": "idleOptimization" },
+        "linux": { "format": "ini", "file": ".var/app/io.mgba.mGBA/config/mgba/config.ini", "section": "ports.qt", "key": "idleOptimization" }
+      }
     }
   },
 
@@ -63,5 +351,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures and restores the mGBA preferences at %APPDATA%\\mGBA: the emulator options (config.ini) and the settings of the window program (qt.ini), which are the hotkeys, the controller buttons, the library view and the recent games. Saves, savestates and screenshots are not captured: they are the games of the person. Both files can name folders of the old PC, and qt.ini can name recent games and start scripts there: mGBA opens without them, so choose them again. mGBA uses the saved window position only when a screen shows it. Confidence: high - mGBA source (src/core/config.c, src/platform/qt/ConfigController.cpp and Window.cpp)."
+  "notes": "Captures and restores the mGBA preferences at %APPDATA%\\mGBA: the emulator options (config.ini) and the settings of the window program (qt.ini), which are the hotkeys, the controller buttons, the library view and the recent games. Between Windows and Linux the files stay, and the listed single preferences of config.ini travel (source of 0.11.0: SettingsView.cpp, ConfigController.cpp and mCoreConfigDirectory in src/core/config.c, which gives the folder mgba on Linux). The hotkeys, the controllers, the graphics driver, the colours of the Game Boy, the BIOS files and the folders stay. Saves, savestates and screenshots are not captured: they are the games of the person. Both files can name folders of the old PC, and qt.ini can name recent games and start scripts there: mGBA opens without them, so choose them again. mGBA uses the saved window position only when a screen shows it. Confidence: high - mGBA source (src/core/config.c, src/platform/qt/ConfigController.cpp and Window.cpp)."
 }

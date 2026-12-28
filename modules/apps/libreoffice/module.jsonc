@@ -121,6 +121,63 @@
         "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "TwoCapitalsAtStart" }
       }
     },
+    "autocorrect.boldAndUnderline": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ChangeUnderlineWeight" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ChangeUnderlineWeight" }
+      }
+    },
+    "autocorrect.doubleQuotes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ReplaceDoubleQuote" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ReplaceDoubleQuote" }
+      }
+    },
+    "autocorrect.ordinalNumbers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ChangeOrdinalNumber" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ChangeOrdinalNumber" }
+      }
+    },
+    "autocorrect.singleQuotes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ReplaceSingleQuote" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Common/AutoCorrect", "key": "ReplaceSingleQuote" }
+      }
+    },
+    // Languages and Locales > Writing Aids.
+    "spelling.whileTyping": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Linguistic/SpellChecking", "key": "IsSpellAuto" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Linguistic/SpellChecking", "key": "IsSpellAuto" }
+      }
+    },
+    "spelling.uppercaseWords": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Linguistic/SpellChecking", "key": "IsSpellUpperCase" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Linguistic/SpellChecking", "key": "IsSpellUpperCase" }
+      }
+    },
+    "spelling.wordsWithNumbers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Linguistic/SpellChecking", "key": "IsSpellWithDigits" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Linguistic/SpellChecking", "key": "IsSpellWithDigits" }
+      }
+    },
+    "grammar.whileTyping": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Linguistic/GrammarChecking", "key": "IsAutoCheck" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Linguistic/GrammarChecking", "key": "IsAutoCheck" }
+      }
+    },
     // Writer, Calc and Impress. The direction is 0 down, 1 right, 2 up, 3 left.
     "writer.formattingMarks": {
       "type": "boolean",
@@ -141,6 +198,55 @@
       "targets": {
         "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Layout/Window", "key": "VerticalRuler" },
         "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Layout/Window", "key": "VerticalRuler" }
+      }
+    },
+    "writer.autoNumbering": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/AutoFunction/Format/ByInput/ApplyNumbering", "key": "Enable" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/AutoFunction/Format/ByInput/ApplyNumbering", "key": "Enable" }
+      }
+    },
+    "writer.wordCompletion": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/AutoFunction/Completion", "key": "Enable" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/AutoFunction/Completion", "key": "Enable" }
+      }
+    },
+    "writer.marks.breaks": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "Break" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "Break" }
+      }
+    },
+    "writer.marks.paragraphEnds": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "ParagraphEnd" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "ParagraphEnd" }
+      }
+    },
+    "writer.marks.protectedSpaces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "ProtectedSpace" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "ProtectedSpace" }
+      }
+    },
+    "writer.marks.spaces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "Space" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "Space" }
+      }
+    },
+    "writer.marks.tabs": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "Tab" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Writer/Content/NonprintingCharacter", "key": "Tab" }
       }
     },
     "calc.enterMoves": {
@@ -169,6 +275,48 @@
       "targets": {
         "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "HighlightSelection" },
         "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "HighlightSelection" }
+      }
+    },
+    "calc.enterPastes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "EnterPasteMode" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "EnterPasteMode" }
+      }
+    },
+    "calc.expandFormatting": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "ExpandFormatting" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "ExpandFormatting" }
+      }
+    },
+    "calc.expandReferences": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "ExpandReference" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "ExpandReference" }
+      }
+    },
+    "calc.warnBeforeReplacing": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "ReplaceCellsWarning" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Input", "key": "ReplaceCellsWarning" }
+      }
+    },
+    "calc.gridLines": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Layout/Line", "key": "GridLine" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Layout/Line", "key": "GridLine" }
+      }
+    },
+    "calc.zeroValues": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "libreoffice-xcu", "file": "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Content/Display", "key": "ZeroValue" },
+        "linux": { "format": "libreoffice-xcu", "file": ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/registrymodifications.xcu", "section": "/org.openoffice.Office.Calc/Content/Display", "key": "ZeroValue" }
       }
     },
     "impress.templateSelection": {
@@ -295,24 +443,25 @@
   "capture": {
     "files": [
       // AutoCorrect tables, AutoText and Basic macros
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\autocorr", "dest": "apps/libreoffice/autocorr", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\autotext", "dest": "apps/libreoffice/autotext", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\basic", "dest": "apps/libreoffice/basic", "optional": true, "includeGlobs": ["*.xba", "*.xdl", "*.xlb", "*.xlc", "*.pba", "DialogStrings_*.properties", "DialogStrings_*.default"] },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\autocorr", "dest": "apps/libreoffice/autocorr", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/autocorr" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\autotext", "dest": "apps/libreoffice/autotext", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/autotext" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\basic", "dest": "apps/libreoffice/basic", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/basic" }, "includeGlobs": ["*.xba", "*.xdl", "*.xlb", "*.xlc", "*.pba", "DialogStrings_*.properties", "DialogStrings_*.default"] },
       // Toolbars, menus and shortcuts, and the tables of colours, lines and fills. Extensions write files
       // of their own into the config folder, so it does not travel as a whole.
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\soffice.cfg", "dest": "apps/libreoffice/soffice.cfg", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.soc", "dest": "apps/libreoffice/standard.soc", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.soe", "dest": "apps/libreoffice/standard.soe", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.sod", "dest": "apps/libreoffice/standard.sod", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.soh", "dest": "apps/libreoffice/standard.soh", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.sog", "dest": "apps/libreoffice/standard.sog", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.sob", "dest": "apps/libreoffice/standard.sob", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.sop", "dest": "apps/libreoffice/standard.sop", "optional": true },
-      // Gallery, templates, dictionaries and scripts
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\soffice.cfg", "dest": "apps/libreoffice/soffice.cfg", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/soffice.cfg" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.soc", "dest": "apps/libreoffice/standard.soc", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.soc" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.soe", "dest": "apps/libreoffice/standard.soe", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.soe" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.sod", "dest": "apps/libreoffice/standard.sod", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.sod" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.soh", "dest": "apps/libreoffice/standard.soh", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.soh" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.sog", "dest": "apps/libreoffice/standard.sog", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.sog" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.sob", "dest": "apps/libreoffice/standard.sob", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.sob" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\config\\standard.sop", "dest": "apps/libreoffice/standard.sop", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.sop" } },
+      // Gallery, templates, dictionaries and scripts. A theme of the gallery names its pictures by
+      // their place on this computer, so the gallery has no place on another system.
       { "source": "%APPDATA%\\LibreOffice\\4\\user\\gallery", "dest": "apps/libreoffice/gallery", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\template", "dest": "apps/libreoffice/template", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\wordbook", "dest": "apps/libreoffice/wordbook", "optional": true },
-      { "source": "%APPDATA%\\LibreOffice\\4\\user\\Scripts", "dest": "apps/libreoffice/Scripts", "optional": true, "includeGlobs": ["*.py", "*.bsh", "*.js", "*.java", "*.class", "*.jar", "parcel-descriptor.xml"] }
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\template", "dest": "apps/libreoffice/template", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/template" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\wordbook", "dest": "apps/libreoffice/wordbook", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/wordbook" } },
+      { "source": "%APPDATA%\\LibreOffice\\4\\user\\Scripts", "dest": "apps/libreoffice/Scripts", "optional": true, "across": { "linux": "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/Scripts" }, "includeGlobs": ["*.py", "*.bsh", "*.js", "*.java", "*.class", "*.jar", "parcel-descriptor.xml"] }
     ],
     "excludeGlobs": [
       // Regenerated extension cache (uno_packages\cache + the runtime extensions cache)
@@ -355,5 +504,5 @@
     }
   },
 
-  "notes": "Captures the AutoCorrect tables, the AutoText, the Basic macros and Scripts, the toolbars and shortcuts (config\\soffice.cfg), the tables of colours, lines and fills (config\\standard.so?), the gallery, the templates and the dictionaries of LibreOffice from %APPDATA%\\LibreOffice\\4\\user. The file of the options (registrymodifications.xcu) is not captured, because it can hold saved web passwords. Named preferences of saving, help, AutoCorrect, Writer, Calc and Impress move on their own, also between Windows and Linux. Extensions keep files of their own in config and in uno_packages, also a key (localwriter.json, writeragent.json), so only the named files of config travel and the extensions do not. Every other file beside the scripts stays behind for the same reason. Install the extensions and set the other options again on a new PC. A login that you type into a macro is saved as it is. Caches, temporary files, document backups and lock files are excluded. From basic and Scripts only macros and their dialogs travel (.xba, .xdl, .xlb, .xlc, .pba, the texts of dialogs, .py, .bsh, .js, .java, .class, .jar and parcel-descriptor.xml). Confidence: high - the wiki of The Document Foundation and the source of LibreOffice, and the source of the extensions for the key."
+  "notes": "Captures the AutoCorrect tables, the AutoText, the Basic macros and Scripts, the toolbars and shortcuts (config\\soffice.cfg), the tables of colours, lines and fills (config\\standard.so?), the gallery, the templates and the dictionaries of LibreOffice from %APPDATA%\\LibreOffice\\4\\user. The file of the options (registrymodifications.xcu) is not captured, because it can hold saved web passwords. Named preferences of saving, help, AutoCorrect, spelling, Writer, Calc and Impress move on their own, also between Windows and Linux. Extensions keep files of their own in config and in uno_packages, also a key (localwriter.json, writeragent.json), so only the named files of config travel and the extensions do not. Every other file beside the scripts stays behind for the same reason. Install the extensions and set the other options again on a new PC. A login that you type into a macro is saved as it is. Caches, temporary files, document backups and lock files are excluded. From basic and Scripts only macros and their dialogs travel (.xba, .xdl, .xlb, .xlc, .pba, the texts of dialogs, .py, .bsh, .js, .java, .class, .jar and parcel-descriptor.xml). A save from Windows brings these files, except the gallery, to Linux, to ~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user (https://github.com/LibreOffice/core/blob/3522c0c1d1/officecfg/registry/data/org/openoffice/Office/Paths.xcu#L27-L59). They wait for the first start of LibreOffice, because it copies presets over the files that are there (https://github.com/LibreOffice/core/blob/3522c0c1d1/desktop/source/app/userinstall.cxx#L89-L165). Hosted runs of the app on Linux read invented files there after that start (https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646): an AutoCorrect table, an AutoText, a macro, a script, a toolbar, a table of colours, a template and a dictionary. The tables of line ends, dashes, hatches, gradients, bitmaps and patterns have the same reader as the colours (https://github.com/LibreOffice/core/blob/3522c0c1d1/svx/source/xoutdev/xtable.cxx). The gallery stays, because a theme names its pictures by their place on the old computer (https://github.com/LibreOffice/core/blob/3522c0c1d1/svx/source/gallery2/galtheme.cxx#L660-L728). LibreOffice uses a dictionary with a name of your own only after you choose it in the options of the writing aids: the list of the chosen ones is in the file of the options. Confidence: high - the wiki of The Document Foundation and the source of LibreOffice, and the source of the extensions for the key."
 }

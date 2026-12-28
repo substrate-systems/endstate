@@ -6,6 +6,7 @@ package commands
 import (
 	"cmp"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -104,8 +105,8 @@ func resolvePackageDriverLanesWithOverrides(apps []manifest.App, overrides map[s
 	var defaultErr error
 	defaultResolved := false
 
-	addLane := func(name, source string, drv driver.Driver, err error, failed bool) int {
-		key := name + "\x00" + source
+	addLane := func(name, source, copies string, drv driver.Driver, err error, failed bool) int {
+		key := name + "\x00" + source + copies
 		if i, ok := byKey[key]; ok {
 			return i
 		}
@@ -129,8 +130,10 @@ func resolvePackageDriverLanesWithOverrides(apps []manifest.App, overrides map[s
 		var drv driver.Driver
 		var err error
 		failed := false
-		name := requested
-		if requested == "" {
+		name, copies := requested, ""
+		if app.Installed && fromChocolatey(app) {
+			drv, copies = absentDriver(requested), "\x00here"
+		} else if requested == "" {
 			if !defaultResolved {
 				defaultDriver, defaultErr = newDriverFn()
 				defaultResolved = true
@@ -160,7 +163,7 @@ func resolvePackageDriverLanesWithOverrides(apps []manifest.App, overrides map[s
 		if name == "winget" {
 			source = packagesource.ResolveWinget(ref, app.Source)
 		}
-		laneIndex := addLane(name, source, drv, err, failed)
+		laneIndex := addLane(name, source, copies, drv, err, failed)
 		if lanes[laneIndex].drv == nil && drv != nil {
 			lanes[laneIndex].drv = drv
 		}
@@ -218,7 +221,7 @@ func driverLanePlan(mf *manifest.Manifest, overrides map[string]driverLaneOverri
 					CurrentStatus: driver.StatusSkipped,
 					PlannedAction: "skip",
 					DisplayName:   resolveItemDisplayName("", route.app, route.ref),
-					Reason:        driver.ReasonFiltered,
+					Reason:        laneSkipReason(lane.err),
 					Message:       lane.err.Error(),
 				}
 			}
@@ -303,31 +306,34 @@ func manualPlanAction(app manifest.App, look bool) (planner.PlanAction, error) {
 	return action, nil
 }
 
+// needsChocolatey reports whether a run with apps has to ask Chocolatey.
+func needsChocolatey(apps []manifest.App) bool {
+	return slices.ContainsFunc(apps, func(app manifest.App) bool {
+		return fromChocolatey(app) && !app.Installed
+	})
+}
+
+func fromChocolatey(app manifest.App) bool {
+	return strings.EqualFold(strings.TrimSpace(app.Driver), string(bootstrap.BackendChocolatey)) && resolveAppRef(app) != ""
+}
+
 // packageDriverReadOnlyOverrides probes optional selected package managers for
 // plan/verify without installing or asking for mutating consent. An absent
 // Chocolatey lane is visible as unavailable/skipped and is never mistaken for
-// every package being absent.
-func packageDriverReadOnlyOverrides(mf *manifest.Manifest, emitter *events.Emitter) map[string]driverLaneOverride {
-	needed := false
-	for _, app := range mf.Apps {
-		if strings.EqualFold(strings.TrimSpace(app.Driver), string(bootstrap.BackendChocolatey)) && resolveAppRef(app) != "" {
-			needed = true
-			break
-		}
+// every package being absent. The warnings say what the apps of the lane wait for.
+func packageDriverReadOnlyOverrides(mf *manifest.Manifest, emitter *events.Emitter) (map[string]driverLaneOverride, []CommandWarning) {
+	if !needsChocolatey(mf.Apps) {
+		return nil, nil
 	}
-	if !needed {
-		return nil
-	}
-	available, bootstrapErr := bootstrapBackendsFn([]bootstrap.Backend{bootstrap.BackendChocolatey}, false, Consent{}, emitter)
+	var warnings []CommandWarning
+	available, bootstrapErr := bootstrapBackendsFn([]bootstrap.Backend{bootstrap.BackendChocolatey}, false, chocolateyConsent(Consent{}, mf.Apps, &warnings), emitter)
 	if bootstrapErr != nil {
-		return map[string]driverLaneOverride{"chocolatey": {err: errors.New(bootstrapErr.Message), failed: true}}
+		return map[string]driverLaneOverride{"chocolatey": {err: errors.New(bootstrapErr.Message), failed: true}}, nil
 	}
 	if available[bootstrap.BackendChocolatey] {
-		return nil
+		return nil, nil
 	}
-	return map[string]driverLaneOverride{
-		"chocolatey": {err: errors.New("Chocolatey is unavailable; read-only commands will not install package backends")},
-	}
+	return map[string]driverLaneOverride{"chocolatey": {err: errNoChocolatey}}, warnings
 }
 
 // installedByHand reports an app that the person installs on goos: Endstate knows

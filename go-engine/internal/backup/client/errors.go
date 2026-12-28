@@ -38,6 +38,7 @@ func (e *APIError) Error() string {
 // with sensible defaults when the backend did not supply them.
 func (e *APIError) AsEnvelopeError() *envelope.Error {
 	out := envelope.NewError(e.Code, fallbackMessage(e))
+	out.Refused = e.HTTPStatus/100 == 4 && e.BackendCode != ""
 	if e.Detail != nil {
 		out.WithDetail(e.Detail)
 	}

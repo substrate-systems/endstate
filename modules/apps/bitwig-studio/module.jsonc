@@ -39,7 +39,7 @@
   "capture": {
     "files": [
       // The controller scripts of the person
-      { "source": "%USERPROFILE%\\Documents\\Bitwig Studio\\Controller Scripts", "dest": "apps/bitwig-studio/Controller Scripts", "optional": true, "includeGlobs": ["*.js", "*.bwextension"] }
+      { "source": "%USERPROFILE%\\Documents\\Bitwig Studio\\Controller Scripts", "dest": "apps/bitwig-studio/Controller Scripts", "optional": true, "includeGlobs": ["*.js", "*.bwextension"], "across": { "linux": "~/Bitwig Studio/Controller Scripts" } }
     ],
     "excludeGlobs": [
       // Caches, indexes, temp projects, and large sample/metadata stores
@@ -69,5 +69,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the controller scripts of Bitwig Studio from Documents\\Bitwig Studio\\Controller Scripts. The options (%LOCALAPPDATA%\\Bitwig Studio\\prefs) are not captured, because the controller scripts keep their options in the same files, and Bitwig does not document the format. The activation, the caches, the search index, the temporary projects and the sample collections are never captured. Activate the program and set the options again on a new PC. From the script folder only .js and .bwextension files travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: medium - the help pages of the vendor for the folders, the programming interface for the options of the scripts."
+  "notes": "Captures the controller scripts of Bitwig Studio from Documents\\Bitwig Studio\\Controller Scripts. The options (%LOCALAPPDATA%\\Bitwig Studio\\prefs) are not captured, because the controller scripts keep their options in the same files, and Bitwig does not document the format. The activation, the caches, the search index, the temporary projects and the sample collections are never captured. Activate the program and set the options again on a new PC. The controller scripts come to Linux too, to ~/Bitwig Studio/Controller Scripts (https://www.bitwig.com/support/technical_support/how-do-i-add-a-controller-extension-or-script-17/). From the script folder only .js and .bwextension files travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: medium - the help pages of the vendor for the folders, the programming interface for the options of the scripts."
 }

@@ -55,6 +55,26 @@ func (s captureSources) note(source string, state discovery.SourceState) {
 	}
 }
 
+// read says that source gave its whole list, or is not on this computer and the save holds no app of it.
+// Most computers with Windows have no app from the Store, and there the Store is not available.
+func (s captureSources) read(source string, held map[string]bool) bool {
+	return s[source] == discovery.SourceSucceeded || s[source] == discovery.SourceNotAvailable && !held[source]
+}
+
+// sourceOf is the source that saw an app. An older save has no seenSource.
+func sourceOf(seenSource, driver string) string { return cmp.Or(seenSource, driver, "nix") }
+
+// stillUnread gives the marks of an earlier save whose sources this capture did not read either. The save
+// holds apps of the sources in held.
+func (s captureSources) stillUnread(before []string, held map[string]bool) (left []string) {
+	for _, source := range before {
+		if !s.read(source, held) {
+			left = append(left, source)
+		}
+	}
+	return left
+}
+
 // sourceTimeout is the time that a command gives each source for its list. detailsTimeout is the time
 // that a capture gives each source of Winget for the details of its packages.
 var (
@@ -347,7 +367,7 @@ func captureRecord(flags CaptureFlags, found, saved []capturedApp, earlier *mani
 		if source, ref := listPlace(savedApp{capturedApp: app}); source != "uninstall_list" {
 			held[entryName(manifest.LeftOutApp{Source: source, Ref: ref})] = true
 		}
-		sources[cmp.Or(app.SeenSource, app.Driver, "nix")] = true // an older save has no SeenSource
+		sources[sourceOf(app.SeenSource, app.Driver)] = true
 	}
 	delete(held, "")
 	// Two package managers can have one uninstall entry, and the person can leave out the package of one of
@@ -434,12 +454,23 @@ func captureRecord(flags CaptureFlags, found, saved []capturedApp, earlier *mani
 			record.WaitingApps = append(record.WaitingApps, w)
 		}
 	}
-	for source, state := range flags.sources {
-		if state == discovery.SourceSucceeded || state == discovery.SourceNotAvailable && !sources[source] {
+	for source := range flags.sources {
+		if flags.sources.read(source, sources) {
 			record.ReadSources = append(record.ReadSources, source)
 		}
 	}
 	slices.Sort(record.ReadSources)
+	record.ComputerID = computerID()
+	if earlier.ComputerID == record.ComputerID { // the marks of another computer say nothing about this one
+		record.UnreadSources = flags.sources.stillUnread(earlier.UnreadSources, sources)
+	}
+	for source, state := range flags.sources {
+		if state == discovery.SourceFailed {
+			record.UnreadSources = append(record.UnreadSources, source)
+		}
+	}
+	slices.Sort(record.UnreadSources)
+	record.UnreadSources = slices.Compact(record.UnreadSources)
 	for _, app := range slices.Concat(flags.unread, flags.ownerless) {
 		if addresses.HoldsLogin(app.ref) {
 			continue
@@ -449,8 +480,35 @@ func captureRecord(flags CaptureFlags, found, saved []capturedApp, earlier *mani
 	if resolveRepoRootFn() == "" {
 		record.UnreadSettings = []string{manifest.AllSettings}
 	}
-	record.ComputerID = computerID()
 	return record
+}
+
+// nameUnreadUninstallEntries keeps a label from the list when the key has one
+// name. An entry set aside because its owner is unclear stays unmatched.
+func (r *installedReading) nameUnreadUninstallEntries(unread []manifest.LeftOutApp, ownerless []place) {
+	if len(unread) == 0 {
+		return
+	}
+	names, unmatched := map[string]string{}, map[string]bool{}
+	for _, entry := range r.listed {
+		key := strings.ToLower(entry.Key)
+		name := entry.DisplayName
+		if before, seen := names[key]; seen && before != name || addresses.HoldsLogin(name) {
+			name = ""
+		}
+		names[key] = name
+	}
+	for _, app := range ownerless {
+		if app.source == "uninstall_list" {
+			unmatched[strings.ToLower(app.ref)] = true
+		}
+	}
+	for i, entry := range unread {
+		if entry.Source == "uninstall_list" {
+			key := strings.ToLower(entry.Ref)
+			unread[i].Name, unread[i].Unmatched = names[key], unmatched[key]
+		}
+	}
 }
 
 const computerIDFile = "computer-id"

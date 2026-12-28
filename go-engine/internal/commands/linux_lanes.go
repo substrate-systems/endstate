@@ -448,7 +448,8 @@ func flatpakModule(catalog map[string]*modules.Module, id string) *modules.Modul
 // placeFiles makes the whole files of an app that a module installs as a Flatpak
 // follow the install step: they go to the copy that is there, the Flatpak first,
 // and stay out without a copy that the module names. Files from another system also
-// wait for an app that has to be closed. A restore on one system never asked that.
+// wait for an app that has to be closed, and for its start while its older settings file has
+// not moved. A restore on one system never asked that.
 func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []ApplyAction, ahead bool) {
 	home, _ := os.UserHomeDir()
 	running := runningApps{}
@@ -460,7 +461,7 @@ func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []Appl
 		there, inFlatpak := false, false
 		for _, a := range side.withOutside(actions) {
 			source := cmp.Or(a.Copy.Package, modules.PackageIdentity(modules.PlatformLinux, a.Driver, derefRef(a.Ref)))
-			if a.isThere(ahead) && slices.Contains(m.SourceIdentities(), source) {
+			if (a.isThere(ahead) || ahead && a.arrives(side.nixSetupAvailable)) && slices.Contains(m.SourceIdentities(), source) {
 				there, inFlatpak = true, inFlatpak || a.Copy.Package == "" && a.Driver == "flatpak"
 			}
 		}
@@ -471,6 +472,10 @@ func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []Appl
 		if lanes[i].crosses() {
 			if state := running.state(side.catalog, modules.PlatformLinux, m.ID); state != "" {
 				lanes[i].selected, lanes[i].reason = false, planner.ResolutionReason(state)
+				continue
+			}
+			if portable.OlderFileWaits(home, m, inFlatpak) {
+				lanes[i].waitForStart(m.DisplayName, "The next start of "+m.DisplayName+" takes over the settings of its older version, and only while its new folder has none.")
 				continue
 			}
 		}
@@ -640,7 +645,7 @@ func (hp hostProvidedApp) action() ApplyAction {
 		Status: driver.StatusPresent, Reason: ReasonHostProvided, Message: hostProvidedMessage(hp.via)}
 }
 
-func (l *hostLane) apply() (installed, skipped, failed int) { return 0, len(l.apps), 0 }
+func (l *hostLane) apply(*runHistory) (installed, skipped, failed int) { return 0, len(l.apps), 0 }
 
 func (l *hostLane) verify() (pass, fail, skipped int) {
 	for _, hp := range l.apps {
@@ -652,7 +657,7 @@ func (l *hostLane) verify() (pass, fail, skipped int) {
 
 func (l *hostLane) laneActions() []ApplyAction { return l.actions }
 
-func (l *hostLane) writeGeneration(string) error { return nil }
+func (l *hostLane) writeGeneration(*runHistory) error { return nil }
 
 // verifySideLanes runs standalone verify over the side lanes. Host-provided
 // apps pass with reason host_provided.

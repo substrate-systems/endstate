@@ -26,6 +26,7 @@ type linkedSettings struct {
 	patterns []string // of the files that the module withholds
 	secrets  secretPatterns
 	excludes []string
+	keptOnly *keptOnlyCollector
 	entries  []capturedPlace
 	withheld *withheldFiles    // once something asked
 	folders  map[string]string // where each captured folder lies, once something asked
@@ -162,6 +163,7 @@ const (
 	takeFile verdict = iota
 	withholdFile
 	leaveFile // by its place, as the module says
+	omitKeptFile
 )
 
 // open opens the captured file at path and judges it. Only with takeFile there is an open file,
@@ -225,6 +227,9 @@ func (l *linkedSettings) openOnce(root, path string, include []string) (_ *os.Fi
 	}
 	if l.excluded(root, path, place, include) || isOversizedInstaller(place, info.Size()) {
 		return nil, leaveFile, nil
+	}
+	if l.keptOnly.omitAlias(root, path, place) {
+		return nil, omitKeptFile, nil
 	}
 	return file, takeFile, nil
 }

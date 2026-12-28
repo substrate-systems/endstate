@@ -54,9 +54,9 @@
     "files": [
       // Primary config (ProjectDirs config_dir on Windows: %APPDATA%\lapce\Lapce-Stable\config)
       { "source": "%APPDATA%\\lapce\\Lapce-Stable\\config\\settings.toml", "dest": "apps/lapce/settings.toml", "optional": true },
-      { "source": "%APPDATA%\\lapce\\Lapce-Stable\\config\\keymaps.toml", "dest": "apps/lapce/keymaps.toml", "optional": true },
+      { "source": "%APPDATA%\\lapce\\Lapce-Stable\\config\\keymaps.toml", "dest": "apps/lapce/keymaps.toml", "optional": true, "across": { "linux": "~/.var/app/dev.lapce.lapce/config/lapce-stable/keymaps.toml" } },
       // User color themes (data_local_dir on Windows: %LOCALAPPDATA%\lapce\Lapce-Stable\data\themes)
-      { "source": "%LOCALAPPDATA%\\lapce\\Lapce-Stable\\data\\themes", "dest": "apps/lapce/themes", "optional": true }
+      { "source": "%LOCALAPPDATA%\\lapce\\Lapce-Stable\\data\\themes", "dest": "apps/lapce/themes", "optional": true, "across": { "linux": "~/.var/app/dev.lapce.lapce/data/lapce-stable/themes" } }
     ],
     "excludeGlobs": [
       "**\\plugins\\**",
@@ -70,5 +70,5 @@
     ]
   },
 
-  "notes": "Captures Lapce user settings (settings.toml), keybindings (keymaps.toml), and user color themes. Lapce uses the Rust 'directories' crate: config lives at %APPDATA%\\lapce\\Lapce-Stable\\config\\ and data at %LOCALAPPDATA%\\lapce\\Lapce-Stable\\data\\. Plugin binaries, grammars, caches, logs, proxy, updates, and sockets are excluded (re-downloadable / transient). Lapce stores no auth tokens or credentials on disk. Confidence: high - paths confirmed from Lapce source (lapce-core/src/directory.rs uses ProjectDirs::from(\"dev\",\"lapce\",\"Lapce-Stable\")) and official docs."
+  "notes": "Captures Lapce user settings (settings.toml), keybindings (keymaps.toml), and user color themes. Lapce uses the Rust 'directories' crate: config lives at %APPDATA%\\lapce\\Lapce-Stable\\config\\ and data at %LOCALAPPDATA%\\lapce\\Lapce-Stable\\data\\. Plugin binaries, grammars, caches, logs, proxy, updates, and sockets are excluded (re-downloadable / transient). Lapce stores no auth tokens or credentials on disk. A save from Windows brings the key bindings and the themes to Linux. The settings stay, because settings.toml also holds the programs of the terminal and the options of the plug-ins, so choose the theme again there. Confidence: high - paths confirmed from Lapce source (lapce-core/src/directory.rs uses ProjectDirs::from(\"dev\",\"lapce\",\"Lapce-Stable\")) and official docs, and the Linux folder lapce-stable by the source of 0.4.6 (lapce-core/build.rs) and the recipe of the Flatpak, which builds the name Lapce-Stable."
 }

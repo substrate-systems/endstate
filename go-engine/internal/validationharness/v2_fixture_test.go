@@ -114,6 +114,8 @@ func TestSchemaV2TrackedDirectFixturesCompileFromProduction(t *testing.T) {
 	tests := []struct {
 		module, scenario, generation, format string
 	}{
+		{"apps.gimp-3", "generation-brushes-g1-e95962bd420e", "g1", "tree"},
+		{"apps.gimp-3", "generation-palettes-g1-ebf23fd3a1a7", "g1", "tree"},
 		{"apps.windows-terminal", "generation-preferences-g1-97631ba2d2e5", "g1", "json"},
 		{"apps.owncloud", "generation-ignored-files-g1-e28b80a07e06", "g1", "file"},
 		{"apps.owncloud", "generation-ignored-files-g2-28fb0dfc61a9", "g2", "file"},
@@ -173,8 +175,8 @@ func TestSchemaV2FixturesWithPathsBelowTheInstanceRootCompile(t *testing.T) {
 			}
 		}
 	}
-	if compiledModules != 22 {
-		t.Errorf("%d fixtures compiled, want 22", compiledModules)
+	if compiledModules != 24 {
+		t.Errorf("%d fixtures compiled, want 24", compiledModules)
 	}
 }
 
@@ -488,6 +490,32 @@ func TestSchemaV2FixtureCompilerClassifiesBadShapeAndCoordinateAsUnsupported(t *
 				t.Fatalf("failure = %+v, want unsupported_fixture at %q", failure, test.coordinate)
 			}
 		})
+	}
+}
+
+func TestGimpDirectoryFixtureIsBoundToTheDetectedProfile(t *testing.T) {
+	repo, mod, scenario := trackedV2Fixture(t, "apps.gimp-3", "generation-palettes-g1-ebf23fd3a1a7")
+	compiled, failure := compileV2FixtureAt(repo, mod, scenario)
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	inventory := validationmode.Inventory{
+		AppID: "gimp-3", Driver: "validation", Ref: "gimp-3", DisplayName: "GIMP 3",
+		Version: compiled.Definition.SourceVersion, InitialState: "present",
+	}
+	sandbox := fixtureValidationContext(t, mod.ID, scenario.ID)
+	plan, failure := compileV2FixturePlan(sandbox, mod, scenario, compiled, inventory)
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	if failure := plan.MaterializeCaptured(); failure != nil {
+		t.Fatal(failure)
+	}
+	compiled.Entries[0].Capture.Source = "${windows.appdata}/GIMP/another/profile"
+	compiled.Entries[0].Restore.Target = compiled.Entries[0].Capture.Source
+	if _, failure := compileV2FixturePlan(sandbox, mod, scenario, compiled, inventory); failure == nil ||
+		failure.Coordinate != compiled.Entries[0].Shape.CaptureCoordinate {
+		t.Fatalf("directory outside the detected profile: %+v", failure)
 	}
 }
 

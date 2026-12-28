@@ -129,7 +129,8 @@ func TestRunApply_PossibleDuplicateAppendsExistingWarnings(t *testing.T) {
 	winget := &laneTestDriver{name: "winget", installed: map[string]bool{}}
 	path := duplicateOwnershipManifest(t)
 	orig := bootstrapBackendsFn
-	bootstrapBackendsFn = func([]bootstrap.Backend, bool, Consent, *events.Emitter) (map[bootstrap.Backend]bool, *envelope.Error) {
+	bootstrapBackendsFn = func(_ []bootstrap.Backend, _ bool, consent Consent, _ *events.Emitter) (map[bootstrap.Backend]bool, *envelope.Error) {
+		consent.warn(bootstrap.BackendChocolatey, CommandWarning{Code: WarningBackendSetupRequired})
 		return map[bootstrap.Backend]bool{bootstrap.BackendChocolatey: false}, nil
 	}
 	defer func() { bootstrapBackendsFn = orig }()
@@ -140,7 +141,7 @@ func TestRunApply_PossibleDuplicateAppendsExistingWarnings(t *testing.T) {
 			t.Fatalf("RunApply error = %v", eerr)
 		}
 		result := raw.(*ApplyResult)
-		if len(result.Warnings) != 2 || result.Warnings[0].Code != "optional_driver_unavailable" || result.Warnings[1].Code != "possible_duplicate" {
+		if len(result.Warnings) != 2 || result.Warnings[0].Code != WarningBackendSetupRequired || result.Warnings[1].Code != "possible_duplicate" {
 			t.Fatalf("warnings = %+v, want existing warning followed by possible_duplicate", result.Warnings)
 		}
 		if len(result.Actions) != 2 || result.Summary.Total != 2 || result.Summary.Skipped != 1 {

@@ -60,6 +60,8 @@ type CaptureFlags struct {
 	// Exclude is a comma-separated list of app and module IDs with the token
 	// rules of Only. The save holds everything else. See leaveOut.
 	Exclude string
+	// WithoutKept leaves out only the kept-only files of these module IDs.
+	WithoutKept string
 	// Share produces a bundle intended to be handed to someone else rather than
 	// used to rebuild the capturing machine. A share bundle prefers merging config
 	// onto the recipient's existing settings instead of replacing them, and omits
@@ -366,19 +368,20 @@ type CaptureApp struct {
 
 // CaptureModuleResult holds per-module capture details for ConfigModules.
 type CaptureModuleResult struct {
-	DisplayName    string   `json:"displayName"`
-	WingetRefs     []string `json:"wingetRefs"`
-	ChocolateyRefs []string `json:"chocolateyRefs"`
-	AppID          string   `json:"appId"`
-	ID             string   `json:"id"`
-	Paths          []string `json:"paths"`
-	FilesCaptured  int      `json:"filesCaptured"`
-	Status         string   `json:"status"`           // "captured", "skipped" or "error"
-	Reason         string   `json:"reason,omitempty"` // why some or all settings were not saved
-	ByHand         []string `json:"byHand,omitempty"` // those of Paths that nothing restores
-	NeverShared    bool     `json:"neverShared"`      // --share leaves the module out
-	Warnings       []string `json:"warnings,omitempty"`
-	Errors         []string `json:"errors,omitempty"`
+	DisplayName    string                   `json:"displayName"`
+	WingetRefs     []string                 `json:"wingetRefs"`
+	ChocolateyRefs []string                 `json:"chocolateyRefs"`
+	AppID          string                   `json:"appId"`
+	ID             string                   `json:"id"`
+	Paths          []string                 `json:"paths"`
+	FilesCaptured  int                      `json:"filesCaptured"`
+	Status         string                   `json:"status"`           // "captured", "skipped" or "error"
+	Reason         string                   `json:"reason,omitempty"` // why some or all settings were not saved
+	ByHand         []string                 `json:"byHand,omitempty"` // those of Paths that nothing restores
+	NeverShared    bool                     `json:"neverShared"`      // --share leaves the module out
+	KeptOnly       []bundle.KeptOnlyCapture `json:"keptOnly,omitempty"`
+	Warnings       []string                 `json:"warnings,omitempty"`
+	Errors         []string                 `json:"errors,omitempty"`
 }
 
 // CaptureCountsFull aggregates filtering and capture statistics.
@@ -459,6 +462,7 @@ type capturedApp struct {
 	seenRef          string                       // the name in SeenSource, when Refs has another
 	blind            bool                         // its source does not say which uninstall entries it has
 	exact            string                       // exactName, once forgetSeen took out its source
+	likeness         string                       // why an update followed a new uninstall entry
 	leftEarlier      bool                         // an update found it left out by the earlier save, and no option of this run names it
 }
 
@@ -562,7 +566,9 @@ func enumerateWindowsCapturePackages(flags CaptureFlags) ([]enumeratedCapturePac
 			sourceEnumerator.flags = flags
 			enumerator = sourceEnumerator
 		}
-		if err == nil {
+		if err != nil {
+			flags.answered(name, err)
+		} else {
 			var installed []driver.InstalledPackage
 			if withWarnings, ok := enumerator.(captureEnumeratorWithWarnings); ok {
 				var sourceWarnings []CommandWarning
@@ -965,6 +971,11 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	if excludeErr != nil {
 		return nil, excludeErr
 	}
+	for _, app := range captured {
+		if app.likeness != "" {
+			update.warn("matched_by_likeness", app, app.likeness)
+		}
+	}
 	everything := slices.Concat(merged, update.beside())
 	reported := reported(selectedApps, captured)
 	show, looks := captureLooks(flags, captured)
@@ -1058,6 +1069,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		Apps:          outputApps,
 		CaptureRecord: captureRecord(flags, found, captured, earlier),
 	}
+	reading.nameUnreadUninstallEntries(outManifest.UnreadApps, flags.ownerless)
 	warnings = append(warnings, update.joined(captured, outManifest.LeftOut)...)
 
 	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)

@@ -688,7 +688,7 @@ func TestTheDailyRunSaves(t *testing.T) {
 			t.Fatal(err)
 		}
 		last, err := run()
-		if want := (schedule.LastRunSave{Status: "failed", Reason: reason}); err != nil || last.Status != "completed" || last.Verify == nil || *last.Save != want {
+		if want := (schedule.LastRunSave{Status: "failed", Reason: reason}); err != nil || last.Status != "completed" || last.Verify == nil || !reflect.DeepEqual(*last.Save, want) {
 			t.Errorf("%s: %+v, %+v, save %+v", reason, err, last, last.Save)
 		}
 	}

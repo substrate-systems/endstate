@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -17,6 +18,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/flatpak"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
 	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
@@ -32,6 +34,8 @@ const (
 	CapturePlanningNoCapture           = "capture_not_declared"
 	CapturePlanningDiscoveryFailed     = "instance_discovery_failed"
 	CapturePlanningSelectionFailed     = "generation_selection_failed"
+	CapturePlanningTwoCopies           = "flatpak_two_copies"
+	CapturePlanningProfileUnsupported  = "flatpak_profile_unsupported"
 	CaptureConfigStatusCaptured        = "captured"
 	CaptureConfigStatusSkipped         = "skipped"
 	CaptureConfigStatusFailed          = "failed"
@@ -380,7 +384,7 @@ func planCaptureConfig(catalog map[string]*modules.Module, apps []manifest.App, 
 	return planCaptureConfigWithValidation(catalog, apps, catalogDiagnostics, nil, captureSelection{})
 }
 
-func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []manifest.App, catalogDiagnostics []modules.CatalogDiagnostic, context *validationmode.Context, selection captureSelection) captureConfigPlanning {
+func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []manifest.App, catalogDiagnostics []modules.CatalogDiagnostic, validation *validationmode.Context, selection captureSelection) captureConfigPlanning {
 	planning := captureConfigPlanning{
 		Modules:                []*modules.Module{},
 		LegacyModules:          []*modules.Module{},
@@ -432,15 +436,28 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 		candidateStart := len(planning.Candidates)
 		diagnosticStart := len(planning.PreplanningDiagnostics)
 		discovery := modules.DiscoveryOptions{Desktop: desktopSettingsBackend}
-		if context != nil {
-			discovery.Glob = context.GlobSandboxPattern
+		if validation != nil {
+			discovery.Glob = validation.GlobSandboxPattern
 			discovery.ResolveHostPath = func(authored string) (string, error) {
-				return context.ResolveHostPattern(authored, validationmode.HostPathPolicy{AllowRoot: true})
+				return validation.ResolveHostPattern(authored, validationmode.HostPathPolicy{AllowRoot: true})
 			}
 		}
 		packages := capturePackageEvidence(mod, apps)
-		instances, err := modules.DiscoverInstances(mod, packages, discovery)
 		_, explicitlySelected := explicitModuleIDs[mod.ID]
+		var instances []modules.ConfigInstance
+		var err error
+		if detector, qualified := profileDetector(mod); qualified {
+			usesFlatpak := slices.ContainsFunc(apps, func(app manifest.App) bool {
+				return app.Installed && app.Refs["linux"] == mod.FlatpakProfileRef && (app.Driver == "flatpak" || app.Backend == "flatpak")
+			})
+			if !explicitlySelected && !usesFlatpak {
+				continue
+			}
+			packages, err = readFlatpakProfile(context.Background(), mod, detector, validation)
+		}
+		if err == nil {
+			instances, err = modules.DiscoverInstances(mod, packages, discovery)
+		}
 		if !explicitlySelected && errors.Is(err, desktopsettings.ErrNoSession) {
 			// The catalog serves every desktop, and this one does not run here. That
 			// is no failure of a capture that did not ask for its settings.
@@ -451,11 +468,21 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 		desktopRuns = desktopRuns || errors.As(err, &refusal) && !errors.Is(err, desktopsettings.ErrNoSession) ||
 			slices.ContainsFunc(instances, func(instance modules.ConfigInstance) bool { return instance.Evidence.Type == "desktop" })
 		if err != nil {
+			status, code := bundle.CaptureBundleStatusFailed, CapturePlanningDiscoveryFailed
+			switch {
+			case errors.Is(err, errFlatpakProfileVersionUnsupported):
+				status, code = bundle.CaptureBundleStatusSkipped, CapturePlanningUnknownGeneration
+			case errors.Is(err, errFlatpakProfileAmbiguous):
+				status, code = bundle.CaptureBundleStatusSkipped, CapturePlanningTwoCopies
+			case errors.Is(err, flatpak.ErrProfileOriginUnsupported), errors.Is(err, errFlatpakProfileLauncherChanged):
+				status, code = bundle.CaptureBundleStatusSkipped, CapturePlanningProfileUnsupported
+			}
 			planning.PreplanningDiagnostics = append(planning.PreplanningDiagnostics, bundle.CaptureBundleDiagnostic{
 				ModuleID: mod.ID,
-				Status:   bundle.CaptureBundleStatusFailed,
-				Code:     CapturePlanningDiscoveryFailed,
+				Status:   status,
+				Code:     code,
 				Detail:   err.Error(),
+				Unread:   status == bundle.CaptureBundleStatusSkipped,
 			})
 		} else {
 			for instanceIndex := range instances {
@@ -640,6 +667,10 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 	}
 	planning := prepared.Planning
 	outputPath := prepared.OutputPath
+	withoutKept, err := withoutKeptModules(request.Flags.WithoutKept, prepared.Everything)
+	if err != nil {
+		return nil, err
+	}
 	validationContext := request.ValidationContext
 	if validationContext == nil {
 		validationContext = prepared.ValidationContext
@@ -661,6 +692,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		IncidentalModules:      incidentalDesktopModules(request.Flags, planning.GenerationPlans),
 		PreplanningDiagnostics: planning.PreplanningDiagnostics,
 		Share:                  request.Flags.Share,
+		WithoutKept:            withoutKept,
 		OmitMachineName:        request.Flags.Portable,
 		Name:                   request.Flags.Name,
 		Looks:                  request.Looks,
@@ -710,6 +742,29 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		Catalog:              prepared.Everything,
 		LostSettings:         lostSettings(moduleResults, bundleResult.Diagnostics),
 	}, nil
+}
+
+func withoutKeptModules(value string, catalog map[string]*modules.Module) (map[string]bool, error) {
+	if value == "" {
+		return nil, nil
+	}
+	ids := map[string]bool{}
+	for token := range strings.SplitSeq(value, ",") {
+		id := strings.TrimSpace(token)
+		if id == "" {
+			continue
+		}
+		if mod := catalog[id]; mod == nil || len(mod.KeptOnly) == 0 {
+			return nil, &captureSelectionError{err: envelope.NewError(envelope.ErrManifestValidationError,
+				fmt.Sprintf("--without-kept names a module with no kept-only files: %q.", id))}
+		}
+		ids[id] = true
+	}
+	if len(ids) == 0 {
+		return nil, &captureSelectionError{err: envelope.NewError(envelope.ErrManifestValidationError,
+			"--without-kept requires one or more comma-separated module IDs.")}
+	}
+	return ids, nil
 }
 
 // intermediateManifest makes an empty file beside output for the manifest that a
@@ -977,6 +1032,7 @@ func buildCaptureModuleResults(planning captureConfigPlanning, result *bundle.Ca
 			Paths: uniqueSortedStrings(paths), FilesCaptured: filesCaptured, Status: status, Warnings: warnings,
 			Reason: captureModuleReason(status, legacy[mod.ID].Reason, diagnostics[mod.ID]), ByHand: legacy[mod.ID].ByHand,
 			NeverShared: bundle.ShareModuleDenied(mod.ID),
+			KeptOnly:    result.KeptOnly[mod.ID],
 		})
 	}
 	for _, legacyResult := range result.LegacyModules {
@@ -1046,6 +1102,12 @@ func earlierSettingsWarnings(earlier []bundle.EarlierSettings, catalog map[strin
 			what = "earlier files without a module"
 		}
 		switch {
+		case e.KeptOnly && e.Replaced:
+			w.Code = "kept_only_replaced"
+			w.Message = fmt.Sprintf("The new save has different files kept for reference for %s. The new save does not have the earlier values. An earlier save that you kept still has them.", label)
+		case e.KeptOnly && e.Missing:
+			w.Code = "earlier_settings_left_out"
+			w.Message = fmt.Sprintf("The new save does not have these files of %s: %s. An earlier save that you kept still has them.", label, list)
 		case e.Login:
 			w.Code = "earlier_settings_unchecked"
 			w.Message = fmt.Sprintf("The save still has files or values under entries that name no app, and they can hold a login: %s.", list)

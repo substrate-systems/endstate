@@ -32,6 +32,8 @@ type KeptSettings struct {
 	Save string
 	// Catalog has the modules for this system. It says which module a check without a name is of.
 	Catalog map[string]*modules.Module
+	// KeptOnlyCatalog also knows the kept-only files of modules from other systems.
+	KeptOnlyCatalog map[string]*modules.Module
 	// Read are the modules whose settings this run looks for on the computer. What it finds replaces that
 	// of the earlier save. A module of which it finds nothing stays, as far as LeaveOut lets it.
 	Read map[string]bool
@@ -45,11 +47,14 @@ type KeptSettings struct {
 // keptSettings is an earlier save whose settings go into a new one.
 type keptSettings struct {
 	KeptSettings
-	save    *manifest.Manifest
-	root    string // the folder with its files
-	extract bool
-	os      string
-	stays   map[string]bool // the modules that the new save takes over
+	save            *manifest.Manifest
+	root            string // the folder with its files
+	extract         bool
+	os              string
+	stays           map[string]bool // the modules that the new save takes over
+	omitKeptOnly    func(string) bool
+	keptOnlyLeft    map[string]bool
+	keptOnlyEarlier map[string][]string
 
 	roots   map[string]string                  // the folder of each module without generations
 	entries map[string][]manifest.RestoreEntry // by module, and "" for those of none
@@ -121,7 +126,7 @@ func openKept(request CaptureBundleRequest) (*keptSettings, error) {
 	if request.Keep == nil {
 		return nil, nil
 	}
-	k := &keptSettings{KeptSettings: *request.Keep, os: cmp.Or(request.OS, runtime.GOOS), stays: map[string]bool{},
+	k := &keptSettings{KeptSettings: *request.Keep, os: cmp.Or(request.OS, runtime.GOOS), stays: map[string]bool{}, omitKeptOnly: request.omitsKeptOnly,
 		roots: map[string]string{}, entries: map[string][]manifest.RestoreEntry{}, old: map[string][]string{},
 		parts: map[string][]string{}, unknown: map[string][]string{}, unchecked: map[string]bool{},
 		leave: map[string]bool{}, leaveValue: map[string]bool{}, instead: map[string][]byte{},
@@ -442,6 +447,8 @@ func (k *keptSettings) flat(stagingRoot string, mixedV2 bool, legacy *legacyCapt
 			}
 		}
 		for _, entry := range entries {
+			from := PortableSource(entry.Source)
+			keeps := slices.ContainsFunc(k.keptOnlyEarlier[id], func(file string) bool { return strings.HasPrefix(file, from+"/") })
 			rest, inside := below(root, entry.Source)
 			switch {
 			case listed && inside:
@@ -454,6 +461,9 @@ func (k *keptSettings) flat(stagingRoot string, mixedV2 bool, legacy *legacyCapt
 				entry.Source = "./" + to
 			}
 			entry.FromModule, entry.LegacyCaptureID = id, laneID
+			if keeps { // an older engine reads this rule only in the save
+				entry, _ = WithoutKeptOnly(entry, cmp.Or(k.KeptOnlyCatalog[id], k.Catalog[id]))
+			}
 			staying = append(staying, entry)
 		}
 		if !holdsSettings(staying, layout, stagingRoot) {
@@ -510,6 +520,12 @@ func (k *keptSettings) flat(stagingRoot string, mixedV2 bool, legacy *legacyCapt
 					return err
 				}
 				if to != name {
+					// The new place names no module, so the entry has to say itself what its module only keeps.
+					rest, restores := WithoutKeptOnly(one, k.moduleOfFolder(name))
+					if !restores {
+						continue
+					}
+					one = rest
 					one.Source = "./" + to
 				}
 			}
@@ -629,6 +645,15 @@ func (k *keptSettings) besideApps() func(name string) string {
 		}
 		return path.Join("configs", folder, inside)
 	}
+}
+
+// moduleOfFolder is the module whose folder in a save source names. A setup by hand has entries that say
+// their module in no other way.
+func (k *keptSettings) moduleOfFolder(source string) *modules.Module {
+	if parts := strings.Split(source, "/"); len(parts) > 1 && parts[0] == "configs" {
+		return cmp.Or(k.KeptOnlyCatalog["apps."+parts[1]], k.Catalog["apps."+parts[1]])
+	}
+	return nil
 }
 
 // homeFilesNotHeld gives the files that the homeManager configuration of setup names and that the save in
@@ -881,6 +906,9 @@ func (k *keptSettings) copy(name, stagingRoot, to string) error {
 // a new save takes over goes through here. What may not come along is for judge to say, by names and
 // places: which file it is on this computer says nothing about a file of a save.
 func (k *keptSettings) keepFile(name, dst string) error {
+	if k.keptOnlyLeft[name] {
+		return nil
+	}
 	if content := k.instead[name]; k.LeaveOut && content != nil {
 		return os.WriteFile(dst, content, 0o644)
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -50,12 +51,29 @@ func (f fakeHostPackages) Installed(_ distro.Manager, names []string) (map[strin
 // withLinuxLanes makes the Linux-only lanes run on any CI host.
 func withLinuxLanes(t *testing.T, flatpakFn func() (driver.Driver, error), host hostPackages) {
 	t.Helper()
-	origGOOS, origFlatpak, origHost := hostOSFn, newFlatpakDriverFn, newHostPackagesFn
+	origGOOS, origFlatpak, origHost, origBirthTime := hostOSFn, newFlatpakDriverFn, newHostPackagesFn, flatpakUserAppBirthTime
+	var flatpak *fakeBrewDriver
 	hostOSFn = func() string { return "linux" }
-	newFlatpakDriverFn = flatpakFn
+	newFlatpakDriverFn = func() (driver.Driver, error) {
+		d, err := flatpakFn()
+		if fake, ok := d.(*fakeBrewDriver); ok {
+			flatpak = fake
+			if flatpak.installedAt == nil {
+				flatpak.installedAt = map[string]time.Time{}
+			}
+		}
+		return d, err
+	}
+	flatpakUserAppBirthTime = func(ref string) (time.Time, bool) {
+		if flatpak == nil {
+			return time.Time{}, false
+		}
+		return flatpak.installedAt[ref], !flatpak.installed[ref]
+	}
 	newHostPackagesFn = func() hostPackages { return host }
 	t.Cleanup(func() {
 		hostOSFn, newFlatpakDriverFn, newHostPackagesFn = origGOOS, origFlatpak, origHost
+		flatpakUserAppBirthTime = origBirthTime
 	})
 }
 

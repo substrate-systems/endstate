@@ -1,0 +1,61 @@
+{
+  // Config Module: Ghidra
+  // Provides verify/restore/capture configuration for Ghidra (reverse engineering suite)
+  // Each version has a settings folder of its own: %APPDATA%\ghidra\ghidra_<version>_PUBLIC
+
+  "id": "apps.ghidra",
+  "displayName": "Ghidra",
+  "sensitivity": "medium",
+
+  "matches": {
+    // Winget has no package of it. Ghidra has no installer, so its settings are the only sign of it
+    "winget": [],
+    "chocolatey": ["ghidra"],
+    "pathExists": [
+      "%APPDATA%\\ghidra\\ghidra_*_PUBLIC"
+    ]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%USERPROFILE%\\ghidra_scripts" }
+  ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker. Ghidra needs a 64-bit JDK, which the package does not bring. Ghidra 12.2 needs version 25.",
+      "install": { "ref": "ghidra", "driver": "chocolatey" }
+    }
+  },
+
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/ghidra/ghidra_scripts",
+      "target": "%USERPROFILE%\\ghidra_scripts",
+      "backup": true,
+      "optional": true
+    }
+  ],
+
+  "capture": {
+    "files": [
+      // The scripts of the person
+      { "source": "%USERPROFILE%\\ghidra_scripts", "dest": "apps/ghidra/ghidra_scripts", "optional": true, "includeGlobs": ["*.java", "*.py"] }
+    ]
+  },
+
+  "secrets": {
+    "files": [
+      // The servers, the accounts and the path of the keystore, beside the recent projects
+      "%APPDATA%\\ghidra\\ghidra_*_PUBLIC\\preferences",
+      // A tool stores the last arguments of the debugger, which can hold the key of a kernel connection
+      "%APPDATA%\\ghidra\\ghidra_*_PUBLIC\\tools\\*.tool",
+      "%APPDATA%\\ghidra\\ghidra_*_PUBLIC\\bsim\\*.server.properties"
+    ],
+    "warning": "Ghidra keeps servers, accounts and the path of a keystore in its preferences, and the last arguments of its debugger in a tool. Neither is captured. Export your tools in Ghidra, and import them on the new computer.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures your scripts (.java and .py) from %USERPROFILE%\\ghidra_scripts. Any other file in that folder stays behind, because a script can keep a login there. Ghidra needs a 64-bit JDK, which the Chocolatey package does not bring: Ghidra 12.2 needs version 25. Install it before you start Ghidra. The tools (tools\\*.tool) are not captured, because a tool stores the last arguments of the debugger, and those can hold the key of a kernel connection. Export your tools and import them on the new PC. The preferences are not captured, because they mix servers, accounts and the path of a keystore with the paths of the old PC. The themes, the servers of BSim, the paths of Java and Python and the extensions stay behind too: export your themes and install the extensions again. Confidence: high - source of Ghidra 12.2."
+}

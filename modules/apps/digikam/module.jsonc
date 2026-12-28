@@ -1,7 +1,8 @@
 {
   // Config Module: digiKam
-  // Install-only: the settings files of digiKam (photo management) can hold logins of the export
-  // tools, the database and a proxy, so nothing is captured or restored.
+  // The settings files of digiKam (photo management) can hold logins of the export tools, the
+  // database and a proxy, so no file is captured or restored. Named preferences still move from
+  // Windows to Linux on their own.
 
   "id": "apps.digikam",
   "displayName": "digiKam",
@@ -21,7 +22,487 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.kde.digikam", "driver": "flatpak" },
-      "equivalents": { "dnf": ["digikam"], "zypper": ["digikam"] }
+      "equivalents": { "dnf": ["digikam"], "zypper": ["digikam"] },
+      "matches": { "exe": ["digikam"] }
+    }
+  },
+  "portableSettingsRequireAppClosed": true,
+  // The groups and the keys are those of digiKam 9.2.0 (core/libs/settings/applicationsettings.cpp,
+  // core/libs/versionmanager/versionmanagersettings.cpp, core/utilities/setup/editor,
+  // core/utilities/setup/setuplighttable.cpp, core/dplugins/generic/view/slideshow and
+  // core/libs/threadimageio/preview/previewosdsettings.cpp for the texts on a picture).
+  // Not here: the group "Album Settings", because digiKam asks for the pictures and the database at
+  // its first start only while that group is not there (core/app/main/main.cpp), and the group
+  // "Metadata Settings", which that first start writes anew.
+  "portableSettings": {
+    "general.splash": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Show Splash" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Show Splash" }
+      }
+    },
+    "general.applySidebarAtOnce": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Apply Sidebar Changes Directly" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Apply Sidebar Changes Directly" }
+      }
+    },
+    "general.nativeFileDialog": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Use Native File Dialog" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Use Native File Dialog" }
+      }
+    },
+    "general.framesAroundGroups": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Draw Frames To Grouped Items" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Draw Frames To Grouped Items" }
+      }
+    },
+    "general.selectFirstItem": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Select First Album Item" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Select First Album Item" }
+      }
+    },
+    "general.expandOnClick": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Expand New Current Item On Click" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Expand New Current Item On Click" }
+      }
+    },
+    "general.centerCurrentItem": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Scroll Current Item To Center" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Scroll Current Item To Center" }
+      }
+    },
+    "general.onlyFaceTagsForNames": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Show Only Face Tags For Assigning Name" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Show Only Face Tags For Assigning Name" }
+      }
+    },
+    "general.detectFacesInNewItems": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Detect faces in newly added images" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Detect faces in newly added images" }
+      }
+    },
+    "general.comparison": {
+      "type": "integer", "minimum": 0, "maximum": 1,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "String Comparison Type" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "String Comparison Type" }
+      }
+    },
+    "general.scanAtStart": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Scan At Start" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Scan At Start" }
+      }
+    },
+    "general.cleanAtStart": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "General Settings", "key": "Clean core DB At Start" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "General Settings", "key": "Clean core DB At Start" }
+      }
+    },
+    "similarity.lowest": {
+      "type": "integer", "minimum": 1, "maximum": 100,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Find Duplicates View", "key": "Lower bound for minimum similarity" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Find Duplicates View", "key": "Lower bound for minimum similarity" }
+      }
+    },
+    "groups.metadata": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Grouping Behaviour", "key": "Do metadata operations on all" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Grouping Behaviour", "key": "Do metadata operations on all" }
+      }
+    },
+    "groups.importExport": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Grouping Behaviour", "key": "Do Import Export operations on all" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Grouping Behaviour", "key": "Do Import Export operations on all" }
+      }
+    },
+    "groups.batchQueue": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Grouping Behaviour", "key": "Do BQM operations on all" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Grouping Behaviour", "key": "Do BQM operations on all" }
+      }
+    },
+    "groups.lightTable": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Grouping Behaviour", "key": "Do light table operations on all" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Grouping Behaviour", "key": "Do light table operations on all" }
+      }
+    },
+    "groups.slideshow": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Grouping Behaviour", "key": "Do slideshow operations on all" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Grouping Behaviour", "key": "Do slideshow operations on all" }
+      }
+    },
+    "groups.rename": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Grouping Behaviour", "key": "Rename all" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Grouping Behaviour", "key": "Rename all" }
+      }
+    },
+    "groups.tools": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Grouping Behaviour", "key": "Operate tools on all" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Grouping Behaviour", "key": "Operate tools on all" }
+      }
+    },
+    "versions.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Versioning Settings", "key": "Non-Destructive Editing Enabled" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Versioning Settings", "key": "Non-Destructive Editing Enabled" }
+      }
+    },
+    "versions.afterEachSession": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Versioning Settings", "key": "Save Intermediate After Each Session" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Versioning Settings", "key": "Save Intermediate After Each Session" }
+      }
+    },
+    "versions.afterRaw": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Versioning Settings", "key": "Save Intermediate After Raw Conversion" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Versioning Settings", "key": "Save Intermediate After Raw Conversion" }
+      }
+    },
+    "versions.whenNotReproducible": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Versioning Settings", "key": "Save Intermediate When Not Reproducible" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Versioning Settings", "key": "Save Intermediate When Not Reproducible" }
+      }
+    },
+    "versions.showIntermediates": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Versioning Settings", "key": "Show Intermediates in View" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Versioning Settings", "key": "Show Intermediates in View" }
+      }
+    },
+    "versions.showOriginal": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Versioning Settings", "key": "Show Original in View" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Versioning Settings", "key": "Show Original in View" }
+      }
+    },
+    "versions.saveOnClose": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "Versioning Settings", "key": "Auto-Save When Closing Editor" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "Versioning Settings", "key": "Auto-Save When Closing Editor" }
+      }
+    },
+    "editor.themeBackground": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "UseThemeBackgroundColor" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "UseThemeBackgroundColor" }
+      }
+    },
+    "editor.exposureOfPureColors": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "ExpoIndicatorMode" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "ExpoIndicatorMode" }
+      }
+    },
+    "editor.keepToolSettings": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "RestoreToolSettings" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "RestoreToolSettings" }
+      }
+    },
+    "save.askEachTime": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "ShowImageSettingsDialog" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "ShowImageSettingsDialog" }
+      }
+    },
+    "save.jpegQuality": {
+      "type": "integer", "minimum": 1, "maximum": 100,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "JPEGCompression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "JPEGCompression" }
+      }
+    },
+    "save.jpegSubsampling": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "JPEGSubSampling" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "JPEGSubSampling" }
+      }
+    },
+    "save.pngCompression": {
+      "type": "integer", "minimum": 1, "maximum": 9,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "PNGCompression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "PNGCompression" }
+      }
+    },
+    "save.tiffCompression": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "TIFFCompression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "TIFFCompression" }
+      }
+    },
+    "save.jpeg2000Quality": {
+      "type": "integer", "minimum": 1, "maximum": 100,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "JPEG2000Compression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "JPEG2000Compression" }
+      }
+    },
+    "save.jpeg2000Lossless": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "JPEG2000LossLess" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "JPEG2000LossLess" }
+      }
+    },
+    "save.pgfQuality": {
+      "type": "integer", "minimum": 1, "maximum": 9,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "PGFCompression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "PGFCompression" }
+      }
+    },
+    "save.pgfLossless": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "PGFLossLess" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "PGFLossLess" }
+      }
+    },
+    "save.heifQuality": {
+      "type": "integer", "minimum": 1, "maximum": 100,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "HEIFCompression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "HEIFCompression" }
+      }
+    },
+    "save.heifLossless": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "HEIFLossLess" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "HEIFLossLess" }
+      }
+    },
+    "save.jxlQuality": {
+      "type": "integer", "minimum": 1, "maximum": 100,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "JXLCompression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "JXLCompression" }
+      }
+    },
+    "save.jxlLossless": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "JXLLossLess" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "JXLLossLess" }
+      }
+    },
+    "save.webpQuality": {
+      "type": "integer", "minimum": 1, "maximum": 100,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "WEBPCompression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "WEBPCompression" }
+      }
+    },
+    "save.webpLossless": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "WEBPLossLess" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "WEBPLossLess" }
+      }
+    },
+    "save.avifQuality": {
+      "type": "integer", "minimum": 1, "maximum": 100,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "AVIFCompression" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "AVIFCompression" }
+      }
+    },
+    "save.avifLossless": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "ImageViewer Settings", "key": "AVIFLossLess" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "ImageViewer Settings", "key": "AVIFLossLess" }
+      }
+    },
+    "lightTable.syncPreview": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "LightTable Settings", "key": "Auto Sync Preview" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "LightTable Settings", "key": "Auto Sync Preview" }
+      }
+    },
+    "lightTable.loadRight": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "LightTable Settings", "key": "Auto Load Right Panel" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "LightTable Settings", "key": "Auto Load Right Panel" }
+      }
+    },
+    "lightTable.clearOnClose": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "LightTable Settings", "key": "Clear On Close" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "LightTable Settings", "key": "Clear On Close" }
+      }
+    },
+    "slideshow.startWithCurrent": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "SlideShowStartCurrent" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "SlideShowStartCurrent" }
+      }
+    },
+    "slideshow.delay": {
+      "type": "integer", "minimum": 1, "maximum": 3600,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "SlideShowDelay" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "SlideShowDelay" }
+      }
+    },
+    "slideshow.loop": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "SlideShowLoop" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "SlideShowLoop" }
+      }
+    },
+    "slideshow.shuffle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "SlideShowSuffle" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "SlideShowSuffle" }
+      }
+    },
+    "slideshow.progress": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "SlideShowProgressIndicator" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "SlideShowProgressIndicator" }
+      }
+    },
+    "slideshow.showName": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintName" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintName" }
+      }
+    },
+    "slideshow.showDate": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintDate" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintDate" }
+      }
+    },
+    "slideshow.showAperture": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintApertureFocal" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintApertureFocal" }
+      }
+    },
+    "slideshow.showExposure": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintExpoSensitivity" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintExpoSensitivity" }
+      }
+    },
+    "slideshow.showCamera": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintMakeModel" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintMakeModel" }
+      }
+    },
+    "slideshow.showLens": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintLensModel" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintLensModel" }
+      }
+    },
+    "slideshow.showComment": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintComment" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintComment" }
+      }
+    },
+    "slideshow.showTitle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintTitle" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintTitle" }
+      }
+    },
+    "slideshow.showCaptionWithoutTitle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintCapIfNoTitle" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintCapIfNoTitle" }
+      }
+    },
+    "slideshow.showTags": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintTags" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "PreviewOsdPrintTags" }
+      }
+    },
+    "slideshow.showLabels": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "SlideShowPrintLabels" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "SlideShowPrintLabels" }
+      }
+    },
+    "slideshow.showRating": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/digikamrc", "section": "SlideShow Settings", "key": "SlideShowPrintRating" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.digikam/config/digikamrc", "section": "SlideShow Settings", "key": "SlideShowPrintRating" }
+      }
     }
   },
 
@@ -41,5 +522,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Install-only. digiKam keeps its settings in digikamrc and digikam_systemrc under %LOCALAPPDATA% and its window state in digikamstaterc. The settings can hold the logins of the export tools, the database password and a proxy password, so the module captures none of these files. Set the options and add the collections again on a new PC. Photo databases and thumbnails are never captured."
+  "notes": "Install-only. digiKam keeps its settings in digikamrc and digikam_systemrc under %LOCALAPPDATA% and its window state in digikamstaterc. The settings can hold the logins of the export tools, the database password and a proxy password, so the module captures none of these files. Named preferences still move from Windows to Linux on their own: groups of pictures, versions of a picture, how pictures are saved, the light table and the slideshow. Set the other options and add the collections again on a new PC. Photo databases and thumbnails are never captured."
 }

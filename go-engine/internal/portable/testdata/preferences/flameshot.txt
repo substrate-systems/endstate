@@ -1,0 +1,11 @@
+# As shipped in Endstate 2.40.0
+
+windows ini AppData/Roaming/flameshot/flameshot.ini
+linux ini .var/app/org.flameshot.Flameshot/config/flameshot/flameshot.ini
+  notifications.desktop: boolean: [General] showDesktopNotification
+  capture.help: boolean: [General] showHelp
+  capture.sidePanelButton: boolean: [General] showSidePanelButton
+  capture.magnifier: boolean: [General] showMagnifier
+  capture.copyOnDoubleClick: boolean: [General] copyOnDoubleClick
+  capture.contrastOpacity: integer 0..255: [General] contrastOpacity
+  draw.thickness: integer 1..50: [General] drawThickness

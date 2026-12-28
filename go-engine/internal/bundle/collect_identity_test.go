@@ -174,7 +174,7 @@ func TestCaptureWarningsDoNotNameTheAccount(t *testing.T) {
 	writeSettings(t, home, "app/settings.json")
 	linkSettings(t, "app", filepath.Join(home, "linked"))
 	for _, source := range []string{"%DEMO_HOME%/missing.json", "%DEMO_HOME%/linked"} {
-		legacy, err := collectLegacyCaptureLanes([]*modules.Module{demoModule([]modules.CaptureFile{{Source: source, Dest: "app"}}, nil, nil)}, t.TempDir(), false, nil)
+		legacy, err := collectLegacyCaptureLanes([]*modules.Module{demoModule([]modules.CaptureFile{{Source: source, Dest: "app"}}, nil, nil)}, t.TempDir(), false, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -198,7 +198,7 @@ func TestCaptureNamesALostLinkInPlaceOfTheSettings(t *testing.T) {
 		{Source: filepath.Join(base, "settings.json"), Dest: "settings.json"},
 		{Source: filepath.Join(base, "lost.json"), Dest: "lost.json", Optional: true},
 		{Source: filepath.Join(base, "missing.json"), Dest: "missing.json", Optional: true},
-	}, nil, nil)}, t.TempDir(), false, nil)
+	}, nil, nil)}, t.TempDir(), false, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

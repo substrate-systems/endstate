@@ -80,6 +80,7 @@ type RebuildResult struct {
 	Restore string             `json:"restore"` // "enabled" | "disabled"
 	Apply   interface{}        `json:"apply"`
 	Verify  interface{}        `json:"verify,omitempty"`
+	Unread  *SaveUnread        `json:"unread,omitempty"`
 	// RestoreEntries lists what a restore of this manifest can write.
 	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
 	*ConfigResultFields
@@ -202,6 +203,7 @@ func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope
 	if applied, ok := applyResult.(*ApplyResult); ok {
 		result.ConfigResultFields = applied.ConfigResultFields
 		result.RestoreEntries = applied.RestoreEntries
+		result.Unread, applied.Unread = applied.Unread, nil
 		applied.Manifest.Path = from
 	}
 	if applyErr != nil {

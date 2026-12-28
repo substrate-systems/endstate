@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 )
@@ -212,6 +213,104 @@ func parseDesktopEntry(data []byte) (parsedDesktopEntry, error) {
 		return parsedDesktopEntry{}, err
 	}
 	return entry, nil
+}
+
+// MatchesPackagedLauncher compares the active desktop ID with its packaged
+// launcher. A local change to the command or supported activation can change
+// the profile the app uses. Cosmetic keys do not affect that decision.
+func MatchesPackagedLauncher(id, packaged string) (bool, error) {
+	name := id + ".desktop"
+	if filepath.Base(name) != name || filepath.Base(packaged) != name {
+		return false, fmt.Errorf("the package did not identify its desktop entry")
+	}
+	packagedPath, err := filepath.EvalSymlinks(packaged)
+	if err != nil {
+		return false, fmt.Errorf("the packaged desktop entry is unavailable")
+	}
+	stockExec, usable, err := profileLauncherCommand(packagedPath)
+	if err != nil || !usable {
+		return false, err
+	}
+	for _, root := range defaultDesktopRoots() {
+		candidate := filepath.Join(root, name)
+		info, err := os.Lstat(candidate)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false, fmt.Errorf("the effective desktop entry could not be inspected")
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			resolved, err := filepath.EvalSymlinks(candidate)
+			if err != nil {
+				return false, fmt.Errorf("the effective desktop entry could not be inspected")
+			}
+			return resolved == packagedPath, nil
+		}
+		command, usable, err := profileLauncherCommand(candidate)
+		return usable && command == stockExec, err
+	}
+	// The package can also be started by its own launcher on a host without
+	// desktop integration in its data search path.
+	return true, nil
+}
+
+func profileLauncherCommand(path string) (string, bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false, fmt.Errorf("the launcher is not a regular desktop entry")
+	}
+	data, err := readDesktopEntry(hostDesktopFilesystem{}, path, info.Size())
+	if err != nil {
+		return "", false, fmt.Errorf("the launcher could not be read")
+	}
+	return parseProfileLauncher(data)
+}
+
+func parseProfileLauncher(data []byte) (string, bool, error) {
+	malformed := errors.New("the launcher is not a readable desktop entry")
+	if !utf8.Valid(data) || strings.ContainsRune(string(data), '\x00') {
+		return "", false, malformed
+	}
+	mainGroup, seenMainGroup := false, false
+	fields := make(map[string]string)
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			mainGroup = line == "[Desktop Entry]"
+			if mainGroup && seenMainGroup {
+				return "", false, malformed
+			}
+			seenMainGroup = seenMainGroup || mainGroup
+			continue
+		}
+		if !mainGroup {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			return "", false, malformed
+		}
+		key = strings.TrimSpace(key)
+		base, _, localized := strings.Cut(key, "[")
+		switch base {
+		case "Type", "Exec", "Hidden", "DBusActivatable", "Actions":
+			if _, duplicate := fields[base]; duplicate || localized {
+				return "", false, malformed
+			}
+			fields[base] = strings.TrimSpace(value)
+		}
+	}
+	for _, key := range []string{"Hidden", "DBusActivatable"} {
+		if value := fields[key]; value != "" && !strings.EqualFold(value, "false") {
+			return "", false, nil
+		}
+	}
+	command := fields["Exec"]
+	return command, command != "" && fields["Type"] == "Application" && fields["Actions"] == "", nil
 }
 
 func defaultDesktopRoots() []string {

@@ -251,7 +251,7 @@ func TestCaptureStopsBehindALinkToVeryMuch(t *testing.T) {
 	capture := func(secret string, optional bool) (string, LegacyModuleCaptureResult) {
 		mod := demoModule([]modules.CaptureFile{{Source: app, Dest: "app", Optional: optional}, {Source: filepath.Join(app, "login.json"), Dest: "login"}}, nil, []string{secret})
 		staging := t.TempDir()
-		legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, staging, false, nil)
+		legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, staging, false, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -395,7 +395,7 @@ func TestAnUnknownVariableStopsTheSettings(t *testing.T) {
 	writeSettings(t, base, "app/settings.json", "app/login.json")
 	mod := demoModule([]modules.CaptureFile{{Source: filepath.Join(base, "app"), Dest: "app"}}, nil, []string{"${xdg.nothing}/login.json"})
 	staging := t.TempDir()
-	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, staging, false, nil)
+	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, staging, false, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +488,7 @@ func TestCaptureNamesAFolderBehindAWithheldLink(t *testing.T) {
 	linkSettings(t, filepath.Join("..", "themes"), filepath.Join(base, "app", "keys"))
 	mod := demoModule([]modules.CaptureFile{{Source: filepath.Join(base, "app"), Dest: "app"}, {Source: filepath.Join(base, "themes"), Dest: "themes"}},
 		nil, []string{filepath.Join(base, "app", "keys")})
-	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil)
+	legacy, err := collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +498,7 @@ func TestCaptureNamesAFolderBehindAWithheldLink(t *testing.T) {
 	}
 	// A folder that the module withholds by its own name needs no word.
 	mod.Secrets.Files = []string{filepath.Join(base, "themes")}
-	if legacy, err = collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil); err != nil || len(legacy.modules[0].Warnings) != 0 {
+	if legacy, err = collectLegacyCaptureLanes([]*modules.Module{mod}, t.TempDir(), false, nil, nil); err != nil || len(legacy.modules[0].Warnings) != 0 {
 		t.Errorf("%+v, %v", legacy, err)
 	}
 }
@@ -518,6 +518,23 @@ func TestWarningsReplaceOnlyTheTemporaryFolder(t *testing.T) {
 	} {
 		if got := withoutAccount(text); got != want {
 			t.Errorf("%q becomes %q, want %q", text, got, want)
+		}
+	}
+}
+
+// Windows takes a path in each letter case, and gives a long name a short one as well.
+func TestAHomeFolderOfWindowsGoesInEachSpelling(t *testing.T) {
+	for text, want := range map[string]string{
+		`open c:\users\MIRA LEE\x: no`:                   `open ~\x: no`,
+		`open C:\Users\MIRALE~1\AppData: no`:             `open ~\AppData: no`,
+		`source "C:\\Users\\mira lee\\a" is gone`:        `source "~\\a" is gone`,
+		`open C:/Users/Mira Lee/a and c:\users\miRa lee`: `open ~/a and ~`,
+		`open C:\Users\Public\x`:                         `open C:\Users\Public\x`,
+		`open D:\Games\MIRALE~1\x`:                       `open D:\Games\MIRALE~1\x`,
+		`open C:\Users\Mira Leeds\x`:                     `open C:\Users\Mira Leeds\x`,
+	} {
+		if got := withoutHomeOfWindows(text, `C:\Users\Mira Lee`); got != want {
+			t.Errorf("%s becomes %s, want %s", text, got, want)
 		}
 	}
 }

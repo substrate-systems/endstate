@@ -42,8 +42,11 @@ type persistedAccess struct {
 // invocation. The refresh token is also persisted to the OS keychain so
 // it survives process restarts.
 type SessionStore struct {
-	mu             sync.Mutex
-	userID         string
+	mu     sync.Mutex
+	userID string
+	// storedFor is the person whose refresh token this process read from the
+	// keychain or wrote to it.
+	storedFor      string
 	email          string
 	accessToken    string
 	accessExpiry   time.Time
@@ -87,6 +90,7 @@ func (s *SessionStore) Hydrate(userID string) error {
 	access, accessExp := s.loadCachedAccess(userID)
 	s.mu.Lock()
 	s.userID = userID
+	s.storedFor = userID
 	s.refreshToken = string(rt)
 	s.accessToken = access
 	s.accessExpiry = accessExp
@@ -119,17 +123,27 @@ func (s *SessionStore) loadCachedAccess(userID string) (string, time.Time) {
 // Persist writes the refresh token to the keychain under the canonical
 // account name for the current userID, and records the userID in the
 // fixed current-user pointer so a subsequent fresh process can find it
-// via HydrateFromCurrent. Called after a successful login, signup,
-// recover-finalize, or refresh. Idempotent.
+// via HydrateFromCurrent. Called after a successful login, signup, claim, or
+// recover-finalize. Idempotent.
 //
-// If writing the refresh token succeeds but writing the current-user
-// pointer fails, the first error is returned and the pointer is left
-// unwritten — the next invocation will report signed-out, which the
-// caller can recover from with `endstate backup login`. We do not roll
-// back the refresh-token write on pointer failure: it is harmless data
-// (encrypted at rest by the OS keychain) and rolling back would risk
-// leaving an inconsistent set of three entries on subsequent logins.
+// The pointer goes first. When a later write fails or the process ends there, a
+// sign-out still finds what was written. The person has to sign in again.
 func (s *SessionStore) Persist() error {
+	s.mu.Lock()
+	uid, rt := s.userID, s.refreshToken
+	s.mu.Unlock()
+	if uid == "" || rt == "" {
+		return nil
+	}
+	if err := s.keychainClient.Store(keychain.AccountForCurrentUser(), []byte(uid)); err != nil {
+		return err
+	}
+	return s.PersistTokens()
+}
+
+// PersistTokens is Persist for a refresh: the person is signed in already, so it
+// leaves the pointer alone. Another person can have signed in at the last moment.
+func (s *SessionStore) PersistTokens() error {
 	s.mu.Lock()
 	uid := s.userID
 	rt := s.refreshToken
@@ -142,6 +156,9 @@ func (s *SessionStore) Persist() error {
 	if err := s.keychainClient.Store(keychain.AccountForUser(uid), []byte(rt)); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	s.storedFor = uid
+	s.mu.Unlock()
 	// F4: persist the access token alongside the refresh token when the
 	// caller supplied a parsed expiry. With no expiry we can't decide
 	// when to evict, so we skip rather than store an entry we can't
@@ -156,7 +173,7 @@ func (s *SessionStore) Persist() error {
 			return err
 		}
 	}
-	return s.keychainClient.Store(keychain.AccountForCurrentUser(), []byte(uid))
+	return nil
 }
 
 // HydrateFromCurrent loads the active userID from the fixed current-user
@@ -213,15 +230,24 @@ func (s *SessionStore) LastHydrateError() error {
 	return s.lastHydrateErr
 }
 
-// Forget clears the in-memory session and removes the keys and tokens of the
-// signed-in person from the keychain. Idempotent: returns nil when nothing was
-// there. The person comes from the keychain when the session has none, because a
-// session is empty too after a failed read. An error means that something can
-// still be there; the pointer to the person then stays, so that a retry finds
-// the rest.
-func (s *SessionStore) Forget() error {
+// Person is who is signed in on this computer, or "". It comes from the keychain
+// when the session has none, because a session is empty too after a failed read.
+func (s *SessionStore) Person() (string, error) {
 	s.mu.Lock()
 	uid := s.userID
+	s.mu.Unlock()
+	if uid != "" {
+		return uid, nil
+	}
+	return s.personInKeychain()
+}
+
+// Forget clears the in-memory session and removes the keys and tokens of uid from
+// the keychain. Idempotent: returns nil when nothing was there. An error means that
+// something can still be there; the pointer to the person then stays, so that a
+// retry finds the rest.
+func (s *SessionStore) Forget(uid string) error {
+	s.mu.Lock()
 	s.userID = ""
 	s.email = ""
 	s.accessToken = ""
@@ -230,15 +256,15 @@ func (s *SessionStore) Forget() error {
 	s.subscription = ""
 	s.mu.Unlock()
 	if uid == "" {
-		var err error
-		if uid, err = s.personInKeychain(); err != nil {
-			return err
-		}
+		return nil
 	}
-	if uid != "" {
-		if err := s.forgetPerson(uid); err != nil {
-			return err
-		}
+	if err := s.forgetPerson(uid); err != nil {
+		return err
+	}
+	// Another person can have signed in since this session read the keychain. The
+	// pointer is then theirs, and without it nothing finds their keys.
+	if now, err := s.personInKeychain(); err != nil || (now != "" && now != uid) {
+		return err
 	}
 	return s.deleteIfThere(keychain.AccountForCurrentUser())
 }
@@ -247,17 +273,34 @@ func (s *SessionStore) Forget() error {
 // this computer, unless it is userID. Without it they would stay in the keychain
 // after a second person signs in, and nothing would point to them any more.
 func (s *SessionStore) ForgetAnother(userID string) error {
-	s.mu.Lock()
-	same := s.userID == userID
-	s.mu.Unlock()
-	if same {
-		return nil
-	}
 	uid, err := s.personInKeychain()
 	if err != nil || uid == "" || uid == userID {
 		return err
 	}
 	return s.forgetPerson(uid)
+}
+
+// Left says that userID was signed in through the keychain and is not any more:
+// the refresh token is gone, or another person signed in.
+func (s *SessionStore) Left(userID string) bool {
+	s.mu.Lock()
+	stored := s.storedFor == userID
+	s.mu.Unlock()
+	if uid, err := s.personInKeychain(); err == nil && uid != "" && uid != userID {
+		return true
+	}
+	_, err := s.keychainClient.Load(keychain.AccountForUser(userID))
+	return stored && err == keychain.ErrNotFound
+}
+
+// Replaced says that the tokens of userID are not those that a refresh started
+// with: the person left, or signed in again and has newer ones.
+func (s *SessionStore) Replaced(userID, refreshToken string) bool {
+	if s.Left(userID) {
+		return true
+	}
+	stored, err := s.keychainClient.Load(keychain.AccountForUser(userID))
+	return err == nil && string(stored) != refreshToken
 }
 
 func (s *SessionStore) personInKeychain() (string, error) {

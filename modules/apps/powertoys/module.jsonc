@@ -30,7 +30,8 @@
   "matches": {
     "winget": ["Microsoft.PowerToys", "XP89DCGQ3K6VLD"],
     "exe": ["PowerToys.exe"],
-    "uninstallDisplayName": ["^PowerToys"]
+    // The whole name, so an entry that fits it brings the package. The installer writes "PowerToys (Preview) x64"
+    "uninstallDisplayName": ["(?i)^PowerToys( \\(Preview\\))?( \\d\\S*)?( \\(?(x64|arm64|(64|32)-bit)\\)?)?$"]
   },
 
   "platforms": {

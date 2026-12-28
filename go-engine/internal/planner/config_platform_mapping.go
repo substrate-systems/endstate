@@ -6,7 +6,7 @@ package planner
 import "github.com/Artexis10/endstate/go-engine/internal/modules"
 
 func mappingAcceptsSource(mapping modules.PlatformMappingDef, source SourceCapture) bool {
-	return mapping.From.Platform == sourceCapturePlatform(source) && mapping.From.ConfigSetID == source.ConfigSetID && mapping.From.GenerationID == source.Generation && containsString(mapping.AcceptsSourceFingerprints, source.GenerationFingerprint)
+	return mapping.AcceptsSource(sourceCapturePlatform(source), source.ConfigSetID, source.Generation, source.GenerationFingerprint)
 }
 
 func (r *CompatibilityResolver) hasPlatformMapping(source SourceCapture) bool {

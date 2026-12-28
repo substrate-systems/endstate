@@ -174,13 +174,16 @@ See `manifests/examples/msi-afterburner.jsonc` for a complete example.
       "type": "copy",
       "source": "./configs/msi-afterburner/Profiles",
       "target": "C:\\Program Files (x86)\\MSI Afterburner\\Profiles",
-      "backup": true
+      "backup": true,
+      "exclude": ["**\\VEN_*"]
     }
   ],
   
   "verify": []
 }
 ```
+
+An export copies the `VEN_*` files of the graphics card too. A restore leaves them in the export.
 
 ### Export
 

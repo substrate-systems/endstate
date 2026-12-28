@@ -77,15 +77,18 @@ func TestRestoreAdaptsASaveFromWindows(t *testing.T) {
 						warnings = append(warnings, warning.Code+": "+warning.Message)
 					}
 					wantResults, wantFiles := []string{".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json restored"}, map[string]string{".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json": "saved"}
+					office := "config_not_carried: restore does not look which apps are on this computer, so it does not write the settings files from Windows of LibreOffice. " +
+						map[bool]string{true: "rebuild", false: "apply"}[shape == "archive"] + " finds the app and brings them to Linux."
 					wantWarnings := []string{
-						"config_not_carried: Endstate cannot bring the settings files of LibreOffice to Linux, so they stay in the save.",
 						"config_not_carried: Entries of the setup that are only for Windows and do not come to Linux: 1.",
+						office,
 					}
 					if namesSystem {
 						wantResults, wantWarnings = []string{}, []string{
-							"config_not_carried: Endstate cannot bring the settings files of LibreOffice, Obsidian to Linux, so they stay in the save.",
+							"config_not_carried: Endstate cannot bring the settings files of Obsidian to Linux, so they stay in the save.",
 							"config_not_carried: The setup's own checks and Home Manager configuration are for the old computer and do not come to this system.",
 							"config_not_carried: Entries of the setup that are for the old computer, belong to no app and do not come to Linux: 1.",
+							office,
 						}
 					}
 					if namesSystem || dryRun {

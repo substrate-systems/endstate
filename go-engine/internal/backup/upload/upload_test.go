@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,11 +17,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/backup/auth"
+	"github.com/Artexis10/endstate/go-engine/internal/backup/client"
 	"github.com/Artexis10/endstate/go-engine/internal/backup/crypto"
+	"github.com/Artexis10/endstate/go-engine/internal/backup/keychain"
+	"github.com/Artexis10/endstate/go-engine/internal/backup/oidc"
 	"github.com/Artexis10/endstate/go-engine/internal/backup/storage"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -331,5 +337,117 @@ func TestPreparedCreate_RoundTripAndCorruptionFailClosed(t *testing.T) {
 	}
 	if _, err := readPreparedCreate(path); err == nil {
 		t.Fatal("corrupt prepared create was accepted")
+	}
+}
+
+func TestScheduledPushReplaysOnlyItsSavedRequest(t *testing.T) {
+	const issuer = "https://backup.example"
+	const create = "/backups/own/versions"
+	dir := t.TempDir()
+	profile := filepath.Join(dir, "profile")
+	if err := os.WriteFile(profile, []byte("settings"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	session := auth.NewSessionStore(keychain.NewMemory())
+	session.SetTokens("test-user", "", "", "", "", time.Time{})
+	if err := session.StoreDEK(make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.StoreWrappedDEK("wrapped-test-key"); err != nil {
+		t.Fatal(err)
+	}
+
+	var saved ScheduledCreate
+	queue := ScheduledCreate{StateDir: dir, BackupID: "own", Persist: func(state ScheduledCreate) error {
+		if _, err := os.ReadFile(state.CreateSpool); err != nil {
+			return err
+		}
+		saved = state
+		return nil
+	}}
+	type request struct{ method, path, operation, body string }
+	var sent []request
+	stopped := true
+	httpClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		reply := httptest.NewRecorder()
+		if r.URL.Path == "/.well-known/openid-configuration" {
+			_ = json.NewEncoder(reply).Encode(oidc.Document{
+				Issuer: issuer, JWKSURI: issuer + "/keys", IDTokenSigningAlgValuesSupported: []string{"EdDSA"},
+				EndstateExtensions: oidc.EndstateExtensions{
+					AuthSignupEndpoint: issuer + "/signup", AuthLoginEndpoint: issuer + "/login",
+					AuthRefreshEndpoint: issuer + "/refresh", AuthLogoutEndpoint: issuer + "/logout",
+					AuthRecoverEndpoint: issuer + "/recover", BackupAPIBase: issuer + "/backups",
+					BackupAPICapabilities:     json.RawMessage(`["version-create-operation-replay-v1"]`),
+					SupportedKDFAlgorithms:    []string{"argon2id"},
+					SupportedEnvelopeVersions: []int{1},
+					MinKDFParams:              oidc.MinKDFParams{Memory: 65536, Iterations: 3, Parallelism: 4},
+				},
+			})
+			return reply.Result(), nil
+		}
+		var body []byte
+		if r.Body != nil {
+			defer r.Body.Close()
+			var err error
+			body, err = io.ReadAll(r.Body)
+			if err != nil {
+				return nil, err
+			}
+		}
+		operation := r.Header.Get("X-Endstate-Operation-ID")
+		sent = append(sent, request{r.Method, r.URL.Path, operation, string(body)})
+		if saved.OperationID == "" {
+			t.Error("sent a request before saving it")
+		}
+		reply.Header().Set("X-Endstate-API-Version", "2.0")
+		switch r.URL.Path {
+		case create:
+			_, _ = fmt.Fprint(reply, `{"versionId":"version","requiresCommit":true,"uploadUrls":[
+				{"chunkIndex":-1,"presignedUrl":"https://backup.example/manifest"},
+				{"chunkIndex":0,"presignedUrl":"https://backup.example/chunk"}]}`)
+		case "/chunk":
+			if stopped {
+				reply.WriteHeader(http.StatusBadRequest)
+			}
+		case "/manifest", create + "/version/commit":
+		default:
+			reply.WriteHeader(http.StatusNotFound)
+		}
+		return reply.Result(), nil
+	})}
+	api := client.New(client.Options{HTTPClient: httpClient, Tokens: client.Anonymous{}, Retry: &client.RetryPolicy{}})
+	deps := Dependencies{Storage: storage.New(issuer, oidc.NewClient(issuer, httpClient), api),
+		Session: session, Events: events.NewEmitter("upload", false), HTTPClient: httpClient, Concurrency: 1, Scheduled: &queue}
+	ctx := context.Background()
+	if _, err := PushVersion(ctx, deps, "", profile, ""); err == nil || err.Code != envelope.ErrBackendError {
+		t.Fatalf("interrupted push error = %+v", err)
+	}
+	if len(sent) != 3 || sent[0].method != http.MethodPost || sent[0].path != create ||
+		sent[0].operation == "" || sent[0].operation != saved.OperationID ||
+		sent[1].path != "/manifest" || sent[2].path != "/chunk" {
+		t.Fatal("expected a saved create, one successful PUT, and one failed PUT")
+	}
+	first := sent
+	sent = nil
+
+	foreign := saved
+	foreign.BackupID = "other"
+	deps.Scheduled = &foreign
+	if _, err := PushVersion(ctx, deps, "", profile, ""); err == nil || err.Code != envelope.ErrInternalError || len(sent) != 0 {
+		t.Fatalf("push with another backup's request = %+v, sent %d requests", err, len(sent))
+	}
+
+	stopped = false
+	retry := saved
+	deps.Scheduled = &retry
+	if err := os.Remove(profile); err != nil {
+		t.Fatal(err)
+	}
+	result, err := PushVersion(ctx, deps, "", profile, "")
+	if err != nil || result.BackupID != "own" || result.VersionID != "version" {
+		t.Fatalf("resumed push = %+v, %+v", result, err)
+	}
+	if len(sent) != 4 || !slices.Equal(sent[:3], first) || sent[3].path != create+"/version/commit" {
+		t.Fatal("resume did not replay the same create and ciphertext before committing")
 	}
 }

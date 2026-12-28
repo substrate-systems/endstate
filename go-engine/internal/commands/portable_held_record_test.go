@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
@@ -113,9 +114,12 @@ func TestARestoreRecordOfOtherFilesStopsNoPreference(t *testing.T) {
 			}
 			withInterruptedPreferences(t, func(h interruptedPreferences) {
 				const firstRef = "org.example.First"
-				for _, ref := range []string{firstRef, viewerRef} {
+				h.flatpak.installedAt = map[string]time.Time{}
+				for i, ref := range []string{firstRef, viewerRef} {
+					start := time.Date(2025, 1, 1, 12, 0, i, 0, time.UTC)
 					h.flatpak.installed[ref] = true
-					if err := provision.Write(&provision.Generation{Backend: "flatpak", RunID: "apply-" + ref, AddedRefs: []string{ref}}); err != nil {
+					h.flatpak.installedAt[ref] = start
+					if err := provision.Write(&provision.Generation{Backend: "flatpak", RunID: "apply-" + start.Format("20060102-150405"), Timestamp: start.Format(time.RFC3339), AddedRefs: []string{ref}}); err != nil {
 						t.Fatal(err)
 					}
 				}

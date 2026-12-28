@@ -1,7 +1,10 @@
 {
   // Config Module: Claude Code
-  // Captures the global instructions (CLAUDE.md) and custom slash commands of Claude Code (Anthropic
-  // CLI). The settings and the MCP servers can hold API keys and are not captured.
+  // Captures what a person writes for Claude Code (Anthropic CLI): the global instructions
+  // (CLAUDE.md), the rules, the commands, the skills, the subagents, the output styles and
+  // the keyboard shortcuts. The settings and the MCP servers can hold API keys and are not
+  // captured. The folder is ~/.claude on every system
+  // (https://code.claude.com/docs/en/claude-directory).
 
   "id": "apps.claude-code",
   "displayName": "Claude Code",
@@ -45,19 +48,37 @@
       "target": "%USERPROFILE%\\.claude\\commands",
       "backup": true,
       "optional": true
-    }
+    },
+    { "type": "copy", "source": "./payload/apps/claude-code/keybindings.json", "target": "%USERPROFILE%\\.claude\\keybindings.json", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/claude-code/rules", "target": "%USERPROFILE%\\.claude\\rules", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/claude-code/agents", "target": "%USERPROFILE%\\.claude\\agents", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/claude-code/skills", "target": "%USERPROFILE%\\.claude\\skills", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/claude-code/output-styles", "target": "%USERPROFILE%\\.claude\\output-styles", "backup": true, "optional": true }
   ],
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\.claude\\CLAUDE.md", "dest": "apps/claude-code/CLAUDE.md", "optional": true },
-      { "source": "%USERPROFILE%\\.claude\\commands", "dest": "apps/claude-code/commands", "optional": true, "includeGlobs": ["*.md"] }
+      { "source": "%USERPROFILE%\\.claude\\CLAUDE.md", "dest": "apps/claude-code/CLAUDE.md", "optional": true, "across": { "linux": "~/.claude/CLAUDE.md" } },
+      { "source": "%USERPROFILE%\\.claude\\commands", "dest": "apps/claude-code/commands", "optional": true, "includeGlobs": ["*.md"], "across": { "linux": "~/.claude/commands" } },
+      // The keyboard shortcuts
+      { "source": "%USERPROFILE%\\.claude\\keybindings.json", "dest": "apps/claude-code/keybindings.json", "optional": true, "across": { "linux": "~/.claude/keybindings.json" } },
+      // The rules for every project
+      { "source": "%USERPROFILE%\\.claude\\rules", "dest": "apps/claude-code/rules", "optional": true, "includeGlobs": ["*.md"], "across": { "linux": "~/.claude/rules" } },
+      // The custom subagents
+      { "source": "%USERPROFILE%\\.claude\\agents", "dest": "apps/claude-code/agents", "optional": true, "includeGlobs": ["*.md"], "across": { "linux": "~/.claude/agents" } },
+      // The skills with their scripts. Data files of a skill (.json, .yaml, .env) stay, because they can be a login.
+      { "source": "%USERPROFILE%\\.claude\\skills", "dest": "apps/claude-code/skills", "optional": true, "includeGlobs": ["*.md", "*.py", "*.js", "*.mjs", "*.cjs", "*.ts", "*.rb", "*.sh", "*.bash", "*.ps1", "*.bat", "*.cmd", "*.html", "*.css", "*.png", "*.svg"], "across": { "linux": "~/.claude/skills" } },
+      // The output styles
+      { "source": "%USERPROFILE%\\.claude\\output-styles", "dest": "apps/claude-code/output-styles", "optional": true, "includeGlobs": ["*.md"], "across": { "linux": "~/.claude/output-styles" } }
     ],
     "excludeGlobs": [
       "**\\.credentials.json",
-      "**\\statsig\\**",
-      "**\\todos\\**",
-      "**\\projects\\**"
+      // Skills that Claude Code downloads from the account, and those that a person removed
+      "**\\skills\\synced\\**",
+      "**\\skills\\.trash\\**",
+      "**\\node_modules\\**",
+      "**\\.venv\\**",
+      "**\\.git\\**"
     ]
   },
 
@@ -68,11 +89,11 @@
       "%USERPROFILE%\\.claude\\.credentials.json",
       "%USERPROFILE%\\.claude.json"
     ],
-    "warning": "settings.json can hold API keys in its env block, .credentials.json holds the sign-in token, and .claude.json holds the account state together with the MCP servers and their keys. None of this is captured or restored. Sign in, set the options and add the MCP servers again after a rebuild.",
+    "warning": "settings.json can hold API keys in its env block, .credentials.json holds the sign-in token, and .claude.json holds the account state together with the MCP servers and their keys. These files are never captured or restored. Sign in, set the options and add the MCP servers again after a rebuild. A subagent can hold MCP servers and hooks of its own, and a skill or a command hooks. They are saved with it as they are, with a key that stands there.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the global instructions (CLAUDE.md) and the custom slash commands of Claude Code from %USERPROFILE%\\.claude. settings.json can hold API keys, and .claude.json holds the account state together with the MCP servers, so neither is captured: set the options, add the MCP servers and sign in again on a new PC. CLAUDE.md and the commands are text that a person writes. From the folder commands only .md files travel. A helper script beside a command stays behind.",
+  "notes": "Captures the global instructions (CLAUDE.md), the rules, the custom slash commands, the skills, the subagents, the output styles and the keyboard shortcuts of Claude Code from %USERPROFILE%\\.claude. They come from Windows to Linux too, because the folder is ~/.claude there (https://code.claude.com/docs/en/claude-directory). settings.json can hold API keys, and .claude.json holds the account state together with the MCP servers, so neither is captured: set the options, add the MCP servers and sign in again on a new PC. All of this is text that a person writes, and it is saved as it is, so it should hold no key. A subagent can hold MCP servers and hooks of its own (https://code.claude.com/docs/en/sub-agents), and a skill or a command hooks (https://code.claude.com/docs/en/skills): look there for a key first. From the folders only .md files travel, and of the skills also the scripts, pages and pictures. A data file of a skill (.json, .yaml, .env) stays, because it can be a login, and so do the skills that Claude Code downloads from the account. A plug-in stays: install it again. Choose the output style and the theme again, because the options stay. The colour themes stay too, because a .json file in their folder can be anything.",
 
   "curation": {
     "seed": null,

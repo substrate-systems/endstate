@@ -25,21 +25,15 @@ type packageAppPlan struct {
 }
 
 func packageDriverPreflight(flags ApplyFlags, mf *manifest.Manifest, emitter *events.Emitter) (map[string]driverLaneOverride, []CommandWarning) {
-	chocolateyNeeded := false
-	for _, app := range mf.Apps {
-		if strings.EqualFold(strings.TrimSpace(app.Driver), string(bootstrap.BackendChocolatey)) && resolveAppRef(app) != "" {
-			chocolateyNeeded = true
-			break
-		}
-	}
-	if !chocolateyNeeded {
+	if !needsChocolatey(mf.Apps) {
 		return nil, nil
 	}
 
+	var warnings []CommandWarning
 	available, bootstrapErr := bootstrapBackendsFn(
 		[]bootstrap.Backend{bootstrap.BackendChocolatey},
 		!flags.DryRun,
-		bootstrapConsent(flags),
+		chocolateyConsent(bootstrapConsent(flags), mf.Apps, &warnings),
 		emitter,
 	)
 	if bootstrapErr != nil {
@@ -51,19 +45,7 @@ func packageDriverPreflight(flags ApplyFlags, mf *manifest.Manifest, emitter *ev
 	if available[bootstrap.BackendChocolatey] {
 		return nil, nil
 	}
-
-	failed := flags.BootstrapBackends && !flags.NoBootstrap && !flags.DryRun
-	message := "Chocolatey is unavailable; backend setup consent is required"
-	if flags.NoBootstrap {
-		message = "Chocolatey is unavailable and backend setup was declined"
-	} else if flags.DryRun {
-		message = "Chocolatey is unavailable; dry-run will not install package backends"
-	} else if failed {
-		message = "Chocolatey backend setup or verification failed"
-	}
-	return map[string]driverLaneOverride{
-		"chocolatey": {err: errors.New(message), failed: failed},
-	}, []CommandWarning{{Code: "optional_driver_unavailable", Message: message, Driver: "chocolatey"}}
+	return map[string]driverLaneOverride{"chocolatey": {err: errNoChocolatey}}, warnings
 }
 
 func runApplyDriverLanes(
@@ -139,7 +121,7 @@ func runApplyDriverLanes(
 		entry.displayName = entry.action.Name
 		if route.err != nil || route.drv == nil {
 			entry.action.Status = driver.StatusSkipped
-			entry.action.Reason = driver.ReasonFiltered
+			entry.action.Reason = laneSkipReason(route.err)
 			entry.action.Message = route.err.Error()
 			if route.failed {
 				entry.action.Status = driver.StatusFailed
@@ -148,7 +130,7 @@ func runApplyDriverLanes(
 				emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, entry.action.Message, entry.displayName)
 			} else {
 				planSkipped++
-				emitter.EmitPackage(route.ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, entry.action.Message, entry.displayName)
+				emitter.EmitPackage(route.ref, route.driverName, driver.StatusSkipped, entry.action.Reason, entry.action.Message, entry.displayName)
 			}
 			planEntries = append(planEntries, entry)
 			continue
@@ -237,13 +219,14 @@ func runApplyDriverLanes(
 	}
 
 	successCount, skippedCount, failedCount := 0, 0, 0
+	history := newRunHistory(runID)
 	// finish is the only end after the installs, with or without an error: it writes the
-	// history of the run, which rollback reads, and says so when it could not.
+	// history of the run, which rollback reads, a last time and says so when it could not.
 	finish := func() *ApplyResult {
 		summary := ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount}
 		if flags.DryRun {
 			summary = ApplySummary{Total: totalApps, Skipped: presentCount + planSkipped, Failed: planFailed}
-		} else if err := writePackageDriverGenerations(runID, lanes, finalActions); err != nil {
+		} else if err := writePackageDriverGenerations(history, lanes, finalActions); err != nil {
 			warnings = append(warnings, historyNotWritten())
 		}
 		return &ApplyResult{
@@ -252,9 +235,15 @@ func runApplyDriverLanes(
 			Warnings: warnings, RestoreModulesAvailable: restoreScope.modules(), ConfigResultFields: configFields,
 		}
 	}
+	recordInstall := func(route *routedDriverApp) {
+		_ = writeProvisioningGeneration(history, route.driverName, finalActions, nil, "", true, nil)
+	}
 	mutated := false
 	if !flags.DryRun {
-		emitter.EmitPhase("apply")
+		if ended := flags.openApply(emitter); ended != nil {
+			return nil, ended
+		}
+		announceInstalls(planEntries)
 		for i, entry := range planEntries {
 			route := entry.route
 			if route.isManual {
@@ -307,6 +296,7 @@ func runApplyDriverLanes(
 				if result.Status == driver.StatusInstalled {
 					finalActions[i].Reason = ""
 					finalActions[i].Version = route.app.Version
+					recordInstall(route)
 					emitter.EmitItemWithReboot(route.ref, route.driverName, driver.StatusInstalled, "", result.Message, entry.displayName, result.RebootRequired)
 					successCount++
 				} else {
@@ -350,6 +340,7 @@ func runApplyDriverLanes(
 				if pinned {
 					finalActions[i].Version = route.app.Version
 				}
+				recordInstall(route)
 				emitter.EmitItemWithReboot(route.ref, route.driverName, driver.StatusInstalled, "", result.Message, entry.displayName, result.RebootRequired)
 				successCount++
 			case driver.StatusPresent:
@@ -407,7 +398,7 @@ func runApplyDriverLanes(
 					emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, route.err.Error(), entry.displayName)
 					verifyFail++
 				} else {
-					emitter.EmitPackage(route.ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, route.err.Error(), entry.displayName)
+					emitter.EmitPackage(route.ref, route.driverName, driver.StatusSkipped, laneSkipReason(route.err), route.err.Error(), entry.displayName)
 					verifySkip++
 				}
 				continue
@@ -465,7 +456,21 @@ func runApplyDriverLanes(
 	return finish(), nil
 }
 
-func writePackageDriverGenerations(runID string, lanes []packageDriverLane, actions []ApplyAction) error {
+// announceInstalls tells each driver that asks the person for rights what this run installs with it. An
+// app with a version of its own needs a command of its own.
+func announceInstalls(entries []packageAppPlan) {
+	refs := map[driver.GroupChanger][]string{}
+	for _, entry := range entries {
+		if group, ok := entry.route.drv.(driver.GroupChanger); ok && entry.action.Status == "to_install" && entry.route.app.Version == "" {
+			refs[group] = append(refs[group], entry.route.ref)
+		}
+	}
+	for group, names := range refs {
+		group.Together(names)
+	}
+}
+
+func writePackageDriverGenerations(history *runHistory, lanes []packageDriverLane, actions []ApplyAction) error {
 	var failed error
 	written := map[string]bool{}
 	for _, lane := range lanes {
@@ -482,7 +487,7 @@ func writePackageDriverGenerations(runID string, lanes []packageDriverLane, acti
 			laneActions = append(laneActions, action)
 			partial = partial || action.Status == driver.StatusFailed || action.Reason == driver.ReasonVersionDrift
 		}
-		if err := writeProvisioningGeneration(runID, lane.name, laneActions, nil, "", partial, nil); err != nil {
+		if err := writeProvisioningGeneration(history, lane.name, laneActions, nil, "", partial, nil); err != nil {
 			failed = err
 		}
 	}

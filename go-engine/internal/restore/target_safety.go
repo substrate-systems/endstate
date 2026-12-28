@@ -13,11 +13,14 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
-// ValidateFilesystemTarget rejects existing link/reparse components and
-// non-directory parents so a lexical restore target cannot alias elsewhere.
+// ValidateFilesystemTarget rejects existing link/reparse components, names of
+// streams and non-directory parents so a lexical restore target cannot alias elsewhere.
 func ValidateFilesystemTarget(target string) error {
 	if strings.TrimSpace(target) == "" {
 		return fmt.Errorf("restore target is empty")
+	}
+	if err := safepath.RefuseStream(target); err != nil {
+		return err
 	}
 	clean, err := filepath.Abs(filepath.Clean(target))
 	if err != nil {

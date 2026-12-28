@@ -1,0 +1,57 @@
+{
+  // Config Module: Antigravity IDE
+  // The editor of Google, built from VS Code. The app for agents is another program with its own
+  // module, apps.google-antigravity, which also saves the rules, custom agents and skills of both.
+
+  "id": "apps.antigravity-ide",
+  "displayName": "Antigravity IDE",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["Google.AntigravityIDE"],
+    "exe": ["Antigravity IDE.exe"],
+    "uninstallDisplayName": ["^Antigravity IDE"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "antigravity-ide" }
+  ],
+
+  "restore": [
+    { "type": "copy", "source": "./payload/apps/antigravity-ide/settings.json", "target": "%APPDATA%\\Antigravity IDE\\User\\settings.json", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/antigravity-ide/keybindings.json", "target": "%APPDATA%\\Antigravity IDE\\User\\keybindings.json", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/antigravity-ide/tasks.json", "target": "%APPDATA%\\Antigravity IDE\\User\\tasks.json", "backup": true, "optional": true },
+    { "type": "copy", "source": "./payload/apps/antigravity-ide/snippets", "target": "%APPDATA%\\Antigravity IDE\\User\\snippets", "backup": true, "optional": true }
+  ],
+
+  "capture": {
+    "files": [
+      { "source": "%APPDATA%\\Antigravity IDE\\User\\settings.json", "dest": "apps/antigravity-ide/settings.json", "optional": true, "across": { "linux": "${xdg.config}/Antigravity IDE/User/settings.json" } },
+      { "source": "%APPDATA%\\Antigravity IDE\\User\\keybindings.json", "dest": "apps/antigravity-ide/keybindings.json", "optional": true, "across": { "linux": "${xdg.config}/Antigravity IDE/User/keybindings.json" } },
+      { "source": "%APPDATA%\\Antigravity IDE\\User\\tasks.json", "dest": "apps/antigravity-ide/tasks.json", "optional": true, "across": { "linux": "${xdg.config}/Antigravity IDE/User/tasks.json" } },
+      { "source": "%APPDATA%\\Antigravity IDE\\User\\snippets", "dest": "apps/antigravity-ide/snippets", "optional": true, "across": { "linux": "${xdg.config}/Antigravity IDE/User/snippets" } }
+    ],
+    "excludeGlobs": [
+      "**\\state.vscdb*"
+    ]
+  },
+
+  "secrets": {
+    "files": [
+      "%APPDATA%\\Antigravity IDE\\User\\globalStorage\\state.vscdb",
+      "%APPDATA%\\Antigravity IDE\\User\\globalStorage\\state.vscdb.backup"
+    ],
+    "warning": "The state databases of Antigravity IDE can hold the sign-in and the tokens of extensions. They are never saved. Sign in again after a rebuild. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.* and the keys of extensions.",
+    "restorer": "warn-only"
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "antigravity-ide", "requiresUnfree": true },
+      "note": "The Linux package requires approval for nonfree software."
+    }
+  },
+
+  "notes": "Captures the settings, the shortcuts, the tasks and the snippets of Antigravity IDE from %APPDATA%\\Antigravity IDE\\User. A save from Windows brings them to ~/.config/Antigravity IDE/User on Linux. The program is a build of VS Code 1.107. Its product.json (release 2.10.0) has the nameShort Antigravity IDE, and the code that makes the user folder (resources/app/out/main.js) joins that name with %APPDATA% on Windows and with XDG_CONFIG_HOME or ~/.config on Linux, as VS Code does: https://github.com/microsoft/vscode/blob/1.107.0/src/vs/platform/environment/node/userDataPath.ts. A hosted run of 27 December 2026 shows that Antigravity IDE 2.9.0 reads these four on Linux, before its first start and after it. A setting that names a program or a folder of Windows does nothing on Linux. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.* and the keys of extensions. The extensions are not captured: their list (%USERPROFILE%\\.antigravity-ide\\extensions\\extensions.json) names the folders of one computer. Antigravity IDE gets them from Open VSX, so install them again there. The rules, the custom agents and the skills are in %USERPROFILE%\\.gemini, which apps.google-antigravity captures."
+}

@@ -879,12 +879,12 @@ func TestAWithheldFileHasNoPartInTheSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	type row struct{ target, status string }
-	own, foreign := row{plan.Targets[0].Authored, "restored"}, row{strings.ToUpper(plan.Withheld[0].Authored), "skipped"}
+	own, foreign := row{plan.Targets[0].Authored, "restored"}, row{strings.ToUpper(plan.Withheld[0].Authored), "skipped_missing_source"}
 	for _, test := range []struct {
 		rows []row
 		want bool
 	}{{[]row{own, foreign}, true}, {[]row{own}, false}, {[]row{own, foreign, foreign}, true}, {[]row{own, {foreign.target, "restored"}}, false}} {
-		rest, exact := withoutWithheld(plan, test.rows, func(r row) string { return r.target }, func(r row) bool { return r.status == "skipped" })
+		rest, exact := withoutWithheld(plan, test.rows, func(r row) restoreRow { return restoreRow{target: r.target, status: r.status} })
 		if exact != test.want || exact && len(rest) != len(test.rows)-1 {
 			t.Errorf("rows %v: %v, %v", test.rows, rest, exact)
 		}

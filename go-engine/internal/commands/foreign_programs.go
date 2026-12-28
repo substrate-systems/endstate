@@ -292,9 +292,10 @@ func windowsProgram(value string) string {
 // programsThere gives the question whether a program is on the computer goos after a run. here
 // says that it is this computer. An app that the run installs or finds brings the commands of its
 // module, also when this session does not have the folder of the command on its PATH yet.
-func programsThere(goos string, here bool, actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module) func(name string) bool {
+// afterSetup says that the run can set up Nix, so the apps count that wait for it.
+func programsThere(goos string, here, afterSetup bool, actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module) func(name string) bool {
 	brings := map[string]bool{}
-	for id := range modulesOfActions(actions, apps, catalog, func(a ApplyAction) bool { return a.isThere(a.Reason != "manual_required") }) {
+	for id := range modulesOfActions(actions, apps, catalog, func(a ApplyAction) bool { return a.isThere(false) || a.arrives(afterSetup) }) {
 		if platform := catalog[id].PlatformFor(goos); platform != nil {
 			for _, check := range platform.Verify {
 				brings[check.Command] = brings[check.Command] || check.Type == "command-exists"

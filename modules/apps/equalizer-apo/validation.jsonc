@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.equalizer-apo",
+  "moduleRevision": "f69b53608e8940c5c0dce991d09fd9b1713d26bf0e1c96a3b5f84ab8534be10f",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
+      }
+    ]
+  },
+  "live": {
+    "mode": "manual"
+  }
+}

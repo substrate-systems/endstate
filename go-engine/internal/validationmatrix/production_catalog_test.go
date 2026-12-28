@@ -68,8 +68,8 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		aida64 anki anydesk aria2 aws-cli betterbird bitwarden bitwarden-cli bizhawk brave bruno btop
 		claude-desktop clementine cloudflared conda cryptomator dbgate deno devin-desktop digikam discord ditto
 		docker-desktop duplicati dxo-photolab electronic-id endstate fancontrol fastrawviewer faststone-image-viewer
-		ferdium ffmpeg files firefox flycast free-download-manager freecommander gimp-3 git glasswire go
-		google-antigravity google-chrome gpu-z greenshot helm insomnia internet-download-manager irfanview
+		ferdium ffmpeg files firefox flycast free-download-manager freecommander git glasswire go
+		google-chrome gpu-z greenshot helm insomnia internet-download-manager irfanview
 		itunes keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
 		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng netbird nodejs
 		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
@@ -136,10 +136,10 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  216,
+		ScenarioConfigRoundtripV1:  221,
 		ScenarioCaptureContract:    22,
 		ScenarioInstallContract:    len(wantInstallOnly),
-		ScenarioConfigGenerationV2: 28,
+		ScenarioConfigGenerationV2: 30,
 		ScenarioConfigMigrationV2:  1,
 		ScenarioRestoreContract:    0,
 	}
@@ -153,7 +153,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	if totalScenarios != wantTotal {
 		t.Errorf("synthetic scenario count = %d, want %d", totalScenarios, wantTotal)
 	}
-	const manualCount = 58
+	const manualCount = 61
 	wantLiveModes := map[LiveMode]int{
 		LiveCandidate:     len(catalog.Modules) - manualCount,
 		LiveManual:        manualCount,

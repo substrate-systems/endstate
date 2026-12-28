@@ -1299,3 +1299,14 @@ func TestManifestHash(t *testing.T) {
 		t.Error("a change in an include of an include does not change the hash")
 	}
 }
+
+// Windows PowerShell 5.1 writes a byte order mark when a person saves a setup with it.
+func TestASetupWithAByteOrderMarkOpens(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "setup.jsonc")
+	if err := os.WriteFile(path, []byte("\xEF\xBB\xBF{ \"version\": 1, \"name\": \"example\", \"apps\": [] }"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if setup, err := LoadManifest(path); err != nil || setup.Name != "example" {
+		t.Fatalf("%v, %v", setup, err)
+	}
+}

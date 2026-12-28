@@ -121,8 +121,10 @@ func TestTheLinesOfEachKindOfFileCount(t *testing.T) {
 	}
 }
 
-// A save can name the largest module file of the catalogue for each config set that it can have.
+// A save names a module file for each config set that it has. A thousand sets of the largest module are more than any
+// computer has.
 func TestTheLimitOfTheReadsHasRoomForAnHonestSave(t *testing.T) {
+	const honestRows = 1000
 	files, err := filepath.Glob("../../../modules/apps/*/module.jsonc")
 	if err != nil || len(files) == 0 {
 		t.Fatal(len(files), err)
@@ -139,7 +141,7 @@ func TestTheLimitOfTheReadsHasRoomForAnHonestSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	save := &Manifest{ConfigCaptures: captures(maxBundleModules, "module")}
+	save := &Manifest{ConfigCaptures: captures(honestRows, "module")}
 	for i := range 100 { // and this many settings files that are merged
 		save.Restore = append(save.Restore, merges(1, "merge-json", "settings", fmt.Sprint("~/", i))...)
 	}
@@ -150,7 +152,7 @@ func TestTheLimitOfTheReadsHasRoomForAnHonestSave(t *testing.T) {
 	for _, file := range files {
 		together += size(file)
 	}
-	if values := configdoc.MeasureJSON(content).Values; together*10 > maxReads.bytes || values*maxBundleModules > maxReads.values {
+	if values := configdoc.MeasureJSON(content).Values; together*10 > maxReads.bytes || int64(len(content))*honestRows*2 > maxReads.bytes || values*honestRows*2 > maxReads.values {
 		t.Errorf("the catalogue has %d bytes, and the largest file %d values", together, values)
 	}
 }

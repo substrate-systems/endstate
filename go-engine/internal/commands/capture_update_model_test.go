@@ -646,7 +646,8 @@ func unnamed(path string, i int) bool {
 // warned says whether a warning names app i of the model.
 func warned(warnings []CommandWarning, i int) bool {
 	return slices.ContainsFunc(warnings, func(w CommandWarning) bool {
-		return i >= 0 && strings.Contains(strings.ToLower(w.Message), strings.ToLower(modelName(i)))
+		// An app that follows its only look-alike is in the save as it is now.
+		return i >= 0 && w.Code != "matched_by_likeness" && strings.Contains(strings.ToLower(w.Message), strings.ToLower(modelName(i)))
 	})
 }
 

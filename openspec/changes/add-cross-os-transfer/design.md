@@ -75,8 +75,10 @@ only.**
   entries. A module that lists several winget packages gives no install, and
   the app is skipped with reason `ambiguous_install`. A module without a winget
   package installs its one `matches.chocolatey` package.
-- An app with no package identity (ARP-only Windows apps) is skipped with
-  reason `no_package_identity`. ARP display-name matching is out of scope.
+- On Linux and macOS, an app with no package identity (ARP-only Windows apps)
+  is skipped with reason `no_package_identity`. ARP display-name matching is out
+  of scope there. On Windows, `install-an-app-that-came-by-hand` says which
+  uninstall entries are the app itself and install it.
 - An app that matches no module with an install for X is skipped with reason
   `unsupported_on_<os>`. It is visible, never guessed.
 - Two modules that declare `install` and claim the same source identity with
@@ -203,7 +205,7 @@ Windows can list an app whose package winget does not know. The name in that lis
 `portableSettingsSince` names the first version of an app that reads the settings file. The host check and winget give the installed version.
 OBS Studio before 31 keeps these preferences in `global.ini` and never reads `user.ini`, and some distributions still ship such a version. A start of that version changes nothing, so the message names version 31 and the Flatpak and not another start.
 
-`portableSettingsOlderFiles` names the older file that an app moves, and optionally the number in it that decides the move.
+`portableSettingsOlderFiles` names the older file or folder that an app moves, optionally with an earlier name of it, and optionally the number in the file that decides the move.
 OBS Studio 31 and later copies `global.ini` to `user.ini` while `[General] LastVersion` in `global.ini` is below 31.0.0. libobs packs a version as major, minor and patch in 8, 8 and 16 bits, so the bound is 520093696.
 When `user.ini` is already there at that moment, OBS shows an error, starts, and leaves the older preferences behind; KeePassXC skips its move. So the engine creates no settings file while the move is due.
 Version 0 counts as nothing to move, because the file then holds no older preferences. OBS 31.1 and later agrees. OBS 31.0 has no check for zero: on a computer where it never started, it shows that error once when apply made `user.ini` first, and the values still apply.

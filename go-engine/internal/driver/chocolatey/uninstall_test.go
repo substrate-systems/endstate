@@ -12,7 +12,7 @@ import (
 
 func TestUninstallDoesNotRemoveDependencies(t *testing.T) {
 	var calls [][]string
-	d := &ChocolateyDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: scriptedCommand(map[string]scriptedResponse{
 		"uninstall git --yes --no-progress --limit-output": {},
 	}, &calls)}
 
@@ -34,7 +34,7 @@ func TestUninstallDoesNotRemoveDependencies(t *testing.T) {
 }
 
 func TestUninstallFailureIsItemFailure(t *testing.T) {
-	d := &ChocolateyDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: scriptedCommand(map[string]scriptedResponse{
 		"uninstall git --yes --no-progress --limit-output": {exitCode: 1, stderr: "failure"},
 	}, nil)}
 

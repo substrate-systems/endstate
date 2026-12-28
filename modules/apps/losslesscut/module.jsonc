@@ -17,10 +17,383 @@
     { "type": "file-exists", "path": "%APPDATA%\\LosslessCut\\config.json" }
   ],
 
+  // Single preferences that travel between Windows and Linux (LosslessCut 3.70.2, src/common/types.ts).
+  // The file itself stays: it also holds the output folders of one computer, the place of FFmpeg
+  // and the place of the window. LosslessCut keeps its preferences in memory and writes the whole
+  // file, so it must be closed.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "keyframeCut": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "keyframeCut" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "keyframeCut" }
+      }
+    },
+    "autoMerge": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "autoMerge" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "autoMerge" }
+      }
+    },
+    "autoDeleteMergedSegments": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "autoDeleteMergedSegments" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "autoDeleteMergedSegments" }
+      }
+    },
+    "segmentsToChaptersOnly": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "segmentsToChaptersOnly" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "segmentsToChaptersOnly" }
+      }
+    },
+    "enableSmartCut": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "enableSmartCut" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "enableSmartCut" }
+      }
+    },
+    "invertCutSegments": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "invertCutSegments" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "invertCutSegments" }
+      }
+    },
+    "autoExportExtraStreams": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "autoExportExtraStreams" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "autoExportExtraStreams" }
+      }
+    },
+    "exportConfirmEnabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "exportConfirmEnabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "exportConfirmEnabled" }
+      }
+    },
+    "askBeforeClose": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "askBeforeClose" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "askBeforeClose" }
+      }
+    },
+    "enableAskForFileOpenAction": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "enableAskForFileOpenAction" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "enableAskForFileOpenAction" }
+      }
+    },
+    "autoSaveProjectFile": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "autoSaveProjectFile" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "autoSaveProjectFile" }
+      }
+    },
+    "ffmpegExperimental": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "ffmpegExperimental" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "ffmpegExperimental" }
+      }
+    },
+    "preserveChapters": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "preserveChapters" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "preserveChapters" }
+      }
+    },
+    "preserveMetadataOnMerge": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "preserveMetadataOnMerge" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "preserveMetadataOnMerge" }
+      }
+    },
+    "preserveMovData": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "preserveMovData" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "preserveMovData" }
+      }
+    },
+    "movFastStart": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "movFastStart" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "movFastStart" }
+      }
+    },
+    "autoLoadTimecode": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "autoLoadTimecode" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "autoLoadTimecode" }
+      }
+    },
+    "segmentsToChapters": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "segmentsToChapters" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "segmentsToChapters" }
+      }
+    },
+    "simpleMode": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "simpleMode" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "simpleMode" }
+      }
+    },
+    "treatInputFileModifiedTimeAsStart": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "treatInputFileModifiedTimeAsStart" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "treatInputFileModifiedTimeAsStart" }
+      }
+    },
+    "treatOutputFileModifiedTimeAsStart": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "treatOutputFileModifiedTimeAsStart" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "treatOutputFileModifiedTimeAsStart" }
+      }
+    },
+    "safeOutputFileName": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "safeOutputFileName" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "safeOutputFileName" }
+      }
+    },
+    "storeWindowBounds": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "storeWindowBounds" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "storeWindowBounds" }
+      }
+    },
+    "enableAutoHtml5ify": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "enableAutoHtml5ify" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "enableAutoHtml5ify" }
+      }
+    },
+    "storeProjectInWorkingDir": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "storeProjectInWorkingDir" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "storeProjectInWorkingDir" }
+      }
+    },
+    "enableOverwriteOutput": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "enableOverwriteOutput" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "enableOverwriteOutput" }
+      }
+    },
+    "allowMultipleInstances": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "allowMultipleInstances" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "allowMultipleInstances" }
+      }
+    },
+    "preferStrongColors": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "preferStrongColors" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "preferStrongColors" }
+      }
+    },
+    "invertTimelineScroll": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "invertTimelineScroll" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "invertTimelineScroll" }
+      }
+    },
+    "thumbnailsEnabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "thumbnailsEnabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "thumbnailsEnabled" }
+      }
+    },
+    "keyframesEnabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "keyframesEnabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "keyframesEnabled" }
+      }
+    },
+    "captureFormat": {
+      "type": "choice", "values": ["jpeg", "png", "webp"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "captureFormat" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "captureFormat" }
+      }
+    },
+    "timecodeFormat": {
+      "type": "choice", "values": ["timecodeWithDecimalFraction", "frameCount", "seconds", "timecodeWithFramesFraction"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "timecodeFormat" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "timecodeFormat" }
+      }
+    },
+    "enableImportChapters": {
+      "type": "choice", "values": ["always", "never", "ask"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "enableImportChapters" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "enableImportChapters" }
+      }
+    },
+    "preserveMetadata": {
+      "type": "choice", "values": ["default", "nonglobal", "none"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "preserveMetadata" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "preserveMetadata" }
+      }
+    },
+    "avoidNegativeTs": {
+      "type": "choice", "values": ["make_zero", "auto", "make_non_negative", "disabled"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "avoidNegativeTs" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "avoidNegativeTs" }
+      }
+    },
+    "hideNotifications": {
+      "type": "choice", "values": ["all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "hideNotifications" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "hideNotifications" }
+      }
+    },
+    "hideOsNotifications": {
+      "type": "choice", "values": ["all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "hideOsNotifications" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "hideOsNotifications" }
+      }
+    },
+    "mouseWheelZoomModifierKey": {
+      "type": "choice", "values": ["ctrl", "shift", "alt", "meta"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "mouseWheelZoomModifierKey" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "mouseWheelZoomModifierKey" }
+      }
+    },
+    "mouseWheelFrameSeekModifierKey": {
+      "type": "choice", "values": ["ctrl", "shift", "alt", "meta"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "mouseWheelFrameSeekModifierKey" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "mouseWheelFrameSeekModifierKey" }
+      }
+    },
+    "mouseWheelKeyframeSeekModifierKey": {
+      "type": "choice", "values": ["ctrl", "shift", "alt", "meta"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "mouseWheelKeyframeSeekModifierKey" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "mouseWheelKeyframeSeekModifierKey" }
+      }
+    },
+    "segmentMouseModifierKey": {
+      "type": "choice", "values": ["ctrl", "shift", "alt", "meta"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "segmentMouseModifierKey" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "segmentMouseModifierKey" }
+      }
+    },
+    "captureFrameMethod": {
+      "type": "choice", "values": ["videotag", "ffmpeg"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "captureFrameMethod" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "captureFrameMethod" }
+      }
+    },
+    "captureFrameFileNameFormat": {
+      "type": "choice", "values": ["timestamp", "index"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "captureFrameFileNameFormat" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "captureFrameFileNameFormat" }
+      }
+    },
+    "theme": {
+      "type": "choice", "values": ["dark", "light", "system"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "theme" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "theme" }
+      }
+    },
+    "videoFit": {
+      "type": "choice", "values": ["contain", "scale-down", "cover", "fill", "none"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "videoFit" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "videoFit" }
+      }
+    },
+    "waveformMode": {
+      "type": "choice", "values": ["big-waveform", "waveform"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "waveformMode" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "waveformMode" }
+      }
+    },
+    "reducedMotion": {
+      "type": "choice", "values": ["always", "never", "user"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "reducedMotion" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "reducedMotion" }
+      }
+    },
+    "waveformHeight": {
+      "type": "integer", "minimum": 20, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "waveformHeight" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "waveformHeight" }
+      }
+    },
+    "keyboardNormalSeekSpeed": {
+      "type": "integer", "minimum": 0, "maximum": 120,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "keyboardNormalSeekSpeed" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "keyboardNormalSeekSpeed" }
+      }
+    },
+    "keyboardSeekSpeed2": {
+      "type": "integer", "minimum": 0, "maximum": 600,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "keyboardSeekSpeed2" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "keyboardSeekSpeed2" }
+      }
+    },
+    "keyboardSeekSpeed3": {
+      "type": "integer", "minimum": 0, "maximum": 3600,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/LosslessCut/config.json", "key": "keyboardSeekSpeed3" },
+        "linux": { "format": "jsonc", "file": ".var/app/no.mifi.losslesscut/config/LosslessCut/config.json", "key": "keyboardSeekSpeed3" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "no.mifi.losslesscut", "driver": "flatpak" }
+      "install": { "ref": "no.mifi.losslesscut", "driver": "flatpak" },
+      "matches": { "exe": ["losslesscut"] }
     }
   },
 
@@ -55,5 +428,5 @@
     ]
   },
 
-  "notes": "Captures the single LosslessCut config.json (keybindings, export options, UI preferences) from %APPDATA%\\LosslessCut\\. LosslessCut stores all settings in this one flat electron-store file, not the registry. Standard Electron/Chromium caches, logs and session storage are excluded. No credentials or tokens are stored (offline trimmer, no accounts). Confidence: high - config path confirmed by the maintainer and multiple independent sources."
+  "notes": "Captures the single LosslessCut config.json (keybindings, export options, UI preferences) from %APPDATA%\\LosslessCut\\. LosslessCut stores all settings in this one flat electron-store file, not the registry. Standard Electron/Chromium caches, logs and session storage are excluded. No credentials or tokens are stored (offline trimmer, no accounts). Between Windows and Linux only the listed preferences travel. The own keys, the templates for file names, the hardware decoder, the language, the output folders, the place of FFmpeg and the place of the window stay. Confidence: high - config path confirmed by the maintainer and multiple independent sources, and the preferences by the source of LosslessCut 3.70.2 (src/common/types.ts, src/main/configStore.ts) and the recipe of its Flatpak."
 }

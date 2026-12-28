@@ -25,8 +25,9 @@
 
   "platforms": {
     "windows": {
-      "class": "exact",
-      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      // The package is another edition, so an uninstall entry does not bring it
+      "class": "lossy",
+      "note": "This is the old free edition: its last version is from December 2023. For a paid edition, use the installer of the maker. Volunteers maintain the Chocolatey package, not the maker.",
       "install": { "ref": "reflect-free", "driver": "chocolatey" }
     }
   },

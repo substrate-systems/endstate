@@ -1,26 +1,176 @@
 {
-  // GIMP 2 preferences use a different config directory and format.
-
+  "moduleSchemaVersion": 3,
   "id": "apps.gimp-3",
   "displayName": "GIMP 3",
-  "sensitivity": "none",
-
-  "matches": {
-    "winget": ["GIMP.GIMP.3"],
-    "exe": ["gimp-3.exe"]
-  },
-
-  "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Programs\\GIMP 3\\bin\\gimp-3.exe" }
-  ],
-
-  "restore": [],
-  "capture": { "files": [] },
-
+  "sensitivity": "low",
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": {"ref": "GIMP.GIMP.3", "driver": "winget"},
+      "realization": "endstate-restore",
+      "matches": {
+        "winget": ["GIMP.GIMP.3"],
+        "exe": ["gimp-3.exe", "gimp-3.2.exe", "gimp-console-3.2.exe"]
+      },
+      "config": {
+        "instanceDetectors": [
+          {"id": "profiles", "type": "path", "glob": "${windows.appdata}/GIMP/3.*", "versionPattern": "^(?P<version>3\\.2)$"}
+        ],
+        "sets": [
+          {
+            "id": "brushes",
+            "displayName": "Brushes",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "matches": [
+                  {"versionRange": ">=3.2 <3.3"}
+                ],
+                "requiresAppClosed": true,
+                "capture": {
+                  "files": [
+                    {"source": "${windows.appdata}/GIMP/3.2/brushes", "dest": "brushes", "optional": true, "includeGlobs": ["*.gbr", "*.gpb", "*.gih", "*.vbr", "*.abr", "*.jbr"]}
+                  ]
+                },
+                "restore": [
+                  {"type": "copy", "source": "brushes", "target": "${windows.appdata}/GIMP/3.2/brushes", "backup": true, "optional": true}
+                ],
+                "validate": [
+                  {"type": "directory-exists", "path": "brushes"}
+                ]
+              }
+            ]
+          },
+          {
+            "id": "palettes",
+            "displayName": "Palettes",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "matches": [
+                  {"versionRange": ">=3.2 <3.3"}
+                ],
+                "requiresAppClosed": true,
+                "capture": {
+                  "files": [
+                    {"source": "${windows.appdata}/GIMP/3.2/palettes", "dest": "palettes", "optional": true, "includeGlobs": ["*.gpl"]}
+                  ]
+                },
+                "restore": [
+                  {"type": "copy", "source": "palettes", "target": "${windows.appdata}/GIMP/3.2/palettes", "backup": true, "optional": true}
+                ],
+                "validate": [
+                  {"type": "directory-exists", "path": "palettes"}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "secrets": {
+        "files": ["${windows.appdata}/GIMP/3.2/plug-in-settings", "${windows.appdata}/GIMP/3.2/parasiterc", "${windows.appdata}/GIMP/3.2/environ", "${windows.appdata}/GIMP/3.2/plug-ins"],
+        "warning": "GIMP plug-ins can store logins and other private data in their settings. The save keeps the named brushes and palettes.",
+        "restorer": "warn-only"
+      },
+      "verify": [
+        {"type": "file-exists", "path": "${windows.localAppData}/Programs/GIMP 3/bin/gimp-3.exe"}
+      ]
+    },
     "linux": {
       "class": "exact",
-      "install": { "ref": "org.gimp.GIMP", "driver": "flatpak" }
+      "install": {"ref": "org.gimp.GIMP", "driver": "flatpak"},
+      "realization": "endstate-restore",
+      "matches": {
+        // Linux process names from /proc/comm stop after 15 bytes.
+        "exe": ["gimp", "gimp-3", "gimp-3.2", "gimp-console", "gimp-console-3."]
+      },
+      "config": {
+        "instanceDetectors": [
+          {"id": "profiles", "type": "path", "glob": "${xdg.config}/GIMP/3.2", "versionPattern": "^(?P<version>3\\.2)$", "profileMarker": "gimprc", "profileOverrideEnv": "GIMP3_DIRECTORY"}
+        ],
+        "sets": [
+          {
+            "id": "brushes",
+            "displayName": "Brushes",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "matches": [
+                  {"versionRange": ">=3.2 <3.3"}
+                ],
+                "requiresAppClosed": true,
+                "capture": {
+                  "files": [
+                    {"source": "${xdg.config}/GIMP/3.2/brushes", "dest": "brushes", "optional": true, "includeGlobs": ["*.gbr", "*.gpb", "*.gih", "*.vbr", "*.abr", "*.jbr"]}
+                  ]
+                },
+                "restore": [
+                  {"type": "copy", "source": "brushes", "target": "${xdg.config}/GIMP/3.2/brushes", "backup": true, "optional": true}
+                ],
+                "validate": [
+                  {"type": "directory-exists", "path": "brushes"}
+                ]
+              }
+            ]
+          },
+          {
+            "id": "palettes",
+            "displayName": "Palettes",
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "matches": [
+                  {"versionRange": ">=3.2 <3.3"}
+                ],
+                "requiresAppClosed": true,
+                "capture": {
+                  "files": [
+                    {"source": "${xdg.config}/GIMP/3.2/palettes", "dest": "palettes", "optional": true, "includeGlobs": ["*.gpl"]}
+                  ]
+                },
+                "restore": [
+                  {"type": "copy", "source": "palettes", "target": "${xdg.config}/GIMP/3.2/palettes", "backup": true, "optional": true}
+                ],
+                "validate": [
+                  {"type": "directory-exists", "path": "palettes"}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "secrets": {
+        "files": ["${xdg.config}/GIMP/3.2/plug-in-settings", "${xdg.config}/GIMP/3.2/parasiterc", "${xdg.config}/GIMP/3.2/environ", "${xdg.config}/GIMP/3.2/plug-ins"],
+        "warning": "GIMP plug-ins can store logins and other private data in their settings. The save keeps the named brushes and palettes.",
+        "restorer": "warn-only"
+      },
+      "mappings": [
+        {
+          "id": "windows-brushes",
+          "from": {"platform": "windows", "configSetId": "brushes", "generationId": "g1"},
+          "to": {"platform": "linux", "configSetId": "brushes", "generationId": "g1"},
+          "acceptsSourceFingerprints": ["e95962bd420ec29887f93175c656eeb6da8f144ddf950cc907a61e12798d0bd5"],
+          "operations": [],
+          "validate": [
+            {"type": "directory-exists", "path": "brushes"}
+          ]
+        },
+        {
+          "id": "windows-palettes",
+          "from": {"platform": "windows", "configSetId": "palettes", "generationId": "g1"},
+          "to": {"platform": "linux", "configSetId": "palettes", "generationId": "g1"},
+          "acceptsSourceFingerprints": ["ebf23fd3a1a72e565e6a9fa6b81ad7b3b5b67dc3f0c43d691e29c176eeab6159"],
+          "operations": [],
+          "validate": [
+            {"type": "directory-exists", "path": "palettes"}
+          ]
+        }
+      ]
     }
-  }
+  },
+  "notes": "Brings brushes and palettes from GIMP 3.2 on Windows to the official GIMP 3.2 Flatpak on Linux. Start GIMP once on the new computer, then close it before restoring its settings. The app uses its default profile in the host XDG configuration folder. GIMP rewrites keyboard shortcuts on exit. Plug-in data, shortcuts, machine preferences and other releases stay with the original profile."
 }

@@ -1,0 +1,55 @@
+# MKVToolNix 104.0, src/mkvtoolnix-gui/util: settings.cpp, settings.h and settings_names.h
+
+windows ini AppData/Local/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini
+linux ini .var/app/org.bunkus.mkvtoolnix-gui/config/bunkus.org/mkvtoolnix-gui/mkvtoolnix-gui.ini
+  window.palette: integer 0..2: [settings] uiPalette
+  window.stayOnTop: boolean: [settings] uiStayOnTop
+  window.hideToolTips: boolean: [settings] uiDisableToolTips
+  window.showToolSelector: boolean: [settings] showToolSelector
+  window.showMoveButtons: boolean: [settings] showMoveUpDownButtons
+  window.tabPosition: integer 0..3: [settings] tabPosition
+  window.shortenTabTitles: boolean: [settings] elideTabHeaderLabels
+  warn.closingChangedTabs: boolean: [settings] warnBeforeClosingModifiedTabs
+  warn.abortingJobs: boolean: [settings] warnBeforeAbortingJobs
+  warn.overwriting: boolean: [settings] warnBeforeOverwriting
+  files.scanPlaylists: integer 0..2: [settings] scanForPlaylistsPolicy
+  files.minimumPlaylistDuration: integer 0..99999: [settings] minimumPlaylistDuration
+  files.ignorePlaylistsForMenus: boolean: [settings] ignorePlaylistsForMenus
+  files.addingPolicy: integer 0..5: [settings] mergeAddingAppendingFilesPolicy
+  files.droppedFilesPolicy: integer 0..5: [settings] mergeDragAndDropFilesPolicy
+  files.droppedFoldersPolicy: integer 0..2: [settings] mergeDragAndDropDirectoriesPolicy
+  files.showDropZones: boolean: [settings] mergeShowDNDZones
+  files.sortTracksByType: boolean: [settings] mergeSortFilesTracksByTypeWhenAdding
+  files.rebuildSequences: boolean: [settings] mergeReconstructSequencesWhenAdding
+  multiplex.delayFromFileName: boolean: [settings] setAudioDelayFromFileName
+  multiplex.setFileTitle: boolean: [settings] autoSetFileTitle
+  multiplex.clearFileTitle: boolean: [settings] autoClearFileTitle
+  multiplex.afterStarting: integer 0..3: [settings] clearMergeSettings
+  multiplex.noCompression: boolean: [settings] disableCompressionForAllTrackTypes
+  multiplex.noDefaultSubtitle: boolean: [settings] disableDefaultTrackForSubtitles
+  multiplex.removeDialogNormGain: boolean: [settings] mergeEnableDialogNormGainRemoval
+  multiplex.addBlurayCovers: boolean: [settings] mergeAddBlurayCovers
+  multiplex.keepOneTrackEnabled: boolean: [settings] mergeEnsureAtLeastOneTrackEnabled
+  multiplex.newSettingsForVideo: boolean: [settings] mergeAlwaysCreateNewSettingsForVideoFiles
+  multiplex.showOutputControls: boolean: [settings] mergeAlwaysShowOutputFileControls
+  multiplex.trackLayout: integer 0..2: [settings] mergeTrackPropertiesLayout
+  multiplex.warnMissingAudio: integer 0..2: [settings] mergeWarnMissingAudioTrack
+  output.namePolicy: choice 0|4: [settings] outputFileNamePolicy
+  output.onlyForVideo: boolean: [settings] autoDestinationOnlyForVideoFiles
+  output.nameFromTitle: boolean: [settings] mergeSetDestinationFromTitle
+  output.nameFromFolder: boolean: [settings] mergeSetDestinationFromDirectory
+  output.uniqueNames: boolean: [settings] uniqueOutputFileNames
+  output.clearName: boolean: [settings] autoClearOutputFileName
+  jobs.defaultDescription: boolean: [settings] useDefaultJobDescription
+  jobs.showAllOutput: boolean: [settings] showOutputOfAllJobs
+  jobs.switchToOutput: boolean: [settings] switchToJobOutputAfterStarting
+  jobs.resetCountersOnExit: boolean: [settings] resetJobWarningErrorCountersOnExit
+  jobs.removeFailedOutput: boolean: [settings] removeOutputFileOnJobFailure
+  jobs.removal: integer 0..3: [settings] jobRemovalPolicy
+  jobs.removalOnExit: integer 0..3: [settings] jobRemovalOnExitPolicy
+  jobs.removeOld: boolean: [settings] removeOldJobs
+  jobs.removeOldAfterDays: integer 1..365: [settings] removeOldJobsDays
+  headers.droppedFilesPolicy: integer 0..2: [settings] headerEditorDroppedFilesPolicy
+  headers.timesInUTC: boolean: [settings] headerEditorDateTimeInUTC
+  chapters.dropLastOfBluray: boolean: [settings] dropLastChapterFromBlurayPlaylist
+  languages.editingMode: integer 0..1: [settings] bcp47LanguageEditingMode

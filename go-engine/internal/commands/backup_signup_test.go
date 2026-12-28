@@ -171,3 +171,38 @@ func lastNonHashLine(s string) string {
 	}
 	return ""
 }
+
+// From the answer of the server to the file: a refusal takes the phrase of the attempt away, everything else keeps it.
+func TestBackupSignup_TheRecoveryFileAfterAFailure(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Argon2id v1 floor parameters are heavy; skipped in short mode")
+	}
+	for _, tc := range []struct {
+		status int
+		body   string
+		stays  bool
+	}{
+		{http.StatusConflict, `{"success":false,"error":{"code":"PENDING_CLAIM","message":"Use the link of your purchase."}}`, false},
+		{http.StatusBadRequest, `{"success":false,"error":{"code":"BAD_REQUEST","message":"The email is not valid."}}`, false},
+		{http.StatusInternalServerError, `{"success":false,"error":{"code":"INTERNAL_ERROR","message":"Try again."}}`, true},
+		{http.StatusOK, `{"userId":`, true},
+	} {
+		sb, kc := newSignupBackend(t), keychain.NewMemory()
+		sb.signupFn = func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(tc.status)
+			_, _ = io.WriteString(w, tc.body)
+		}
+		restoreStack := commands.ReplaceBackupStackFactoryForTest(func() *backup.Stack { return stackForBackend(sb.srv, kc) })
+		restoreReader := commands.WithSignupReader(func(io.Reader) (string, string, error) { return "secret-pass", "", nil })
+		path := filepath.Join(t.TempDir(), "recovery.txt")
+		_, err := commands.RunBackup(commands.BackupFlags{Subcommand: "signup", Email: "user@example.com", SaveRecoveryTo: path})
+		restoreReader()
+		restoreStack()
+		if err == nil {
+			t.Fatalf("%d: the sign-up succeeded", tc.status)
+		}
+		if _, statErr := os.Stat(path); (statErr == nil) != tc.stays {
+			t.Errorf("%d: the file stays = %v, want %v (%+v)", tc.status, statErr == nil, tc.stays, err)
+		}
+	}
+}

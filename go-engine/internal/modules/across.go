@@ -209,21 +209,23 @@ func (m *Module) holdsLogin(place string) bool {
 // not at the same place of it on the other. The file and the preference would then go to
 // two files.
 func (m *Module) preferenceElsewhere(source, place string) string {
-	// A preference writes ".config/x" and follows XDG_CONFIG_HOME, as ${xdg.config}/x does.
-	// A file with "~/.config/x" does not follow it, so that is another place.
-	on := func(target SettingTarget, file string) (string, bool) {
-		if target.File == "" {
+	on := func(root, file string) (string, bool) {
+		if file == "" {
 			return "", false
 		}
-		return placeBelow(file, "~/"+target.File)
-	}
-	linux := strings.Replace(place, "${xdg.config}/", "~/.config/", 1)
-	if strings.HasPrefix(place, "~/.config/") {
-		linux = place + "\x00"
+		if !strings.HasPrefix(file, "${") && !strings.HasPrefix(file, "~/") {
+			file = "~/" + file
+		}
+		return placeBelow(root, file)
 	}
 	for id, def := range m.PortableSettings {
-		here, inSource := on(def.Targets[PlatformWindows], TargetPlace(source))
-		there, inPlace := on(def.Targets[PlatformLinux], linux)
+		here, inSource := on(TargetPlace(source), def.Targets[PlatformWindows].File)
+		// This target follows XDG_CONFIG_HOME, and one with "~/.config/" is another place.
+		linux := def.Targets[PlatformLinux].File
+		if rest, follows := strings.CutPrefix(linux, ".config/"); follows {
+			linux = "${xdg.config}/" + rest
+		}
+		there, inPlace := on(place, linux)
 		if inSource != inPlace || here != there {
 			return id
 		}

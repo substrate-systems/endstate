@@ -1,0 +1,82 @@
+# Moonlight 6.2.0, app/settings: streamingpreferences.cpp and streamingpreferences.h
+# In the registry of Windows, Qt writes a boolean as a text and a number as a DWORD.
+
+windows registry-string HKCU\Software\Moonlight Game Streaming Project\Moonlight
+  unlockbitrate: boolean: unlockbitrate
+  autoadjustbitrate: boolean: autoadjustbitrate
+  vsync: boolean: vsync
+  gameopts: boolean: gameopts
+  hostaudio: boolean: hostaudio
+  multicontroller: boolean: multicontroller
+  mdns: boolean: mdns
+  quitAppAfter: boolean: quitAppAfter
+  mouseacceleration: boolean: mouseacceleration
+  abstouchmode: boolean: abstouchmode
+  framepacing: boolean: framepacing
+  connwarnings: boolean: connwarnings
+  confwarnings: boolean: confwarnings
+  richpresence: boolean: richpresence
+  gamepadmouse: boolean: gamepadmouse
+  detectnetblocking: boolean: detectnetblocking
+  showperfoverlay: boolean: showperfoverlay
+  hdr: boolean: hdr
+  yuv444: boolean: yuv444
+  swapmousebuttons: boolean: swapmousebuttons
+  muteonfocusloss: boolean: muteonfocusloss
+  backgroundgamepad: boolean: backgroundgamepad
+  reversescroll: boolean: reversescroll
+  swapfacebuttons: boolean: swapfacebuttons
+  keepawake: boolean: keepawake
+
+linux ini .var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf
+  unlockbitrate: boolean: [General] unlockbitrate
+  autoadjustbitrate: boolean: [General] autoadjustbitrate
+  vsync: boolean: [General] vsync
+  gameopts: boolean: [General] gameopts
+  hostaudio: boolean: [General] hostaudio
+  multicontroller: boolean: [General] multicontroller
+  mdns: boolean: [General] mdns
+  quitAppAfter: boolean: [General] quitAppAfter
+  mouseacceleration: boolean: [General] mouseacceleration
+  abstouchmode: boolean: [General] abstouchmode
+  framepacing: boolean: [General] framepacing
+  connwarnings: boolean: [General] connwarnings
+  confwarnings: boolean: [General] confwarnings
+  richpresence: boolean: [General] richpresence
+  gamepadmouse: boolean: [General] gamepadmouse
+  detectnetblocking: boolean: [General] detectnetblocking
+  showperfoverlay: boolean: [General] showperfoverlay
+  hdr: boolean: [General] hdr
+  yuv444: boolean: [General] yuv444
+  swapmousebuttons: boolean: [General] swapmousebuttons
+  muteonfocusloss: boolean: [General] muteonfocusloss
+  backgroundgamepad: boolean: [General] backgroundgamepad
+  reversescroll: boolean: [General] reversescroll
+  swapfacebuttons: boolean: [General] swapfacebuttons
+  keepawake: boolean: [General] keepawake
+  width: integer 1..100000: [General] width
+  height: integer 1..100000: [General] height
+  fps: integer 1..10000: [General] fps
+  bitrate: integer 1..10000000: [General] bitrate
+  packetsize: integer 0..65535: [General] packetsize
+  audiocfg: integer 0..2: [General] audiocfg
+  videocfg: integer 0..4: [General] videocfg
+  videodec: integer 0..2: [General] videodec
+  windowmode: integer 0..2: [General] windowmode
+  uidisplaymode: integer 0..2: [General] uidisplaymode
+  language: integer 0..31: [General] language
+  capturesyskeys: integer 0..2: [General] capturesyskeys
+
+windows registry-dword HKCU\Software\Moonlight Game Streaming Project\Moonlight
+  width: integer 1..100000: width
+  height: integer 1..100000: height
+  fps: integer 1..10000: fps
+  bitrate: integer 1..10000000: bitrate
+  packetsize: integer 0..65535: packetsize
+  audiocfg: integer 0..2: audiocfg
+  videocfg: integer 0..4: videocfg
+  videodec: integer 0..2: videodec
+  windowmode: integer 0..2: windowmode
+  uidisplaymode: integer 0..2: uidisplaymode
+  language: integer 0..31: language
+  capturesyskeys: integer 0..2: capturesyskeys

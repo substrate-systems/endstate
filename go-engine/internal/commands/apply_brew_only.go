@@ -121,7 +121,9 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	}
 
 	// --- Phase 2: Apply ---
-	emitter.EmitPhase("apply")
+	if ended := flags.openApply(emitter); ended != nil {
+		return nil, ended
+	}
 	successCount, skippedCount, failedCount := 0, 0, 0
 
 	// Manual apps: present → success; otherwise skipped (manual_required).
@@ -141,7 +143,8 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	// Skipped Nix-ref apps stay skipped through apply.
 	skippedCount += skippedRealizer + len(unsupportedActions)
 
-	brewInstalled, brewSkipped, brewFailed := brew.apply()
+	history := newRunHistory(runID)
+	brewInstalled, brewSkipped, brewFailed := brew.apply(history)
 	successCount += brewInstalled
 	skippedCount += brewSkipped
 	failedCount += brewFailed
@@ -153,7 +156,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	// finish is the only end after the installs. It records only the lanes that ran, and no
 	// history at all when nothing was installed.
 	finish := func(err *envelope.Error) (interface{}, *envelope.Error) {
-		if writeErr := brew.writeGeneration(runID); writeErr != nil {
+		if writeErr := brew.writeGeneration(history); writeErr != nil {
 			err = provenanceWriteError(writeErr)
 		}
 		return &ApplyResult{

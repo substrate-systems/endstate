@@ -6,12 +6,20 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
 const DiagnosticInvalidPlatformMapping = "invalid_platform_mapping"
+
+// AcceptsSource reports whether this mapping is declared for the saved generation.
+// The planner still verifies the source snapshot and its payload before restoring.
+func (m PlatformMappingDef) AcceptsSource(platform, setID, generation, fingerprint string) bool {
+	return m.From.Platform == platform && m.From.ConfigSetID == setID && m.From.GenerationID == generation &&
+		slices.Contains(m.AcceptsSourceFingerprints, fingerprint)
+}
 
 func validatePlatformMappings(mod *Module, platform string, projected *Module, filePath string) error {
 	ids := map[string]bool{}

@@ -301,6 +301,19 @@ func TestMaterializeRejectsHostTargetLinkBeforeReadingOrPlanningMutation(t *test
 	assertTestFile(t, realTarget, `{"old":1}`)
 }
 
+// While a file is not there, nobody sees that this spelling names it, so the text decides.
+func TestMaterializeRejectsTheSpellingOfAStream(t *testing.T) {
+	stageRoot, hostRoot := t.TempDir(), t.TempDir()
+	writeTestFile(t, filepath.Join(stageRoot, "settings.json"), "{}")
+	plan := testPlan(filepath.Join(hostRoot, "folder::$INDEX_ALLOCATION"), modules.GenerationDef{ID: "g2", Restore: []modules.RestoreDef{{
+		Type: "copy", Source: "settings.json", Target: instancePath("settings.json"),
+	}}})
+	_, err := Materialize(context.Background(), Request{Stage: &migration.StageResult{Root: stageRoot, TargetGeneration: "g2"}, Plan: plan})
+	if CodeOf(err) != CodeUnsafePath || !strings.Contains(err.Error(), "stream") {
+		t.Errorf("%v, want it refused", err)
+	}
+}
+
 // /home is a link to /var/home on image-based Linux desktops. A restore target
 // under such a home is planned normally, while a link below the home directory
 // keeps being refused.

@@ -195,6 +195,7 @@ var setupFields = map[string]fieldClass{
 	"waitingApps[].mayBe.also[].version":                noFileOfSave,
 	"waitingApps[].mayBe.also[].by":                     noFileOfSave,
 	"computerId":                                        noFileOfSave,
+	"unreadSources[]":                                   noFileOfSave,
 }
 
 // A field that Manifest gets later needs a class.

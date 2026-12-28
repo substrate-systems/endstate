@@ -72,12 +72,19 @@ func TestShippedEditorsCarryPreferencesFromWindowsToLinux(t *testing.T) {
   "autosave": "on_focus_change",
   "buffer_font_size": 16.0, // Zed writes its font size with a fraction
   "relative_line_numbers": "enabled",
-  "theme": "local-only",
+  "theme": "Gruvbox Dark",
+  "base_keymap": "JetBrains",
+  "vim_mode": true,
+  "restore_on_startup": "last_workspace",
+  "hover_popover_delay": 500,
+  "ui_font_family": "local-only",
 }`
 	zedWant := map[string]string{
 		"tab_size": `2`, "hard_tabs": `false`, "show_wrap_guides": `false`, "soft_wrap": `"editor_width"`,
 		"format_on_save": `"modifications"`, "show_whitespaces": `"boundary"`, "autosave": `"on_focus_change"`,
 		"buffer_font_size": `16`, "relative_line_numbers": `"enabled"`,
+		"theme": `"Gruvbox Dark"`, "base_keymap": `"JetBrains"`, "vim_mode": `true`,
+		"restore_on_startup": `"last_workspace"`, "hover_popover_delay": `500`,
 	}
 
 	for _, editor := range []struct {

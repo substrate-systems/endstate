@@ -4,9 +4,14 @@
 package commands
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 )
 
 // seedCatalog builds a minimal source tree shaped like the repo: modules/apps
@@ -168,5 +173,50 @@ func TestInstallCatalog_RefusesALinkInsideTheTree(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dst, "modules", "apps", "previous", "module.jsonc")); err != nil {
 		t.Fatalf("working module lost on failed refresh: %v", err)
+	}
+}
+
+func TestRunBootstrap_RestoresCatalogueWhenSecondRenameFails(t *testing.T) {
+	src, root := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("XDG_DATA_HOME", root)
+	dir := filepath.Join(root, "endstate", "bin")
+	if runtime.GOOS == "windows" {
+		t.Setenv("LOCALAPPDATA", root)
+		dir = filepath.Join(root, "Endstate", "bin")
+		t.Setenv("PATH", dir)
+	}
+	seedCatalog(t, src, "next")
+	seedCatalog(t, dir, "previous")
+	seedCatalog(t, dir, "another")
+	failure := errors.New("cannot publish staged catalogue")
+	original := publishCatalogTree
+	t.Cleanup(func() { publishCatalogTree = original })
+	publishCatalogTree = func(_, target string) error {
+		if target != filepath.Join(dir, "modules") {
+			t.Fatalf("unexpected first publish: %s", target)
+		}
+		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("earlier catalogue was not moved aside: %v", err)
+		}
+		return failure
+	}
+	if _, err := RunBootstrap(BootstrapFlags{RepoRoot: src}); err == nil ||
+		err.Code != envelope.ErrInternalError || !strings.Contains(err.Message, failure.Error()) {
+		t.Fatalf("bootstrap error = %+v, want the rename failure", err)
+	}
+	for name, want := range map[string]string{
+		"modules/apps/previous/module.jsonc": `{"id":"apps.previous"}`,
+		"modules/apps/another/module.jsonc":  `{"id":"apps.another"}`,
+		"payload/apps/seed.txt":              "x",
+		"catalog/packages/seed.jsonc":        `{"schemaVersion":1}`,
+	} {
+		got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil || string(got) != want {
+			t.Errorf("earlier %s = %q, %v, want %q", name, got, err, want)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "modules", "apps", "next")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("new module should be absent, got %v", err)
 	}
 }

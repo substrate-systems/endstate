@@ -88,6 +88,12 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 	for _, failure := range evidence.Failures {
 		if failure.ModuleID != "" {
 			failedModules[failure.ModuleID] = struct{}{}
+			if failure.Driver == "flatpak" {
+				failures[failure.ModuleID] = configRestoreTargetFailure{
+					Cause:  failure.Detail,
+					Remedy: "Check that the supported Flatpak is installed and uses its default profile, then run the command again.",
+				}
+			}
 			if failure.NoNix {
 				failures[failure.ModuleID] = configRestoreTargetFailure{
 					Cause:  "Endstate cannot use Nix on this computer, so it cannot look for the application.",

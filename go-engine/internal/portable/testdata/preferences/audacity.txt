@@ -1,0 +1,14 @@
+# As shipped in Endstate 2.40.0
+
+windows ini AppData/Roaming/Audacity/Audacity4.ini
+linux ini .var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini
+  appearance.theme: choice light|dark|high_contrast_white|high_contrast_black: [ui] application\currentThemeCode
+  appearance.clipStyle: integer 0..1: [projectscene] clipStyle
+  autosave.enabled: boolean: [project] autoSaveEnabled
+  autosave.minutes: integer 1..100: [project] autoSaveInterval
+  view.verticalRulers: boolean: [projectscene] verticalRulersVisible
+  view.waveformRms: boolean: [projectscene] rmsInWaveformVisible
+  view.waveformClipping: boolean: [projectscene] clippingInWaveformVisible
+  playback.followPlayhead: boolean: [projectscene] updateDisplayWhilePlayingEnabled
+  playback.pinnedPlayhead: boolean: [projectscene] pinnedPlayHeadEnabled
+  playback.startOnRulerClick: boolean: [projectscene] playbackOnRulerClickEnabled

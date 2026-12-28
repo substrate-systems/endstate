@@ -21,11 +21,327 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\transmission\\settings.json" }
   ],
 
+  // Single preferences that a save can hold, by the names that Transmission 4 writes. The file itself
+  // stays out (see "secrets"). Transmission writes the whole file when it closes, so it must be closed.
+  // The program for Linux is matched by a pattern, because the kernel cuts its name to 15 letters.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "alt-speed-up": {
+      "type": "integer", "minimum": 0, "maximum": 10000000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "alt-speed-up" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "alt-speed-up" }
+      }
+    },
+    "alt-speed-down": {
+      "type": "integer", "minimum": 0, "maximum": 10000000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "alt-speed-down" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "alt-speed-down" }
+      }
+    },
+    "alt-speed-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "alt-speed-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "alt-speed-enabled" }
+      }
+    },
+    "alt-speed-time-begin": {
+      "type": "integer", "minimum": 0, "maximum": 1439,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "alt-speed-time-begin" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "alt-speed-time-begin" }
+      }
+    },
+    "alt-speed-time-end": {
+      "type": "integer", "minimum": 0, "maximum": 1439,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "alt-speed-time-end" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "alt-speed-time-end" }
+      }
+    },
+    "alt-speed-time-day": {
+      "type": "integer", "minimum": 0, "maximum": 127,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "alt-speed-time-day" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "alt-speed-time-day" }
+      }
+    },
+    "alt-speed-time-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "alt-speed-time-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "alt-speed-time-enabled" }
+      }
+    },
+    "speed-limit-up": {
+      "type": "integer", "minimum": 0, "maximum": 10000000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "speed-limit-up" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "speed-limit-up" }
+      }
+    },
+    "speed-limit-down": {
+      "type": "integer", "minimum": 0, "maximum": 10000000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "speed-limit-down" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "speed-limit-down" }
+      }
+    },
+    "speed-limit-up-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "speed-limit-up-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "speed-limit-up-enabled" }
+      }
+    },
+    "speed-limit-down-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "speed-limit-down-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "speed-limit-down-enabled" }
+      }
+    },
+    "download-queue-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "download-queue-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "download-queue-enabled" }
+      }
+    },
+    "download-queue-size": {
+      "type": "integer", "minimum": 0, "maximum": 10000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "download-queue-size" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "download-queue-size" }
+      }
+    },
+    "seed-queue-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "seed-queue-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "seed-queue-enabled" }
+      }
+    },
+    "seed-queue-size": {
+      "type": "integer", "minimum": 0, "maximum": 10000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "seed-queue-size" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "seed-queue-size" }
+      }
+    },
+    "queue-stalled-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "queue-stalled-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "queue-stalled-enabled" }
+      }
+    },
+    "queue-stalled-minutes": {
+      "type": "integer", "minimum": 0, "maximum": 100000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "queue-stalled-minutes" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "queue-stalled-minutes" }
+      }
+    },
+    "idle-seeding-limit": {
+      "type": "integer", "minimum": 0, "maximum": 100000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "idle-seeding-limit" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "idle-seeding-limit" }
+      }
+    },
+    "idle-seeding-limit-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "idle-seeding-limit-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "idle-seeding-limit-enabled" }
+      }
+    },
+    "encryption": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "encryption" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "encryption" }
+      }
+    },
+    "peer-limit-global": {
+      "type": "integer", "minimum": 1, "maximum": 10000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "peer-limit-global" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "peer-limit-global" }
+      }
+    },
+    "peer-limit-per-torrent": {
+      "type": "integer", "minimum": 1, "maximum": 10000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "peer-limit-per-torrent" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "peer-limit-per-torrent" }
+      }
+    },
+    "upload-slots-per-torrent": {
+      "type": "integer", "minimum": 1, "maximum": 10000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "upload-slots-per-torrent" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "upload-slots-per-torrent" }
+      }
+    },
+    "pex-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "pex-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "pex-enabled" }
+      }
+    },
+    "dht-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "dht-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "dht-enabled" }
+      }
+    },
+    "utp-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "utp-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "utp-enabled" }
+      }
+    },
+    "lpd-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "lpd-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "lpd-enabled" }
+      }
+    },
+    "port-forwarding-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "port-forwarding-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "port-forwarding-enabled" }
+      }
+    },
+    "rename-partial-files": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "rename-partial-files" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "rename-partial-files" }
+      }
+    },
+    "start-added-torrents": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "start-added-torrents" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "start-added-torrents" }
+      }
+    },
+    "trash-original-torrent-files": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "trash-original-torrent-files" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "trash-original-torrent-files" }
+      }
+    },
+    "compact-view": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "compact-view" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "compact-view" }
+      }
+    },
+    "show-filterbar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "show-filterbar" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "show-filterbar" }
+      }
+    },
+    "show-statusbar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "show-statusbar" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "show-statusbar" }
+      }
+    },
+    "show-toolbar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "show-toolbar" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "show-toolbar" }
+      }
+    },
+    "show-tracker-scrapes": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "show-tracker-scrapes" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "show-tracker-scrapes" }
+      }
+    },
+    "show-backup-trackers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "show-backup-trackers" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "show-backup-trackers" }
+      }
+    },
+    "show-options-window": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "show-options-window" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "show-options-window" }
+      }
+    },
+    "sort-reversed": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "sort-reversed" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "sort-reversed" }
+      }
+    },
+    "sort-mode": {
+      "type": "choice", "values": ["sort-by-activity", "sort-by-age", "sort-by-eta", "sort-by-id", "sort-by-name", "sort-by-progress", "sort-by-queue", "sort-by-ratio", "sort-by-size", "sort-by-state"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "sort-mode" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "sort-mode" }
+      }
+    },
+    "inhibit-desktop-hibernation": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "inhibit-desktop-hibernation" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "inhibit-desktop-hibernation" }
+      }
+    },
+    "torrent-added-notification-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "torrent-added-notification-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "torrent-added-notification-enabled" }
+      }
+    },
+    "torrent-complete-notification-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "torrent-complete-notification-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "torrent-complete-notification-enabled" }
+      }
+    },
+    "torrent-complete-sound-enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Local/transmission/settings.json", "key": "torrent-complete-sound-enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.transmissionbt.Transmission/config/transmission/settings.json", "key": "torrent-complete-sound-enabled" }
+      }
+    }
+  },
+
   "platforms": {
     "linux": {
       "class": "exact",
       "install": { "ref": "com.transmissionbt.Transmission", "driver": "flatpak" },
-      "equivalents": { "apt": ["transmission-gtk", "transmission-qt"], "dnf": ["transmission-gtk", "transmission-qt"], "pacman": ["transmission-gtk", "transmission-qt"], "zypper": ["transmission-gtk", "transmission-qt"] }
+      "equivalents": { "apt": ["transmission-gtk", "transmission-qt"], "dnf": ["transmission-gtk", "transmission-qt"], "pacman": ["transmission-gtk", "transmission-qt"], "zypper": ["transmission-gtk", "transmission-qt"] },
+      "matches": { "exe": ["transmission-gt*", "transmission-qt"] }
     }
   },
 
@@ -75,9 +391,9 @@
       "%LOCALAPPDATA%\\transmission\\settings.json",
       "%LOCALAPPDATA%\\transmission-daemon\\settings.json"
     ],
-    "warning": "settings.json can hold the password of the remote access (rpc-password), as a hash or in plain text, together with the options. It is not captured. Set the options and the password again after a rebuild.",
+    "warning": "settings.json can hold the password of the remote access (rpc-password), as a hash or in plain text, together with the options. It is not captured. A save holds only single preferences of it. Set the password and the other options again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Nothing is saved. Transmission keeps its options in settings.json, in %LOCALAPPDATA%\\transmission for the app and in %LOCALAPPDATA%\\transmission-daemon for the daemon. The file can hold the password of the remote access (rpc-password), so a save leaves it out. A save of an earlier version that has the files still brings them back. The torrents do not travel either. Set the options again on a new PC. Confidence: high - Qt config dir and settings.json layout confirmed by official Configuration-Files.md docs and qt/Prefs.cc source (JSON, not QSettings)."
+  "notes": "A save holds the listed single preferences and never the file itself. Transmission keeps its options in settings.json, in %LOCALAPPDATA%\\transmission for the app and in %LOCALAPPDATA%\\transmission-daemon for the daemon. The file can hold the password of the remote access (rpc-password), so a save leaves it out. A save of an earlier version that has the files still brings them back. The torrents do not travel either. The folders, the remote access, the port, the block list, the scripts, the seeding ratio and the places of the windows stay too: set them again on a new PC. Confidence: high - Qt config dir and settings.json layout confirmed by official Configuration-Files.md docs and qt/Prefs.cc source (JSON, not QSettings), and the preferences by the source of Transmission 4.1.5 (gtk/Prefs.cc, qt/Prefs.cc, libtransmission/api-compat.cc for the names that version 4 writes)."
 }

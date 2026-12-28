@@ -275,7 +275,7 @@ func validateJournalValidations(
 			if !settingscodec.Validates(validation.Codec) || validation.JSONPath != "" || validation.Section != "" || validation.Key != "" {
 				return fmt.Errorf("journal validation[%d] has no rejecting codec or has foreign fields", index)
 			}
-		case "file-exists", "json-parse", "ini-parse":
+		case "file-exists", "directory-exists", "json-parse", "ini-parse":
 			if validation.JSONPath != "" || validation.Section != "" || validation.Key != "" {
 				return fmt.Errorf("journal validation[%d] %q has foreign primitive fields", index, validation.Type)
 			}

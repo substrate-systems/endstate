@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
@@ -37,6 +38,9 @@ type ChocolateyDriver struct {
 	Folder      string // of Chocolatey, with its records; "" when it is not known
 	resolveErr  error
 	rights      administratorRights // nil for those of the system
+	together    []string            // what the next change takes with it, in one permission window
+	changed     map[string]changed  // the packages that such a change took with it, until their own call
+	refused     error               // the answer of the person or of the system. It counts for the whole run
 }
 
 // New returns a Chocolatey driver backed by the host command runner.
@@ -138,6 +142,9 @@ func rebootExit(exitCode int) bool {
 // Install installs the latest configured-source version. Presence is checked
 // first so an installed package is a deterministic no-op.
 func (c *ChocolateyDriver) Install(ref string) (*driver.InstallResult, error) {
+	if _, ok := c.changed[strings.ToLower(ref)]; ok { // there since the call before, which took it with it
+		return c.install("install", ref, "", false)
+	}
 	present, _, err := c.Detect(ref)
 	if err != nil {
 		return nil, err
@@ -153,15 +160,21 @@ func (c *ChocolateyDriver) Install(ref string) (*driver.InstallResult, error) {
 }
 
 func (c *ChocolateyDriver) install(action, ref, version string, allowDowngrade bool) (*driver.InstallResult, error) {
-	args := []string{action, ref, "--yes", "--no-progress", "--limit-output"}
+	if !OnePackage(ref) {
+		return nil, fmt.Errorf("%q is not the name of one package", ref)
+	}
+	var options []string
 	if version != "" {
-		args = append(args, "--version", version)
+		options = append(options, "--version", version)
 	}
 	if allowDowngrade {
-		args = append(args, "--allow-downgrade")
+		options = append(options, "--allow-downgrade")
+	}
+	if c.resolveErr == nil && !c.isAdministrator() {
+		return c.installAsAdministrator(action, ref, version, options)
 	}
 
-	result, err := c.run(args...)
+	result, err := c.run(append([]string{action, ref, "--yes", "--no-progress", "--limit-output"}, options...)...)
 	if err != nil {
 		return nil, err
 	}

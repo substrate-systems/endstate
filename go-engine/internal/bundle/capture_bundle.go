@@ -72,6 +72,7 @@ type CaptureBundleRequest struct {
 	// Share marks this bundle as produced for sharing rather than self-rebuild.
 	// It makes restore entries merge-preferring and blanks the machine name.
 	Share           bool
+	WithoutKept     map[string]bool
 	OmitMachineName bool
 	// Keep, when set, takes over the settings of an earlier save that this run does not read.
 	Keep *KeptSettings
@@ -97,6 +98,8 @@ type CaptureBundleDiagnostic struct {
 	Detail      string `json:"detail,omitempty"`
 	// Withheld marks an empty set whose every file its module keeps private.
 	Withheld bool `json:"-"`
+	// Unread marks settings that can be there although this run did not look: an older save can hold them.
+	Unread bool `json:"-"`
 }
 
 // CaptureBundleResult describes the artifact that was actually produced.
@@ -113,7 +116,8 @@ type CaptureBundleResult struct {
 	LegacyModules          []LegacyModuleCaptureResult
 	SensitiveExcluded      int
 	// Earlier is what KeptSettings.Save has and a capture of today does not take.
-	Earlier []EarlierSettings
+	Earlier  []EarlierSettings
+	KeptOnly map[string][]KeptOnlyCapture
 	// Saved says for each module that this run read what of it is in the new save.
 	Saved map[string]SavedSettings
 	// HomeNotHeld has the files for Home Manager that the new save names and does not hold.
@@ -363,10 +367,10 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	successfulGenerationModules := make([]*modules.Module, 0, len(plans))
 	successfulPlans := make([]ConfigSetCapturePlan, 0, len(plans))
 	diagnostics := append([]CaptureBundleDiagnostic(nil), request.PreplanningDiagnostics...)
-	var payloadValidationWarnings []string
+	var generationWarnings []string
 	sensitiveExcluded := 0
 	for _, plan := range plans {
-		capture, excluded, diagnostic, isolationErr := collectGenerationCapture(plan, stagingRoot, request.ValidationContext)
+		capture, excluded, diagnostic, isolationErr := collectGenerationCapture(plan, stagingRoot, request.ValidationContext, &generationWarnings, request.Share)
 		if isolationErr != nil {
 			return nil, isolationErr
 		}
@@ -380,7 +384,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 			return nil, validationErr
 		}
 		if warning != "" {
-			payloadValidationWarnings = append(payloadValidationWarnings, warning)
+			generationWarnings = append(generationWarnings, warning)
 		}
 		configCaptures = append(configCaptures, *capture)
 		successfulGenerationModules = append(successfulGenerationModules, plan.Module)
@@ -410,7 +414,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		// credential-shaped store is a bad trade.
 		captureModules, deniedModules = partitionShareDeniedModules(captureModules)
 	}
-	legacy, err := collectLegacyCaptureLanes(captureModules, stagingRoot, manifestVersion == 2, request.ValidationContext)
+	legacy, err := collectLegacyCaptureLanes(captureModules, stagingRoot, manifestVersion == 2, request.ValidationContext, request.omitsKeptOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -515,7 +519,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		captureIDs = append(captureIDs, capture.CaptureID)
 	}
 	captureWarnings := append([]string(nil), legacy.warnings...)
-	captureWarnings = append(captureWarnings, payloadValidationWarnings...)
+	captureWarnings = append(captureWarnings, generationWarnings...)
 	for _, denied := range deniedModules {
 		captureWarnings = append(captureWarnings,
 			"share mode omitted "+denied+": its configuration is account- or device-bound and is not portable to another person")
@@ -574,6 +578,8 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		request.OnStage(StagePackaging)
 	}
 	earlier, homeNotHeld := kept.report(homeOutside), homeFilesNotHeld(*baseManifest, stagingRoot)
+	keptOnly, keptOnlyChanges := keptOnlyInBundle(stagingRoot, legacy, request, kept)
+	earlier = append(earlier, keptOnlyChanges...)
 	kept.forgetFiles() // the archive needs memory for each file too
 	if err := writeCaptureZipAtomicallyUsing(stagingRoot, request.OutputPath, request.ValidationContext != nil, publishSave); err != nil {
 		if request.ValidationContext != nil {
@@ -595,12 +601,17 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		LegacyModules:          cloneLegacyModuleResults(legacy.modules),
 		SensitiveExcluded:      sensitiveExcluded,
 		Earlier:                earlier,
+		KeptOnly:               keptOnly,
 		Saved:                  saved,
 		HomeNotHeld:            homeNotHeld,
 	}, nil
 }
 
-func collectGenerationCapture(plan ConfigSetCapturePlan, stagingRoot string, context *validationmode.Context) (*manifest.ConfigCapture, int, *CaptureBundleDiagnostic, error) {
+func (request CaptureBundleRequest) omitsKeptOnly(id string) bool {
+	return request.Share || request.WithoutKept[id]
+}
+
+func collectGenerationCapture(plan ConfigSetCapturePlan, stagingRoot string, context *validationmode.Context, warnings *[]string, share bool) (*manifest.ConfigCapture, int, *CaptureBundleDiagnostic, error) {
 	diagnostic := capturePlanDiagnostic(plan)
 	collection, err := CollectConfigSetWithValidation(plan, stagingRoot, context)
 	if err != nil {
@@ -612,6 +623,15 @@ func collectGenerationCapture(plan ConfigSetCapturePlan, stagingRoot string, con
 		diagnostic.Code = captureBundleErrorCode(err)
 		diagnostic.Detail = err.Error()
 		return nil, 0, &diagnostic, nil
+	}
+	if len(collection.unportableNames) > 0 {
+		if share {
+			*warnings = append(*warnings, fmt.Sprintf("Some %s settings have names Endstate cannot carry.", plan.Module.DisplayName))
+		} else {
+			for _, name := range collection.unportableNames {
+				*warnings = append(*warnings, fmt.Sprintf("Endstate left %s settings %q behind because of the name.", plan.Module.DisplayName, withoutAccount(name)))
+			}
+		}
 	}
 	if collection.FilesCollected == 0 {
 		removeCapturePayload(stagingRoot, collection.PayloadRoot)
@@ -741,17 +761,18 @@ type legacyCaptureCollection struct {
 	capturedModules []*modules.Module
 	// capturedValues holds, per captured module ID, the named registry values
 	// read on this PC. Restore and verify entries bind to them.
-	capturedValues map[string][]CapturedRegistryValue
-	included       []string
-	skipped        []string
-	warnings       []string
-	modules        []LegacyModuleCaptureResult
+	capturedValues  map[string][]CapturedRegistryValue
+	included        []string
+	skipped         []string
+	warnings        []string
+	modules         []LegacyModuleCaptureResult
+	omittedKeptOnly map[string]map[int]bool
 	// stages are the modules whose restore entries the bundle carries.
 	stages []stagedLegacyRestores
 }
 
-func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string, mixedV2 bool, context *validationmode.Context) (*legacyCaptureCollection, error) {
-	legacy := &legacyCaptureCollection{capturedValues: map[string][]CapturedRegistryValue{}}
+func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string, mixedV2 bool, context *validationmode.Context, omitKeptOnly func(string) bool) (*legacyCaptureCollection, error) {
+	legacy := &legacyCaptureCollection{capturedValues: map[string][]CapturedRegistryValue{}, omittedKeptOnly: map[string]map[int]bool{}}
 	mods := append([]*modules.Module(nil), candidates...)
 	sort.SliceStable(mods, func(left, right int) bool {
 		if mods[left] == nil {
@@ -784,7 +805,17 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 			return nil, fmt.Errorf("capture bundle: create legacy staging for %s: %w", mod.ID, err)
 		}
 		var left []leftOut
-		fileCollected, secretsExcluded, fileErr := collectConfigFiles(mod, workRoot, context, &left)
+		var kept *keptOnlyCollector
+		if len(mod.KeptOnly) > 0 && mod.Config == nil {
+			kept = &keptOnlyCollector{
+				omit:  omitKeptOnly != nil && omitKeptOnly(mod.ID),
+				rules: mod.KeptOnly, sources: map[string][]int{}, aliases: map[string][]int{}, omitted: map[int]bool{},
+			}
+		}
+		fileCollected, secretsExcluded, fileErr := collectConfigFiles(mod, workRoot, context, &left, kept)
+		if kept != nil {
+			legacy.omittedKeptOnly[mod.ID] = kept.omitted
+		}
 		if fileErr != nil {
 			_ = os.RemoveAll(workRoot)
 			var isolation *CaptureIsolationError
@@ -1526,7 +1557,7 @@ func writeCaptureZipAtomicallyUsing(stagingRoot, outputPath string, validation b
 // could not.
 func unreadSettings(known []string, diagnostics []CaptureBundleDiagnostic, legacy []LegacyModuleCaptureResult) []string {
 	for _, diagnostic := range diagnostics {
-		if diagnostic.Status == CaptureBundleStatusFailed {
+		if diagnostic.Status == CaptureBundleStatusFailed || diagnostic.Unread {
 			known = append(known, diagnostic.ModuleID)
 		}
 	}

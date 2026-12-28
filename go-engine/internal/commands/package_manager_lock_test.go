@@ -85,6 +85,8 @@ func otherRun(kind string) {
 			_, _ = io.Copy(io.Discard, os.Stdin)
 		case "install-updates":
 			runWithAClosedOutput(os.Getenv(otherRunMarker), os.Getenv(otherRunInput))
+		case "whole apply", "whole rebuild", "whole restore", "whole rollback":
+			wholeRun(strings.TrimPrefix(kind, "whole "), os.Getenv(otherRunMarker), os.Getenv(otherRunInput))
 		case "apply":
 			_, _ = RunApply(ApplyFlags{Manifest: os.Getenv(otherRunInput), Events: "jsonl"})
 		case "rebuild":
@@ -396,7 +398,17 @@ func TestEveryCommandWaitsForAnotherRunAndThenHoldsThePackageManagers(t *testing
 			if uses == 0 {
 				t.Error("no package manager was used, so this proves nothing")
 			}
-			for _, name := range lines.rest() {
+			after := lines.rest()
+			if command.name == "restore" && len(after) > 0 && after[0] == "phase restore" {
+				after = after[1:] // it looks once whether somebody still reads the events
+			}
+			if command.name == "rollback" { // it does the same, and sends no other events
+				if !slices.Equal(after, []string{"phase restore"}) {
+					t.Errorf("events after the wait = %q", after)
+				}
+				after = nil
+			}
+			for _, name := range after {
 				if strings.HasPrefix(name, "waiting") || name == "phase "+command.phase {
 					t.Errorf("a second %q event", name)
 				}

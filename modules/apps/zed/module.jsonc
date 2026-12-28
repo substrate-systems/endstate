@@ -76,6 +76,10 @@
     "restorer": "warn-only"
   },
 
+  // The keys and the words are those of Zed 1.33.0 (assets/settings/default.json and
+  // crates/settings_content). Only options of the top level that mean the same on every system are
+  // here. A font can be missing on the other computer, and a theme of an extension too, so only the
+  // themes that Zed brings are here.
   "portableSettings": {
     "tab_size": {
       "type": "integer",
@@ -157,6 +161,790 @@
         "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "autosave" },
         "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "autosave" }
       }
+    },
+    "theme": {
+      "type": "choice", "values": ["One Dark", "One Light", "Ayu Dark", "Ayu Light", "Ayu Mirage", "Gruvbox Dark", "Gruvbox Dark Hard", "Gruvbox Dark Soft", "Gruvbox Light", "Gruvbox Light Hard", "Gruvbox Light Soft"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "theme" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "theme" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "theme" }
+      }
+    },
+    "base_keymap": {
+      "type": "choice", "values": ["Zed", "VSCode", "JetBrains", "SublimeText", "Atom", "TextMate", "Emacs", "Cursor", "None"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "base_keymap" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "base_keymap" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "base_keymap" }
+      }
+    },
+    "vim_mode": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "vim_mode" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "vim_mode" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "vim_mode" }
+      }
+    },
+    "helix_mode": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "helix_mode" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "helix_mode" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "helix_mode" }
+      }
+    },
+    "buffer_font_weight": {
+      "type": "integer", "minimum": 100, "maximum": 900,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "buffer_font_weight" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "buffer_font_weight" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "buffer_font_weight" }
+      }
+    },
+    "buffer_line_height": {
+      "type": "choice", "values": ["comfortable", "standard"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "buffer_line_height" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "buffer_line_height" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "buffer_line_height" }
+      }
+    },
+    "ui_font_size": {
+      "type": "integer", "minimum": 6, "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "ui_font_size" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "ui_font_size" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "ui_font_size" }
+      }
+    },
+    "ui_font_weight": {
+      "type": "integer", "minimum": 100, "maximum": 900,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "ui_font_weight" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "ui_font_weight" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "ui_font_weight" }
+      }
+    },
+    "agent_ui_font_size": {
+      "type": "integer", "minimum": 6, "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "agent_ui_font_size" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "agent_ui_font_size" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "agent_ui_font_size" }
+      }
+    },
+    "agent_buffer_font_size": {
+      "type": "integer", "minimum": 6, "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "agent_buffer_font_size" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "agent_buffer_font_size" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "agent_buffer_font_size" }
+      }
+    },
+    "git_commit_buffer_font_size": {
+      "type": "integer", "minimum": 6, "maximum": 100,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "git_commit_buffer_font_size" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "git_commit_buffer_font_size" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "git_commit_buffer_font_size" }
+      }
+    },
+    "bottom_dock_layout": {
+      "type": "choice", "values": ["contained", "full", "left_aligned", "right_aligned"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "bottom_dock_layout" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "bottom_dock_layout" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "bottom_dock_layout" }
+      }
+    },
+    "pane_split_direction_horizontal": {
+      "type": "choice", "values": ["up", "down"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "pane_split_direction_horizontal" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "pane_split_direction_horizontal" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "pane_split_direction_horizontal" }
+      }
+    },
+    "pane_split_direction_vertical": {
+      "type": "choice", "values": ["left", "right"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "pane_split_direction_vertical" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "pane_split_direction_vertical" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "pane_split_direction_vertical" }
+      }
+    },
+    "zoomed_padding": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "zoomed_padding" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "zoomed_padding" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "zoomed_padding" }
+      }
+    },
+    "reduce_motion": {
+      "type": "choice", "values": ["on", "off"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "reduce_motion" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "reduce_motion" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "reduce_motion" }
+      }
+    },
+    "accessible_mode": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "accessible_mode" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "accessible_mode" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "accessible_mode" }
+      }
+    },
+    "line_indicator_format": {
+      "type": "choice", "values": ["short", "long"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "line_indicator_format" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "line_indicator_format" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "line_indicator_format" }
+      }
+    },
+    "max_tabs": {
+      "type": "integer", "minimum": 1, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "max_tabs" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "max_tabs" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "max_tabs" }
+      }
+    },
+    "cursor_blink": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "cursor_blink" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "cursor_blink" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "cursor_blink" }
+      }
+    },
+    "cursor_shape": {
+      "type": "choice", "values": ["bar", "block", "underline", "hollow"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "cursor_shape" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "cursor_shape" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "cursor_shape" }
+      }
+    },
+    "hide_mouse": {
+      "type": "choice", "values": ["never", "on_typing", "on_typing_and_action"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "hide_mouse" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "hide_mouse" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "hide_mouse" }
+      }
+    },
+    "multi_cursor_modifier": {
+      "type": "choice", "values": ["alt", "cmd_or_ctrl", "cmd", "ctrl"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "multi_cursor_modifier" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "multi_cursor_modifier" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "multi_cursor_modifier" }
+      }
+    },
+    "current_line_highlight": {
+      "type": "choice", "values": ["none", "gutter", "line", "all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "current_line_highlight" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "current_line_highlight" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "current_line_highlight" }
+      }
+    },
+    "selection_highlight": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "selection_highlight" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "selection_highlight" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "selection_highlight" }
+      }
+    },
+    "rounded_selection": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "rounded_selection" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "rounded_selection" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "rounded_selection" }
+      }
+    },
+    "colorize_brackets": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "colorize_brackets" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "colorize_brackets" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "colorize_brackets" }
+      }
+    },
+    "minimum_contrast_for_highlights": {
+      "type": "integer", "minimum": 0, "maximum": 106,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "minimum_contrast_for_highlights" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "minimum_contrast_for_highlights" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "minimum_contrast_for_highlights" }
+      }
+    },
+    "scroll_beyond_last_line": {
+      "type": "choice", "values": ["off", "one_page", "vertical_scroll_margin"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "scroll_beyond_last_line" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "scroll_beyond_last_line" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "scroll_beyond_last_line" }
+      }
+    },
+    "vertical_scroll_margin": {
+      "type": "integer", "minimum": 0, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "vertical_scroll_margin" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "vertical_scroll_margin" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "vertical_scroll_margin" }
+      }
+    },
+    "horizontal_scroll_margin": {
+      "type": "integer", "minimum": 0, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "horizontal_scroll_margin" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "horizontal_scroll_margin" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "horizontal_scroll_margin" }
+      }
+    },
+    "autoscroll_on_clicks": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "autoscroll_on_clicks" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "autoscroll_on_clicks" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "autoscroll_on_clicks" }
+      }
+    },
+    "mouse_wheel_zoom": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "mouse_wheel_zoom" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "mouse_wheel_zoom" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "mouse_wheel_zoom" }
+      }
+    },
+    "restore_on_startup": {
+      "type": "choice", "values": ["last_session", "last_workspace", "empty_tab", "none", "launchpad"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "restore_on_startup" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "restore_on_startup" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "restore_on_startup" }
+      }
+    },
+    "on_new_window": {
+      "type": "choice", "values": ["empty_tab", "launchpad", "readme"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "on_new_window" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "on_new_window" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "on_new_window" }
+      }
+    },
+    "default_open_behavior": {
+      "type": "choice", "values": ["existing_window", "new_window"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "default_open_behavior" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "default_open_behavior" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "default_open_behavior" }
+      }
+    },
+    "cli_default_open_behavior": {
+      "type": "choice", "values": ["existing_window", "new_window"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "cli_default_open_behavior" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "cli_default_open_behavior" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "cli_default_open_behavior" }
+      }
+    },
+    "restore_on_file_reopen": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "restore_on_file_reopen" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "restore_on_file_reopen" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "restore_on_file_reopen" }
+      }
+    },
+    "reveal_if_open": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "reveal_if_open" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "reveal_if_open" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "reveal_if_open" }
+      }
+    },
+    "close_on_file_delete": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "close_on_file_delete" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "close_on_file_delete" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "close_on_file_delete" }
+      }
+    },
+    "close_panel_on_toggle": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "close_panel_on_toggle" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "close_panel_on_toggle" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "close_panel_on_toggle" }
+      }
+    },
+    "confirm_quit": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "confirm_quit" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "confirm_quit" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "confirm_quit" }
+      }
+    },
+    "use_system_path_prompts": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "use_system_path_prompts" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "use_system_path_prompts" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "use_system_path_prompts" }
+      }
+    },
+    "preferred_line_length": {
+      "type": "integer", "minimum": 1, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "preferred_line_length" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "preferred_line_length" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "preferred_line_length" }
+      }
+    },
+    "soft_wrap_indent": {
+      "type": "choice", "values": ["none", "same", "extra_one", "extra_two"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "soft_wrap_indent" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "soft_wrap_indent" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "soft_wrap_indent" }
+      }
+    },
+    "auto_indent": {
+      "type": "choice", "values": ["syntax_aware", "preserve_indent", "none"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "auto_indent" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "auto_indent" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "auto_indent" }
+      }
+    },
+    "auto_indent_on_paste": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "auto_indent_on_paste" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "auto_indent_on_paste" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "auto_indent_on_paste" }
+      }
+    },
+    "allow_rewrap": {
+      "type": "choice", "values": ["in_comments", "in_selections", "anywhere"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "allow_rewrap" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "allow_rewrap" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "allow_rewrap" }
+      }
+    },
+    "use_autoclose": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "use_autoclose" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "use_autoclose" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "use_autoclose" }
+      }
+    },
+    "use_auto_surround": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "use_auto_surround" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "use_auto_surround" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "use_auto_surround" }
+      }
+    },
+    "always_treat_brackets_as_autoclosed": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "always_treat_brackets_as_autoclosed" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "always_treat_brackets_as_autoclosed" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "always_treat_brackets_as_autoclosed" }
+      }
+    },
+    "use_on_type_format": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "use_on_type_format" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "use_on_type_format" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "use_on_type_format" }
+      }
+    },
+    "remove_trailing_whitespace_on_save": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "remove_trailing_whitespace_on_save" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "remove_trailing_whitespace_on_save" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "remove_trailing_whitespace_on_save" }
+      }
+    },
+    "ensure_final_newline_on_save": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "ensure_final_newline_on_save" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "ensure_final_newline_on_save" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "ensure_final_newline_on_save" }
+      }
+    },
+    "extend_comment_on_newline": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "extend_comment_on_newline" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "extend_comment_on_newline" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "extend_comment_on_newline" }
+      }
+    },
+    "extend_list_on_newline": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "extend_list_on_newline" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "extend_list_on_newline" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "extend_list_on_newline" }
+      }
+    },
+    "indent_list_on_tab": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "indent_list_on_tab" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "indent_list_on_tab" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "indent_list_on_tab" }
+      }
+    },
+    "linked_edits": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "linked_edits" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "linked_edits" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "linked_edits" }
+      }
+    },
+    "modeline_lines": {
+      "type": "integer", "minimum": 0, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "modeline_lines" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "modeline_lines" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "modeline_lines" }
+      }
+    },
+    "language_detection": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "language_detection" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "language_detection" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "language_detection" }
+      }
+    },
+    "hover_popover_enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "hover_popover_enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "hover_popover_enabled" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "hover_popover_enabled" }
+      }
+    },
+    "hover_popover_delay": {
+      "type": "integer", "minimum": 0, "maximum": 60000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "hover_popover_delay" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "hover_popover_delay" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "hover_popover_delay" }
+      }
+    },
+    "hover_popover_sticky": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "hover_popover_sticky" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "hover_popover_sticky" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "hover_popover_sticky" }
+      }
+    },
+    "hover_popover_hiding_delay": {
+      "type": "integer", "minimum": 0, "maximum": 60000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "hover_popover_hiding_delay" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "hover_popover_hiding_delay" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "hover_popover_hiding_delay" }
+      }
+    },
+    "show_completions_on_input": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "show_completions_on_input" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_completions_on_input" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_completions_on_input" }
+      }
+    },
+    "show_completion_documentation": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "show_completion_documentation" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_completion_documentation" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_completion_documentation" }
+      }
+    },
+    "completion_menu_scrollbar": {
+      "type": "choice", "values": ["auto", "system", "always", "never"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "completion_menu_scrollbar" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "completion_menu_scrollbar" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "completion_menu_scrollbar" }
+      }
+    },
+    "completion_detail_alignment": {
+      "type": "choice", "values": ["left", "right"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "completion_detail_alignment" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "completion_detail_alignment" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "completion_detail_alignment" }
+      }
+    },
+    "completion_menu_item_kind": {
+      "type": "choice", "values": ["off", "symbol"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "completion_menu_item_kind" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "completion_menu_item_kind" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "completion_menu_item_kind" }
+      }
+    },
+    "snippet_sort_order": {
+      "type": "choice", "values": ["top", "inline", "bottom", "none"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "snippet_sort_order" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "snippet_sort_order" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "snippet_sort_order" }
+      }
+    },
+    "auto_signature_help": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "auto_signature_help" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "auto_signature_help" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "auto_signature_help" }
+      }
+    },
+    "show_signature_help_after_edits": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "show_signature_help_after_edits" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_signature_help_after_edits" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_signature_help_after_edits" }
+      }
+    },
+    "inline_code_actions": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "inline_code_actions" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "inline_code_actions" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "inline_code_actions" }
+      }
+    },
+    "code_lens": {
+      "type": "choice", "values": ["off", "on", "menu"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "code_lens" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "code_lens" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "code_lens" }
+      }
+    },
+    "lsp_highlight_debounce": {
+      "type": "integer", "minimum": 0, "maximum": 60000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "lsp_highlight_debounce" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "lsp_highlight_debounce" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "lsp_highlight_debounce" }
+      }
+    },
+    "lsp_document_colors": {
+      "type": "choice", "values": ["none", "inlay", "border", "background"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "lsp_document_colors" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "lsp_document_colors" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "lsp_document_colors" }
+      }
+    },
+    "lsp_document_links": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "lsp_document_links" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "lsp_document_links" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "lsp_document_links" }
+      }
+    },
+    "go_to_definition_fallback": {
+      "type": "choice", "values": ["none", "find_all_references"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "go_to_definition_fallback" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "go_to_definition_fallback" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "go_to_definition_fallback" }
+      }
+    },
+    "go_to_definition_scroll_strategy": {
+      "type": "choice", "values": ["center", "minimum", "top", "preserve"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "go_to_definition_scroll_strategy" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "go_to_definition_scroll_strategy" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "go_to_definition_scroll_strategy" }
+      }
+    },
+    "lsp_results_location": {
+      "type": "choice", "values": ["multi_buffer", "picker"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "lsp_results_location" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "lsp_results_location" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "lsp_results_location" }
+      }
+    },
+    "diagnostics_max_severity": {
+      "type": "choice", "values": ["off", "error", "warning", "info", "hint", "all"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "diagnostics_max_severity" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "diagnostics_max_severity" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "diagnostics_max_severity" }
+      }
+    },
+    "enable_language_server": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "enable_language_server" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "enable_language_server" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "enable_language_server" }
+      }
+    },
+    "semantic_tokens": {
+      "type": "choice", "values": ["off", "combined", "full"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "semantic_tokens" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "semantic_tokens" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "semantic_tokens" }
+      }
+    },
+    "document_folding_ranges": {
+      "type": "choice", "values": ["off", "on"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "document_folding_ranges" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "document_folding_ranges" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "document_folding_ranges" }
+      }
+    },
+    "document_symbols": {
+      "type": "choice", "values": ["off", "on"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "document_symbols" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "document_symbols" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "document_symbols" }
+      }
+    },
+    "diff_view_style": {
+      "type": "choice", "values": ["unified", "split"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "diff_view_style" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "diff_view_style" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "diff_view_style" }
+      }
+    },
+    "minimum_split_diff_width": {
+      "type": "integer", "minimum": 0, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "minimum_split_diff_width" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "minimum_split_diff_width" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "minimum_split_diff_width" }
+      }
+    },
+    "word_diff_enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "word_diff_enabled" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "word_diff_enabled" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "word_diff_enabled" }
+      }
+    },
+    "expand_excerpt_lines": {
+      "type": "integer", "minimum": 0, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "expand_excerpt_lines" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "expand_excerpt_lines" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "expand_excerpt_lines" }
+      }
+    },
+    "excerpt_context_lines": {
+      "type": "integer", "minimum": 0, "maximum": 1000,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "excerpt_context_lines" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "excerpt_context_lines" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "excerpt_context_lines" }
+      }
+    },
+    "double_click_in_multibuffer": {
+      "type": "choice", "values": ["select", "open"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "double_click_in_multibuffer" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "double_click_in_multibuffer" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "double_click_in_multibuffer" }
+      }
+    },
+    "search_wrap": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "search_wrap" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "search_wrap" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "search_wrap" }
+      }
+    },
+    "use_smartcase_search": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "use_smartcase_search" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "use_smartcase_search" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "use_smartcase_search" }
+      }
+    },
+    "seed_search_query_from_cursor": {
+      "type": "choice", "values": ["always", "selection", "never"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "seed_search_query_from_cursor" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "seed_search_query_from_cursor" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "seed_search_query_from_cursor" }
+      }
+    },
+    "redact_private_values": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "redact_private_values" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "redact_private_values" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "redact_private_values" }
+      }
+    },
+    "disable_ai": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "disable_ai" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "disable_ai" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "disable_ai" }
+      }
+    },
+    "show_edit_predictions": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "show_edit_predictions" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "show_edit_predictions" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "show_edit_predictions" }
+      }
+    },
+    "suggest_extensions": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/Zed/settings.json", "key": "suggest_extensions" },
+        "linux": { "format": "jsonc", "file": ".var/app/dev.zed.Zed/config/zed/settings.json", "key": "suggest_extensions" },
+        "darwin": { "format": "jsonc", "file": ".config/zed/settings.json", "key": "suggest_extensions" }
+      }
     }
   },
 
@@ -191,5 +979,5 @@
     }
   },
 
-  "notes": "Captures the key bindings (keymap.json), the custom themes and the snippets of Zed from %APPDATA%\\Zed. settings.json and tasks.json can hold API keys and tokens, so they are not captured: set the options, the MCP servers and the tasks again on a new PC. A login that you type into a key binding, for example a text for the terminal, is saved as it is. Named editor preferences still move between systems on their own. User data under %LOCALAPPDATA%\\Zed (databases, extensions, logs) is not captured. A save from Windows brings all three to Linux, to ~/.var/app/dev.zed.Zed/config/zed (https://github.com/zed-industries/zed/blob/51241d4560/crates/paths/src/paths.rs#L122-L134, https://github.com/zed-industries/zed/blob/51241d4560/docs/src/snippets.md#L10). A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places."
+  "notes": "Captures the key bindings (keymap.json), the custom themes and the snippets of Zed from %APPDATA%\\Zed. settings.json and tasks.json can hold API keys and tokens, so they are not captured: set the options, the MCP servers and the tasks again on a new PC. A login that you type into a key binding, for example a text for the terminal, is saved as it is. Named editor preferences still move between systems on their own, with the chosen theme when Zed itself brings it. A pair of themes for light and dark, a theme of an extension or of your own folder themes, the fonts and the options in groups, such as terminal, stay: choose them again. User data under %LOCALAPPDATA%\\Zed (databases, extensions, logs) is not captured. A save from Windows brings all three to Linux, to ~/.var/app/dev.zed.Zed/config/zed (https://github.com/zed-industries/zed/blob/51241d4560/crates/paths/src/paths.rs#L122-L134, https://github.com/zed-industries/zed/blob/51241d4560/docs/src/snippets.md#L10). A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places."
 }

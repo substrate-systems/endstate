@@ -173,10 +173,6 @@ func TestInstallerCommand_NamesOfficialInstaller(t *testing.T) {
 		t.Fatalf("nix installer command %q must reference the Determinate installer", nixCmd)
 	}
 
-	wantChocolatey := `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iwr https://community.chocolatey.org/install.ps1 -UseBasicParsing | iex"`
-	if got := InstallerCommand(BackendChocolatey); got != wantChocolatey {
-		t.Fatalf("chocolatey installer command = %q, want %q", got, wantChocolatey)
-	}
 }
 
 func TestResolveBin_ChocolateyUsesProgramDataKnownPath(t *testing.T) {

@@ -95,9 +95,10 @@ type UpdatedApp struct {
 
 // RunSave says what a run did with the save of this computer.
 type RunSave struct {
-	Status string `json:"status"`
-	ID     string `json:"id,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	Status     string   `json:"status"`
+	ID         string   `json:"id,omitempty"`
+	Reason     string   `json:"reason,omitempty"`
+	Likenesses []string `json:"likenesses,omitempty"`
 }
 
 const updateToDo = "to_update"

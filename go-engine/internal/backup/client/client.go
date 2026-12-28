@@ -367,7 +367,8 @@ func parseAPIError(resp *http.Response, body []byte) *APIError {
 			// that warrant overriding the status-derived envelope code:
 			//   - STORAGE_QUOTA_EXCEEDED → mapped to a typed engine
 			//     constant (engine has a native semantic).
-			//   - CLAIM_TOKEN_INVALID / EXPIRED / CONSUMED, KDF_TOO_WEAK
+			//   - CLAIM_TOKEN_INVALID / EXPIRED / CONSUMED, KDF_TOO_WEAK,
+			//     EMAIL_TAKEN
 			//     → passed through verbatim. The engine does not own the
 			//     claim-flow error namespace; the GUI's friendly-error
 			//     map switches on the wire-string code. `envelope.ErrorCode`
@@ -376,7 +377,7 @@ func parseAPIError(resp *http.Response, body []byte) *APIError {
 			case "STORAGE_QUOTA_EXCEEDED":
 				ae.Code = envelope.ErrStorageQuotaExceeded
 			case "CLAIM_TOKEN_INVALID", "CLAIM_TOKEN_EXPIRED",
-				"CLAIM_TOKEN_CONSUMED", "KDF_TOO_WEAK":
+				"CLAIM_TOKEN_CONSUMED", "KDF_TOO_WEAK", "EMAIL_TAKEN":
 				ae.Code = envelope.ErrorCode(up)
 			}
 		}

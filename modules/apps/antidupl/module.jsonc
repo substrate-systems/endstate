@@ -1,0 +1,50 @@
+{
+  // Config Module: AntiDupl.NET
+  // Provides verify/restore/capture configuration for AntiDupl.NET (finds similar pictures)
+  // The settings live in %LOCALAPPDATA%\AntiDupl.NET\user
+
+  "id": "apps.antidupl",
+  "displayName": "AntiDupl.NET",
+  "sensitivity": "low",
+
+  "matches": {
+    // Winget has no package of it. The program has no installer, so its settings are the only sign of it
+    "winget": [],
+    "chocolatey": ["antidupl"],
+    "exe": ["AntiDupl.NET.WinForms.exe"],
+    "pathExists": [
+      "%LOCALAPPDATA%\\AntiDupl.NET\\user"
+    ]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\AntiDupl.NET\\user" }
+  ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      "install": { "ref": "antidupl", "driver": "chocolatey" }
+    }
+  },
+
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/antidupl/profiles",
+      "target": "%LOCALAPPDATA%\\AntiDupl.NET\\user\\profiles",
+      "backup": true,
+      "optional": true
+    }
+  ],
+
+  "capture": {
+    "files": [
+      // The profiles only. The folder beside them holds the results, the mistakes and the cache of the pictures
+      { "source": "%LOCALAPPDATA%\\AntiDupl.NET\\user\\profiles", "dest": "apps/antidupl/profiles", "optional": true, "includeGlobs": ["*.xml"] }
+    ]
+  },
+
+  "notes": "Captures the profiles of AntiDupl.NET from %LOCALAPPDATA%\\AntiDupl.NET\\user\\profiles: how it compares pictures, and the folders that it searches, ignores or prefers for deletion. The folders are full paths. AntiDupl.NET passes over a folder that a new PC does not have, so check them before the first search. The options of the program (options.xml: language, window, shortcuts, external viewer) are not captured, because the file holds the full path of the profile, with the name of the account. On a PC with another account name, AntiDupl.NET would then never save a change to the profile, and give no message. Set these options again. The results, the list of mistakes, the statistics and the cache of the pictures stay behind too. Confidence: high - source of AntiDupl.NET 2.3.13."
+}

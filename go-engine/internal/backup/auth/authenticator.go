@@ -63,6 +63,13 @@ func (a *Authenticator) WithRefreshLockDir(dir string) *Authenticator {
 	return a
 }
 
+// refreshWait is the longest wait of a sign-in or sign-out for a refresh.
+const refreshWait = 20 * time.Second
+
+// lockWait is the longest wait of a refresh for the lock. It is longer than another
+// refresh can take, and it ends when a question of the keychain waits for an answer.
+const lockWait = 2 * time.Minute
+
 // refreshLockPath returns the absolute path to the cross-process refresh
 // lock file. Falls back to a process-scoped temp path if construction
 // fails (which degrades to per-process serialization — strictly worse
@@ -180,7 +187,7 @@ func (a *Authenticator) CompleteLogin(ctx context.Context, email string, serverP
 	}, &resp); cerr != nil {
 		return nil, cerr
 	}
-	if perr := a.acceptIssuedTokens(ctx, resp.UserID, strings.ToLower(email), resp.AccessToken, resp.RefreshToken, resp.SubscriptionStatus); perr != nil {
+	if perr := a.acceptSignIn(ctx, resp.UserID, strings.ToLower(email), resp.AccessToken, resp.RefreshToken, resp.SubscriptionStatus); perr != nil {
 		// Persisting to the keychain failed — the session is still good
 		// in-process but won't survive a restart. Surface as INTERNAL_ERROR
 		// because we shouldn't pretend everything is fine.
@@ -220,7 +227,9 @@ func (a *Authenticator) refreshAccessToken(ctx context.Context) (string, error) 
 	// 50ms poll is generous enough not to thrash; the wait is bounded by
 	// ctx so cancellation propagates.
 	lock := flock.New(a.refreshLockPath())
-	locked, lerr := lock.TryLockContext(ctx, 50*time.Millisecond)
+	lockCtx, stopWaiting := context.WithTimeout(ctx, lockWait)
+	defer stopWaiting()
+	locked, lerr := lock.TryLockContext(lockCtx, 50*time.Millisecond)
 	if lerr != nil {
 		return "", fmt.Errorf("auth: refresh: acquire lock %q: %w", a.refreshLockPath(), lerr)
 	}
@@ -249,6 +258,11 @@ func (a *Authenticator) refreshAccessToken(ctx context.Context) (string, error) 
 	if uid := beforeLock.UserID; uid != "" {
 		if err := a.session.Hydrate(uid); err != nil && !errors.Is(err, keychain.ErrNotFound) {
 			return "", fmt.Errorf("auth: refresh: hydrate before rotation: %w", err)
+		}
+		// While this process waited, or since it started, the person signed out or
+		// another one signed in. New tokens would undo that.
+		if a.session.Left(uid) {
+			return "", errors.New("auth: refresh: this person is no longer signed in on this computer")
 		}
 	}
 	snap := a.session.Snapshot()
@@ -295,7 +309,7 @@ func (a *Authenticator) refreshAccessToken(ctx context.Context) (string, error) 
 	if resp.RefreshToken == "" {
 		return "", errors.New("auth: refresh: substrate response missing refreshToken (sliding-window rotation requires a new RT; keychain RT is now stale)")
 	}
-	if perr := a.acceptIssuedTokens(ctx, snap.UserID, snap.Email, resp.AccessToken, resp.RefreshToken, snap.SubscriptionStatus); perr != nil {
+	if perr := a.acceptIssuedTokens(ctx, snap.UserID, snap.Email, resp.AccessToken, resp.RefreshToken, snap.SubscriptionStatus, snap.RefreshToken); perr != nil {
 		return "", fmt.Errorf("auth: refresh: persist refresh token: %w", perr)
 	}
 	return resp.AccessToken, nil
@@ -319,9 +333,72 @@ func (a *Authenticator) Logout(ctx context.Context) *envelope.Error {
 			}, nil)
 		}
 	}
-	if err := a.session.Forget(); err != nil {
+	if err := a.SignOutHere(ctx); err != nil {
 		return envelope.NewError(envelope.ErrInternalError,
 			"logout: clear local session: "+err.Error())
+	}
+	return nil
+}
+
+// SignOutHere clears the session of this computer. A refresh of another process
+// ends first, so that it does not write the person's tokens back afterwards. Who
+// leaves is settled before the wait: somebody else can sign in during it.
+func (a *Authenticator) SignOutHere(ctx context.Context) error {
+	uid, err := a.session.Person()
+	if err != nil {
+		return err
+	}
+	defer a.afterRefresh(ctx)()
+	return a.session.Forget(uid)
+}
+
+// afterRefresh waits for a refresh of another process and keeps the next one
+// waiting until the returned function is called. A lock that stays taken keeps
+// nobody from signing in or out.
+func (a *Authenticator) afterRefresh(ctx context.Context) (done func()) {
+	ctx, cancel := context.WithTimeout(ctx, refreshWait)
+	defer cancel()
+	lock := flock.New(a.refreshLockPath())
+	if locked, err := lock.TryLockContext(ctx, 50*time.Millisecond); err != nil || !locked {
+		return func() {}
+	}
+	return func() { _ = lock.Unlock() }
+}
+
+// acceptSignIn is acceptIssuedTokens for a person who signs in.
+func (a *Authenticator) acceptSignIn(ctx context.Context, userID, email, access, refresh, subscription string) error {
+	// The keys of the server are kept after this, so nobody waits for the network
+	// behind the lock. A failure comes back below.
+	_, _ = a.oidc.JWKS(ctx)
+	defer a.afterRefresh(ctx)()
+	return a.acceptIssuedTokens(ctx, userID, email, access, refresh, subscription, "")
+}
+
+// StoreKeys keeps the data key and its wrapped form for a person who just signed
+// in. Another process can have signed them out in between, and keys that nothing
+// points to would stay in the keychain.
+func (a *Authenticator) StoreKeys(ctx context.Context, userID string, dek []byte, wrappedDEK string) error {
+	defer a.afterRefresh(ctx)()
+	if a.session.Left(userID) {
+		return errors.New("another command signed this person out in the meantime")
+	}
+	if err := a.session.StoreDEK(dek); err != nil {
+		return err
+	}
+	return a.session.StoreWrappedDEK(wrappedDEK)
+}
+
+// Reach asks the server for its addresses and the keychain for an answer. A command
+// that writes something for a new account calls it first, so that nothing is left
+// behind without a network, and no account is made that this computer cannot keep.
+func (a *Authenticator) Reach(ctx context.Context) *envelope.Error {
+	if err := a.session.LastHydrateError(); err != nil {
+		return envelope.NewError(envelope.ErrInternalError,
+			"the password store of this computer does not answer, so no account was made: "+err.Error()).
+			WithRemediation("Unlock or set up the password store of this computer, then try again.")
+	}
+	if _, err := a.oidc.Discovery(ctx); err != nil {
+		return mapDiscoveryError(err)
 	}
 	return nil
 }
@@ -358,7 +435,7 @@ func (a *Authenticator) Signup(ctx context.Context, body SignupBody) (*CompleteL
 	}, &resp); cerr != nil {
 		return nil, cerr
 	}
-	if perr := a.acceptIssuedTokens(ctx, resp.UserID, body.Email, resp.AccessToken, resp.RefreshToken, resp.SubscriptionStatus); perr != nil {
+	if perr := a.acceptSignIn(ctx, resp.UserID, body.Email, resp.AccessToken, resp.RefreshToken, resp.SubscriptionStatus); perr != nil {
 		return &resp, envelope.NewError(envelope.ErrInternalError,
 			"signup succeeded but refresh token could not be saved to the OS keychain: "+perr.Error()).
 			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
@@ -422,7 +499,7 @@ func (a *Authenticator) Claim(ctx context.Context, claimToken string, body Claim
 	}, &resp); cerr != nil {
 		return nil, cerr
 	}
-	if perr := a.acceptIssuedTokens(ctx, resp.UserID, strings.ToLower(resp.Email), resp.AccessToken, resp.RefreshToken, resp.SubscriptionStatus); perr != nil {
+	if perr := a.acceptSignIn(ctx, resp.UserID, strings.ToLower(resp.Email), resp.AccessToken, resp.RefreshToken, resp.SubscriptionStatus); perr != nil {
 		return &resp, envelope.NewError(envelope.ErrInternalError,
 			"claim succeeded but refresh token could not be saved to the OS keychain: "+perr.Error()).
 			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
@@ -511,7 +588,7 @@ func (a *Authenticator) RecoverFinalize(ctx context.Context, recoveryToken, emai
 	}, &resp); cerr != nil {
 		return nil, cerr
 	}
-	if perr := a.acceptIssuedTokens(ctx, resp.UserID, strings.ToLower(email), resp.AccessToken, resp.RefreshToken, resp.SubscriptionStatus); perr != nil {
+	if perr := a.acceptSignIn(ctx, resp.UserID, strings.ToLower(email), resp.AccessToken, resp.RefreshToken, resp.SubscriptionStatus); perr != nil {
 		return &resp, envelope.NewError(envelope.ErrInternalError,
 			"recovery finalize succeeded but refresh token could not be saved to the OS keychain: "+perr.Error()).
 			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
@@ -664,7 +741,7 @@ func base64Encode(b []byte) string {
 // never be bound to this session. Verify performs one JWKS refetch on a key
 // miss, covering normal signing-key rotation without accepting an unverified
 // token.
-func (a *Authenticator) acceptIssuedTokens(ctx context.Context, userID, email, access, refresh, subscription string) error {
+func (a *Authenticator) acceptIssuedTokens(ctx context.Context, userID, email, access, refresh, subscription, renews string) error {
 	if userID == "" || access == "" || refresh == "" {
 		return errors.New("auth: token response missing userId, accessToken, or refreshToken")
 	}
@@ -688,12 +765,17 @@ func (a *Authenticator) acceptIssuedTokens(ctx context.Context, userID, email, a
 	if claims.ExpiresAt != nil {
 		expiry = claims.ExpiresAt.Time
 	}
+	// A refresh can take longer than a sign-out or a sign-in waits for it. Both win.
+	if renews != "" && a.session.Replaced(userID, renews) {
+		return errors.New("auth: this person signed out or signed in again during the refresh")
+	}
+	if renews != "" {
+		a.session.SetTokens(userID, email, access, refresh, subscription, expiry)
+		return a.session.PersistTokens()
+	}
 	// Without this the keys of the person before would stay with nothing that points
 	// to them. A failure does not keep this person out of their own account.
 	_ = a.session.ForgetAnother(userID)
 	a.session.SetTokens(userID, email, access, refresh, subscription, expiry)
-	if err := a.session.Persist(); err != nil {
-		return err
-	}
-	return nil
+	return a.session.Persist()
 }

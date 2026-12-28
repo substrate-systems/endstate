@@ -175,7 +175,7 @@ func TestResolvedExecutableMissingDoesNotInvokeCommand(t *testing.T) {
 
 func TestInstallLatest(t *testing.T) {
 	var calls [][]string
-	d := &ChocolateyDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: scriptedCommand(map[string]scriptedResponse{
 		"--version":                           {stdout: "2.4.1\n"},
 		"list ripgrep --exact --limit-output": {stdout: ""},
 		"install ripgrep --yes --no-progress --limit-output": {stdout: "installed\n"},
@@ -196,7 +196,7 @@ func TestInstallLatest(t *testing.T) {
 
 func TestInstallAlreadyPresentSkipsInstall(t *testing.T) {
 	var calls [][]string
-	d := &ChocolateyDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: scriptedCommand(map[string]scriptedResponse{
 		"--version":                       {stdout: "2.4.1\n"},
 		"list git --exact --limit-output": {stdout: "git|2.46.0\n"},
 	}, &calls)}
@@ -216,7 +216,7 @@ func TestInstallAlreadyPresentSkipsInstall(t *testing.T) {
 }
 
 func TestInstallFailureIsItemFailure(t *testing.T) {
-	d := &ChocolateyDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: scriptedCommand(map[string]scriptedResponse{
 		"--version":                           {stdout: "2.4.1\n"},
 		"list missing --exact --limit-output": {stdout: ""},
 		"install missing --yes --no-progress --limit-output": {exitCode: 1, stderr: "package not found"},
@@ -232,7 +232,7 @@ func TestInstallFailureIsItemFailure(t *testing.T) {
 }
 
 func TestInstallMissingBinaryIsInfrastructureError(t *testing.T) {
-	d := &ChocolateyDriver{ExecCommand: func(string, ...string) *exec.Cmd {
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: func(string, ...string) *exec.Cmd {
 		return exec.Command("endstate-no-such-choco-binary-xyz")
 	}}
 
@@ -244,7 +244,7 @@ func TestInstallMissingBinaryIsInfrastructureError(t *testing.T) {
 
 func TestDetectBatchReturnsVersionsAndMisses(t *testing.T) {
 	var calls [][]string
-	d := &ChocolateyDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
+	d := &ChocolateyDriver{rights: &fakeRights{administrator: true}, ExecCommand: scriptedCommand(map[string]scriptedResponse{
 		"--version":           {stdout: "2.4.1\n"},
 		"list --limit-output": {stdout: "ripgrep|14.1.0\nGit|2.46.0\n"},
 	}, &calls)}

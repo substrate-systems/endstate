@@ -3,7 +3,7 @@
 
 //go:build windows
 
-package configrestore
+package safepath
 
 import (
 	"fmt"
@@ -12,11 +12,14 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func syncDurableFile(path string) error {
+// SyncFile brings the content of a file to the disk.
+func SyncFile(path string) error {
 	return syncWindowsPath(path, false)
 }
 
-func syncDurableDirectory(path string) error {
+// SyncDirectory brings the names in a folder to the disk. Before that a power cut can take back a
+// rename, also when the disk has the content of the file.
+func SyncDirectory(path string) error {
 	return syncWindowsPath(path, true)
 }
 

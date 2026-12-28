@@ -113,6 +113,19 @@ func observeFilesystemAction(ctx context.Context, action Action) (prior, desired
 			err = fmt.Errorf("copy source kind differs from materialized action")
 			return
 		}
+		// The target can change after materialization. Check the same rule
+		// against the state that would become the transaction's prior state.
+		for _, path := range action.transferredPaths {
+			incoming, transferred := source.Entries[path]
+			if !transferred {
+				err = fmt.Errorf("mapped copy source changed after materialization")
+				return
+			}
+			if previous, present := prior.Entries[path]; present && previous.Kind != incoming.Kind {
+				err = fmt.Errorf("a mapped copy cannot change the type of an existing target")
+				return
+			}
+		}
 		sourceDigest = source.Digest
 		desired, checked, err = desiredCopyState(prior, source, action.Exclude)
 	case ActionWriteFile:

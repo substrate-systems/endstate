@@ -102,6 +102,15 @@
     "apps.anki": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Anki2\\addons21","last":"2.36.0"}
     ],
+    "apps.antidupl": [
+      {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\AntiDupl.NET\\user\\profiles"}
+    ],
+    "apps.antigravity-ide": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Antigravity IDE\\User\\keybindings.json"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Antigravity IDE\\User\\settings.json"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Antigravity IDE\\User\\snippets"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Antigravity IDE\\User\\tasks.json"}
+    ],
     "apps.anydesk": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\AnyDesk\\user.conf","last":"2.38.1"}
     ],
@@ -255,9 +264,14 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Maxon\\Maxon Cinema 4D*\\prefs","last":"2.38.1"}
     ],
     "apps.claude-code": [
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\agents"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\CLAUDE.md"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\commands"},
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\settings.json","last":"2.36.0"}
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\keybindings.json"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\output-styles"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\rules"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\settings.json","last":"2.36.0"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\skills"}
     ],
     "apps.claude-desktop": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Claude\\claude_desktop_config.json","last":"2.36.0"},
@@ -502,6 +516,11 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\.emacs.d\\themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\.emacs.d\\user-lisp"}
     ],
+    "apps.equalizer-apo": [
+      {"on":["windows"],"type":"copy","target":"%ProgramFiles%\\EqualizerAPO\\config"},
+      {"on":["windows"],"type":"registry-set","key":"HKCU\\Software\\EqualizerAPO\\Configuration Editor","valueName":"instantMode"},
+      {"on":["windows"],"type":"registry-set","key":"HKCU\\Software\\EqualizerAPO\\Configuration Editor","valueName":"language"}
+    ],
     "apps.espanso": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\espanso\\config"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\espanso\\match"}
@@ -637,6 +656,9 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Gajim\\shortcuts.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Gajim\\theme"}
     ],
+    "apps.ghidra": [
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\ghidra_scripts"}
+    ],
     "apps.ghostty": [
       {"on":["windows","linux","darwin"],"type":"copy","target":"~/.config/ghostty/config"},
       {"on":["windows","linux","darwin"],"type":"copy","target":"~/.config/ghostty/config.ghostty"},
@@ -701,6 +723,15 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\GoodSync\\groups.tic"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\GoodSync\\jobs.tic","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\GoodSync\\prog-options-local.tix","last":"2.38.1"}
+    ],
+    "apps.google-antigravity": [
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\AGENTS.md"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\agents"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\AGENTS.md"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\GEMINI.md"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\rules"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\skills"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\GEMINI.md"}
     ],
     "apps.gpg4win": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\gnupg\\common.conf"},

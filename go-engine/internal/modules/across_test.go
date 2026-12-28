@@ -151,6 +151,32 @@ func TestAcrossNeedsAProcessNameWhereTheAppHasToBeClosed(t *testing.T) {
 	}
 }
 
+// A file and its preferences are at the same place only when both follow XDG_CONFIG_HOME, or
+// none of them does.
+func TestAFileAndItsPreferencesNameTheSamePlace(t *testing.T) {
+	for _, c := range []struct {
+		place, file string
+		same        bool
+	}{
+		{"${xdg.config}/sample/options.json", ".config/sample/options.json", true},
+		{"${xdg.config}/sample", ".config/sample/options.json", true},
+		{"~/.config/sample/options.json", "~/.config/sample/options.json", true},
+		{"~/.config/sample/options.json", ".config/sample/options.json", false},
+		{"${xdg.config}/sample/options.json", "~/.config/sample/options.json", false},
+		{"~/.sample/options.json", ".sample/options.json", true},
+	} {
+		source := `%APPDATA%\Sample\options.json`
+		if !strings.HasSuffix(c.place, ".json") {
+			source = `%APPDATA%\Sample`
+		}
+		m := &Module{PortableSettings: map[string]PortableSettingDef{"theme": {Targets: map[string]SettingTarget{
+			PlatformWindows: {File: "AppData/Roaming/Sample/options.json"}, PlatformLinux: {File: c.file}}}}}
+		if elsewhere := m.preferenceElsewhere(source, c.place); (elsewhere == "") != c.same {
+			t.Errorf("%s and %s: elsewhere %q, want the same place %v", c.place, c.file, elsewhere, c.same)
+		}
+	}
+}
+
 // literalPlaces are the modules whose place on Linux does not follow XDG_CONFIG_HOME or
 // XDG_DATA_HOME, each with the reason.
 var literalPlaces = map[string]string{
@@ -167,6 +193,13 @@ func TestOnlyNamedModulesIgnoreTheFoldersOfXDG(t *testing.T) {
 	}
 	used := map[string]bool{}
 	for id, m := range catalog {
+		for setting, def := range m.PortableSettings {
+			file := def.Targets[PlatformLinux].File
+			_, fixed := def.Targets[PlatformLinux].FixedBelowHome()
+			if follows := strings.HasPrefix(file, ".config/"); follows && literalPlaces[id] != "" || fixed && literalPlaces[id] == "" {
+				t.Errorf("%s: the preference %s is in %s, and the list says %q", id, setting, file, literalPlaces[id])
+			}
+		}
 		for _, crossing := range m.Crossings(PlatformLinux) {
 			if strings.HasPrefix(crossing.Place, "~/.config/") || strings.HasPrefix(crossing.Place, "~/.local/share/") {
 				if used[id] = true; literalPlaces[id] == "" {

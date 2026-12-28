@@ -150,6 +150,12 @@ The engine SHALL choose the place of a whole file with the rule that chooses the
 - **WHEN** `XDG_CONFIG_HOME` names another folder, and the app is no Flatpak
 - **THEN** a file that a module declares below `${xdg.config}` goes to that folder
 
+#### Scenario: The app does not ask for the configuration directory
+
+- **WHEN** `XDG_CONFIG_HOME` names another folder, and a module declares a file or a preference with a place that starts with `~/.config/`
+- **THEN** the file and the preference go below the home folder, where the app reads them
+- **AND** `verify` reads them there, and undo changes that place back
+
 #### Scenario: Both copies are there
 
 - **WHEN** the host has the Flatpak and another copy of the app
@@ -167,6 +173,19 @@ The engine SHALL choose the place of a whole file with the rule that chooses the
 - **WHEN** a module needs its app closed, and the app runs
 - **THEN** no crossing file of the module is written
 - **AND** the reason is `app_running`
+
+#### Scenario: The first start would replace the files
+
+- **WHEN** a save brings the files of LibreOffice, and the profile of the copy that is there has no sign of a first start
+- **THEN** no crossing file of LibreOffice is written, and the reason is `first_start_needed`, for the Flatpak and for a package of the distribution
+- **AND** the remediation asks for the start and for another `apply`, and does not name `restore`, which writes no file of another system
+
+#### Scenario: The app still has to take over an older settings file
+
+- **WHEN** a module names an older settings file or folder of its app, and that one is there under its name or its former name, and the one that the app makes of it is not there yet
+- **THEN** no crossing file of the module is written, and the reason is `first_start_needed`, also in `plan`
+- **AND** the remediation asks for the start and for another `apply`
+- **AND** the files come at the next `apply` after the start, or at once on a host without the older file
 
 #### Scenario: The host has a file already
 

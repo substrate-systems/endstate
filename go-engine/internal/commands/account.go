@@ -54,7 +54,7 @@ func runAccountDelete(flags AccountFlags) (interface{}, *envelope.Error) {
 	if err := st.Storage.DeleteAccount(context.Background()); err != nil {
 		return nil, err
 	}
-	if err := st.Auth.Session().Forget(); err != nil {
+	if err := st.Auth.SignOutHere(context.Background()); err != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"account delete: backend purge succeeded but local session could not be cleared: "+err.Error())
 	}

@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,8 +12,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -94,7 +97,7 @@ func needsHostResolution(mf *manifest.Manifest, goos string) bool {
 		return true
 	}
 	for _, app := range mf.Apps {
-		if app.Manual == nil && strings.TrimSpace(app.Refs[goos]) == "" {
+		if (app.Manual == nil || app.OwnPackage != "") && strings.TrimSpace(app.Refs[goos]) == "" {
 			return true
 		}
 	}
@@ -111,9 +114,10 @@ func placementCatalogOf(mf *manifest.Manifest, choices, repoRoot, goos string) m
 }
 
 // addModuleRows gives mf an app for each of its configuration modules that is known by
-// a folder instead of a package and that no app of mf certainly uses, and returns the
-// modules of goos. Every command that lists the rows of a file or takes their IDs calls
-// it before it reads --only, so an ID that one command shows is an ID for all of them.
+// a folder instead of a package and that no app of mf certainly uses, notes the packages
+// of withOwnPackage, and returns the modules of goos. Every command that lists the rows
+// of a file or takes their IDs calls it before it reads --only, so an ID that one command
+// shows is an ID for all of them.
 // read is a catalogue of goos that the run has read before, placement the one from
 // placementCatalogOf; both can be nil.
 func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Module, repoRoot, goos string) map[string]*modules.Module {
@@ -127,14 +131,74 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 			catalog = loaded
 		}
 	}
-	if len(mf.ConfigModules) == 0 {
-		return catalog
+	if len(mf.ConfigModules) > 0 {
+		owned, there := modulesOfRows(mf, catalog, nil), *mf
+		there.ConfigModules = slices.DeleteFunc(slices.Clone(mf.ConfigModules), func(id string) bool { return len(owned[id]) != 0 })
+		modules.SynthesizeAppsFromModules(&there, catalog)
+		mf.Apps = there.Apps
 	}
-	owned, there := modulesOfRows(mf, catalog, nil), *mf
-	there.ConfigModules = slices.DeleteFunc(slices.Clone(mf.ConfigModules), func(id string) bool { return len(owned[id]) != 0 })
-	modules.SynthesizeAppsFromModules(&there, catalog)
-	mf.Apps = there.Apps
+	if goos == modules.PlatformWindows {
+		mf.Apps = withOwnPackage(mf, newModuleUsers(catalog, mf.Settings))
+	}
 	return catalog
+}
+
+// withOwnPackage notes on each app that the file names without a package the Windows one of its module, or
+// why the app does not get it.
+func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
+	apps := slices.Clone(mf.Apps)
+	for i, app := range apps {
+		module := users.ownPackage(app)
+		if module == "" {
+			continue
+		}
+		if why := users.noPackage(app, module, mf); why != "" {
+			apps[i].NoPackage, apps[i].Manual = why, nil // a settings folder is no app to look for
+			continue
+		}
+		apps[i].OwnPackage = users.names[module].own
+	}
+	return apps
+}
+
+// markAppsHere notes which apps with a package of their module this computer has. A folder is no
+// answer: a restore of the same save writes there. So it asks the uninstall list, and for an app
+// with only settings also the package manager.
+func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
+	if !slices.ContainsFunc(mf.Apps, func(app manifest.App) bool { return app.OwnPackage != "" }) {
+		return
+	}
+	users, inventory := newModuleUsers(catalog, nil), readARPInventoryFn()
+	mf.Apps = slices.Clone(mf.Apps)
+	var asked []manifest.App // with the index in mf.Apps as the ID
+	for i := range mf.Apps {
+		app := &mf.Apps[i]
+		if app.OwnPackage == "" {
+			continue
+		}
+		module := users.onlyModuleOf(*app)
+		seen := observeAppPresence(false, "", *app, inventory)
+		if at := slices.IndexFunc(inventory, func(e arp.Entry) bool {
+			return users.names[module].isApp(e.DisplayName, e.DisplayVersion) && users.onlyModuleOf(manifest.App{DisplayName: e.DisplayName}) == module
+		}); !seen.Present && at >= 0 {
+			seen = appPresence{Present: true, Version: inventory[at].DisplayVersion}
+		}
+		app.Installed, app.InstalledVersion = seen.Present, seen.Version
+		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && app.StandsFor != "" && p != nil && p.Install != nil {
+			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: p.Install.Ref}})
+		}
+	}
+	lanes, routed, err := resolvePackageDriverLanes(asked)
+	if err != nil {
+		return
+	}
+	found := detectPackageDriverLanes(lanes)
+	for _, route := range routed {
+		if there := found[route.laneKey].results[route.ref]; there.Installed && there.Err == nil {
+			at, _ := strconv.Atoi(route.app.ID)
+			mf.Apps[at].Installed, mf.Apps[at].InstalledVersion = true, there.Version
+		}
+	}
 }
 
 // holdsForeignPackages reports whether the manifest names packages that only
@@ -183,8 +247,8 @@ func catalogUnavailableError(goos, repoRoot string) *envelope.Error {
 // placeOnHost resolves mf.Apps for the host OS through the catalogue and
 // replaces them with the apps the host acts on. A nil catalogue maps nothing,
 // so apps without a host ref are reported skipped rather than dropped.
-func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, choices string, preview bool) (*hostPlacement, *envelope.Error) {
-	return placeOn(placementGOOS(), true, mf, catalog, choices, preview)
+func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, choices string, preview bool, skipScope *manifest.Manifest) (*hostPlacement, *envelope.Error) {
+	return placeOn(placementGOOS(), true, mf, catalog, choices, preview, skipScope)
 }
 
 // hostPreferences reads the choices and what the catalogue says about apps, for
@@ -210,7 +274,7 @@ func hostPreferences(mf *manifest.Manifest, goos string, ask bool, catalog map[s
 
 // placeOn is placeOnHost for the system goos. Without ask it queries nothing of
 // this computer: no app is there, and every native package needs its own step.
-func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*modules.Module, choices string, preview bool) (*hostPlacement, *envelope.Error) {
+func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*modules.Module, choices string, preview bool, skipScope *manifest.Manifest) (*hostPlacement, *envelope.Error) {
 	if goos == "" || (choices == "" && !needsHostResolution(mf, goos)) {
 		return nil, nil
 	}
@@ -221,15 +285,22 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 		return nil, catalogUnavailableError(goos, resolveRepoRootFn())
 	}
 	placement := &hostPlacement{goos: goos, mapped: map[string]modules.AppResolution{}}
-	prefs, err := hostPreferences(mf, goos, ask, catalog, choices, func(w CommandWarning) { placement.warnings = append(placement.warnings, w) })
+	prefs, err := hostPreferences(cmp.Or(skipScope, mf), goos, ask, catalog, choices, func(w CommandWarning) { placement.warnings = append(placement.warnings, w) })
 	if err != nil {
 		return nil, err
 	}
+	prefs.SkipScope = skipScope
 	if len(prefs.FactsProblems) > 0 {
 		placement.warnings = append(placement.warnings, CommandWarning{Code: WarningAppFactsUnreadable,
 			Message: "Endstate leaves out what it cannot read in catalog/app-facts.json. The plan and what installs stay the same: " + strings.Join(prefs.FactsProblems, "; ")})
 	}
+	if ask && goos == modules.PlatformWindows {
+		markAppsHere(mf, catalog)
+	}
 	resolved := modules.ResolveWithPreferences(catalog, mf.Apps, mf.SourceInventory, goos, prefs)
+	for _, note := range resolved.SkipNotices {
+		placement.warnings = append(placement.warnings, CommandWarning{Code: note.Code, Message: note.Message})
+	}
 	if !ask {
 		skipNativeTargets(&resolved)
 	} else if goos == "linux" {
@@ -242,7 +313,7 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 	// An app the person excluded takes its preferences with it; they are not a gap.
 	excluded := map[string]bool{}
 	for _, s := range resolved.Skipped {
-		if s.Reason == modules.ReasonExcluded {
+		if s.Held {
 			excluded[s.AppID] = true
 		}
 	}
@@ -331,7 +402,7 @@ func (p *hostPlacement) emit(emitter *events.Emitter, phase string) {
 }
 
 func missingNative(s modules.AppResolution) bool {
-	return s.Native != nil && (s.Native.Status == "available" || s.Native.Status == "missing" || s.Native.Status == "ambiguous")
+	return s.Native != nil && (s.Native.Status == "available" || s.Native.Status == "missing" || s.Native.Status == "ambiguous" || s.Native.NotInstalled)
 }
 
 func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
@@ -348,7 +419,10 @@ func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
 	case "native_ambiguous":
 		message = "Several repository packages match this target"
 	case "native_unknown":
-		message = "PackageKit could not establish the package state"
+		message = "Endstate could not find out whether the package exists"
+		if r.Native != nil && r.Native.ListsLoading {
+			message = "Endstate could not find out whether the package exists. Trying again in a few minutes can help, because the package lists may still be loading"
+		}
 	case modules.ReasonExcluded:
 		message = "Excluded by the destination profile"
 	case modules.ReasonConflictingChoices:
@@ -360,6 +434,9 @@ func (p *hostPlacement) skipMessage(r modules.AppResolution) string {
 	case modules.ReasonNeedsConsent:
 		message = "This mapping needs approval in the destination profile"
 	case modules.ReasonNoPackageIdentity:
+		if r.Note != "" {
+			return r.Note
+		}
 		message = "No package identity to map onto " + p.goos
 	case modules.ReasonConflictingInstallClaim:
 		message = "Catalogue modules disagree on the " + p.goos + " install"
@@ -554,6 +631,11 @@ func projectTransfer(m *manifest.Manifest, host string) {
 	out.Elsewhere = &manifest.SavedElsewhere{Restore: m.Restore, ConfigCaptures: m.ConfigCaptures, LegacyConfigLanes: m.LegacyConfigLanes, Verify: m.Verify, HomeManager: m.HomeManager != nil, Version: m.Version}
 	// No run acts on an app that waits. It names it, also here.
 	out.WaitingApps = m.WaitingApps
+	// Capture gaps still describe the source setup after its install and settings are projected.
+	out.UnreadApps, out.UnreadSettings, out.UnreadSources = m.UnreadApps, m.UnreadSettings, m.UnreadSources
+	if len(m.UnreadApps)+len(m.UnreadSources) > 0 {
+		out.Elsewhere.Apps, out.Elsewhere.LeftOut = m.Apps, m.LeftOut
+	}
 	for _, a := range m.Apps {
 		out.Apps = append(out.Apps, manifest.App{ID: a.ID, DisplayName: a.DisplayName, Driver: a.Driver, Refs: map[string]string{m.CaptureOS: a.Refs[m.CaptureOS]}})
 	}

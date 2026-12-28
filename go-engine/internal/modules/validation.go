@@ -48,6 +48,7 @@ const (
 )
 
 var (
+	profileEnvPattern   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	stableIDPattern     = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[-._][a-z0-9]+)*$`)
 	windowsAbsolutePath = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 	placeholderPattern  = regexp.MustCompile(`\$\{([^}]*)\}`)
@@ -130,6 +131,11 @@ func validateModuleV2(mod *Module, filePath string) error {
 		if detector.Type != "desktop" && detector.Desktop != nil {
 			return validationError(mod, filePath, DiagnosticInvalidDetector, "non-desktop detector has desktop target")
 		}
+		if detector.ProfileMarker != "" || detector.ProfileOverrideEnv != "" {
+			if err := validateProfileDetector(mod, filePath, detector); err != nil {
+				return err
+			}
+		}
 		switch detector.Type {
 		case "desktop":
 			if mod.SourceSchemaVersion != 3 || mod.Platform != "linux" || mod.Realization != "endstate-restore" || detector.Desktop == nil || detector.Glob != "" || detector.VersionPattern != "" {
@@ -182,6 +188,23 @@ func validateModuleV2(mod *Module, filePath string) error {
 		if err := validateConfigSet(mod, filePath, set); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func validateProfileDetector(mod *Module, filePath string, detector *InstanceDetectorDef) error {
+	if mod.SourceSchemaVersion != 3 || mod.Platform != PlatformLinux || mod.FlatpakProfileRef == "" ||
+		len(mod.Config.InstanceDetectors) != 1 || detector.Type != "path" || detector.VersionPattern == "" {
+		return validationError(mod, filePath, DiagnosticInvalidDetector, "a profile marker requires one versioned Linux Flatpak path detector")
+	}
+	if strings.ContainsAny(detector.Glob, "*?[]") {
+		return validationError(mod, filePath, DiagnosticInvalidDetector, "profileMarker requires a fixed profile directory")
+	}
+	if err := validatePortablePath(detector.ProfileMarker); err != nil || strings.ContainsAny(detector.ProfileMarker, `/\*?[]`) || detector.ProfileMarker == "." {
+		return validationError(mod, filePath, DiagnosticInvalidDetector, "profileMarker must name one file in the profile")
+	}
+	if detector.ProfileOverrideEnv != "" && !profileEnvPattern.MatchString(detector.ProfileOverrideEnv) {
+		return validationError(mod, filePath, DiagnosticInvalidDetector, "profileOverrideEnv must name one environment variable")
 	}
 	return nil
 }
@@ -504,7 +527,7 @@ func validateValidation(validation ValidationDef) error {
 		if !settingscodec.Validates(validation.Codec) || validation.JSONPath != "" || validation.Section != "" || validation.Key != "" {
 			return fmt.Errorf("settings-codec validation requires a rejecting codec and no foreign fields")
 		}
-	case "file-exists", "json-parse", "ini-parse":
+	case "file-exists", "directory-exists", "json-parse", "ini-parse":
 	case "json-path-exists":
 		if validation.JSONPath == "" {
 			return fmt.Errorf("jsonPath is required for json-path-exists")
@@ -527,7 +550,7 @@ func validateValidation(validation ValidationDef) error {
 
 func validationDiagnosticCode(validationType string) string {
 	switch validationType {
-	case "file-exists", "json-parse", "json-path-exists", "ini-parse", "ini-key-exists", "settings-codec":
+	case "file-exists", "directory-exists", "json-parse", "json-path-exists", "ini-parse", "ini-key-exists", "settings-codec":
 		return DiagnosticInvalidValidation
 	default:
 		return DiagnosticUnknownValidation

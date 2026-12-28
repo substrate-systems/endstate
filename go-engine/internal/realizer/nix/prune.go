@@ -15,7 +15,8 @@ var _ realizer.Pruner = (*Backend)(nil)
 // Remove uninstalls the named profile elements in one `nix profile remove`, an
 // atomic generation switch. It is the convergence (prune) half of `apply
 // --prune`: the caller passes the drift set (installed-but-undeclared element
-// names, as they appear in Current().Elements). Remove(nil) is a no-op.
+// names, as they appear in Current().Elements). Remove(nil) is a no-op. It does not
+// read the new profile back, so that the caller can record the switch at once.
 //
 // It mirrors Realize's contract exactly: it returns (Result, nil) and carries any
 // classified failure in Result.Err (never the second return value), so the apply
@@ -53,7 +54,5 @@ func (b *Backend) Remove(names []string) (realizer.Result, error) {
 		res.Err = classify(exit, p, res.Advanced)
 	}
 
-	cur, _ := b.Current()
-	res.After = cur
 	return res, nil
 }

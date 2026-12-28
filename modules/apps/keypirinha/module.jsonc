@@ -9,9 +9,12 @@
   "sensitivity": "low",
 
   "matches": {
+    // Winget has no package of it
     "winget": [],
+    "chocolatey": ["keypirinha"],
     "exe": ["keypirinha.exe", "keypirinha-x64.exe"],
-    "uninstallDisplayName": ["^Keypirinha"],
+    // The whole name: an add-on does not hold the settings
+    "uninstallDisplayName": ["^Keypirinha( \\d\\S*)?( \\(?(x64|arm64|(64|32)-bit)\\)?)?$"],
     "pathExists": [
       "%APPDATA%\\Keypirinha\\User"
     ]
@@ -20,6 +23,14 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Keypirinha" }
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      "install": { "ref": "keypirinha", "driver": "chocolatey" }
+    }
+  },
 
   "restore": [
     {

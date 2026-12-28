@@ -39,6 +39,7 @@ type EarlierSettings struct {
 	NotHere   bool     // this run looked for the settings of the module, got none, and keeps the earlier ones
 	Replaced  bool     // Names left because this run read something newer
 	Missing   bool     // Names left because this run read the module anew, and this computer does not have them
+	KeptOnly  bool     // Replaced or Missing refers to files kept for reference
 	Gone      bool     // the new save has nothing of the module any more
 	Login     bool     // Names can hold a login by the rules of a module, and an entry without a module keeps them
 }
@@ -335,6 +336,9 @@ func (k *keptSettings) judge() {
 			m = &modules.Module{ID: id} // it takes nothing of its own, and its places have the rules of others
 		}
 		if m == nil {
+			if mod := k.KeptOnlyCatalog[id]; mod != nil && len(mod.KeptOnly) > 0 {
+				k.markKeptOnly(id, mod, k.filesOf(id))
+			}
 			k.unchecked[id] = true
 			k.judgeRepositories(id)
 			continue
@@ -437,6 +441,11 @@ func repositoryOf(place string) string {
 
 func (k *keptSettings) judgeFlat(id string, rules *saveRules) {
 	root, files := k.roots[id], k.filesOf(id)
+	mod := rules.module
+	if authored := k.KeptOnlyCatalog[id]; authored != nil {
+		mod = authored
+	}
+	k.markKeptOnly(id, mod, files)
 	for _, entry := range k.entries[id] {
 		if name := entry.Key + `\` + entry.ValueName; entry.Type == "registry-set" {
 			if !k.takesOverValue(id, entry.Key, entry.ValueName, rules) {
@@ -454,10 +463,16 @@ func (k *keptSettings) judgeFlat(id string, rules *saveRules) {
 	}
 	all, not, keys := map[string]int{}, map[string][]string{}, map[string]bool{} // by the place that an entry writes
 	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if k.keptOnlyLeft[name] {
+			continue
+		}
 		target, inside, key, by := k.writes(id, root, name, rules)
+		place := inPlace(placeOf(target), inside)
+		if _, keeps := slices.BinarySearch(k.keptOnlyEarlier[id], name); keeps && !rules.holdsBack(place) {
+			continue // it stays, and keptOnlyChanges compares it with what this run read
+		}
 		all[target]++
 		keys[target] = key
-		place := inPlace(placeOf(target), inside)
 		was, owner := k.formerPlace(id, by)
 		switch {
 		case root != "" && name == path.Join(root, registryValuesFile):

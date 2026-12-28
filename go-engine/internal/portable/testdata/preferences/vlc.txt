@@ -1,0 +1,9 @@
+# As shipped in Endstate 2.40.0
+
+windows ini AppData/Roaming/vlc/vlc-qt-interface.ini
+linux ini .var/app/org.videolan.VLC/config/vlc/vlc-qt-interface.conf
+  window.statusBar: boolean: [MainWindow] status-bar-visible
+  controls.advanced: integer 0..4: [MainWindow] adv-controls
+  controls.aboveVideo: boolean: [MainWindow] ToolbarPos
+  controls.remainingTime: boolean: [MainWindow] ShowRemainingTime
+  playlist.docked: boolean: [MainWindow] pl-dock-status

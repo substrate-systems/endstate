@@ -223,7 +223,10 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	if needsHostConfigProjection(mf) {
 		placementWarnings = projectHostConfig(mf, placementCatalog)
 	}
-	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Choices, false)
+	if needsHostResolution(mf, placementGOOS()) {
+		placementCatalog = hostCatalog(placementCatalog, repoRoot)
+	}
+	placement, choiceErr := placeOnHost(mf, placementCatalog, flags.Choices, false, selection.only.choicesScope())
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
@@ -287,11 +290,12 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	// --- 3. Emit phase event (first event in stream per event-contract.md) ---
 	emitter.EmitPhase("verify")
 
-	lanes, routed, derr := resolvePackageDriverLanesWithOverrides(mf.Apps, packageDriverReadOnlyOverrides(mf, emitter))
+	overrides, setupWarnings := packageDriverReadOnlyOverrides(mf, emitter)
+	lanes, routed, derr := resolvePackageDriverLanesWithOverrides(mf.Apps, overrides)
 	if derr != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError, derr.Error())
 	}
-	warnings := possibleDuplicatePackageWarnings(routed)
+	warnings := append(setupWarnings, possibleDuplicatePackageWarnings(routed)...)
 	detections := detectPackageDriverLanes(lanes)
 	inventory := readARPInventoryFn()
 	routedByIndex := make(map[int]*routedDriverApp, len(routed))
@@ -344,9 +348,9 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 
 		if route.err != nil || route.drv == nil {
 			item.Status = driver.StatusSkipped
-			item.Reason = driver.ReasonFiltered
+			item.Reason = laneSkipReason(route.err)
 			item.Message = route.err.Error()
-			emitter.EmitPackage(ref, route.driverName, driver.StatusSkipped, driver.ReasonFiltered, item.Message, itemName)
+			emitter.EmitPackage(ref, route.driverName, driver.StatusSkipped, item.Reason, item.Message, itemName)
 			results = append(results, item)
 			continue
 		}

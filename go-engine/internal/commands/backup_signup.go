@@ -8,10 +8,13 @@ import (
 	"context"
 	"crypto/rand"
 	stdBase64Pkg "encoding/base64"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/backup/auth"
 	"github.com/Artexis10/endstate/go-engine/internal/backup/crypto"
@@ -138,9 +141,14 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 	// Write the recovery file BEFORE the network call. Per the contract,
 	// the client must guarantee the user has the recovery key saved before
 	// the account exists. If the disk write fails, no account is created.
+	a := newBackupStack().Auth
+	ctx := context.Background()
+	if envErr := a.Reach(ctx); envErr != nil {
+		return nil, envErr
+	}
 	recoverySavedTo := ""
 	if strings.TrimSpace(flags.SaveRecoveryTo) != "" {
-		path, werr := writeRecoveryFile(flags.SaveRecoveryTo, mnemonic)
+		path, werr := writeRecoveryFile(flags.SaveRecoveryTo, flags.Email, mnemonic)
 		if werr != nil {
 			return nil, envelope.NewError(envelope.ErrInternalError,
 				"backup signup: write recovery file: "+werr.Error()).
@@ -150,9 +158,6 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 	}
 
 	// Submit signup to substrate.
-	a := newBackupStack().Auth
-	ctx := context.Background()
-
 	body := auth.SignupBody{
 		Email:                 flags.Email,
 		ServerPassword:        b64.EncodeToString(derived.ServerPassword[:]),
@@ -165,26 +170,21 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 
 	resp, envErr := a.Signup(ctx, body)
 	if envErr != nil {
-		return nil, envErr
+		return nil, afterFailedAccount(recoverySavedTo, resp != nil && resp.UserID != "", envErr)
 	}
 
 	// Persist the unwrapped DEK + the masterKey-wrapped DEK alongside
 	// the refresh token. After this returns, subsequent `backup push` /
 	// `backup pull` can load both from the keychain without re-deriving.
-	if serr := a.Session().StoreDEK(dek); serr != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"signup succeeded but DEK could not be cached in the OS keychain: "+serr.Error()).
-			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
-	}
-	if werr := a.Session().StoreWrappedDEK(body.WrappedDEK); werr != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"signup succeeded but wrappedDEK could not be cached in the OS keychain: "+werr.Error()).
-			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue.")
-	}
-
+	serr := a.StoreKeys(ctx, resp.UserID, dek, body.WrappedDEK)
 	// Best-effort wipe of the local DEK copy.
 	for i := range dek {
 		dek[i] = 0
+	}
+	if serr != nil {
+		return nil, afterFailedAccount(recoverySavedTo, true, envelope.NewError(envelope.ErrInternalError,
+			"signup succeeded but the keys could not be cached in the OS keychain: "+serr.Error()).
+			WithRemediation("Re-run `endstate backup login` after addressing the keychain access issue."))
 	}
 
 	return &SignupResult{
@@ -215,23 +215,70 @@ func readSignupFromStdin(r io.Reader) (string, string, error) {
 
 // writeRecoveryFile writes the mnemonic + a short header to path with
 // mode 0600. Creates parent directories if missing. Returns the path
-// actually written (may be the input verbatim).
+// actually written. A file that is there already can hold the only phrase of
+// an account, so it stays, and the new one gets the next free name:
+// "recovery.txt", "recovery (2).txt".
 //
+// The email, when it is known, and the date tell the files of two attempts apart.
 // The header text is a one-time message reminding the user that this
 // file is the only way to recover the account if the passphrase is
 // forgotten.
-func writeRecoveryFile(path, mnemonic string) (string, error) {
+func writeRecoveryFile(path, email, mnemonic string) (string, error) {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return "", fmt.Errorf("%s is a folder; name a file", path)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil && !os.IsExist(err) {
 		return "", err
 	}
-	contents := "# Endstate Cloud recovery key\n" +
+	made := "# Made on " + time.Now().Format("2006-01-02 15:04")
+	if email != "" {
+		made += " for " + strings.ToLower(email)
+	}
+	contents := "# Endstate Cloud recovery key\n" + made + "\n" +
 		"# Anyone with this phrase can reset your passphrase and decrypt your data.\n" +
 		"# Store it somewhere offline; do not commit it to source control.\n\n" +
 		mnemonic + "\n"
-	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
-		return "", err
+	ext := filepath.Ext(path)
+	free := path
+	for n := 2; ; n++ {
+		f, err := os.OpenFile(free, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if os.IsExist(err) && n < 1000 {
+			free = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(path, ext), n, ext)
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = f.WriteString(contents)
+		// The account is made next, so the phrase has to survive a power cut.
+		if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+			_ = os.Remove(free)
+			return "", err
+		}
+		return free, nil
 	}
-	return path, nil
+}
+
+// afterFailedAccount deals with the recovery file of an attempt that failed. When
+// the server refused, there is no account and the phrase opens nothing: the file
+// goes, so that nobody keeps it for the real one. In every other case the server
+// can have made the account, and then the file has its only phrase. made says that
+// it did. The detail names the file for a program that shows the error.
+func afterFailedAccount(path string, made bool, failed *envelope.Error) *envelope.Error {
+	if path == "" {
+		return failed
+	}
+	if failed.Refused && !made && os.Remove(path) == nil {
+		return failed
+	}
+	advice := " The recovery phrase of this attempt is in " + path +
+		". Keep that file until you know whether the account was made. If it was not, delete the file before you try again."
+	if made {
+		advice = " The account was made. Its only recovery phrase is in " + path + ". Keep that file."
+	}
+	return failed.
+		WithDetail(map[string]interface{}{"recoveryKeySavedTo": path, "accountMade": made}).
+		WithRemediation(strings.TrimSpace(failed.Remediation + advice))
 }
 
 // b64 is the standard base64 encoding used on the wire for byte fields.

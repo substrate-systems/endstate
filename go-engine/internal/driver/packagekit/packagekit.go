@@ -56,6 +56,14 @@ type Resolution struct {
 	Candidates []Package
 }
 
+var refreshCacheTransaction = transact
+
+// Refresh asks PackageKit to refresh its repository lists without prompting.
+func Refresh(ctx context.Context) error {
+	_, err := refreshCacheTransaction(ctx, refreshCacheMethod, false)
+	return err
+}
+
 // Resolve reports exact matches in request order. Installed matches establish presence.
 // An available match can be selected only if it has a single repository package ID.
 func Resolve(ctx context.Context, requests []Request) ([]Resolution, error) {

@@ -70,7 +70,8 @@ func (session *configRestorePlanningSession) packagesOf(moduleIDs []string, evid
 	refs := map[string][]string{}
 	for _, moduleID := range moduleIDs {
 		module := session.runtime.catalog.modules[moduleID]
-		if len(packages[moduleID]) == 0 && findsFolderByPathAlone(module) {
+		_, qualified := profileDetector(module)
+		if !qualified && len(packages[moduleID]) == 0 && findsFolderByPathAlone(module) {
 			refs[moduleID] = module.Matches.Winget
 			ask = append(ask, module.Matches.Winget...)
 		}
@@ -111,6 +112,9 @@ func (session *configRestorePlanningSession) sayWhyNoFolder(plan *planner.Config
 		module := session.runtime.catalog.modules[moduleID]
 		if set.Resolution.Reason == nil || *set.Resolution.Reason != planner.ReasonTargetNotDetected || !findsFolderByPathAlone(module) {
 			continue
+		}
+		if _, qualified := profileDetector(module); qualified && len(packages[moduleID]) == 0 {
+			continue // the installed version is required to distinguish first launch
 		}
 		has := func(app manifest.App) bool {
 			_, _, matched := matchedPackageRef(module, app)

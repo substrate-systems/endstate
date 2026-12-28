@@ -17,6 +17,8 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -152,6 +154,94 @@ func TestFilesOfLibreOfficeWaitForItsFirstStart(t *testing.T) {
 			}
 			if got := readTree(t, user)["autotext/mytexts.bau"]; got != "saved" {
 				t.Errorf("after the start the AutoText is %q", got)
+			}
+		})
+	}
+}
+
+// The files of a save from Windows wait for the same start on Linux, in the copy that is there.
+// restore writes none of them, so their row sends the person back to apply or rebuild.
+func TestFilesOfLibreOfficeFromWindowsWaitForItsFirstStart(t *testing.T) {
+	catalog := map[string]*modules.Module{"apps.libreoffice": loadShippedModule(t, "libreoffice")}
+	for name, c := range map[string]struct{ user, options string }{
+		"the Flatpak": {user: ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user"},
+		"the Flatpak, with a file that is not understood": {user: ".var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user", options: "<oor:items"},
+		"a package of the distribution":                   {user: "settings/libreoffice/4/user"}, // with XDG_CONFIG_HOME
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := linuxWith(t, catalog, "libreoffice")
+			if strings.HasPrefix(c.user, "settings/") {
+				withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil },
+					fakeHostPackages{manager: distro.APT, installed: map[string]bool{"libreoffice-core": true}})
+			}
+			setup := writeTempManifest(t, `{ "version": 1, "name": "saved", "captureOs": "windows", "apps": [{ "id": "office", "refs": { "windows": "TheDocumentFoundation.LibreOffice" } }], "restore": [
+				{ "type": "copy", "source": "./configs/libreoffice/autotext", "target": "%APPDATA%\\LibreOffice\\4\\user\\autotext", "backup": true, "optional": true, "fromModule": "apps.libreoffice" } ] }`)
+			putHome(t, filepath.Dir(setup), map[string]string{"configs/libreoffice/autotext/mytexts.bau": "saved"})
+			own := map[string]string{c.user + "/wordbook/own.dic": "own"}
+			if c.options != "" {
+				own[c.user+"/"+optionsOfLibreOffice] = c.options
+			}
+			putHome(t, home, own)
+			before := readTree(t, home)
+
+			waits := func(run string, rows []planner.ConfigResolution) {
+				t.Helper()
+				if len(rows) != 1 || rows[0].Reason == nil || *rows[0].Reason != planner.ReasonFirstStartNeeded || rows[0].Remediation == nil {
+					t.Fatalf("%s: rows %+v", run, rows)
+				}
+				said := *rows[0].Remediation
+				if !strings.HasSuffix(said, " apply again. With --restore-filter apps.libreoffice it brings these settings alone.") || strings.Contains(said, "endstate restore") ||
+					!strings.HasPrefix(said, "Start LibreOffice once") || strings.Contains(said, "can write the file anew") != (c.options != "") {
+					t.Errorf("%s says %q", run, said)
+				}
+				if got := readTree(t, home); !maps.Equal(got, before) {
+					t.Errorf("%s: the home folder has %v", run, got)
+				}
+			}
+			for _, dryRun := range []bool{true, false} {
+				raw, envErr := RunApply(ApplyFlags{Manifest: setup, EnableRestore: true, DryRun: dryRun})
+				if envErr != nil {
+					t.Fatalf("apply: %+v", envErr)
+				}
+				applied := raw.(*ApplyResult)
+				waits(fmt.Sprintf("apply, preview %v", dryRun), applied.ConfigResolutions)
+				if applied.Outcome != "partial" {
+					t.Errorf("outcome %q, want partial", applied.Outcome)
+				}
+			}
+			raw, envErr := RunRebuild(RebuildFlags{From: setup, Confirm: true})
+			if envErr != nil {
+				t.Fatalf("rebuild: %+v", envErr)
+			}
+			waits("rebuild", raw.(*RebuildResult).ConfigResolutions)
+			if raw, envErr = RunPlan(PlanFlags{Manifest: setup, Target: "linux"}); envErr != nil {
+				t.Fatalf("plan --target linux: %+v", envErr)
+			}
+			if said := raw.(*PlanResult).Warnings; !slices.ContainsFunc(said, func(w CommandWarning) bool {
+				return w.Code == string(planner.ReasonFirstStartNeeded) && w.ModuleID == "apps.libreoffice" && strings.HasPrefix(w.Message, "LibreOffice has to be started once and closed")
+			}) {
+				t.Errorf("plan --target linux says %+v", said)
+			}
+			skip := writeTempManifest(t, `{"version":1,"target":"linux","apps":{"winget:TheDocumentFoundation.LibreOffice":{"skip":true}}}`)
+			if raw, envErr = RunPlan(PlanFlags{Manifest: setup, Target: "linux", Choices: skip}); envErr != nil {
+				t.Fatalf("plan --target linux without LibreOffice: %+v", envErr)
+			}
+			if said := raw.(*PlanResult).Warnings; slices.ContainsFunc(said, func(w CommandWarning) bool { return w.Code == string(planner.ReasonFirstStartNeeded) }) {
+				t.Errorf("LibreOffice is left out, and plan --target linux says %+v", said)
+			}
+
+			// After the start the same run with the filter brings them, over the preset.
+			putHome(t, home, map[string]string{c.user + "/" + optionsOfLibreOffice: optionsAfterFirstStart, c.user + "/autotext/mytexts.bau": "preset"})
+			raw, envErr = RunApply(ApplyFlags{Manifest: setup, EnableRestore: true, RestoreFilter: "apps.libreoffice"})
+			if envErr != nil {
+				t.Fatalf("after the start: %+v", envErr)
+			}
+			if applied := raw.(*ApplyResult); applied.Outcome != "complete" {
+				t.Errorf("after the start: outcome %q, rows %+v", applied.Outcome, applied.ConfigResolutions)
+			}
+			want := map[string]string{c.user + "/wordbook/own.dic": "own", c.user + "/" + optionsOfLibreOffice: optionsAfterFirstStart, c.user + "/autotext/mytexts.bau": "saved"}
+			if got := readTree(t, home); !maps.Equal(got, want) {
+				t.Errorf("after the start the home folder has %v", got)
 			}
 		})
 	}

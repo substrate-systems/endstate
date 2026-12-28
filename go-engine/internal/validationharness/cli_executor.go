@@ -711,7 +711,7 @@ func (executor *cliJourneyExecutor) Rebuild(ctx context.Context, runtime *scenar
 	if failure := validateRebuildEvidence(output.Envelope.Data, runtime, iteration); failure != nil {
 		return failure
 	}
-	binding, err := rebuildBindingFromEvidence(output.Envelope.Data)
+	binding, err := rebuildBindingFromEvidence(output.Envelope.Data, runtime.Plan)
 	if err != nil {
 		return fail(CodeEnvelopeContract, "rebuild", "restoreItems", "rebuild backup attribution is malformed")
 	}

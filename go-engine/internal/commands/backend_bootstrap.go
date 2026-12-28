@@ -6,6 +6,7 @@ package commands
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -27,11 +28,13 @@ type Consent struct {
 	Granted          bool
 	Denied           bool
 	StructuredEvents bool
-	// NixPrograms is the number of selected programs that Nix provides, for the
+	// Programs is the number of selected programs that wait for the backend, for the
 	// setup warnings.
-	NixPrograms int
-	// Warn receives the setup warnings of a Linux host. Nil drops them.
+	Programs int
+	// Warn receives the setup warnings of a Linux host and of Chocolatey. Nil drops them.
 	Warn func(CommandWarning)
+	// begun is set before the first setup, which nobody starts for a person who is gone.
+	begun *bool
 }
 
 // bootstrapConsent derives the Consent from apply flags. An explicit --no-bootstrap
@@ -41,7 +44,18 @@ func bootstrapConsent(flags ApplyFlags) Consent {
 		Granted:          flags.BootstrapBackends && !flags.NoBootstrap,
 		Denied:           flags.NoBootstrap,
 		StructuredEvents: flags.Events == "jsonl",
+		begun:            flags.begun,
 	}
+}
+
+// begin ends the pre-step when nobody watches the run any more and nothing was set up yet.
+func (c Consent) begin(emitter *events.Emitter) *envelope.Error {
+	if c.begun == nil || *c.begun {
+		return nil
+	}
+	ended := nobodyWatches(emitter, "plan")
+	*c.begun = ended == nil
+	return ended
 }
 
 const installerDiagnosticLimit = 4096
@@ -147,7 +161,7 @@ func readOnlyNixUnavailable(apps []manifest.App, emitter *events.Emitter) (bool,
 	available, eerr := bootstrapBackendsFn(
 		[]bootstrap.Backend{bootstrap.BackendNix},
 		false,
-		Consent{NixPrograms: programs, Warn: func(w CommandWarning) { warnings = append(warnings, w) }},
+		Consent{Programs: programs, Warn: func(w CommandWarning) { warnings = append(warnings, w) }},
 		emitter,
 	)
 	return eerr != nil || !available[bootstrap.BackendNix], warnings
@@ -196,8 +210,10 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 	notSetUp := func() {
 		for _, b := range absent {
 			available[b] = false
-			if goos == "linux" && b == bootstrap.BackendNix && consent.NixPrograms > 0 {
-				consent.warn(setupRequiredWarning(consent.NixPrograms, bs.Setup(b)))
+			if b == bootstrap.BackendChocolatey {
+				consent.warn(b, chocolateyWaits(consent.Programs, bs.Setup(b)))
+			} else if goos == "linux" && b == bootstrap.BackendNix && consent.Programs > 0 {
+				consent.warn(b, setupRequiredWarning(consent.Programs, bs.Setup(b)))
 			}
 		}
 	}
@@ -215,8 +231,16 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 			setup := bs.Setup(b)
 			if setup.NeedsTerminal {
 				available[b] = false
-				consent.warn(setupRequiredWarning(consent.NixPrograms, setup))
+				consent.warn(b, setupRequiredWarning(consent.Programs, setup))
 				continue
+			}
+			if setup.Failure != "" { // only Chocolatey gives one
+				available[b] = false
+				consent.warn(b, chocolateyMissing(consent.Programs, setup.Failure, setup))
+				continue
+			}
+			if ended := consent.begin(emitter); ended != nil {
+				return nil, ended
 			}
 			var diagnostic *installerDiagnosticBuffer
 			if consent.StructuredEvents {
@@ -233,8 +257,10 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 				continue
 			}
 			failure := setupFailure(bs.ProvisionError(b))
-			if goos == "linux" && b == bootstrap.BackendNix {
-				consent.warn(setupFailedWarning(consent.NixPrograms, failure, setup))
+			if b == bootstrap.BackendChocolatey {
+				consent.warn(b, chocolateyMissing(consent.Programs, failure, setup))
+			} else if goos == "linux" && b == bootstrap.BackendNix {
+				consent.warn(b, setupFailedWarning(consent.Programs, failure, setup))
 			}
 			// Only a setup that broke is a defect. A closed window, which KDE
 			// reports as a refusal, and a waiting update are answers.
@@ -261,8 +287,12 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 			available[b] = false
 		}
 	default:
-		// Not yet answered: emit ONE combined consent-request and default to skip.
-		emitter.EmitConsent(backendStrings(absent), bootstrap.ConsentMessage(absent), installerCommands(bs, absent))
+		// Not yet answered: emit ONE combined consent-request and default to skip. Nobody
+		// is asked about a setup that cannot start here.
+		ask := slices.DeleteFunc(slices.Clone(absent), func(b bootstrap.Backend) bool { return bs.Setup(b).Failure != "" })
+		if len(ask) > 0 {
+			emitter.EmitConsent(backendStrings(ask), bootstrap.ConsentMessage(ask), installerCommands(bs, ask))
+		}
 		notSetUp()
 	}
 	return available, nil
