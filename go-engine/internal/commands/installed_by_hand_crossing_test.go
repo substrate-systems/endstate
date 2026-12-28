@@ -151,6 +151,7 @@ func TestAnAppThatIsLeftOutStaysOutOnLinux(t *testing.T) {
 		{"Microsoft Visual Studio Code (User)", "chocolatey", "vscode.install", "Microsoft Visual Studio Code (User)"},
 		{"Microsoft Visual Studio Code (User)", "winget", "Microsoft.VisualStudioCode", ""},
 		{"PuTTY release 0.81 (64-bit)", "chocolatey", "putty.install", "PuTTY release 0.81 (64-bit)"},
+		{"GIMP 3.0.4", "msstore", "XPEXAMPLE", "GIMP 3"},
 		{"Epic Games Launcher", "winget", "EpicGames.EpicGamesLauncher", ""},
 		{"Epic Games Launcher", "msstore", "XPEXAMPLE", "Epic Games Launcher"},
 	} {

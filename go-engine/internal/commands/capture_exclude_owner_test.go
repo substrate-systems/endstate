@@ -520,7 +520,13 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 					t.Errorf("%s: other warnings that the whole save has not: %q", what, other[:min(len(other), 8)])
 				}
 				if round == 0 && !t.Failed() {
-					t.Run("elsewhere", func(t *testing.T) { sameElsewhere(t, all, got, gone, out) })
+					held := map[string]bool{} // the entries of the uninstall list whose app leaves as another copy
+					for _, c := range installed {
+						if c.from == "listed" && slices.ContainsFunc(installed, func(other aCopy) bool { return left(other) && other.name == c.name }) {
+							held[ids[c]] = true
+						}
+					}
+					t.Run("elsewhere", func(t *testing.T) { sameElsewhere(t, all, got, gone, out, held) })
 				}
 			}
 		})
@@ -529,7 +535,7 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 
 // sameElsewhere checks on each system that the smaller setup brings what all brings,
 // without the modules in gone and the apps in out.
-func sameElsewhere(t *testing.T, all, got savedSetup, gone, out map[string]bool) {
+func sameElsewhere(t *testing.T, all, got savedSetup, gone, out, held map[string]bool) {
 	t.Helper()
 	noQueries(t)
 	for _, target := range []string{"windows", "linux", "darwin"} {
@@ -555,6 +561,9 @@ func sameElsewhere(t *testing.T, all, got savedSetup, gone, out map[string]bool)
 		}
 		for id, want := range allApps {
 			now, there := apps[id]
+			if held[id] && target != "windows" {
+				want = "catalog  skip"
+			}
 			if out[id] && there {
 				t.Errorf("on %s, %s arrives", target, id)
 			} else if !out[id] && now != want {
