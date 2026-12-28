@@ -24,6 +24,13 @@ type Found struct {
 	Sure bool
 }
 
+// OtherKey says that both readings name a key of the uninstall list and that the keys differ. A saved
+// app that Match gave to such an entry followed a likeness.
+func OtherKey(saved, now string) bool {
+	saved, now = strings.TrimSpace(saved), strings.TrimSpace(now)
+	return saved != "" && now != "" && !strings.EqualFold(saved, now)
+}
+
 // Match finds known entries in a later list. The key and the publisher name an entry. Many
 // installers write a new key with each version. So when no entry has them any more, the known entry
 // is the only new one with its publisher and its name without the version. Everything else that is

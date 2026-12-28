@@ -94,6 +94,24 @@ func TestSkipByASystemPackageOfTheRow(t *testing.T) {
 	}
 }
 
+// An app that came by hand goes to the package of its module, so the name of that package leaves it out too.
+func TestSkipAnAppThatCameByHand(t *testing.T) {
+	catalog := map[string]*Module{"apps.tool": {ID: "apps.tool", DisplayName: "Tool", Platforms: map[string]PlatformVariant{
+		PlatformWindows: {Class: ClassExact, Install: &PlatformInstall{Ref: "Example.Tool"}},
+		PlatformLinux:   {Class: ClassExact, Install: &PlatformInstall{Ref: "tool"}},
+	}}}
+	apps := []manifest.App{
+		{ID: "tool", Manual: &manifest.ManualApp{}, OwnPackage: "winget:Example.Tool"},
+		{ID: "other", Refs: map[string]string{"linux": "other"}},
+	}
+	for _, name := range []string{"winget:Example.Tool", PackageIdentity(PlatformLinux, "", "tool")} {
+		got := ResolveWithPreferences(catalog, apps, nil, PlatformLinux, Preferences{Choices: map[string]Choice{name: {Skip: true}}})
+		if len(got.Apps) != 1 || got.Apps[0].ID != "other" || len(got.Skipped) != 1 || len(got.SkipNotices) != 0 {
+			t.Errorf("%s does not leave out the app that came by hand: %+v", name, got)
+		}
+	}
+}
+
 func TestSkipPackageCatalogueAlias(t *testing.T) {
 	catalog := shippedCatalog(t)
 	prefs, err := LoadPreferences("../../..", PlatformLinux, "", catalog)

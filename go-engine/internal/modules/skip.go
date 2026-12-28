@@ -209,18 +209,18 @@ func (p Preferences) findSkips(catalog map[string]*Module, byIdentity map[string
 			switch {
 			case exact != nil && row.class == ClassExact:
 				if row.reason == "" {
-					row.reason, row.note = ReasonExcluded, fmt.Sprintf("You left out %s, and this is the same package.", quoted(exact.name))
+					row.reason, row.note = ReasonExcluded, fmt.Sprintf("You left out %s, and this is the same package.", Quoted(exact.name))
 				}
 			case held != nil && row.chosen:
 				row.reason = ReasonConflictingChoices
 				if row.selected {
-					s.say("skip_replacement_conflict", fmt.Sprintf("You left out %s, and the replacement that you chose for %s is the same package. So Endstate installed neither. Take %s back in, or choose another replacement for %s.", quoted(held.name), quoted(row.name), quoted(held.name), quoted(row.name)))
+					s.say("skip_replacement_conflict", fmt.Sprintf("You left out %s, and the replacement that you chose for %s is the same package. So Endstate installed neither. Take %s back in, or choose another replacement for %s.", Quoted(held.name), Quoted(row.name), Quoted(held.name), Quoted(row.name)))
 				}
 			}
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(unused)) {
-		s.say("skip_name_unused", fmt.Sprintf("Your choices file leaves out %s, but Endstate found no app with that name in this setup. So this choice leaves out nothing.", quoted(id)))
+		s.say("skip_name_unused", fmt.Sprintf("Your choices file leaves out %s, but Endstate found no app with that name in this setup. So this choice leaves out nothing.", Quoted(id)))
 	}
 	// Keep the full set of target relationships for shared-package notices.
 	// Copy the selected rows so their positions match the placement input.
@@ -249,14 +249,14 @@ func (s *skipChoices) shared(apps []manifest.App, goos string) {
 		name := cmp.Or(app.DisplayName, app.ID)
 		for _, row := range rows {
 			if row.reason == ReasonExcluded {
-				s.say("skip_package_shared", fmt.Sprintf("You left out %s, but %s needs the same package, so the package stays.", quoted(row.name), quoted(name)))
+				s.say("skip_package_shared", fmt.Sprintf("You left out %s, but %s needs the same package, so the package stays.", Quoted(row.name), Quoted(name)))
 			}
 		}
 	}
 }
 
-// quoted marks a name from a save, so that no name reads as Endstate's own words.
-func quoted(name string) string {
+// Quoted marks a name from a save, so that no name reads as Endstate's own words.
+func Quoted(name string) string {
 	runes := []rune(strings.ReplaceAll(name, `"`, "'"))
 	if len(runes) > 80 {
 		runes = append(runes[:79], '…')

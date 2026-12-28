@@ -738,6 +738,8 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
 | `failed` | Endstate itself failed. `configsCaptureErrors` has the detail. |
 | `not_found` | The app has no saved settings on this computer. |
 
+A folder in `capture.files` contributes a path and a restore entry only when the capture copies a file from it. When nothing else of the module is saved, the capture uses the reason for what it found or left out. A required folder that exists but has no fitting files can be skipped.
+
 `configModules[].byHand` lists those of the entry's `paths` that nothing in the file restores. The person takes them from the file by hand. The key is absent when Endstate restores all of them. A path counts as restored when a restore entry reads it or its folder, when a registry entry writes each of its values, when it belongs to a config set, or when another saved module restores the place that it comes from.
 
 Neither field holds a path of the computer or the value of a setting.
@@ -1940,7 +1942,7 @@ A restore of such a save brings the settings of the module, and it holds back th
 
 Every file of a save belongs to a restore entry, a config set, `homeManager` or a part of the save that Endstate itself writes.
 
-**When a module counts as read anew.** With and without `--only`, this needs at least one setting of the module on this computer. What the run found then replaces the earlier settings. A file, registry key or registry value that the earlier save has and that the run did not find leaves too, and `earlier_settings_left_out` names it. For a registry key that both saves have, it names each value and each key below it that the new save lacks. A version of the app that only the earlier save has leaves, and a warning names it. When the run found nothing, for example because the app was never started here, the earlier settings stay as far as the rules of now allow, and `earlier_settings_not_found` says so. A place that another module saved in this run gives way all the same, and is named.
+**When a module counts as read anew.** With and without `--only`, this needs at least one setting of the module on this computer. A folder from which no file was saved does not count. What the run found then replaces the earlier settings. A file, registry key or registry value that the earlier save has and that the run did not find leaves too, and `earlier_settings_left_out` names it. For a registry key that both saves have, it names each value and each key below it that the new save lacks. A version of the app that only the earlier save has leaves, and a warning names it. When the run found nothing, for example because the app was never started here, the earlier settings stay as far as the rules of now allow, and `earlier_settings_not_found` says so. A place that another module saved in this run gives way all the same, and is named.
 
 **Earlier settings and the rules of now.** The rules of a module can change, for example because a file can hold a login. What an earlier save has is judged as in a new capture: by the lists of its module, and by the rules for every module, such as the one for folders of a version control system. That one also holds for settings of a module that this engine does not have, and for files that name no app. A check for a file or a registry key that leaves the save leaves with it.
 
@@ -2123,12 +2125,12 @@ A share bundle has identity-bearing values removed from its payloads. Self-rebui
 Three layers apply:
 
 - **Account-bound modules are omitted whole** rather than scrubbed (mail clients, remote-access tools). Each omission appears in `captureWarnings`.
-- **A pattern pass** over decoded payloads replaces Windows user-path segments (including escaped `C:\Users\name` and percent-encoded `file:///c%3A/Users/name/...` forms, and a name with spaces when a path goes on behind it), the name after `/home/`, `/var/home/` and `/Users/` at the start of a path of Linux or macOS or right behind an option such as `-I` (also written with `\/` or `%2F`), email addresses, and the capturing hostname.
+- **A pattern pass** over decoded payloads replaces Windows user-path segments (including escaped `C:\Users\name` and percent-encoded `file:///c%3A/Users/name/...` forms, and a name with spaces when a path goes on behind it; the name of the own home folder of the sender whole, whatever signs it has, also at the end of a line or before a quote), the name after `/home/`, `/var/home/`, `/Users/`, `/c/Users/` and `/mnt/c/Users/` at the start of a path of Linux, macOS, Git Bash or WSL or right behind an option such as `-I` (also written with `\/` or `%2F`), email addresses, and the capturing hostname.
 - **Git config** additionally has `user.name`, `user.email` and `user.signingkey` stripped; ordinary settings are preserved.
 
 `metadata.redaction` reports what happened: per-rule replacement counts, files scanned and changed, and `unscanned` — the payloads that could not be decoded as text. Their contents were neither examined nor altered.
 
-**Known limits, by design.** Redaction does not replace: passwords, tokens and keys; bare usernames outside a path context; licence-key or product-key shapes; paths on drives without a `Users` directory; or anything inside a payload listed in `unscanned`. It does not replace the part of a Windows user name after a space when nothing of the path follows the name. So a share bundle can still show the user name and the names of folders. A sharer should review the bundle before sending it. These limits are deliberate — patterns aggressive enough to catch them corrupt functional configuration at an unacceptable rate.
+**Known limits, by design.** Redaction does not replace: passwords, tokens and keys; bare usernames outside a path context; licence-key or product-key shapes; paths on drives without a `Users` directory; or anything inside a payload listed in `unscanned`. It does not replace the part of the Windows user name of another person after a space when nothing of the path follows the name. The own name stays in part when a sign such as `;`, `,` or `)` follows it directly. So a share bundle can still show the user name and the names of folders. A sharer should review the bundle before sending it. These limits are deliberate — patterns aggressive enough to catch them corrupt functional configuration at an unacceptable rate.
 
 ### Cross-OS Bundles
 
