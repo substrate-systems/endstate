@@ -205,12 +205,26 @@ A module of the major version in the entry SHALL come first. Otherwise every mod
 
 #### Scenario: What an installer adds to the name
 
-- **WHEN** the entry is "Example Notes release 4.2 (User)" and a module lists "Example Notes" for the uninstall list
+- **WHEN** the entry is "Example Notes release 4.2 (User)" and a module has the display name "Example Notes"
 - **THEN** the entry is Example Notes
+
+### Requirement: More names count on another system
+
+On another system, the name of an uninstall entry SHALL also count without whom the program is for, such as "(User)", and without "release" or "version" before a number. The whole ID of the package of a module SHALL count as a name of its app. An app that the save leaves out SHALL stay out under each of these names. A name that a module lists without its end SHALL NOT be enough.
+
+#### Scenario: The left-out app has such a name
+
+- **WHEN** the save leaves out "Example Notes (User)" and holds its uninstall entry
+- **THEN** the entry brings nothing and says why
+
+#### Scenario: Only the start of the name fits
+
+- **WHEN** a module of Example Tools lists names that start with "Example", and the entry is "Example"
+- **THEN** the entry brings nothing
 
 ### Requirement: An app without a module is found by its name on another system
 
-On another system, an uninstall entry of a save from Windows whose name is exactly the name of an app in `catalog/app-facts.json` SHALL be placed as the first Winget package of that app, when no module has the package. The rules for what the save leaves out and for doubles SHALL be the same as for an app with a module.
+On another system, an uninstall entry of a save from Windows whose name, without a version that has a dot, is the name of an app in `catalog/app-facts.json` SHALL be placed as the first Winget package of that app, when no module has the package. The rules for what the save leaves out and for doubles SHALL be the same as for an app with a module.
 
 #### Scenario: An app that has only a replacement
 

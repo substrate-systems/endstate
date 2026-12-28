@@ -128,16 +128,54 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 		"VLC media player": "winget:VideoLAN.VLC", "Krita (x64) 5.2.2": "winget:KDE.Krita",
 		"Git": "winget:Git.Git", "Plex Media Server": "winget:Plex.PlexMediaServer", "Plex": "",
 		"GIMP 3.0.4": "winget:GIMP.GIMP.3", "GIMP 2.10.38": "winget:GIMP.GIMP", "Aria 2.1": "",
-		"Microsoft Visual Studio Code (User)": "winget:Microsoft.VisualStudioCode", "KeePass Password Safe 2.57": "winget:DominikReichl.KeePass",
+		"Microsoft Visual Studio Code (User)": "winget:Microsoft.VisualStudioCode", "KeePass Password Safe 1.43": "", "Rust": "",
 		"PuTTY release 0.81 (64-bit)": "winget:PuTTY.PuTTY", "FreeCAD 1.0.0 (Installed for Current User)": "winget:FreeCAD.FreeCAD",
 		"Microsoft Visual Studio Code Insiders (User)": "", "PuTTY Tray": "", "Git LFS version 3.5.1": "",
 		// No module is for these, and catalog/app-facts.json names them.
 		"Epic Games Launcher": "winget:EpicGames.EpicGamesLauncher", "GOG GALAXY": "winget:GOG.Galaxy", "ImgBurn": "winget:LIGHTNINGUK.ImgBurn",
-		"Epic Games Launcher Prerequisites (x64)": "", "Google Drive Plug-in": "",
+		"SyncTrayzor (x64) version 1.1.29": "winget:GermanCoding.SyncTrayzor", "CrystalDiskMark 8.0.5": "winget:CrystalDewWorld.CrystalDiskMark",
+		"Epic Games Launcher Prerequisites (x64)": "", "Google Drive Plug-in": "", "Focusrite Control 2": "",
 		"VLC media player skin pack": "", "Firefox Developer Edition": "",
 	} {
 		if got := placed("windows", "linux", name).OwnPackage; got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
+
+// What a save leaves out stays out under every name that brings the app, also for an app without a module.
+func TestAnAppThatIsLeftOutStaysOutOnLinux(t *testing.T) {
+	catalog := readableCatalog(t)
+	for _, test := range []struct{ entry, source, ref, name string }{
+		{"Microsoft Visual Studio Code (User)", "msstore", "XPEXAMPLE", "Microsoft Visual Studio Code (User)"},
+		{"Microsoft Visual Studio Code (User)", "chocolatey", "vscode.install", "Microsoft Visual Studio Code (User)"},
+		{"Microsoft Visual Studio Code (User)", "winget", "Microsoft.VisualStudioCode", ""},
+		{"PuTTY release 0.81 (64-bit)", "chocolatey", "putty.install", "PuTTY release 0.81 (64-bit)"},
+		{"Epic Games Launcher", "winget", "EpicGames.EpicGamesLauncher", ""},
+		{"Epic Games Launcher", "msstore", "XPEXAMPLE", "Epic Games Launcher"},
+	} {
+		mf := &manifest.Manifest{Version: 1, CaptureOS: "windows", Apps: []manifest.App{{ID: "example", DisplayName: test.entry, Fingerprint: &manifest.InstallFingerprint{Key: "Example"}}}}
+		mf.LeftOut = []manifest.LeftOutApp{{Source: test.source, Ref: test.ref, Name: test.name}}
+		projectTransfer(mf, "linux")
+		addModuleRows(mf, catalog, nil, filepath.Join("..", "..", ".."), "linux")
+		if app := mf.Apps[0]; app.OwnPackage != "" || app.NoPackage == "" {
+			t.Errorf("%s, left out as %s:%s, is placed as %q", test.entry, test.source, test.ref, app.OwnPackage)
+		}
+	}
+}
+
+// Whatever is not the app on Windows is not the app on Linux either.
+func TestOtherProgramsOfTheSameNameBringNothingOnLinux(t *testing.T) {
+	catalog := readableCatalog(t)
+	for id, want := range modulesByHand {
+		for name := range strings.SplitSeq(want.other, ", ") {
+			entry := installedAs(name)
+			mf := &manifest.Manifest{Version: 1, CaptureOS: "windows", Apps: []manifest.App{{ID: "example", DisplayName: entry.DisplayName, Fingerprint: &manifest.InstallFingerprint{Key: "Example", Version: entry.DisplayVersion}}}}
+			projectTransfer(mf, "linux")
+			addModuleRows(mf, catalog, nil, filepath.Join("..", "..", ".."), "linux")
+			if got := mf.Apps[0].OwnPackage; got == want.pack {
+				t.Errorf("%s is taken for %s", name, id)
+			}
 		}
 	}
 }
