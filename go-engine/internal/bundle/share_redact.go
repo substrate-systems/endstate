@@ -5,6 +5,7 @@ package bundle
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -66,9 +67,9 @@ var (
 	spacedUserPathPattern = regexp.MustCompile(`(?i)(` + usersFolder + `)(` + accountName + `(?: +` + nameStart + `(?:` + accountName + `)?)+)([\\/]|%5C|%2F)`)
 	// homePathPattern matches a home folder of Linux or macOS at the start of a path or of a file address, or
 	// right behind an option of one letter such as -I. A folder of that name inside another path, or in a web
-	// address, is none. A separator can be written as \/ or %2F.
+	// address, is none. A separator can be written as \/ or %2F. Git Bash and WSL write C: as /c and /mnt/c.
 	homePathPattern = regexp.MustCompile(`((?i:^|file:(?://|\\/\\/|%2F%2F)|file%3A%2F%2F|%3A|%3D|%22|%20|[^A-Za-z0-9_.~/\\%-]|(?:^|[\s"'=,;:(\[])-[A-Z]))` +
-		`((?:` + slash + `var)?` + slash + `(?:home|Users)` + slash + `)((?:%(?:[G-Zg-z_]|[A-Fa-f][G-Zg-z_])[A-Za-z_]*%|[^\\/"'<>:|?*\s,;)\]}%]|%[^2\\/"'<>:|?*\s,;)\]}]|%2[^Ff\\/"'<>:|?*\s,;)\]}])+)`)
+		`((?:(?:` + slash + `var)?` + slash + `(?:home|Users)|(?:` + slash + `mnt)?` + slash + `[A-Za-z]` + slash + `Users)` + slash + `)((?:%(?:[G-Zg-z_]|[A-Fa-f][G-Zg-z_])[A-Za-z_]*%|[^\\/"'<>:|?*\s,;)\]}%]|%[^2\\/"'<>:|?*\s,;)\]}]|%2[^Ff\\/"'<>:|?*\s,;)\]}])+)`)
 	// emailPattern is deliberately ordinary. Exotic-but-legal addresses are
 	// accepted as a documented miss rather than risking corruption of adjacent
 	// text.
@@ -78,7 +79,7 @@ var (
 )
 
 // notAPerson has the folders beside the home folders that belong to nobody.
-var notAPerson = map[string]bool{"linuxbrew": true, "Shared": true}
+var notAPerson = map[string]bool{"linuxbrew": true, "Shared": true, "Public": true}
 
 const (
 	redactedUser  = "REDACTED"
@@ -120,7 +121,7 @@ func ShareModuleDenied(moduleID string) bool {
 // configs/ tree and reports what it did.
 //
 // hostname is the capturing machine's name, replaced wherever it appears in
-// payload text.
+// payload text. account is the name of the person's own home folder.
 //
 // What this deliberately does NOT do, and must be stated wherever share mode is
 // surfaced:
@@ -131,7 +132,7 @@ func ShareModuleDenied(moduleID string) bool {
 //   - anything inside a file that does not decode as text; those are reported as
 //     unscanned rather than silently passed
 //   - paths on drives that do not use a Users directory
-func redactShareTree(stagingRoot, hostname string) (RedactionReport, error) {
+func redactShareTree(stagingRoot, hostname, account string) (RedactionReport, error) {
 	report := RedactionReport{Rules: map[string]int{}}
 	configsRoot := filepath.Join(stagingRoot, "configs")
 	if _, err := os.Stat(configsRoot); err != nil {
@@ -163,7 +164,11 @@ func redactShareTree(stagingRoot, hostname string) (RedactionReport, error) {
 		}
 		report.FilesScanned++
 
-		redacted, counts := redactText(text, hostname, isGitConfigPath(relSlash))
+		redacted, own := withoutOwnFolder(text, account)
+		redacted, counts := redactText(redacted, hostname, isGitConfigPath(relSlash))
+		if own > 0 {
+			counts[RedactRuleUserPath] += own
+		}
 		if redacted == text {
 			return nil
 		}
@@ -234,6 +239,25 @@ func redactText(text, hostname string, gitConfig bool) (string, map[string]int) 
 	}
 
 	return text, counts
+}
+
+// withoutOwnFolder replaces the account of this computer behind the Users folder. The patterns must guess where a
+// name with spaces ends and stop at an apostrophe. This one is known: "Ann -Marie" and "O'Brien" too. A shell writes
+// a sign of it behind a backslash, and JSON can write each as \u0027.
+func withoutOwnFolder(text, account string) (string, int) {
+	var name strings.Builder
+	for _, r := range account {
+		letter := `\\{0,2}` + regexp.QuoteMeta(string(r))
+		if r <= 0xFFFF {
+			letter = `(?:` + letter + `|` + fmt.Sprintf(`\\{1,2}u%04x`, r) + `)`
+		}
+		name.WriteString(letter)
+	}
+	own, err := regexp.Compile(`(?i)(` + usersFolder + `|` + slash + `[A-Z]` + slash + `Users` + slash + `)` + name.String() + `([\\/"'<>|\r\n]|%5C|%2F|$)`)
+	if account == "" || err != nil { // a name that is no text has no pattern
+		return text, 0
+	}
+	return own.ReplaceAllString(text, "${1}"+redactedUser+"${2}"), len(own.FindAllStringIndex(text, -1))
 }
 
 // isGitConfigPath reports whether a bundle-relative payload path is a git config

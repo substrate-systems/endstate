@@ -27,6 +27,42 @@ func TestRedactText_ReplacesUserPathSegment(t *testing.T) {
 	}
 }
 
+func TestAShareHasNoPartOfTheOwnAccountName(t *testing.T) {
+	for _, account := range []string{"Ann -Marie", "J .Doe", "Ann Doe (work)", "O'Brien", "50%"} {
+		root := t.TempDir()
+		file := filepath.Join(root, "configs", "tool", "settings.json")
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		text := `{"open":"C:\\Users\\` + account + `\\x.txt","home":"c:/users/` + strings.ToLower(account) + `","shell":"/c/Users/` + account + `/x","tool":"Ann -Marie plays"}`
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		report, err := redactShareTree(root, "", account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(file)
+		want := `{"open":"C:\\Users\\REDACTED\\x.txt","home":"c:/users/REDACTED","shell":"/c/Users/REDACTED/x","tool":"Ann -Marie plays"}`
+		if string(got) != want || report.Rules[RedactRuleUserPath] != 3 {
+			t.Errorf("%s: got %s, %v", account, got, report.Rules)
+		}
+	}
+}
+
+func TestTheOwnAccountNameGoesInEachWayItIsWritten(t *testing.T) {
+	for _, tc := range []struct{ account, text, want string }{
+		{"Ann Doe", `cd /c/Users/Ann\ Doe/x`, `cd /c/Users/REDACTED/x`},
+		{"J\u00fcrgen", `{"dir":"C:\\Users\\J\u00fcrgen\\x"}`, `{"dir":"C:\\Users\\REDACTED\\x"}`},
+		{"O'Brien", `{"dir":"C:\\Users\\O\u0027Brien"}`, `{"dir":"C:\\Users\\REDACTED"}`},
+		{"Ann", `C:\Users\Anna\x`, `C:\Users\Anna\x`},
+	} {
+		if got, _ := withoutOwnFolder(tc.text, tc.account); got != tc.want {
+			t.Errorf("%s: got %s, want %s", tc.account, got, tc.want)
+		}
+	}
+}
+
 func TestRedactText_ReplacesEmailAndHostname(t *testing.T) {
 	got, counts := redactText("contact hugo@example.com on DESKTOP-ABC123", "DESKTOP-ABC123", false)
 
@@ -122,7 +158,7 @@ func TestRedactShareTree_ReportsUnscannedBinaries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	report, err := redactShareTree(root, "")
+	report, err := redactShareTree(root, "", "")
 	if err != nil {
 		t.Fatalf("redactShareTree: %v", err)
 	}
@@ -153,7 +189,7 @@ func TestRedactShareTree_PreservesUTF16BOM(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := redactShareTree(root, ""); err != nil {
+	if _, err := redactShareTree(root, "", ""); err != nil {
 		t.Fatalf("redactShareTree: %v", err)
 	}
 
@@ -216,26 +252,28 @@ func TestRedactText_HandlesFileURIs(t *testing.T) {
 // The name of a home folder goes, however the path is written. A folder of that name inside another path stays.
 func TestRedactText_ReplacesHomeFolders(t *testing.T) {
 	for text, want := range map[string]string{
-		"dir=/home/anna/Music":                   "dir=/home/REDACTED/Music",
-		`{"a":"/Users/anna/x","b":"/home/anna"}`: `{"a":"/Users/REDACTED/x","b":"/home/REDACTED"}`,
-		"file:///home/anna/a.txt":                "file:///home/REDACTED/a.txt",
-		"PATH=/home/anna/bin:/home/anna/.local":  "PATH=/home/REDACTED/bin:/home/REDACTED/.local",
-		"/home/linuxbrew/.linuxbrew":             "/home/linuxbrew/.linuxbrew",
-		"/Users/Shared/x":                        "/Users/Shared/x",
-		"https://example.com/home/page":          "https://example.com/home/page",
-		"/srv/home/page and ./home/page":         "/srv/home/page and ./home/page",
-		"/home/REDACTED/Music":                   "/home/REDACTED/Music",
-		"/var/home/anna/Music":                   "/var/home/REDACTED/Music",
-		"-I/home/anna/include -L/home/anna/lib":  "-I/home/REDACTED/include -L/home/REDACTED/lib",
-		`{"a":"\/home\/anna\/x"}`:                `{"a":"\/home\/REDACTED\/x"}`,
-		"folder=%2Fhome%2Fanna%2Fx":              "folder=%2Fhome%2FREDACTED%2Fx",
-		"file%3A%2F%2F%2Fhome%2Fanna%2Fx":        "file%3A%2F%2F%2Fhome%2FREDACTED%2Fx",
-		"https%3A%2F%2Fexample.com%2Fhome%2Fa":   "https%3A%2F%2Fexample.com%2Fhome%2Fa",
-		"/srv/var/home/page and some-I/home/x":   "/srv/var/home/page and some-I/home/x",
-		`C:\Users\Anna Lee\Music`:                `C:\Users\REDACTED\Music`,
-		`"C:\\Users\\Anna Lee\\a b\\c"`:          `"C:\\Users\\REDACTED\\a b\\c"`,
-		`c%3A%5CUsers%5Canna%5Cx`:                `c%3A%5CUsers%5CREDACTED%5Cx`,
-		`open C:\Users\anna and "D:\x"`:          `open C:\Users\REDACTED and "D:\x"`,
+		"dir=/home/anna/Music":                    "dir=/home/REDACTED/Music",
+		`{"a":"/Users/anna/x","b":"/home/anna"}`:  `{"a":"/Users/REDACTED/x","b":"/home/REDACTED"}`,
+		"file:///home/anna/a.txt":                 "file:///home/REDACTED/a.txt",
+		"PATH=/home/anna/bin:/home/anna/.local":   "PATH=/home/REDACTED/bin:/home/REDACTED/.local",
+		"/home/linuxbrew/.linuxbrew":              "/home/linuxbrew/.linuxbrew",
+		"/Users/Shared/x":                         "/Users/Shared/x",
+		"https://example.com/home/page":           "https://example.com/home/page",
+		"/srv/home/page and ./home/page":          "/srv/home/page and ./home/page",
+		"/home/REDACTED/Music":                    "/home/REDACTED/Music",
+		"/var/home/anna/Music":                    "/var/home/REDACTED/Music",
+		"/c/Users/anna/x and /mnt/d/Users/anna":   "/c/Users/REDACTED/x and /mnt/d/Users/REDACTED",
+		"/a/home/page.html and /c/Users/Public/x": "/a/home/page.html and /c/Users/Public/x",
+		"-I/home/anna/include -L/home/anna/lib":   "-I/home/REDACTED/include -L/home/REDACTED/lib",
+		`{"a":"\/home\/anna\/x"}`:                 `{"a":"\/home\/REDACTED\/x"}`,
+		"folder=%2Fhome%2Fanna%2Fx":               "folder=%2Fhome%2FREDACTED%2Fx",
+		"file%3A%2F%2F%2Fhome%2Fanna%2Fx":         "file%3A%2F%2F%2Fhome%2FREDACTED%2Fx",
+		"https%3A%2F%2Fexample.com%2Fhome%2Fa":    "https%3A%2F%2Fexample.com%2Fhome%2Fa",
+		"/srv/var/home/page and some-I/home/x":    "/srv/var/home/page and some-I/home/x",
+		`C:\Users\Anna Lee\Music`:                 `C:\Users\REDACTED\Music`,
+		`"C:\\Users\\Anna Lee\\a b\\c"`:           `"C:\\Users\\REDACTED\\a b\\c"`,
+		`c%3A%5CUsers%5Canna%5Cx`:                 `c%3A%5CUsers%5CREDACTED%5Cx`,
+		`open C:\Users\anna and "D:\x"`:           `open C:\Users\REDACTED and "D:\x"`,
 
 		// What stands behind a variable or a percent sign stays.
 		`{"d": "C:\\Users\\%USERNAME%\\Documents", "x": 1}`: `{"d": "C:\\Users\\REDACTED\\Documents", "x": 1}`,
@@ -262,8 +300,11 @@ func TestRedactText_ReplacesHomeFolders(t *testing.T) {
 // A share changes files of a config set, and the save holds the checksums of what it has.
 func TestAShareHoldsTheChecksumsOfWhatItHas(t *testing.T) {
 	dir := t.TempDir()
+	home := filepath.Join(dir, "O'Brien")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	root := filepath.Join(dir, "v2")
-	writeCaptureFile(t, filepath.Join(root, "prefs.json"), []byte(`{"mail":"anna@example.com","dir":"C:\\Users\\anna\\Music"}`))
+	writeCaptureFile(t, filepath.Join(root, "prefs.json"), []byte(`{"mail":"anna@example.com","dir":"C:\\Users\\anna\\Music","own":"C:\\Users\\O'Brien\\Music"}`))
 	plan := testGenerationCapturePlan(t, "apps.v2", "instance-a", root, false, false)
 	request := testCaptureBundleRequest(t, dir, []*modules.Module{plan.Module}, []ConfigSetCapturePlan{plan})
 	request.Share = true
@@ -283,7 +324,7 @@ func TestAShareHoldsTheChecksumsOfWhatItHas(t *testing.T) {
 	if err := VerifyPayloadManifest(payload, saved.ConfigCaptures[0].PayloadManifest); err != nil {
 		t.Error(err)
 	}
-	if text, _ := os.ReadFile(filepath.Join(payload, "prefs.json")); strings.Contains(string(text), "anna") {
+	if text, _ := os.ReadFile(filepath.Join(payload, "prefs.json")); strings.Contains(string(text), "anna") || strings.Contains(string(text), "Brien") {
 		t.Errorf("the share has %s", text)
 	}
 }
