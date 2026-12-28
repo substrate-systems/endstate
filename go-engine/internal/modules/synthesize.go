@@ -104,3 +104,16 @@ func (m *Module) OwnWindowsPackage() string {
 	}
 	return PackageIdentity(PlatformWindows, p.Install.Driver, p.Install.Ref)
 }
+
+// WindowsPackage is OwnWindowsPackage, or else the only package that m recognises its app by on
+// Windows. It says which app a save means and is no reason to install that package.
+func (m *Module) WindowsPackage() string {
+	if own := m.OwnWindowsPackage(); own != "" {
+		return own
+	}
+	p := hostPlatform(m, PlatformWindows)
+	if p == nil || p.Class != ClassExact || p.Install == nil {
+		return ""
+	}
+	return PackageIdentity(PlatformWindows, p.Install.Driver, p.Install.Ref)
+}

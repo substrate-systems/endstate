@@ -82,12 +82,17 @@ When the save has the app of an uninstall entry as another package of the same m
 
 ### Requirement: The entry finds the app on another system
 
-When a save from Windows is used on Linux or macOS, an uninstall entry that is the app itself SHALL be placed there as the package that the module of the app names. It SHALL then install, ask or offer replacements by the same rules as an app that the save has as that package. An app that the save leaves out, a manual app that a person wrote and every other entry SHALL install and offer nothing there.
+On another system, an uninstall entry of a save from Windows that is the app itself SHALL be placed as the Windows package of its module: the one that the module names to install, or else the only one that it recognises its app by. The row SHALL follow the rules of an app that the save has as that package, and the package itself SHALL NOT install there. A left-out app, a manual app that a person wrote and every other entry SHALL bring nothing.
 
 #### Scenario: The app has a version for the system
 
 - **WHEN** a save from Windows holds the uninstall entry "Example Notes", and the catalogue has the same app for Linux
 - **THEN** `plan` and `apply` on Linux install it
+
+#### Scenario: The module names its package only to recognise the app
+
+- **WHEN** the module of Example Notes names no package to install on Windows and recognises the app by one Winget package
+- **THEN** the entry finds the version for Linux, and on Windows it still brings nothing
 
 #### Scenario: The app has only a replacement
 

@@ -78,6 +78,18 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 	return users
 }
 
+// withOnlyPackages also counts the one Windows package that a module without an own package
+// recognises its app by. On another system the package names the app and installs nothing.
+func (users moduleUsers) withOnlyPackages(catalog map[string]*modules.Module) moduleUsers {
+	for id, n := range users.names {
+		if n.own == "" {
+			n.own = catalog[id].WindowsPackage()
+			users.names[id] = n
+		}
+	}
+	return users
+}
+
 // of finds the modules of app by its package, else by its name. A package that no
 // module names belongs to the modules that name the same package without its last
 // parts: a package manager puts the channel, the language or the edition after a dot.

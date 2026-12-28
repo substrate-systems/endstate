@@ -14,7 +14,7 @@
 - [x] 2.1 Keypirinha, Equalizer APO, AntiDupl and Ghidra, with what a save holds and leaves out
 - [x] 2.2 Say in the module of Macrium Reflect that its package is another edition, so that no entry brings it
 - [x] 2.3 Describe the whole name that the installers of FileZilla and PowerToys write
-- [x] 2.4 Place the uninstall entry of a save from Windows on Linux and macOS, with tests for the version, the question, the replacement and what the save leaves out
+- [x] 2.4 Place the uninstall entry of a save from Windows on another system, also by the only package of a module without an own one, with tests over the catalogue for the version, the question, the replacement and what the save leaves out
 
 ## 3. Real Windows
 

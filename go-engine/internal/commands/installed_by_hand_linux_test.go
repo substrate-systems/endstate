@@ -82,3 +82,43 @@ func TestTheWayToLinuxNeedsTheWholeCatalogue(t *testing.T) {
 		}
 	}
 }
+
+// Most modules name no package to install on Windows and recognise their app by one. That package
+// is enough on the way to Linux, and changes nothing on Windows.
+func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
+	catalog := readableCatalog(t)
+	placed := func(from, goos, name string) manifest.App {
+		mf := &manifest.Manifest{Version: 1, CaptureOS: from, Apps: []manifest.App{{ID: "example", DisplayName: name, Fingerprint: &manifest.InstallFingerprint{Key: "Example"}}}}
+		projectTransfer(mf, goos)
+		addModuleRows(mf, catalog, nil, "", goos)
+		return mf.Apps[0]
+	}
+	reached := 0
+	for id, m := range catalog {
+		if !strings.HasPrefix(id, "apps.") || m.WindowsPackage() == "" {
+			continue
+		}
+		app := placed("windows", "linux", m.DisplayName)
+		if app.OwnPackage == "" {
+			continue // several modules fit the name
+		}
+		if app.OwnPackage != m.WindowsPackage() {
+			t.Errorf("%s is placed as %s, want %s", m.DisplayName, app.OwnPackage, m.WindowsPackage())
+		}
+		reached++
+		if app := placed("windows", "windows", m.DisplayName); app.OwnPackage != m.OwnWindowsPackage() {
+			t.Errorf("%s gets %q on Windows", m.DisplayName, app.OwnPackage)
+		}
+	}
+	if reached < 200 {
+		t.Errorf("only %d modules find their app by its name", reached)
+	}
+	for name, want := range map[string]string{
+		"VLC media player": "winget:VideoLAN.VLC", "Krita (x64) 5.2.2": "winget:KDE.Krita",
+		"VLC media player skin pack": "", "Firefox Developer Edition": "",
+	} {
+		if got := placed("windows", "linux", name).OwnPackage; got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
