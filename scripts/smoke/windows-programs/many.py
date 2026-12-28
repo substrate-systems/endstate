@@ -98,6 +98,23 @@ def inside(space, target):
     return at
 
 
+def split(words):
+    """The words of a Windows command line, without their quotes."""
+    return [w.replace('"', "") for w in re.findall(r'(?:"[^"]*"|[^\s"])+', words)]
+
+
+def likeness(path, names):
+    """How well a file name fits the names of the program. The size decides between equals."""
+    stem = re.sub(r"[^a-z0-9]", "", path.stem.lower())
+    words = {w for name in names for w in re.findall(r"[a-z0-9]+", name.lower()) if len(w) > 2}
+    return sum(len(w) for w in words if w in stem), path.stat().st_size
+
+
+def tray():
+    """Wine shows the icons of a system tray in a small window of its own when the desktop has no tray."""
+    return any(re.search(r"system tray", w[3], re.I) for w in windows())
+
+
 def windows():
     done = subprocess.run(["wmctrl", "-lpG"], capture_output=True).stdout.decode("utf-8", "replace")
     rows = [line.split(None, 8) for line in done.splitlines()]
@@ -168,7 +185,7 @@ def attempt(ident, base):
     file = state.CACHE / "program" / urllib.parse.unquote(want["InstallerUrl"].split("?")[0].rsplit("/", 1)[-1])
     shutil.rmtree(file.parent, ignore_errors=True)
     file.parent.mkdir(parents=True)
-    subprocess.run(["curl", "-sSfL", "--retry", "2", "-m", "600", "-A", "Mozilla/5.0", "-o", file, want["InstallerUrl"]], check=True)
+    subprocess.run(["curl", "-sSfL", "--retry", "2", "-m", "600", "-o", file, want["InstallerUrl"]], check=True)
     row["megabytes"] = file.stat().st_size >> 20
     if state.sha256(file) != want["InstallerSha256"].lower():
         return row | {"result": "the maker changed the file"}
@@ -181,12 +198,13 @@ def attempt(ident, base):
         again.symlink_to(space.space)
     user = link_folders(space)
     listed, links = set(space.listed()), space.shortcuts()
+    before = {p for p in (space.space / "drive_c").rglob("*.exe")}
     row["result"], own = "not installed", None
     if kind == "zip":
-        kind, inner = nested, want["NestedInstallerFiles"][0]
-        place = space.space / "drive_c/Program Files" / ident
+        kind, place = nested, space.space / "drive_c/Program Files" / ident
         subprocess.run(["7z", "x", "-y", f"-o{place}", file], check=True, capture_output=True)
-        file = place / inner["RelativeFilePath"].replace("\\", "/")
+        file = max((place / f["RelativeFilePath"].replace("\\", "/") for f in want["NestedInstallerFiles"]),
+                   key=lambda p: likeness(p, [ident.rsplit(".", 1)[-1]]))
         own = file if kind == "portable" else None
     elif kind == "portable":
         own = space.space / "drive_c/Program Files" / ident / file.name
@@ -219,6 +237,11 @@ def attempt(ident, base):
             icon = value.get("DisplayIcon", "").split("\0")[0].replace("\\0", "").strip('"').rsplit(",", 1)[0].strip('"')
             if icon.lower().endswith(".exe") and not re.search(r"unins|setup|installer", icon, re.I) and (there := inside(space.space, icon)):
                 starts.append((there, "", "uninstall entry"))
+        if not starts and new:  # a link of Windows Installer names no file
+            names = [ident.rsplit(".", 1)[-1], *(v["DisplayName"] for v in new.values())]
+            made = [p for p in (space.space / "drive_c").rglob("*.exe") if p not in before and "windows" not in p.parts
+                    and not re.search(r"unins|setup|install|update|crash|helper|service", p.stem, re.I) and likeness(p, names)[0]]
+            starts = [(max(made, key=lambda p: likeness(p, names)), "", "name of the file")] if made else []
         if not starts:
             return row | {"result": "nothing to start" if new else "not installed"}
         own, words, row["found by"] = starts[0]
@@ -232,7 +255,7 @@ def attempt(ident, base):
         log.write(f"\n$ {ident} start {turn}\n")
         log.flush()
         first = "umu-run" if space.runner["name"] == "proton" else "wine"
-        process = subprocess.Popen([first, str(own), *words.split()], env=space.env(), cwd=own.parent, stdout=log, stderr=log, start_new_session=True)
+        process = subprocess.Popen([first, str(own), *split(words)], env=space.env(), cwd=own.parent, stdout=log, stderr=log, start_new_session=True)
         began, there = time.time(), []
         while time.time() - began < 100 and not there:
             time.sleep(1)
@@ -241,7 +264,7 @@ def attempt(ident, base):
         time.sleep(15)  # what looks open can still fall over
         there = [w for w in windows() if w[1] > 150 and w[2] > 80]
         shot(f"{ident}-{turn}")
-        seen.append({"after": waited, "windows": [f"{w[1]}x{w[2]} {w[3]}" for w in there]})
+        seen.append({"after": waited, "windows": [f"{w[1]}x{w[2]} {w[3]}" for w in there], "tray": tray(), "alive": len(set(space.running()))})
         space.stop()
         if process.poll() is None:
             process.kill()
@@ -250,6 +273,8 @@ def attempt(ident, base):
         row["result"] = "a window on both starts"
     elif any(s["windows"] for s in seen):
         row["result"] = "a window on one start"
+    elif all(s["tray"] for s in seen):
+        row["result"] = "an icon in the tray on both starts"
     row["links kept"] = all((user / n).is_symlink() for n in ("Documents", "Pictures", "Music"))
     row["new services"] = sorted({k.rsplit("\\", 1)[-1] for k, v in state.registry(space.space, "system.reg").items()
                                   if re.search(r"\\services\\[^\\]+$", k) and v.get("ImagePath", "").lower().endswith(".sys")})[:5]
@@ -261,7 +286,7 @@ def attempt(ident, base):
 def main():
     number, of = map(int, SHARD.split("-"))
     base, rows = template(), []
-    for ident in json.loads((HERE / "many.json").read_text())["programs"][number - 1::of]:
+    for ident in json.loads((HERE / "many.json").read_text())[os.environ.get("LIST", "programs")][number - 1::of]:
         print(f"\n=== {ident}", flush=True)
         try:
             row = attempt(ident, base)

@@ -9,5 +9,10 @@
     "CologneCodeCompany.XYplorer", "FastStone.Viewer", "MarekJasinski.FreeCommanderXE", "Mobatek.MobaXterm", "Vercel.Hyper",
     "QL-Win.QuickLook", "WinSCP.WinSCP", "IrfanSkiljan.IrfanView", "MPC-BE.MPC-BE", "eMClient.eMClient",
     "sylikc.JPEGView", "BandLab.Cakewalk", "Ditto.Ditto", "Apple.iTunes", "RoyalApps.RoyalTS.7"
+  ],
+  "again": [
+    "AutoHotkey.AutoHotkey", "PaulPacifico.ShutterEncoder", "Ditto.Ditto", "TrackerSoftware.PDF-XChangeEditor", "QL-Win.QuickLook",
+    "TASEmulators.BizHawk", "WinSCP.WinSCP", "Greenshot.Greenshot", "NGWIN.PicPick", "RoyalApps.RoyalTS.7",
+    "SiberSystems.GoodSync", "CologneCodeCompany.XYplorer", "BandLab.Cakewalk"
   ]
 }
