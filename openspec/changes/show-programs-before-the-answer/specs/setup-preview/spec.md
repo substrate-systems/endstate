@@ -18,3 +18,17 @@
 
 - **WHEN** `features.previewNetworkPaths` is `true`
 - **THEN** the client can show the setup from the preview alone
+
+### Requirement: The first look at a setup contacts no server that it names
+
+A client SHALL take `apply --dry-run --show-left-out` without `--enable-restore`, `--only` and `--restore-filter` as the first look at any setup, and SHALL start a preview with `--enable-restore` only with the filter that the person chose. The first look SHALL look up no path on a network share that `plan` does not look up, written as such or reached through a link.
+
+#### Scenario: A setup from someone else names a place on a share
+
+- **WHEN** a client takes the first look at a setup that names a path on a network share: in a check, an app to install by hand, the source or target of an entry, a registry import, a config set, the settings of a module or the Home Manager configuration
+- **THEN** nothing looks up the path
+
+#### Scenario: Each app has an answer at the first look
+
+- **WHEN** a client takes the first look at a setup with an app from the Store
+- **THEN** the row of the app says whether it is installed, and the client needs no second look for it
