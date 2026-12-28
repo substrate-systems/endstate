@@ -56,3 +56,37 @@ jobs:
             $log | Select-Object -Last 1
           }
           exit 0
+
+      - name: Trace each command
+        shell: pwsh
+        env:
+          ENDSTATE_ROOT: ${{ github.workspace }}\engine
+        run: |
+          foreach ($i in 1..120) {
+            $key = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Example$i"
+            New-Item -Force $key | Out-Null
+            Set-ItemProperty $key DisplayName "Example Program $i"
+            Set-ItemProperty $key DisplayVersion "1.$i"
+            Set-ItemProperty $key UninstallString 'C:\Example\uninstall.exe'
+          }
+          foreach ($name in 'winget', 'choco', 'reg') {
+            [Environment]::SetEnvironmentVariable("REAL_$($name.ToUpper())", (Get-Command $name).Source)
+          }
+          $env:TIMING_LOG = Join-Path $PWD 'timing.log'
+          $env:PATH = "$PWD\shim;$env:PATH"
+          $save = Join-Path $PWD 'example.endstate'
+          $commands = [ordered]@{
+            'scan'                = @('scan')
+            'scan again'          = @('scan')
+            'updates'             = @('updates')
+            'capture'             = @('capture', '--out', $save)
+            'apply --dry-run'     = @('apply', '--manifest', $save, '--dry-run', '--show-left-out')
+            'apply with settings' = @('apply', '--manifest', $save, '--dry-run', '--show-left-out', '--enable-restore')
+          }
+          foreach ($what in $commands.Keys) {
+            Set-Content $env:TIMING_LOG "=== $what"
+            $arguments = $commands[$what]
+            & bin/timing.exe run (Resolve-Path bin/endstate.exe) @arguments --json --events jsonl
+            Get-Content $env:TIMING_LOG
+          }
+          exit 0
