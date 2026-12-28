@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 )
@@ -15,7 +16,9 @@ import (
 // firstLook reads the uninstall list of Windows and its icons while the package managers still work.
 // Nothing in a save rests on what it lists: the save reads the list again after them.
 type firstLook struct {
-	icons map[string][]byte // by the address in the uninstall list; only for use after end
+	// icons has what each address in the uninstall list gave, also nothing. Only for use after end, as spent.
+	icons map[string][]byte
+	spent time.Duration
 	ended atomic.Bool
 	work  sync.WaitGroup
 }
@@ -35,7 +38,11 @@ func startFirstLook(flags CaptureFlags, emitter *events.Emitter, phase string) *
 		emitter.EmitPhase(phase)
 	}
 	look := &firstLook{icons: map[string][]byte{}}
-	look.work.Go(func() { look.read(newLookReader(icons), emitter, tell, flags.Icons) })
+	look.work.Go(func() {
+		started := time.Now()
+		look.read(newLookReader(icons), emitter, tell, flags.Icons)
+		look.spent = time.Since(started)
+	})
 	return look
 }
 
@@ -71,10 +78,12 @@ func (l *firstLook) read(reader *lookReader, emitter *events.Emitter, tell, show
 		if address == "" {
 			continue
 		}
-		if l.icons[address] == nil {
-			if icon := reader.read(app).Icon; icon != nil {
-				l.icons[address] = icon
+		if _, read := l.icons[address]; !read {
+			icon := reader.read(app).Icon
+			if icon == nil && reader.left == 0 {
+				return // no room, which says nothing about this icon
 			}
+			l.icons[address] = icon
 		}
 		icon := l.icons[address]
 		if icon == nil {
@@ -96,10 +105,11 @@ func (l *firstLook) end() {
 	}
 }
 
-// icon gives the icon of an address when the look has read it.
-func (l *firstLook) icon(address string) []byte {
+// icon gives what the look got from an address, when it read that one.
+func (l *firstLook) icon(address string) (icon []byte, read bool) {
 	if l == nil {
-		return nil
+		return nil, false
 	}
-	return l.icons[address]
+	icon, read = l.icons[address]
+	return icon, read
 }

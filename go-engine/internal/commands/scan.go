@@ -96,7 +96,7 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 		sayWhatIsKept(apps, save, reading, capture.sources)
 	}
 	looks := newLookReader(flags.Icons)
-	looks.first = first
+	looks.goOnAfter(first)
 	for i := range apps {
 		apps[i].hideLogins()
 	}

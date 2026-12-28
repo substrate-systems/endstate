@@ -54,6 +54,13 @@ func newLookReader(icons bool) *lookReader {
 	return &lookReader{left: maxIconBytes, makers: maxMakerBytes, end: time.Now().Add(bundle.MaxIconTime)}
 }
 
+// goOnAfter takes the icons that first has. Both together keep to the time for icons.
+func (r *lookReader) goOnAfter(first *firstLook) {
+	if first != nil {
+		r.first, r.end = first, r.end.Add(-first.spent)
+	}
+}
+
 func (r *lookReader) mayRead() bool { return r.left > 0 && time.Now().Before(r.end) }
 
 func (r *lookReader) read(app capturedApp) (look bundle.Look) {
@@ -72,10 +79,12 @@ func (r *lookReader) read(app capturedApp) (look bundle.Look) {
 		if look.Maker == "" {
 			look.Maker = bundle.ReadableMaker(entry.Publisher)
 		}
-		if look.Icon == nil && entry.DisplayIcon != "" && r.mayRead() {
-			if look.Icon = r.first.icon(entry.DisplayIcon); look.Icon == nil {
-				look.Icon, _ = displayIconFn(entry.DisplayIcon)
+		if look.Icon == nil && entry.DisplayIcon != "" {
+			icon, read := r.first.icon(entry.DisplayIcon) // which needs no time
+			if !read && r.mayRead() {
+				icon, _ = displayIconFn(entry.DisplayIcon)
 			}
+			look.Icon = icon
 		}
 	}
 	look.Icon = r.take(look.Icon)
@@ -132,7 +141,7 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 	}
 	icons, forOthers := flags.Icons || !flags.Sanitize, flags.Share || flags.Sanitize
 	reader := newLookReader(icons)
-	reader.first = flags.first
+	reader.goOnAfter(flags.first)
 	for _, app := range apps {
 		if forOthers && (app.SeenSource == "" || app.SeenSource == "uninstall_list") {
 			continue

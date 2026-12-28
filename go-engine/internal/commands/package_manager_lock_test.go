@@ -17,6 +17,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -346,10 +348,12 @@ func TestEveryCommandWaitsForAnotherRunAndThenHoldsThePackageManagers(t *testing
 			seedWingetGen(t, "Vendor.One")
 			lock := ownPackageManagerLock(t)
 			another := holdPackageManagers(t, lock)
-			waiting, uses := true, 0
+			var waiting atomic.Bool
+			waiting.Store(true)
+			var uses atomic.Int32 // two managers can answer at the same time
 			manager := &watchedDriver{used: func(what string) {
-				uses++
-				if waiting {
+				uses.Add(1)
+				if waiting.Load() {
 					t.Errorf("%s while another run uses the package managers", what)
 				} else if !inUse(lock) {
 					t.Errorf("%s without the lock", what)
@@ -389,13 +393,13 @@ func TestEveryCommandWaitsForAnotherRunAndThenHoldsThePackageManagers(t *testing
 					t.Fatalf("it did not wait: %+v", err)
 				case <-time.After(aMoment):
 				}
-				waiting = false
+				waiting.Store(false)
 				another()
 				if err := <-ended; err != nil {
 					t.Fatalf("after the other run: %+v", err)
 				}
 			})
-			if uses == 0 {
+			if uses.Load() == 0 {
 				t.Error("no package manager was used, so this proves nothing")
 			}
 			after := lines.rest()
@@ -432,11 +436,10 @@ func TestASaveStopsALookForUpdatesWithinTwoSeconds(t *testing.T) {
 	}
 
 	var waited time.Duration
+	var first sync.Once // two managers can answer at the same time
 	started := time.Now()
 	manager := &watchedDriver{used: func(what string) {
-		if waited == 0 {
-			waited = time.Since(started)
-		}
+		first.Do(func() { waited = time.Since(started) })
 		if inUse(winget) {
 			t.Errorf("%s while Winget still looks for updates", what)
 		}
