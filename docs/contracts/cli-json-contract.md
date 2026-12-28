@@ -2061,10 +2061,12 @@ zero-useful-state `CAPTURE_FAILED` error, never `REALIZER_UNAVAILABLE`. When sou
 its message names each with its reason, in the words of `scan`. All-failed and fallback aggregate discovery
 counts describe incomplete coverage, never a complete empty machine inventory.
 
-On macOS, a default capture also works without Nix. It saves the Homebrew packages.
+On macOS, a default capture also works without Nix. It saves the Homebrew packages. Without Nix means that nothing of it is there: no `/nix` folder, no `nix` on the PATH, no profile of Endstate, of the person or of Home Manager, also not as a link that leads nowhere, and no `ENDSTATE_NIX_BIN` or `ENDSTATE_NIX_PROFILE`. `readSources` of the save then does not name `nix`.
 As on Linux, a package manager that is not there is no warning, and `scan` gives it the status `not_available`. When Homebrew gives no package and no setting was captured either, capture fails with
-`CAPTURE_FAILED` and writes nothing. A Nix that is there and fails stays an error, and so does a missing
-one with `--driver nix`. With a working Nix that has no packages, the save is valid with an empty list.
+`CAPTURE_FAILED` and writes nothing. A Nix that left a trace and cannot start, for example because its
+volume is not mounted, gives `REALIZER_UNAVAILABLE`, and `scan` gives it the status `failed`. So the save cannot
+lose its packages unnoticed. `--driver brew` saves the Homebrew packages alone. A Nix that starts and fails stays an
+error too, and so does a missing one with `--driver nix`. With a working Nix that has no packages, the save is valid with an empty list.
 
 Linux capture refuses only when it would write nothing useful. When any package manager's
 `sourceInventory` lists a package, capture writes the manifest even if no app resolved and no setting

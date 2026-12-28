@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -75,8 +76,40 @@ func TestAMacWithoutNixWritesNoEmptySave(t *testing.T) {
 
 // A Nix that is there and does not answer can have packages that the save would then lack.
 func TestAMacWhoseNixFailsSavesNothing(t *testing.T) {
-	recordMac(t, &fakeRealizer{currentErr: &realizer.Error{Code: envelope.ErrRealizerUnavailable, Raw: "daemon down"}}, nil)
-	if _, failure := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "save.jsonc")}); failure == nil || failure.Code != envelope.ErrRealizerUnavailable {
-		t.Errorf("got %+v", failure)
+	for name, fails := range map[string]*fakeRealizer{
+		"its daemon is down":   {currentErr: &realizer.Error{Code: envelope.ErrRealizerUnavailable, Raw: "daemon down"}},
+		"its program is gone":  noNix(),
+		"it cannot be started": {currentErr: &realizer.Error{Code: envelope.ErrRealizerUnavailable, Subcode: "spawn", Raw: "permission denied"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			recordMac(t, fails, nil)
+			nixHasTraceFn = func() bool { return true }
+			out := filepath.Join(t.TempDir(), "save.jsonc")
+			if _, failure := RunCapture(CaptureFlags{Out: out}); failure == nil || failure.Code != envelope.ErrRealizerUnavailable {
+				t.Errorf("got %+v", failure)
+			}
+			if _, err := os.Stat(out); !os.IsNotExist(err) {
+				t.Errorf("a save was written: %v", err)
+			}
+			if list := scan(t, ScanFlags{}); !slices.ContainsFunc(list.Sources, func(s ScanSource) bool { return s.Source == "nix" && s.Status == "failed" }) {
+				t.Errorf("the list says %+v", list.Sources)
+			}
+		})
+	}
+}
+
+// The save does not say that it read a Nix that is not here. A new package of Homebrew is new all the same.
+func TestAMacWithoutNixKnowsANewPackage(t *testing.T) {
+	recordMac(t, noNix(), nil)
+	path := saveOf(t)
+	if _, sources, _ := savedRecord(t, path); !slices.Equal(sources, []string{"brew"}) {
+		t.Errorf("the save says that it read %q", sources)
+	}
+	newBrewDriverFn = func() (driver.Driver, error) {
+		return &fakeBrewEnumerator{apps: []driver.InstalledPackage{{Ref: "hello", DisplayName: "hello", Version: "2.12"}, {Ref: "cask:player", DisplayName: "player"}, {Ref: "later", DisplayName: "later", Version: "1.0"}}}, nil
+	}
+	apps := scan(t, ScanFlags{Manifest: path}).Apps
+	if at := slices.IndexFunc(apps, func(row ScanApp) bool { return row.Name == "later" }); at < 0 || apps[at].Change != "new" {
+		t.Errorf("%+v", apps)
 	}
 }

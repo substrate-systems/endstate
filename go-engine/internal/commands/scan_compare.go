@@ -632,7 +632,10 @@ func (c saveComparison) saveUnread() []string {
 	if captureGOOSFn() == "windows" {
 		sources = append(sources, "uninstall_list") // a scan can skip it
 	}
-	return slices.DeleteFunc(sources, func(source string) bool { return slices.Contains(c.save.ReadSources, source) })
+	return slices.DeleteFunc(sources, func(source string) bool {
+		// Without a trace of Nix, no new app of Homebrew can have been there from it.
+		return slices.Contains(c.save.ReadSources, source) || c.sources.noNixOnMac(source)
+	})
 }
 
 // saveReadAll says whether the save has read every source of this computer. If not, an app that it

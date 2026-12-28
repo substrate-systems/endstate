@@ -11,7 +11,8 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `updates` sends the updates of each package manager as an event as soon as that manager answers, and names those that still look. So a slow package manager keeps no other list from the person.
 - `plan`, `apply` and `verify` say of a program without a package that it is here, when the uninstall list of this Windows computer has it. So a save opened on its own computer does not call its programs missing.
 - More apps have an icon: on Windows also from Windows Installer, the start menu, the folder of the program and the package of a Store app, on Linux also from desktop entries and the lists of apps on the computer. So a replacement has one before it is installed.
-- `capture` works on a Mac that has Homebrew and no Nix, and writes no empty save when Homebrew has nothing either.
+- `capture` asks Winget once for the apps of both its sources. When that answer has no app of the Store, it asks once more for the Store alone, because a person can mark a source as one that Winget searches only when it is named.
+- `capture` works on a Mac that has Homebrew and no trace of Nix. A Nix that left a trace and cannot start stays an error, so no save lacks its packages unnoticed. The capture writes no empty save when Homebrew has nothing either.
 - The questions to Homebrew that only read run side by side.
 - A row says when it is a tool, a library, a runtime or a driver and no app that a person opens.
 - `scan` gives way when another command wants the package managers, as `updates` does.
@@ -33,10 +34,15 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `available-updates`: the updates of one package manager do not wait for another one.
 - `program-on-this-computer`: a program that no package manager can place is present when the uninstall list proves it.
 - `icon-places`: where the engine looks for an icon.
-- `mac-without-nix`: a Mac without Nix can save its Homebrew packages.
+- `store-apps-in-one-question`: a save finds the apps of the Store also when Winget leaves that source out of a question for both.
+- `mac-without-nix`: a Mac without a trace of Nix can save its Homebrew packages.
 - `app-kind`: a row says when it is a tool and no app.
 - `scan-gives-way`: a scan does not hold up a save or a setup.
 - `app-descriptions`: a row says in one line what the app is.
+
+### Modified Capabilities
+
+- `nix-package-backend`: a default capture goes on without a Nix that is not there.
 
 ## Impact
 

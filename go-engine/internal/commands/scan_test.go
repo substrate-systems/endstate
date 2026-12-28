@@ -101,8 +101,11 @@ func writeSave(t *testing.T, text string) string {
 // recordMac is a Mac with one app from Nix and two from Homebrew.
 func recordMac(t *testing.T, nix *fakeRealizer, brewErr error) {
 	t.Helper()
-	oldGOOS, oldRealizer, oldBrew := captureGOOSFn, newRealizerFn, newBrewDriverFn
-	t.Cleanup(func() { captureGOOSFn, newRealizerFn, newBrewDriverFn = oldGOOS, oldRealizer, oldBrew })
+	oldGOOS, oldRealizer, oldBrew, oldTrace := captureGOOSFn, newRealizerFn, newBrewDriverFn, nixHasTraceFn
+	t.Cleanup(func() {
+		captureGOOSFn, newRealizerFn, newBrewDriverFn, nixHasTraceFn = oldGOOS, oldRealizer, oldBrew, oldTrace
+	})
+	nixHasTraceFn = func() bool { return false }
 	captureGOOSFn = func() string { return "darwin" }
 	newRealizerFn = func() (realizer.Realizer, error) { return nix, nil }
 	newBrewDriverFn = func() (driver.Driver, error) {
