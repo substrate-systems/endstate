@@ -127,11 +127,10 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 			}
 		} else if cerr != nil {
 			if ok && isSystemic(rerr.Code) {
-				// On Linux other sources can still answer, so a Nix binary that
-				// cannot be spawned is reported unavailable. Any other systemic
-				// failure stays fatal: a silent empty Nix set could later prune
-				// the managed profile.
-				if !(nixAbsent(rerr) && captureGOOSFn() == "linux" && !selection.explicit) {
+				// Other sources can still answer, so a Nix binary that cannot be
+				// spawned is reported unavailable. Any other systemic failure stays
+				// fatal: a silent empty Nix set could later prune the managed profile.
+				if !nixAbsent(rerr) || selection.explicit {
 					return nil, realizerEnvelopeError(rerr)
 				}
 				flags.sources.note("nix", discovery.SourceNotAvailable)
@@ -509,6 +508,17 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 			return nil, envelope.NewError(envelope.ErrCaptureFailed, message+" These sources of apps could not be read: "+unread+".").WithRemediation(unreadRemediation)
 		}
 		return nil, envelope.NewError(envelope.ErrCaptureFailed, message).WithRemediation("Install a supported application or keep a reviewed settings file, then run capture again. Review unresolved items for missing package mappings.")
+	}
+	if goos := captureGOOSFn(); goos == "darwin" && flags.sources["nix"] == discovery.SourceNotAvailable && !flags.Update && len(captured) == 0 && !useful {
+		if flags.exclusion.active() {
+			return nil, nothingLeft(flags)
+		}
+		failure := envelope.NewError(envelope.ErrCaptureFailed, "Nix is not installed, and Homebrew gives no package, so there is nothing to save.").
+			WithRemediation("Install an app with Homebrew or Nix, then run capture again.")
+		if unread := unreadList(scanSources(reading, flags)); unread != "" {
+			failure = envelope.NewError(envelope.ErrCaptureFailed, "Nix is not installed, and these sources of apps could not be read: "+unread+".").WithRemediation(unreadRemediation)
+		}
+		return nil, failure
 	}
 	if dir := filepath.Dir(outputPath); dir != "" && dir != "." {
 		if mkdirErr := os.MkdirAll(dir, 0755); mkdirErr != nil {

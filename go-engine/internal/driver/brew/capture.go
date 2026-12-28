@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
@@ -44,26 +45,28 @@ var onRequest = [][]string{{"list", "--installed-on-request", "--full-name"}, {"
 // caller treats it as backend-unavailable rather than per-package. When brew fails
 // after it started, the packages that it named come with ErrListIncomplete.
 func (b *BrewDriver) EnumerateInstalled() ([]driver.InstalledPackage, error) {
-	formulae, incomplete := b.listLines(onRequest[0]...)
-	if len(formulae) == 0 && errors.Is(incomplete, ErrListIncomplete) {
-		formulae, incomplete = b.listLines(onRequest[1]...)
-	}
+	var formulae, casks []string
+	var formulaVersions, caskVersions map[string]string
+	var incomplete, err, versionsErr error
+	var calls sync.WaitGroup // these only read, and no one needs the answer of another
+	calls.Go(func() {
+		formulae, incomplete = b.listLines(onRequest[0]...)
+		if len(formulae) == 0 && errors.Is(incomplete, ErrListIncomplete) {
+			formulae, incomplete = b.listLines(onRequest[1]...)
+		}
+	})
+	calls.Go(func() { casks, err = b.listLines("list", "--cask") })
+	// Versions, best-effort: a non-fatal parse, keyed case-insensitively by name.
+	calls.Go(func() { formulaVersions, versionsErr = b.listVersions(false) })
+	calls.Go(func() { caskVersions, _ = b.listVersions(true) })
+	calls.Wait()
 	if incomplete != nil && !errors.Is(incomplete, ErrListIncomplete) {
 		return nil, incomplete
 	}
-	casks, err := b.listLines("list", "--cask")
 	if err != nil && !errors.Is(err, ErrListIncomplete) {
 		return nil, err
 	}
-	incomplete = cmp.Or(incomplete, err)
-
-	// Versions, best-effort: a non-fatal parse, keyed case-insensitively by name.
-	var caskVersions map[string]string
-	formulaVersions, err := b.listVersions(false)
-	incomplete = cmp.Or(incomplete, err)
-	if len(casks) > 0 {
-		caskVersions, _ = b.listVersions(true)
-	}
+	incomplete = cmp.Or(incomplete, err, versionsErr)
 
 	sort.Strings(formulae)
 	sort.Strings(casks)
