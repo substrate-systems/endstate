@@ -13,6 +13,8 @@ import (
 )
 
 // errNoChocolatey is the error of the apps from Chocolatey while Endstate cannot use it.
+//
+//lint:ignore ST1005 the sentence begins with a name
 var errNoChocolatey = errors.New("Chocolatey is not set up on this computer")
 
 // laneSkipReason is the reason of an app whose lane gives err: it waits for the one-time setup, or

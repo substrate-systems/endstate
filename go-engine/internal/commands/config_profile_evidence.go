@@ -21,8 +21,9 @@ import (
 
 var (
 	errFlatpakProfileVersionUnsupported = errors.New("the installed Flatpak version has no supported profile")
-	errFlatpakProfileAmbiguous          = errors.New("Flatpak found more than one installed branch or copy")
-	errFlatpakProfileLauncherChanged    = errors.New("the effective desktop launcher differs from the packaged app launcher")
+	//lint:ignore ST1005 the sentence begins with a name
+	errFlatpakProfileAmbiguous       = errors.New("Flatpak found more than one installed branch or copy")
+	errFlatpakProfileLauncherChanged = errors.New("the effective desktop launcher differs from the packaged app launcher")
 )
 
 type flatpakProfileReader interface {
@@ -48,6 +49,7 @@ func readFlatpakProfile(ctx context.Context, module *modules.Module, detector mo
 	}
 	reader, ok := backend.(flatpakProfileReader)
 	if !ok {
+		//lint:ignore ST1005 the sentence begins with a name
 		return nil, fmt.Errorf("Flatpak could not inspect the installed configuration profile")
 	}
 	installed, err := reader.ConfigInstallations(ctx, module.FlatpakProfileRef)
@@ -60,6 +62,7 @@ func readFlatpakProfile(ctx context.Context, module *modules.Module, detector mo
 	current := installed[0]
 	version := modules.NewVersionEvidence(current.Version)
 	if !version.Numeric {
+		//lint:ignore ST1005 the sentence begins with a name
 		return nil, fmt.Errorf("Flatpak did not report the installed version")
 	}
 	var generations []*modules.GenerationDef
@@ -121,6 +124,7 @@ func readFlatpakProfile(ctx context.Context, module *modules.Module, detector mo
 		return nil, err
 	}
 	if !accessible {
+		//lint:ignore ST1005 the sentence begins with a name
 		return nil, fmt.Errorf("Flatpak does not use a writable default profile at the declared location")
 	}
 	return []modules.PackageEvidence{{

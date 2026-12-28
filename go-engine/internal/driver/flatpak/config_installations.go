@@ -87,6 +87,7 @@ func (d *Driver) ConfigProfileLauncher(ctx context.Context, installation ConfigI
 	// flags between the two populated columns.
 	code, output, err := limited.run("remotes", scope, "--columns=name,options,url")
 	if err != nil || code != 0 {
+		//lint:ignore ST1005 the sentence begins with a name
 		return "", fmt.Errorf("Flatpak could not identify the origin of the installed build")
 	}
 	supported := false
@@ -108,6 +109,7 @@ func (d *Driver) ConfigProfileLauncher(ctx context.Context, installation ConfigI
 		return "", err
 	}
 	if !filepath.IsAbs(deployment) {
+		//lint:ignore ST1005 the sentence begins with a name
 		return "", fmt.Errorf("Flatpak did not identify an installed launcher directory")
 	}
 	appID, _, _ := strings.Cut(installation.Ref, "/")
