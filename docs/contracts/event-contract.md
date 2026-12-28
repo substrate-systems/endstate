@@ -144,7 +144,7 @@ On Windows, `capture` and `scan` read the uninstall list at once and name its pr
 
 **Guarantees:**
 - The events come after the first `phase` event and before the first `item` event. With `scan`, they come after `phase` with `scan`, and before the answer. They come in the order of the names, first all without `icon`. Then an event with `icon` replaces the one of each program whose icon was read in time.
-- They say what the uninstall list names, and not what the save holds. The answer can give a program another name, count it to a package of another name, or not have it, such as a part that other programs need. So a client drops all of them at the first `item` event or at the answer, whichever comes first, and never adds them to a count.
+- They say what the uninstall list names, and not what the save holds. The answer can give a program another name, count it to a package of another name, or not have it, such as a part that other programs need. So after the first `item` event or the answer, whichever comes first, a client takes nothing about an app of the answer from them except an icon that its row lacks. A client can still show the programs that the answer does not have, apart from the apps, and never adds them to a count of apps.
 - They are no complete list, and their absence says nothing. An app of the Store, for example, is not among them.
 - A program whose name, version or maker holds an address with a login is not among them.
 - A `capture` sends none with `--portable`, `--share`, `--sanitize` or `--only`, or when `--drivers` does not name `winget`. On Linux and macOS there are none.
