@@ -13,9 +13,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/winget"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
@@ -147,6 +149,46 @@ func TestAPreviewAsksOnceAndAnApplyLooksAgainAfterItsInstalls(t *testing.T) {
 			})
 			if chocolatey.batchCalls != tt.asked {
 				t.Errorf("asked %d times, want %d", chocolatey.batchCalls, tt.asked)
+			}
+		})
+	}
+}
+
+// The answer of Chocolatey says that it is here, so a preview looks for it only without one. What Winget
+// said meanwhile stays.
+func TestAPreviewLooksForChocolateyOnlyWithoutItsAnswer(t *testing.T) {
+	path := writeLaneManifest(t, `{"id":"a","refs":{"windows":"Winget.A"}},{"id":"b","driver":"chocolatey","refs":{"windows":"choco-b"}}`)
+	for name, tc := range map[string]struct {
+		flags  ApplyFlags
+		failed error
+		looked int
+		status string
+	}{
+		"it answers":            {flags: ApplyFlags{DryRun: true}, status: driver.StatusPresent},
+		"it does not":           {flags: ApplyFlags{DryRun: true}, failed: errors.New("no answer"), looked: 1, status: driver.StatusSkipped},
+		"an apply looks for it": {looked: 1, status: driver.StatusSkipped},
+	} {
+		t.Run(name, func(t *testing.T) {
+			winget := &laneTestDriver{name: "winget", installed: map[string]bool{"Winget.A": true}}
+			chocolatey := &laneTestDriver{name: "chocolatey", installed: map[string]bool{"choco-b": true}, batchErr: tc.failed}
+			looked, ensure := 0, bootstrapBackendsFn
+			t.Cleanup(func() { bootstrapBackendsFn = ensure })
+			bootstrapBackendsFn = func([]bootstrap.Backend, bool, Consent, *events.Emitter) (map[bootstrap.Backend]bool, *envelope.Error) {
+				looked++
+				return map[bootstrap.Backend]bool{bootstrap.BackendChocolatey: false}, nil
+			}
+			tc.flags.Manifest = path
+			withNamedDriverLanes(t, map[string]driver.Driver{"winget": winget, "chocolatey": chocolatey}, nil, func() {
+				raw, err := RunApply(tc.flags)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := raw.(*ApplyResult).Actions[1].Status; got != tc.status {
+					t.Errorf("the app of Chocolatey is %q, want %q", got, tc.status)
+				}
+			})
+			if looked != tc.looked || tc.flags.DryRun && winget.batchCalls != 1 {
+				t.Errorf("looked %d times for Chocolatey, want %d; asked Winget %d times", looked, tc.looked, winget.batchCalls)
 			}
 		})
 	}

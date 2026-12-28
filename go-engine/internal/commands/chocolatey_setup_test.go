@@ -6,6 +6,7 @@ package commands
 import (
 	"bytes"
 	"errors"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -72,6 +73,9 @@ func TestChocolateySetup_EveryCommandSaysWhatTheAppsWaitFor(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			winget := &laneTestDriver{name: "winget", installed: map[string]bool{}}
 			choco := &laneTestDriver{name: "chocolatey", installed: map[string]bool{}}
+			if tc.flags.DryRun { // it takes an answer of Chocolatey for a proof that it works
+				choco.batchErr = exec.ErrNotFound
+			}
 			tc.flags.Manifest = writeLaneManifest(t, threeAppsOneFromWinget)
 			tc.flags.Events = "jsonl"
 			emitted := &bytes.Buffer{}

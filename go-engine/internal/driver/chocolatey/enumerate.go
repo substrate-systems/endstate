@@ -6,6 +6,7 @@ package chocolatey
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -77,7 +78,16 @@ func (c *ChocolateyDriver) enumerate(filter string) ([]driver.InstalledPackage, 
 	return parseLimitOutput(result.stdout), nil
 }
 
+// majorVersion takes the version from the package that Chocolatey has of itself, and starts the program only
+// without a clear answer there. An older one would list what its sources offer, so that one says it itself.
 func (c *ChocolateyDriver) majorVersion() (int, error) {
+	if inFolder(c.Folder, c.Executable) {
+		if own, err := c.state("chocolatey"); err == nil {
+			if major, err := majorOf(own.Versions[0]); err == nil && major >= 2 {
+				return major, nil
+			}
+		}
+	}
 	result, err := c.run("--version")
 	if err != nil {
 		return 0, err
@@ -85,17 +95,24 @@ func (c *ChocolateyDriver) majorVersion() (int, error) {
 	if result.exitCode != 0 {
 		return 0, fmt.Errorf("chocolatey version check failed with exit code %d", result.exitCode)
 	}
-	version := strings.TrimSpace(result.stdout)
-	version = strings.TrimPrefix(strings.ToLower(version), "v")
-	majorText := version
-	if dot := strings.IndexByte(majorText, '.'); dot >= 0 {
-		majorText = majorText[:dot]
-	}
-	major, err := strconv.Atoi(majorText)
+	return majorOf(result.stdout)
+}
+
+func majorOf(version string) (int, error) {
+	text, _, _ := strings.Cut(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(version)), "v"), ".")
+	major, err := strconv.Atoi(text)
 	if err != nil || major < 1 {
-		return 0, fmt.Errorf("chocolatey returned an unusable version %q", strings.TrimSpace(result.stdout))
+		return 0, fmt.Errorf("chocolatey returned an unusable version %q", strings.TrimSpace(version))
 	}
 	return major, nil
+}
+
+// inFolder says that program is the one of folder, and not of another Chocolatey.
+func inFolder(folder, program string) bool {
+	if folder == "" || program == "" {
+		return false
+	}
+	return strings.EqualFold(filepath.Clean(folder), filepath.Clean(chocolateyFolder("", program)))
 }
 
 func parseLimitOutput(output string) []driver.InstalledPackage {

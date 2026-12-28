@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
@@ -48,6 +49,28 @@ func packageDriverPreflight(flags ApplyFlags, mf *manifest.Manifest, emitter *ev
 	return map[string]driverLaneOverride{"chocolatey": {err: errNoChocolatey}}, warnings
 }
 
+// chocolateyAnswers asks each package manager which of its apps are installed, and keeps the answers in looks.
+// It says whether Chocolatey is one of them and answered. That proves that it works, so a preview need not
+// start it only for that, and Winget does not wait meanwhile.
+func chocolateyAnswers(apps []manifest.App, standardOnly bool, looks packageLooks) bool {
+	if currentValidationMode != nil || !needsChocolatey(apps) {
+		return false
+	}
+	lanes, routed, err := resolvePackageDriverLanes(apps)
+	if err != nil {
+		return false // the caller resolves them again and reports it
+	}
+	if standardOnly {
+		askStandardSourceOnly(lanes, routed)
+	}
+	looks.join(lanes)
+	detections := detectPackageDriverLanes(lanes)
+	return slices.ContainsFunc(lanes, func(lane packageDriverLane) bool {
+		answer := detections[lane.key]
+		return lane.name == string(bootstrap.BackendChocolatey) && lane.look != nil && answer.err == nil && answer.batchUsed
+	})
+}
+
 func runApplyDriverLanes(
 	flags ApplyFlags,
 	mf *manifest.Manifest,
@@ -67,17 +90,21 @@ func runApplyDriverLanes(
 	// The event contract locks the first streamed event to the plan phase. Backend
 	// preflight may emit a consent request, so establish the phase before probing.
 	emitter.EmitPhase("plan")
-	overrides, warnings := packageDriverPreflight(flags, mf, emitter)
+	looks := flags.looks
+	if looks == nil {
+		looks = packageLooks{}
+	}
+	var overrides map[string]driverLaneOverride
+	var warnings []CommandWarning
+	if !flags.DryRun || !chocolateyAnswers(mf.Apps, flags.leftOut, looks) {
+		overrides, warnings = packageDriverPreflight(flags, mf, emitter)
+	}
 	lanes, routed, routeErr := resolvePackageDriverLanesWithOverrides(mf.Apps, overrides)
 	if routeErr != nil {
 		return nil, envelope.NewError(envelope.ErrInternalError, routeErr.Error())
 	}
 	if flags.leftOut {
 		askStandardSourceOnly(lanes, routed)
-	}
-	looks := flags.looks
-	if looks == nil {
-		looks = packageLooks{}
 	}
 	looks.join(lanes)
 	warnings = append(warnings, possibleDuplicatePackageWarnings(routed)...)

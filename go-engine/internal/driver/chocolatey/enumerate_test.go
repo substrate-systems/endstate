@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,6 +32,48 @@ func TestEnumerateInstalledUsesCurrentLocalListSyntax(t *testing.T) {
 	want := [][]string{{"choco", "--version"}, {"choco", "list", "--limit-output"}}
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+}
+
+// The package of Chocolatey itself says its version, so a current one is started once. The list of an older
+// one without --local-only would be what its sources offer.
+func TestEnumerateInstalledAsksForTheVersionOnlyWithoutItsRecord(t *testing.T) {
+	for name, tc := range map[string]struct {
+		record    string
+		elsewhere bool // the program is not the one of the folder
+		answer    string
+		want      string
+	}{
+		"current":               {record: "2.4.1", want: "list --limit-output"},
+		"older":                 {record: "1.4.0", answer: "1.4.0", want: "--version, list --local-only --limit-output"},
+		"no record":             {answer: "2.4.1", want: "--version, list --limit-output"},
+		"no version":            {record: "next", answer: "2.4.1", want: "--version, list --limit-output"},
+		"of another Chocolatey": {record: "2.4.1", elsewhere: true, answer: "1.4.0", want: "--version, list --local-only --limit-output"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder, program := t.TempDir(), t.TempDir()
+			if !tc.elsewhere {
+				program = folder
+			}
+			if tc.record != "" {
+				writePackage(t, folder, "chocolatey", tc.record)
+			}
+			var calls [][]string
+			list := scriptedResponse{stdout: "git|2.46.0\n"}
+			d := &ChocolateyDriver{Folder: folder, Executable: filepath.Join(program, "bin", "choco.exe"), ExecCommand: scriptedCommand(map[string]scriptedResponse{
+				"--version": {stdout: tc.answer + "\n"}, "list --limit-output": list, "list --local-only --limit-output": list,
+			}, &calls)}
+			if _, err := d.EnumerateInstalled(); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, call := range calls {
+				got = append(got, strings.Join(call[1:], " "))
+			}
+			if strings.Join(got, ", ") != tc.want {
+				t.Errorf("asked %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
