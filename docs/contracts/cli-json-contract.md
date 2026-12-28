@@ -1123,6 +1123,10 @@ envelope reads a field that will never be present, and the failure is silent:
 an absent optional field disables whatever depends on it rather than erroring.
 Reconcile final per-app state against `actions[]`.
 
+With `--dry-run`, a row has `maker` and `icon` from the save, by the rules for the rows of
+[`plan`](#command-plan). What the save does not hold comes from the uninstall list of this
+Windows when the app is there. A run that changes something sends neither.
+
 `dryRun` reports whether the run changed anything. On a dry run an app that
 would be installed reports `status: "to_install"` and `summary.success` is `0`.
 `to_install` is a dry-run-only status and is never final on a real apply, where

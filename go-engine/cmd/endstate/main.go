@@ -1192,6 +1192,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			Choices:            p.choices,
 			Manifest:           p.manifest,
 			DryRun:             p.dryRun,
+			Icons:              p.jsonMode,
 			EnableRestore:      p.enableRestore,
 			Events:             p.events,
 			Export:             p.export,

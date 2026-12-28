@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/appicon"
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 )
 
@@ -174,6 +175,27 @@ func (p *PlanResult) showLooks(flags PlanFlags) {
 	looks, answer := bundle.ReadLooks(flags.Manifest, ids, flags.Icons), newLookReader(flags.Icons)
 	for i, row := range p.Actions {
 		p.Actions[i].Maker, p.Actions[i].Icon = answer.show(looks[row.ID])
+	}
+}
+
+// showLooks does the same for the rows of a preview. What the save does not hold comes from this
+// computer when the app is here.
+func (r *ApplyResult) showLooks(flags ApplyFlags) {
+	ids := make([]string, 0, len(r.Actions))
+	for _, row := range r.Actions {
+		ids = append(ids, row.ID)
+	}
+	looks, answer, here := bundle.ReadLooks(flags.Manifest, ids, flags.Icons), newLookReader(flags.Icons), newLookReader(flags.Icons)
+	for i, row := range r.Actions {
+		look := looks[row.ID]
+		if row.Listed != nil && (look.Maker == "" || look.Icon == nil) {
+			listed := here.read(capturedApp{entries: []arp.Entry{*row.Listed}})
+			look.Maker = cmp.Or(look.Maker, listed.Maker)
+			if look.Icon == nil {
+				look.Icon = listed.Icon
+			}
+		}
+		r.Actions[i].Maker, r.Actions[i].Icon = answer.show(look)
 	}
 }
 

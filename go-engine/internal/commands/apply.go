@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
@@ -109,6 +110,8 @@ type ApplyFlags struct {
 	Manifest string
 	// DryRun previews the plan without making any changes.
 	DryRun bool
+	// Icons adds the icons that the save holds to the rows of a preview.
+	Icons bool
 	// EnableRestore enables configuration restore operations during apply.
 	EnableRestore bool
 	// Events controls streaming event output. "jsonl" enables it; "" disables.
@@ -491,6 +494,8 @@ type ApplyAction struct {
 	Source         string              `json:"source,omitempty"`
 	OtherSource    string              `json:"otherSource,omitempty"` // the source when it is not the standard one of the driver
 	Name           string              `json:"name,omitempty"`
+	Maker          string              `json:"maker,omitempty"` // from the save, as Icon, and only in a preview
+	Icon           string              `json:"icon,omitempty"`  // a small PNG as a data address
 	Status         string              `json:"status"`
 	Reason         string              `json:"reason,omitempty"`
 	Message        string              `json:"message,omitempty"`
@@ -508,6 +513,7 @@ type ApplyAction struct {
 	// Copy is manifest.App.Copy of the app that provides this one.
 	Copy       manifest.InstalledCopy    `json:"-"`
 	Resolution *realizer.InputResolution `json:"-"`
+	Listed     *arp.Entry                `json:"-"` // the app in the uninstall list of this computer
 	// checkFailed says why the check at the end of the run did not find the app. The text puts
 	// such an app under what failed.
 	checkFailed string
@@ -567,6 +573,9 @@ func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
 	}
 	result, err := run(flags)
 	if v, ok := result.(*ApplyResult); ok && v != nil {
+		if flags.DryRun {
+			v.showLooks(flags)
+		}
 		v.flags = &flags
 	}
 	return result, err

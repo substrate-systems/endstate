@@ -290,7 +290,7 @@ Capture streams additive schema-v1 `progress` events for the applicable monotoni
 
 WinGet capture includes `winget` and `msstore` by default. The GUI should expose explicit Store exclusion, treat the legacy include flag as a compatibility no-op, display `store_source_unavailable`/`winget_source_unavailable` as partial-coverage warnings, and explain `store_version_unpinned` without treating Store apps as failed.
 
-After a capture, show each app with `icon`, `maker` and `version` from `data.appsIncluded[]`, by the rules for these fields below. The icons can make the answer several megabytes long, so leave them out of a log. For a save that the person opens, the rows of `plan` and `profile inspect` have `maker` and `icon` from the save.
+After a capture, show each app with `icon`, `maker` and `version` from `data.appsIncluded[]`, by the rules for these fields below. The icons can make the answer several megabytes long, so leave them out of a log. For a save that the person opens, the rows of `plan`, `apply --dry-run` and `profile inspect` have `maker` and `icon` from the save.
 
 ### Apps and Changes Presentation
 

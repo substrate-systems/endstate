@@ -169,6 +169,7 @@ func runApplyDriverLanes(
 			planFailed++
 			emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, entry.action.Message, entry.displayName)
 		} else if presence.Present {
+			entry.action.Listed = listedEntry(app, inventory)
 			entry.action.Status = driver.StatusPresent
 			entry.action.Reason = driver.ReasonAlreadyInstalled
 			if flags.Repin && app.Version != "" && presence.Version != "" && presence.Version != strings.TrimSpace(app.Version) {

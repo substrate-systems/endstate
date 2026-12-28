@@ -56,6 +56,19 @@ func observeAppPresence(ledgerPresent bool, ledgerVersion string, app manifest.A
 	return appPresence{Present: true}
 }
 
+// listedEntry gives the entry of an app whose save knows its place in the uninstall list.
+func listedEntry(app manifest.App, inventory []arp.Entry) *arp.Entry {
+	if app.Fingerprint == nil || strings.TrimSpace(app.Fingerprint.Key) == "" || strings.TrimSpace(app.Fingerprint.Publisher) == "" {
+		return nil
+	}
+	for i, entry := range inventory {
+		if sameFingerprintValue(app.Fingerprint.Key, entry.Key) && sameFingerprintValue(app.Fingerprint.Publisher, entry.Publisher) {
+			return &inventory[i]
+		}
+	}
+	return nil
+}
+
 func appPresent(ledgerPresent bool, app manifest.App, inventory []arp.Entry) bool {
 	return observeAppPresence(ledgerPresent, "", app, inventory).Present
 }
