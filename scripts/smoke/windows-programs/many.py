@@ -83,7 +83,7 @@ def shortcut(path):
     for bit in (4, 8, 16, 32):  # name, relative path, folder, arguments
         if flags & bit:
             count, wide = struct.unpack_from("<H", data, at)[0], 2 if flags & 128 else 1
-            words.append((bit, data[at + 2:at + 2 + count * wide].decode("utf-16-le" if wide == 2 else "cp1252", "replace")))
+            words.append((bit, data[at + 2:at + 2 + count * wide].decode("utf-16-le" if wide == 2 else "cp1252", "replace").split("\0")[0]))
             at += 2 + count * wide
     return target, dict(words).get(32, "")
 
@@ -216,7 +216,7 @@ def attempt(ident, base):
             if there := inside(space.space, target):
                 starts.append((there, words, "menu link"))
         for value in new.values():
-            icon = value.get("DisplayIcon", "").strip('"').rsplit(",", 1)[0].strip('"')
+            icon = value.get("DisplayIcon", "").split("\0")[0].replace("\\0", "").strip('"').rsplit(",", 1)[0].strip('"')
             if icon.lower().endswith(".exe") and not re.search(r"unins|setup|installer", icon, re.I) and (there := inside(space.space, icon)):
                 starts.append((there, "", "uninstall entry"))
         if not starts:
@@ -269,6 +269,7 @@ def main():
             row = {"id": ident, "result": f"refused: {why}"}
         except Exception as why:
             traceback.print_exc()
+            Space(re.sub(r"\W+", "-", ident).lower()).stop()
             row = {"id": ident, "result": f"the trial itself failed: {type(why).__name__}: {str(why)[:200]}"}
         rows.append(row)
         print(json.dumps(row, indent=1), flush=True)
