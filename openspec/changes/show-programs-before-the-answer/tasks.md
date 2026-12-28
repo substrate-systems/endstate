@@ -16,10 +16,10 @@
 
 ## 2. The desktop app
 
-- [ ] 2.1 Show the early programs and drop them at the first `item` event or at the answer.
+- [ ] 2.1 Show the early programs, let the answer replace them, and keep apart from the apps those that it does not have.
 - [ ] 2.2 Open a save with the preview alone when `features.previewNetworkPaths` is `true`.
 - [ ] 2.3 Show the updates of each package manager as they come, and which ones still look.
 
 ## 3. Proof
 
-- [ ] 3.1 See the early programs in a capture on real Windows.
+- [x] 3.1 See the early programs in a capture on real Windows.
