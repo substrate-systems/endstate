@@ -722,7 +722,7 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
 
 On Windows, with `--events jsonl`, [`installed-app` events](event-contract.md#installed-app-event) name the programs of the uninstall list before this answer. They are no part of it.
 
-`version`, `maker` and `icon` have the values that [`scan`](#command-scan) gives for the same app. With `--update`, an app that stays in the save keeps the maker and the icon of the earlier save when this computer does not give them, or not in time. The limit of ten seconds is not for the earlier save, so a slow computer does not lose its icons, and an update can take longer. The save holds the same makers and icons, also without `--json`. An app without an icon is normal and gives no warning. With `--share` and `--sanitize`, no app has a `version`, and an app that only the uninstall list of Windows knows has no `maker` and no `icon`. With `--portable`, no app has any of the three.
+`version`, `maker` and `icon` have the values that [`scan`](#command-scan) gives for the same app. With `--update`, an app that stays in the save keeps the maker and the icon of the earlier save when this computer does not give them, or not in time. The limit of ten seconds is not for the earlier save, so a slow computer does not lose its icons, and an update can take longer. The save holds the same makers and icons, also without `--json`. An app without an icon is normal and gives no warning. With `--share` and `--sanitize`, no app has a `version`, and an app that no package manager knows has no `maker` and no `icon`. With `--portable`, no app has any of the three.
 
 #### What an app is
 
@@ -750,6 +750,8 @@ The engine reads an icon only from files on this computer. It asks no server for
 - **Windows:** the icon that the uninstall entry names, else the one that Windows Installer keeps for the product, else the one of the start menu entry of the program, else the one of the only program in its folder that has its name. An app of the Store has the logo that its package names. A Chocolatey package has the icon of its uninstall entry.
 - **Linux:** the picture in the installed package or of its desktop entry, else the one in the lists of apps that Flatpak and the distribution keep on the computer.
 - **macOS:** the picture in the installed Nix package.
+
+With `--share` and `--sanitize`, the engine reads no desktop entry and no start menu entry, because a person can write one with a picture of their own. On Windows it then takes only the icon that the uninstall entry names or that a Store package has.
 
 An app without an icon is normal, for example a command-line tool. The engine takes none when several programs could be meant. When all icons reach their limit, the first rows have theirs.
 
