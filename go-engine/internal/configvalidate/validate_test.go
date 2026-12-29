@@ -52,6 +52,23 @@ func TestValidateReportsStableCodeIndexAndDefinition(t *testing.T) {
 	}
 }
 
+// A merge keeps the byte order mark of the file that it changes.
+func TestValidateReadsAFileBehindAMark(t *testing.T) {
+	root := safeValidationTestRoot(t)
+	writeValidationFile(t, root, "own.json", "\ufeff{\"view\":{\"size\":12}}\n")
+	writeValidationFile(t, root, "own.ini", "\ufeff[view]\nsize=12\n")
+	for _, definition := range []modules.ValidationDef{
+		{Type: "json-parse", Path: "own.json"},
+		{Type: "json-path-exists", Path: "own.json", JSONPath: "$.view.size"},
+		{Type: "ini-parse", Path: "own.ini"},
+		{Type: "ini-key-exists", Path: "own.ini", Section: "view", Key: "size"},
+	} {
+		if err := ValidateStaging(root, []modules.ValidationDef{definition}); err != nil {
+			t.Errorf("%s: %v", definition.Type, err)
+		}
+	}
+}
+
 func TestValidatePrimitiveFailures(t *testing.T) {
 	tests := []struct {
 		name       string

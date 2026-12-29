@@ -11,7 +11,19 @@ import (
 	"unicode/utf8"
 )
 
+// CutMark takes the byte order mark off the start of a text in UTF-8. Some editors of Windows
+// begin a file with it, and no reader of JSON or of lines takes it.
+func CutMark(data []byte) (mark, text []byte) {
+	const utf8Mark = "\xef\xbb\xbf"
+	if !bytes.HasPrefix(data, []byte(utf8Mark)) {
+		return nil, data
+	}
+	return []byte(utf8Mark), data[len(utf8Mark):]
+}
+
+// ParseJSON reads one JSON document. A byte order mark before it does not count.
 func ParseJSON(data []byte) (any, error) {
+	_, data = CutMark(data)
 	if !utf8.Valid(data) {
 		return nil, documentError(CodeMalformedJSON, "$", fmt.Errorf("document is not valid UTF-8"))
 	}

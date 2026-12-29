@@ -71,8 +71,9 @@ func TestAProgramWithoutAPackageIsHere(t *testing.T) {
 		"in two versions":        {append(with(func(*arp.Entry) {}), with(func(e *arp.Entry) { e.DisplayVersion = "3.0" })...), true, ""},
 		"not in the list":        {nil, false, ""},
 		"only its name is there": {with(func(e *arp.Entry) { e.Key = "Another" }), false, ""},
-		"of another publisher":   {with(func(e *arp.Entry) { e.Publisher = "Another" }), false, ""},
-		"without a publisher":    {with(func(e *arp.Entry) { e.Publisher = "" }), false, ""},
+		"of another publisher":   {with(func(e *arp.Entry) { e.Publisher = "Another" }), true, "2.0"}, // the maker has a new name
+		"without a publisher":    {with(func(e *arp.Entry) { e.Publisher = "" }), true, "2.0"},
+		"only its key is there":  {with(func(e *arp.Entry) { e.DisplayName, e.Publisher = "Example Helper", "Another" }), false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			onEmptyComputer(t, catalog, func(pc *emptyComputer) {
@@ -265,7 +266,7 @@ func TestTwoAppsWithOneIDDoNotSpeakForEachOther(t *testing.T) {
 		return modules.AppResolution{AppID: id, Reason: modules.ReasonNoPackageIdentity}
 	}
 	p := &hostPlacement{skipped: []modules.AppResolution{row("same"), row("same"), row("alone")}}
-	p.takeHere([]manifest.App{app("same", "gone"), app("same", entry.Key), app("alone", entry.Key)})
+	p.takeHere(&manifest.Manifest{Apps: []manifest.App{app("same", "gone"), app("same", entry.Key), app("alone", entry.Key)}}, nil)
 	if len(p.here) != 1 || p.here[0].id != "alone" || len(p.skipped) != 2 {
 		t.Errorf("here %+v, skipped %+v", p.here, p.skipped)
 	}

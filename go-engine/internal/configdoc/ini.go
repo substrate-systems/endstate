@@ -14,7 +14,11 @@ type INI struct {
 	sections map[string]map[string]string
 }
 
-func ParseINI(data []byte) (*INI, error) { return parseINI(data, nil) }
+// ParseINI reads an INI document. A byte order mark before it does not count.
+func ParseINI(data []byte) (*INI, error) {
+	_, data = CutMark(data)
+	return parseINI(data, nil)
+}
 
 // INIEntry describes one named setting in an otherwise opaque document.
 // Line positions let a preference change preserve unrelated bytes and comments.

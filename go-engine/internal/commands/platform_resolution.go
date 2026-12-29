@@ -81,16 +81,17 @@ type hostPlacement struct {
 	unmapped, dependencies []string
 }
 
-// appHere is an app without a package that the uninstall list of this computer has.
+// appHere is an app that the save knows without a package and that this computer has.
 type appHere struct {
 	id, name, version, expected string
-	entry                       *arp.Entry
+	driver, ref                 string     // the package that it is here, or catalogDriverName and ""
+	entry                       *arp.Entry // in the uninstall list, or nil
 }
 
 const messageHere = "It is on this computer already"
 
 func (app appHere) verifyItem() VerifyItem {
-	item := VerifyItem{Type: "app", ID: app.id, Driver: catalogDriverName, Name: app.name, Status: "pass", Version: app.version}
+	item := VerifyItem{Type: "app", ID: app.id, Driver: app.driver, Ref: app.ref, Name: app.name, Status: "pass", Version: app.version}
 	if app.expected != "" && app.version == "" {
 		item.Status = driver.StatusSkipped
 		item.Reason = "version_unknown"
@@ -102,9 +103,12 @@ func (app appHere) verifyItem() VerifyItem {
 	return item
 }
 
-// takeHere moves the apps that this computer has out of the skipped ones. The save knows such an app only by its
-// uninstall entry, so the same key and publisher here prove it. A row with an offer or a note says more than that.
-func (p *hostPlacement) takeHere(apps []manifest.App) {
+// takeHere moves the apps that this computer has out of the skipped ones and notes them in mf, so that they get
+// their preferences. The save knows such an app only by its uninstall entry, so the same key and publisher here
+// prove it. Another installer or a package manager writes other ones, so the app of a module is also here as a
+// program with the same name, when nothing speaks against that. An app with preferences is also here as a package
+// that their module names, when the module expects all of its name. A row with an offer or a note says more than that.
+func (p *hostPlacement) takeHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	unknown := func(r modules.AppResolution) bool {
 		return r.Reason == modules.ReasonNoPackageIdentity && r.Note == "" && len(r.Suggestions) == 0 && !r.Held
 	}
@@ -112,22 +116,101 @@ func (p *hostPlacement) takeHere(apps []manifest.App) {
 		return
 	}
 	inventory, saved := readARPInventoryFn(), map[string]manifest.App{}
-	for _, app := range apps {
+	for _, app := range mf.Apps {
 		if _, twice := saved[app.ID]; twice {
 			app = manifest.App{} // a row names its app only by the ID, so nobody knows which of the two it is
 		}
 		saved[app.ID] = app
 	}
-	p.skipped = slices.DeleteFunc(slices.Clone(p.skipped), func(r modules.AppResolution) bool {
+	users, found := newModuleUsers(catalog, mf.Settings), map[string]appHere{}
+	var asked []manifest.App // the packages of the apps that the uninstall list does not have
+	for _, r := range p.skipped {
 		app := saved[r.AppID]
-		entry := listedEntry(app, inventory)
-		if !unknown(r) || entry == nil {
+		if !unknown(r) || app.ID == "" {
+			continue
+		}
+		entry, version := listedEntry(app, inventory), observeAppPresence(false, "", app, inventory).Version
+		if entry == nil {
+			if entry = users.otherEntry(app, inventory); entry != nil {
+				version = entry.DisplayVersion
+			}
+		}
+		if entry != nil {
+			found[app.ID] = appHere{version: version, driver: catalogDriverName, entry: entry}
+			continue
+		}
+		at := slices.IndexFunc(mf.Settings, func(s manifest.PortableSetting) bool { return s.AppID == app.ID })
+		if at < 0 {
+			continue
+		}
+		mod := catalog[mf.Settings[at].ModuleID]
+		if mod == nil || !mod.IsApp(app) {
+			continue // another program can have a name with the same start
+		}
+		for _, identity := range mod.SourceIdentities() {
+			if manager, ref, _ := strings.Cut(identity, ":"); manager == "winget" || manager == "chocolatey" {
+				asked = append(asked, manifest.App{ID: app.ID, Driver: manager, Refs: map[string]string{modules.PlatformWindows: ref}})
+			}
+		}
+	}
+	for _, is := range installedOf(asked) {
+		if _, twice := found[is.ID]; !twice {
+			found[is.ID] = appHere{version: is.InstalledVersion, driver: is.Driver, ref: is.Refs[modules.PlatformWindows]}
+		}
+	}
+	p.skipped = slices.DeleteFunc(slices.Clone(p.skipped), func(r modules.AppResolution) bool {
+		here, there := found[r.AppID]
+		if !there || !unknown(r) {
 			return false
 		}
-		p.here = append(p.here, appHere{id: r.AppID, name: r.Name, version: observeAppPresence(false, "", app, inventory).Version,
-			expected: strings.TrimSpace(app.Version), entry: entry})
+		app := saved[r.AppID]
+		here.id, here.name, here.expected = r.AppID, r.Name, strings.TrimSpace(app.Version)
+		p.here = append(p.here, here)
+		app.Installed, app.InstalledVersion = true, here.version
+		if here.ref != "" {
+			app.Driver, app.Refs = here.driver, map[string]string{modules.PlatformWindows: here.ref}
+		}
+		mf.Here = append(mf.Here, app)
 		return true
 	})
+}
+
+// otherEntry finds app, which a module knows, among the entries that listedEntry does not take: the newest one with its
+// name that is this app by IsAgain.
+func (users moduleUsers) otherEntry(app manifest.App, inventory []arp.Entry) (found *arp.Entry) {
+	if modules.OfStore(app.Fingerprint) {
+		return nil
+	}
+	fits := users.of(app)
+	for i, e := range inventory {
+		if !arp.SameProgram(e.DisplayName, app.DisplayName) || found != nil && arp.NewerFirst(e.DisplayVersion, found.DisplayVersion) >= 0 {
+			continue
+		}
+		for id := range fits {
+			if m := users.windows[id]; m != nil && m.IsAgain(app.Fingerprint, &manifest.InstallFingerprint{Key: e.Key, Publisher: e.Publisher}) {
+				found = &inventory[i]
+			}
+		}
+	}
+	return found
+}
+
+// installedOf gives those of apps that their package managers have, with their versions. A manager
+// that does not answer has none.
+func installedOf(apps []manifest.App) (there []manifest.App) {
+	lanes, routed, err := resolvePackageDriverLanes(apps)
+	if err != nil {
+		return nil
+	}
+	found := detectPackageDriverLanes(lanes)
+	for _, route := range routed {
+		if is := found[route.laneKey].results[route.ref]; is.Installed && is.Err == nil {
+			app := route.app
+			app.Installed, app.InstalledVersion = true, is.Version
+			there = append(there, app)
+		}
+	}
+	return there
 }
 
 func (p *hostPlacement) leftOutModules() map[string]bool {
@@ -135,6 +218,73 @@ func (p *hostPlacement) leftOutModules() map[string]bool {
 		return nil
 	}
 	return p.leftOut
+}
+
+// waitingFor is the app whose row decides whether some settings come.
+type waitingFor struct {
+	app    string
+	reason string // of the row
+}
+
+// isAsked reports whether the row still has its question. Else the answer was no yes.
+func (w waitingFor) isAsked() bool {
+	return w.reason != modules.ReasonExcluded && w.reason != modules.ReasonUnknownChoice
+}
+
+// The last sentence of a row whose settings do not come: before an answer, and after one that is no yes.
+const (
+	noteSettingsWait = "Its settings in the save come only then too."
+	noteSettingsStay = "Its settings in the save stay out too."
+)
+
+// holdSettings takes the settings that wait for an answer, or that stay out after a no, from what the run restores, and
+// says so on their rows. only and the result are as in onlySettings.holdBack. apps are those that p placed.
+func (p *hostPlacement) holdSettings(only *onlySettings, apps []manifest.App, catalog map[string]*modules.Module, owners func(map[string]*modules.Module) *restoreEntryOwners) *onlySettings {
+	if p == nil {
+		return only
+	}
+	held := p.waitingSettings(apps)
+	only = only.holdBack(held, catalog, owners)
+	for i := range p.skipped {
+		r := &p.skipped[i]
+		row := waitingFor{reason: r.Reason}
+		if !slices.ContainsFunc(r.SettingsWait, func(id string) bool { return held[id].app != "" && held[id].isAsked() == row.isAsked() }) {
+			continue
+		}
+		if row.isAsked() {
+			for j, offer := range r.Suggestions {
+				if offer.Note == r.Note { // the offer holds the question too
+					r.Suggestions[j].Note += " " + noteSettingsWait
+				}
+			}
+			r.Note += " " + noteSettingsWait
+			continue
+		}
+		r.Note = strings.TrimSpace(r.Note + " " + noteSettingsStay)
+	}
+	return only
+}
+
+// waitingSettings gives the modules whose settings wait for the answer to the question of a row. A yes to one of several
+// such rows is enough.
+func (p *hostPlacement) waitingSettings(apps []manifest.App) map[string]waitingFor {
+	if p == nil {
+		return nil
+	}
+	waiting := map[string]waitingFor{}
+	for _, r := range p.skipped {
+		for _, id := range r.SettingsWait {
+			if before, ok := waiting[id]; !ok || !before.isAsked() { // a row that still asks counts more
+				waiting[id] = waitingFor{app: cmp.Or(strings.TrimSpace(r.Name), r.AppID), reason: r.Reason}
+			}
+		}
+	}
+	for _, app := range apps {
+		for _, id := range app.SettingsWait {
+			delete(waiting, id)
+		}
+	}
+	return waiting
 }
 
 // needsHostResolution reports whether any app lacks a ref for goos, or the
@@ -181,6 +331,12 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 			catalog = loaded
 		}
 	}
+	root := cmp.Or(repoRoot, resolveRepoRootFn())
+	var here moduleUsers
+	if goos == modules.PlatformWindows {
+		here = newModuleUsers(catalog, mf.Settings).withPublishers(root)
+		mf.Apps = withOwnPackage(mf, here)
+	}
 	if len(mf.ConfigModules) > 0 {
 		owned, there := modulesOfRows(mf, catalog, nil), *mf
 		there.ConfigModules = slices.DeleteFunc(slices.Clone(mf.ConfigModules), func(id string) bool { return len(owned[id]) != 0 })
@@ -189,16 +345,50 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 	}
 	switch {
 	case goos == modules.PlatformWindows:
-		mf.Apps = withOwnPackage(mf, newModuleUsers(catalog, mf.Settings))
+		mf.Apps = withOwnPackage(mf, here) // of the rows for modules
 	case mf.CaptureOS == modules.PlatformWindows && len(placement) > 0:
 		// The Windows package finds the version or the replacement for this system.
-		mf.Apps = withOwnPackage(mf, newModuleUsers(placement, mf.Settings).onAnotherSystem(placement, modules.NamedPackages(cmp.Or(repoRoot, resolveRepoRootFn()))))
+		users := newModuleUsers(placement, mf.Settings).withPublishers(root).onAnotherSystem(goos, placement, modules.NamedPackages(root), modules.ListedPrograms(root))
+		mf.Apps = withOwnPackage(mf, users)
+		if goos == modules.PlatformLinux {
+			mf.Apps = withRowsOfSettings(mf, placement, users, goos)
+			mf.Apps = withOwnPackage(mf, users)
+		}
 	}
+	if len(placement) == 0 {
+		placement = catalog
+	}
+	noteWaitingSettings(mf, placement, root)
 	return catalog
 }
 
-// withOwnPackage notes on each app that the file names without a package the Windows one of its module, or
-// why the app does not get it.
+// noteWaitingSettings notes which apps are the question whether the settings of a module in mf come: only an app of
+// another publisher holds them, so they can be those of another program. The settings that an app of a store seems to
+// have are those of no app, and come without an answer as such settings do.
+func noteWaitingSettings(mf *manifest.Manifest, catalog map[string]*modules.Module, root string) {
+	if !slices.ContainsFunc(mf.Apps, func(app manifest.App) bool { return app.AnotherMaker }) {
+		return
+	}
+	saved := append(modulesWithFiles(mf), mf.DroppedModules...)
+	for _, s := range mf.Settings {
+		saved = append(saved, s.ModuleID)
+	}
+	owned, users := modulesOfRows(mf, catalog, nil), newModuleUsers(catalog, mf.Settings).withPublishers(root)
+	for id, rows := range owned {
+		doubtful := func(app manifest.App) bool { return app.AnotherMaker && users.holds(app, id) == arp.Doubtful }
+		if !slices.Contains(saved, id) || slices.ContainsFunc(mf.Apps, func(app manifest.App) bool { return slices.Contains(rows, app.ID) && !doubtful(app) }) {
+			continue
+		}
+		for i, app := range mf.Apps {
+			if slices.Contains(rows, app.ID) {
+				mf.Apps[i].SettingsWait = append(app.SettingsWait, id)
+			}
+		}
+	}
+}
+
+// withOwnPackage notes on each app that the file names without a package the Windows one of its module, and whether
+// only the name says so, or why the app does not get it.
 func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 	apps := slices.Clone(mf.Apps)
 	for i, app := range apps {
@@ -206,52 +396,98 @@ func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 		if module == "" {
 			continue
 		}
-		if why := users.noPackage(app, module, mf); why != "" {
+		is := arp.Proven // a row for settings, and a program that the facts describe
+		if app.StandsFor == "" && !users.names[module].noModule {
+			is = users.judge(app, module)
+			if is == arp.Doubtful && users.names[module].explains { // see onlyAnother
+				is = arp.Named
+			}
+		}
+		if why := users.noPackage(app, module, mf); why != "" && is >= arp.Named {
 			apps[i].NoPackage, apps[i].Manual = why, nil // a settings folder is no app to look for
 			continue
 		}
-		apps[i].OwnPackage = users.names[module].own
+		apps[i].OwnPackage, apps[i].AnotherMaker = users.names[module].own, is < arp.Named
+		if is != arp.Proven {
+			apps[i].NamedLike = module
+		}
+	}
+	return apps
+}
+
+// withRowsOfSettings gives mf, a save from another system, a row for each module whose settings it holds and that no
+// app of it uses, when the catalogue has an install of the module for goos. Resolution makes it an offer. A row that
+// installs the same package already is enough.
+func withRowsOfSettings(mf *manifest.Manifest, catalog map[string]*modules.Module, users moduleUsers, goos string) []manifest.App {
+	apps, taken := slices.Clone(mf.Apps), map[string]bool{} // rows, modules and packages
+	install := func(id string) string {
+		if p := catalog[id].PlatformFor(goos); p != nil && p.Install != nil && p.Class != modules.ClassUnsupported {
+			return modules.PackageIdentity(goos, p.Install.Driver, p.Install.Ref)
+		}
+		return ""
+	}
+	for _, app := range mf.Apps {
+		taken[app.ID] = true
+		for id := range users.of(app) {
+			taken[id], taken[install(id)] = true, true
+		}
+	}
+	rowOf, saved := map[string]string{}, slices.Concat(modulesWithFiles(mf), mf.DroppedModules)
+	for _, s := range mf.Settings {
+		rowOf[s.ModuleID], saved = s.AppID, append(saved, s.ModuleID)
+	}
+	for _, id := range saved {
+		row, pack := cmp.Or(rowOf[id], modules.InventoryAppID(id)), install(id)
+		if pack == "" || users.names[id].own == "" || taken[row] || taken[id] || taken[pack] {
+			continue
+		}
+		taken[row], taken[id], taken[pack] = true, true, true
+		apps = append(apps, manifest.App{ID: row, DisplayName: catalog[id].DisplayName, StandsFor: id})
 	}
 	return apps
 }
 
 // markAppsHere notes which apps with a package of their module this computer has. A folder is no
-// answer: a restore of the same save writes there. So it asks the uninstall list, and for an app
-// with only settings also the package manager.
+// answer: a restore of the same save writes there. So it asks the uninstall list, where a name counts as
+// moduleUsers.judge says, and for an app that would be an offer also the package manager.
 func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	if !slices.ContainsFunc(mf.Apps, func(app manifest.App) bool { return app.OwnPackage != "" }) {
 		return
 	}
-	users, inventory := newModuleUsers(catalog, nil), readARPInventoryFn()
+	users, inventory := newModuleUsers(catalog, nil).withPublishers(resolveRepoRootFn()), readARPInventoryFn()
 	mf.Apps = slices.Clone(mf.Apps)
 	var asked []manifest.App // with the index in mf.Apps as the ID
+	var come []string        // the modules whose settings wait for no answer any more
 	for i := range mf.Apps {
 		app := &mf.Apps[i]
 		if app.OwnPackage == "" {
 			continue
 		}
-		module := users.onlyModuleOf(*app)
-		seen := observeAppPresence(false, "", *app, inventory)
-		if at := slices.IndexFunc(inventory, func(e arp.Entry) bool {
-			return users.names[module].isApp(e.DisplayName, e.DisplayVersion) && users.onlyModuleOf(manifest.App{DisplayName: e.DisplayName}) == module
-		}); !seen.Present && at >= 0 {
+		module, seen := users.onlyModuleOf(*app), observeAppPresence(false, "", *app, inventory)
+		if at := users.entryOf(*app, module, inventory); !seen.Present && at >= 0 {
 			seen = appPresence{Present: true, Version: inventory[at].DisplayVersion}
+			if app.AnotherMaker && !app.SaidYes { // it got another key, and takeHere looks for the saved one
+				app.Fingerprint = &manifest.InstallFingerprint{Key: inventory[at].Key, Publisher: inventory[at].Publisher}
+			}
+		}
+		if app.AnotherMaker && !app.SaidYes {
+			if listedEntry(*app, inventory) != nil { // the program of the save itself, which has no package
+				come = append(come, app.SettingsWait...)
+				app.OwnPackage, app.NamedLike, app.AnotherMaker, app.SettingsWait = "", "", false, nil
+			}
+			continue // a package of the module would be the other program
 		}
 		app.Installed, app.InstalledVersion = seen.Present, seen.Version
-		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && app.StandsFor != "" && p != nil && p.Install != nil {
+		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && (app.StandsFor != "" || app.NamedLike != "") && p != nil && p.Install != nil {
 			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: p.Install.Ref}})
 		}
 	}
-	lanes, routed, err := resolvePackageDriverLanes(asked)
-	if err != nil {
-		return
+	for i, app := range mf.Apps {
+		mf.Apps[i].SettingsWait = slices.DeleteFunc(slices.Clone(app.SettingsWait), func(id string) bool { return slices.Contains(come, id) })
 	}
-	found := detectPackageDriverLanes(lanes)
-	for _, route := range routed {
-		if there := found[route.laneKey].results[route.ref]; there.Installed && there.Err == nil {
-			at, _ := strconv.Atoi(route.app.ID)
-			mf.Apps[at].Installed, mf.Apps[at].InstalledVersion = true, there.Version
-		}
+	for _, is := range installedOf(asked) {
+		at, _ := strconv.Atoi(is.ID)
+		mf.Apps[at].Installed, mf.Apps[at].InstalledVersion = true, is.InstalledVersion
 	}
 }
 
@@ -346,10 +582,16 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 	prefs.SkipScope = skipScope
 	if len(prefs.FactsProblems) > 0 {
 		placement.warnings = append(placement.warnings, CommandWarning{Code: WarningAppFactsUnreadable,
-			Message: "Endstate leaves out what it cannot read in catalog/app-facts.json. The plan and what installs stay the same: " + strings.Join(prefs.FactsProblems, "; ")})
+			Message: "Endstate leaves out what it cannot read in catalog/app-facts.json. Because of that, an app that was installed by hand can wait for your choice, and nothing else installs: " + strings.Join(prefs.FactsProblems, "; ")})
+	}
+	mf.Apps = slices.Clone(mf.Apps)
+	for i, app := range mf.Apps {
+		mf.Apps[i].SaidYes = app.AnotherMaker && prefs.SaysYes(app, catalog[app.NamedLike], goos)
 	}
 	if ask && goos == modules.PlatformWindows {
 		markAppsHere(mf, catalog)
+	} else if ask && goos == modules.PlatformLinux {
+		markAppsOfSettings(mf, catalog)
 	}
 	resolved := modules.ResolveWithPreferences(catalog, mf.Apps, mf.SourceInventory, goos, prefs)
 	for _, note := range resolved.SkipNotices {
@@ -364,7 +606,7 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 	}
 	placement.skipped, placement.leftOut = resolved.Skipped, resolved.LeftOut
 	if ask && goos == modules.PlatformWindows {
-		placement.takeHere(mf.Apps)
+		placement.takeHere(mf, catalog)
 	}
 	placement.unmapped, placement.dependencies = resolved.UnmappedInventory, resolved.Dependencies
 	// An app the person excluded takes its preferences with it; they are not a gap.
@@ -547,7 +789,11 @@ func (p *hostPlacement) decorate(result interface{}) {
 			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
 		}
 		for _, app := range p.here {
-			r.Actions = append(r.Actions, ApplyAction{ID: app.id, Driver: catalogDriverName, Name: app.name, Listed: app.entry,
+			var ref *string
+			if app.ref != "" {
+				ref = &app.ref
+			}
+			r.Actions = append(r.Actions, ApplyAction{ID: app.id, Driver: app.driver, Ref: ref, Name: app.name, Listed: app.entry,
 				Status: driver.StatusPresent, Reason: driver.ReasonAlreadyInstalled, Message: messageHere, Version: app.version})
 		}
 		for _, s := range p.skipped {
@@ -582,8 +828,8 @@ func (p *hostPlacement) decorate(result interface{}) {
 			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
 		}
 		for _, app := range p.here {
-			r.Actions = append(r.Actions, planner.PlanAction{Type: "app", ID: app.id, Driver: catalogDriverName, DisplayName: app.name,
-				Version: app.version, CurrentStatus: driver.StatusPresent, PlannedAction: "none", Message: messageHere})
+			r.Actions = append(r.Actions, planner.PlanAction{Type: "app", ID: app.id, Driver: app.driver, Ref: app.ref, DisplayName: app.name,
+				Version: app.version, Copy: manifest.InstalledCopy{Version: app.version}, CurrentStatus: driver.StatusPresent, PlannedAction: "none", Message: messageHere})
 		}
 		for _, s := range p.skipped {
 			r.Actions = append(r.Actions, planner.PlanAction{

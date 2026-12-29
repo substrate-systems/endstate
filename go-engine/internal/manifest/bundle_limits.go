@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ErrBundleDamaged is the error of a bundle that cannot be unpacked, or that is larger than
@@ -220,7 +222,7 @@ func CopyBundleEntry(out io.Writer, entry *zip.File, left *uint64) error {
 		return asDamaged(err)
 	}
 	defer func() { _ = content.Close() }()
-	written, err := io.Copy(out, io.LimitReader(content, int64(*left)+1))
+	written, err := safepath.Copy(out, io.LimitReader(content, int64(*left)+1))
 	if uint64(written) > *left {
 		return fmt.Errorf("%w: %q is larger than the limit allows", ErrBundleDamaged, entry.Name)
 	}

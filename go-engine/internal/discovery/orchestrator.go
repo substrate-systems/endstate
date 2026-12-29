@@ -4,12 +4,14 @@
 package discovery
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -63,6 +65,47 @@ type resolvedAccumulator struct {
 	evidence   []Evidence
 }
 
+// sharedPrograms names the sources that ask the same program or read the same database. They wait for each
+// other, because a package manager can lock its data.
+var sharedPrograms = map[string]string{
+	(RealizerInventoryAdapter{}).ID(): "nix", (NixUserProfileAdapter{}).ID(): "nix",
+	(RPMAdapter{}).ID(): "rpm", (ZypperAdapter{}).ID(): "rpm",
+}
+
+type adapterAnswer struct {
+	inventory AdapterInventory
+	err       error
+}
+
+// askAll asks all adapters at the same time, and gives for each one a function that waits for its answer.
+// done stops the questions that nobody needs any more and waits for their end.
+func askAll(ctx context.Context, limit time.Duration, adapters []Adapter) (answers []func() adapterAnswer, done func()) {
+	ctx, stop := context.WithCancel(ctx)
+	var asking sync.WaitGroup
+	locks := map[string]*sync.Mutex{}
+	for _, adapter := range adapters {
+		program := cmp.Or(sharedPrograms[adapter.ID()], adapter.ID())
+		if locks[program] == nil {
+			locks[program] = &sync.Mutex{}
+		}
+		lock := locks[program]
+		answer := sync.OnceValue(func() (answer adapterAnswer) {
+			lock.Lock()
+			defer lock.Unlock()
+			if answer.err = ctx.Err(); answer.err == nil { // it can have ended while this one waited
+				answer.inventory, answer.err = inventoryWithin(ctx, limit, adapter)
+			}
+			return answer
+		})
+		asking.Go(func() { answer() })
+		answers = append(answers, answer)
+	}
+	return answers, func() {
+		stop()
+		asking.Wait()
+	}
+}
+
 // Discover runs selected adapters in deterministic order. An available source
 // failure is scoped when another selected source succeeds; if none succeeds,
 // returning a partial/empty result would be misleading and the run fails.
@@ -80,20 +123,16 @@ func (orchestrator Orchestrator) Discover(ctx context.Context, request Request) 
 	var unresolved []UnresolvedItem
 	var unread []SettingsCandidate
 	succeeded := 0
-	selectedAdapters := 0
+	adapters = slices.DeleteFunc(adapters, func(adapter Adapter) bool {
+		return adapter == nil || len(selectedSources) > 0 && !selectedSources[adapter.ID()]
+	})
+	selectedAdapters := len(adapters)
+	answers, done := askAll(ctx, request.SourceTimeout, adapters)
+	defer done()
 
-	for _, adapter := range adapters {
-		if adapter == nil {
-			continue
-		}
-		if len(selectedSources) > 0 && !selectedSources[adapter.ID()] {
-			continue
-		}
-		selectedAdapters++
-		if err := ctx.Err(); err != nil {
-			return Result{}, err
-		}
-		inventory, err := inventoryWithin(ctx, request.SourceTimeout, adapter)
+	for i, adapter := range adapters {
+		answer := answers[i]()
+		inventory, err := answer.inventory, answer.err
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}

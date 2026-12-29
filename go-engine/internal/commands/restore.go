@@ -321,6 +321,7 @@ func convertToActions(entries []manifest.RestoreEntry) []restore.RestoreAction {
 			ValueType:      e.ValueType,
 			Data:           e.Data,
 			LeaveOut:       e.LeaveOut,
+			AsSaved:        e.AsSaved,
 		}
 		baseID := action.ID
 		for suffix := max(2, taken[baseID]+1); ; suffix++ {
