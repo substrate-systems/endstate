@@ -318,32 +318,8 @@ func TestCreateCaptureBundleKeepsSecretsBehindASlashAlias(t *testing.T) {
 	}
 }
 
-// TestCreateCaptureBundleExplainsEverySettingWhenAllAreAbsent catches a
-// settings module that captured nothing reporting no warning, so the user is
-// not told why none of its settings will be restored.
-func TestCreateCaptureBundleExplainsEverySettingWhenAllAreAbsent(t *testing.T) {
-	originalRead := readRegistryNamedValue
-	t.Cleanup(func() { readRegistryNamedValue = originalRead })
-	readRegistryNamedValue = func(string, string) (string, string, bool, error) { return "", "", false, nil }
-
-	explorer := loadShippedModule(t, "windows-settings", "explorer")
-	result, err := CreateCaptureBundle(testCaptureBundleRequest(t, t.TempDir(), []*modules.Module{explorer}, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.LegacyModules) != 1 || result.LegacyModules[0].Status != LegacyCaptureStatusSkipped {
-		t.Fatalf("modules = %+v", result.LegacyModules)
-	}
-	warnings := strings.Join(result.LegacyModules[0].Warnings, "\n")
-	for _, restore := range explorer.Restore {
-		if !strings.Contains(warnings, restore.ValueName) {
-			t.Errorf("no warning names %s; warnings = %q", restore.ValueName, warnings)
-		}
-	}
-}
-
 // TestCreateCaptureBundleReportsAnUnreadableSettingAsUnread catches a value
-// that capture could not read being reported as "not set on this PC". The
+// that capture could not read being passed over like one that is not set. The
 // user would then believe the old PC never had the setting.
 func TestCreateCaptureBundleReportsAnUnreadableSettingAsUnread(t *testing.T) {
 	originalRead := readRegistryNamedValue
@@ -369,8 +345,8 @@ func TestCreateCaptureBundleReportsAnUnreadableSettingAsUnread(t *testing.T) {
 		t.Fatalf("modules = %+v", result.LegacyModules)
 	}
 	warnings := strings.Join(result.LegacyModules[0].Warnings, "\n")
-	if !strings.Contains(warnings, "Hidden (") || !strings.Contains(warnings, "could not be read") || strings.Contains(warnings, "not set on this PC") {
-		t.Fatalf("warnings = %q, want Hidden reported as unreadable and nothing reported as not set", warnings)
+	if !strings.Contains(warnings, "Hidden (") || !strings.Contains(warnings, "could not be read") || strings.Contains(warnings, "HideFileExt") {
+		t.Fatalf("warnings = %q, want only Hidden reported, as unreadable", warnings)
 	}
 }
 
@@ -378,7 +354,7 @@ func TestCreateCaptureBundleReportsAnUnreadableSettingAsUnread(t *testing.T) {
 // failure where the Windows Explorer module ships its preset data instead of
 // the old PC's value, or restores a value that was never set on the old PC.
 // HideFileExt is 1 at capture and Hidden is absent, so the bundle must restore
-// and verify exactly HideFileExt=1 and say why Hidden was left alone.
+// and verify exactly HideFileExt=1. An absent value is no loss, so nothing is said.
 func TestCreateCaptureBundleBindsRegistrySetToCapturedValues(t *testing.T) {
 	originalRead := readRegistryNamedValue
 	t.Cleanup(func() { readRegistryNamedValue = originalRead })
@@ -420,13 +396,7 @@ func TestCreateCaptureBundleBindsRegistrySetToCapturedValues(t *testing.T) {
 	if explorerResult == nil || explorerResult.Status != LegacyCaptureStatusCaptured {
 		t.Fatalf("explorer result = %+v, want captured", explorerResult)
 	}
-	mentionsHidden := false
-	for _, warning := range explorerResult.Warnings {
-		if strings.Contains(warning, "Hidden") {
-			mentionsHidden = true
-		}
-	}
-	if !mentionsHidden {
-		t.Fatalf("module warnings %q do not explain the absent Hidden value", explorerResult.Warnings)
+	if len(explorerResult.Warnings) != 0 {
+		t.Fatalf("module warnings %q, want none about the absent Hidden value", explorerResult.Warnings)
 	}
 }

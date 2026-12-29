@@ -18,7 +18,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -283,23 +282,22 @@ func CollectConfigSetWithValidation(plan ConfigSetCapturePlan, stagingRoot strin
 			_ = os.RemoveAll(payloadHost)
 		}
 	}()
-	files := make([]string, 0, len(preflight.items))
-	for _, item := range preflight.items {
+	stage := func(item configCopyItem) error {
 		destination, err := resolveCapturePortable(context, plan.Module.ID, "capture.files[].dest", payloadHost, item.dest)
 		if err != nil {
-			return nil, capturePathError(err, "destination %q", item.dest)
+			return capturePathError(err, "destination %q", item.dest)
 		}
 		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
 			if context != nil {
-				return nil, captureIsolation(plan.Module.ID, "capture.files[].dest", "portable", item.dest, validationmode.ErrUnsafePath)
+				return captureIsolation(plan.Module.ID, "capture.files[].dest", "portable", item.dest, validationmode.ErrUnsafePath)
 			}
-			return nil, captureError(ConfigCaptureIO, "create destination directory for %q: %v", item.dest, err)
+			return captureError(ConfigCaptureIO, "create destination directory for %q: %v", item.dest, err)
 		}
 		if err := ensureNoLinksInExistingPath(filepath.Dir(destination)); err != nil {
 			if context != nil {
-				return nil, captureIsolation(plan.Module.ID, "capture.files[].dest", "portable", item.dest, validationmode.ErrUnsafePath)
+				return captureIsolation(plan.Module.ID, "capture.files[].dest", "portable", item.dest, validationmode.ErrUnsafePath)
 			}
-			return nil, capturePathError(err, "destination %q", item.dest)
+			return capturePathError(err, "destination %q", item.dest)
 		}
 		var copyErr error
 		if item.content != nil {
@@ -309,9 +307,21 @@ func CollectConfigSetWithValidation(plan ConfigSetCapturePlan, stagingRoot strin
 		}
 		if err := copyErr; err != nil {
 			if context != nil {
-				return nil, captureIsolation(plan.Module.ID, "capture.files[].source", "path", "capture.files[].source", validationmode.ErrUnsafePath)
+				return captureIsolation(plan.Module.ID, "capture.files[].source", "path", "capture.files[].source", validationmode.ErrUnsafePath)
 			}
-			return nil, inModule(capturePathError(err, "copy %q", item.dest), item.source, item.dest)
+			return inModule(capturePathError(err, "copy %q", item.dest), item.source, item.dest)
+		}
+		return nil
+	}
+	failures := make([]error, len(preflight.items))
+	safepath.SideBySide(filesAtOnce(context), len(preflight.items), func(i int) bool {
+		failures[i] = stage(preflight.items[i])
+		return failures[i] == nil
+	})
+	files := make([]string, 0, len(preflight.items))
+	for i, item := range preflight.items {
+		if failures[i] != nil {
+			return nil, failures[i]
 		}
 		files = append(files, item.dest)
 	}
@@ -388,12 +398,8 @@ func moduleMatchesPinnedSnapshot(mod *modules.Module) bool {
 			return false
 		}
 	}
-	// Catalog loading adds only host-location metadata and former targets after parsing. Align
-	// those loader fields before comparing the complete declarative snapshot.
-	pinned.FilePath = mod.FilePath
-	pinned.ModuleDir = mod.ModuleDir
-	pinned.Tier = mod.Tier
-	pinned.Former = mod.Former
+	// Align what only the catalog knows before comparing the complete declarative snapshot.
+	pinned.TakeLoaded(mod)
 	return reflect.DeepEqual(pinned, mod)
 }
 
@@ -556,7 +562,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 			if isOversizedInstaller(source, info.Size()) {
 				continue
 			}
-			if err := addConfigCopyItem(preflight, links, source, destination); err != nil {
+			if err := addConfigCopyItems(preflight, links, []configCopyItem{{source: source, dest: destination}}, context); err != nil {
 				if context != nil {
 					return nil, captureIsolation(plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), "path", declaration.Source, validationmode.ErrUnsafePath)
 				}
@@ -579,7 +585,17 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 }
 
 func preflightConfigDirectory(preflight *configCopyPreflight, links *linkedSettings, sourceRoot, destinationRoot string, includeGlobs []string, context *validationmode.Context, moduleID, coordinate, authored string) error {
-	return filepath.WalkDir(sourceRoot, func(source string, entry os.DirEntry, walkErr error) error {
+	var found []configCopyItem
+	addFound := func() error {
+		items := found
+		found = found[:0]
+		err := addConfigCopyItems(preflight, links, items, context)
+		if err != nil && context != nil {
+			return captureIsolation(moduleID, coordinate, "path", authored, validationmode.ErrUnsafePath)
+		}
+		return err
+	}
+	err := filepath.WalkDir(sourceRoot, func(source string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if context != nil {
 				return captureIsolation(moduleID, coordinate, "path", authored, validationmode.ErrUnsafePath)
@@ -673,28 +689,48 @@ func preflightConfigDirectory(preflight *configCopyPreflight, links *linkedSetti
 			}
 			return captureError(ConfigCaptureUnsafePath, "destination for %q: %v", source, err)
 		}
-		err = addConfigCopyItem(preflight, links, source, destination)
-		if err != nil && context != nil {
-			return captureIsolation(moduleID, coordinate, "path", authored, validationmode.ErrUnsafePath)
+		found = append(found, configCopyItem{source: source, dest: destination})
+		if context == nil && len(found) < filesInTurn {
+			return nil
 		}
-		return err
+		return addFound() // a validation run checks each path right before the file is opened
 	})
+	if failed := addFound(); failed != nil {
+		return failed // the walk found these files before it ended
+	}
+	return err
 }
 
-func addConfigCopyItem(preflight *configCopyPreflight, links *linkedSettings, source, destination string) error {
-	if err := checkConfigCopyDestination(preflight, destination); err != nil {
-		return err
+// addConfigCopyItems reads files that a module captures side by side, and adds them in their order.
+func addConfigCopyItems(preflight *configCopyPreflight, links *linkedSettings, items []configCopyItem, context *validationmode.Context) error {
+	withheld, failures := make([]bool, len(items)), make([]error, len(items))
+	safepath.SideBySide(filesAtOnce(context), len(items), func(i int) bool {
+		items[i].digest, withheld[i], failures[i] = fingerprintConfigCaptureSource(links, items[i].source)
+		return failures[i] == nil
+	})
+	for i, item := range items {
+		if err := checkConfigCopyDestination(preflight, item.dest); err != nil {
+			return err
+		}
+		if withheld[i] {
+			preflight.secretsExcluded++
+			continue
+		}
+		if failures[i] != nil {
+			return capturePathError(failures[i], "fingerprint source %q", item.source)
+		}
+		preflight.items = append(preflight.items, item)
 	}
-	digest, withheld, err := fingerprintConfigCaptureSource(links, source)
-	if withheld {
-		preflight.secretsExcluded++
-		return nil
-	}
-	if err != nil {
-		return capturePathError(err, "fingerprint source %q", source)
-	}
-	preflight.items = append(preflight.items, configCopyItem{source: source, dest: destination, digest: digest})
 	return nil
+}
+
+// filesAtOnce bounds the files of one module that are read side by side. In a validation run one follows the
+// other.
+func filesAtOnce(context *validationmode.Context) int {
+	if context != nil {
+		return 1
+	}
+	return safepath.FilesAtOnce
 }
 
 func checkConfigCopyDestination(preflight *configCopyPreflight, destination string) error {
@@ -803,9 +839,7 @@ func copyRegularFile(source, destination string, expectedDigest [sha256.Size]byt
 	if err := verifyConfigCaptureSourceIdentity(source, preOpenInfo, info); err != nil {
 		return err
 	}
-	if err := checkpoint.Flush(output.Sync); err != nil {
-		return err
-	}
+	// No flush: only the finished save outlives the staging folder, and that one is flushed.
 	if err := output.Close(); err != nil {
 		return err
 	}

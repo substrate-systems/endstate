@@ -257,6 +257,21 @@ func (k *keptSettings) tooLarge(name string) bool {
 	return err == nil && isOversizedInstaller(name, info.Size())
 }
 
+// savedWithoutLogin says that the file of the earlier save is one that a capture of today makes of a
+// withheld file. A file of an earlier version, or a changed one, is not.
+func (k *keptSettings) savedWithoutLogin(rules *saveRules, place, name string) bool {
+	if rules.module.Secrets == nil {
+		return false
+	}
+	for i, rule := range rules.module.Secrets.WithoutLogin {
+		if inside, is := rest(placeOf(rule.File), place); is && inside == "" {
+			content, err := k.read(name)
+			return err == nil && isSavedWithout(&rules.module.Secrets.WithoutLogin[i], content)
+		}
+	}
+	return false
+}
+
 func (r *saveRules) takesValue(key, name string) bool {
 	return !r.scope.ExcludesKey(key) && !r.scope.ExcludesValue(key, name) &&
 		(r.module.Capture.CapturesRegistryValue(key, name) || slices.ContainsFunc(r.module.Restore, func(e modules.RestoreDef) bool {
@@ -515,7 +530,7 @@ func (k *keptSettings) judgeFlat(id string, rules *saveRules) {
 			}
 		case was != nil && !owner.withholds(place) && !InRepositoryDir(inside):
 			k.passed[id] = append(k.passed[id], formerFile{target: target, inside: inside, owner: owner.module.ID, taken: owner.takes(place) && !k.tooLarge(name)})
-		case k.tooLarge(name) || was != nil || !rules.takes(place):
+		case k.tooLarge(name) || was != nil || !rules.takes(place) && !k.savedWithoutLogin(rules, place, name):
 			not[target] = append(not[target], inside)
 			k.leave[name] = true
 		default:

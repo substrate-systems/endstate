@@ -136,6 +136,18 @@ func collectConfigFiles(module *modules.Module, stagingDir string, context *vali
 			}
 		}
 
+		// A module can say how the settings of a withheld file come without its login.
+		if rule := module.WithoutLoginRule(fileEntry.Source); rule != nil && context == nil {
+			taken, err := links.takeWithoutLogin(rule, sourcePath, destPath)
+			if err != nil {
+				return collected, secretsExcluded, err
+			}
+			if taken {
+				collected = append(collected, relativePath)
+				continue
+			}
+		}
+
 		// Secret files declared in the module's secrets block are never bundled.
 		if named := links.secrets.match(sourcePath); named || links.secret(sourcePath) {
 			info, err := os.Lstat(sourcePath)
@@ -926,8 +938,8 @@ func (l *linkedSettings) save(root, path, dst string, include []string) (verdict
 		return judged, nil
 	}
 	defer in.Close()
-	if l.keptOnly.omitFile(root, path) {
-		return omitKeptFile, nil
+	if len(l.keptOnly.omits(root, path)) > 0 {
+		return noteKeptFile, nil
 	}
 	if err := copySettings(in, dst); err != nil {
 		return leaveFile, err
@@ -942,7 +954,7 @@ func copySettings(in io.Reader, dst string) error {
 		return err
 	}
 	source := &settingsReader{file: in}
-	_, err = io.Copy(out, source)
+	_, err = safepath.Copy(out, source)
 	if closed := out.Close(); err == nil {
 		err = closed
 	}
@@ -983,9 +995,26 @@ func copyDir(src, dst string, excludeGlobs, secretsFiles []string) (int, error) 
 	return withheld, err
 }
 
+// filesInTurn bounds the files that a walk hands on together. It keeps the memory small in a folder of very
+// many files, and the time short between the look at a name and the opening of the file.
+const filesInTurn = 256
+
+// walkedFile is a file that a walk found in a captured folder, and what came of saving it.
+type walkedFile struct {
+	path, relPath   string
+	isLink          bool
+	withheld, words int // of what the walk itself passed before this file
+	judged          verdict
+	unread          string // why it could not be read
+	err             error
+}
+
 // copyDirWithValidation copies what the module lets travel. A file or folder below src that
 // cannot be read stays out by its name; only when no file is left does an unreadable file fail the folder.
 // It returns the number of files copied and the number withheld.
+//
+// The walk decides which names it takes, and the files are then judged and copied side by side. What the
+// save says about them is put together in the order of the walk.
 func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs []string, context *validationmode.Context, moduleID, coordinate, authored string) (int, int, error) {
 	// Remove existing destination to prevent nesting (matches PS behaviour).
 	if _, err := os.Stat(dst); err == nil {
@@ -994,8 +1023,52 @@ func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs 
 		}
 	}
 
-	secretsExcluded, files := 0, 0
+	secretsExcluded, held, files := 0, 0, 0 // held are the withheld ones of files that were opened
 	unread := false
+	var found []walkedFile
+	saveFound := func() error {
+		turn := found
+		found = found[:0]
+		safepath.SideBySide(filesAtOnce(context), len(turn), func(i int) bool {
+			file := &turn[i]
+			file.judged, file.err = links.save(src, file.path, filepath.Join(dst, file.relPath), includeGlobs)
+			var read *readError
+			switch {
+			case file.err == nil || context != nil:
+			case isGone(file.path):
+				file.judged, file.err = goneFile, nil
+			case errors.As(file.err, &read):
+				file.unread, file.err = whyNot(file.path, file.err), nil
+			}
+			return file.err == nil
+		})
+		said := 0
+		leave := func(file walkedFile, why string) {
+			links.leaveAt(file.words+said, belowName(src, file.relPath), why)
+			said++
+		}
+		for _, file := range turn {
+			switch {
+			case file.err != nil:
+				secretsExcluded = file.withheld // the walk went on after this file
+				return file.err
+			case file.unread != "":
+				leave(file, file.unread)
+				unread = true
+			case file.judged == withholdFile:
+				held++
+			case file.judged == takeFile:
+				files++
+			case file.judged == omitKeptFile:
+				// A choice to leave out a kept file is reported in keptOnly.
+			case file.judged == noteKeptFile:
+				links.keptOnly.omitFile(src, file.path)
+			case file.judged == leaveFile && file.isLink && len(includeGlobs) > 0 && !isBloatDirSegment(file.relPath):
+				leave(file, whyOtherName) // the name of the link itself is one of those
+			}
+		}
+		return nil
+	}
 	place, err := safepath.PlaceOf(src)
 	behindLink := !links.off && (err != nil || place != filepath.Clean(src))
 	err = filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
@@ -1065,34 +1138,20 @@ func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs 
 			return nil
 		}
 
-		destPath := filepath.Join(dst, relPath)
-
 		if info.IsDir() {
-			return os.MkdirAll(destPath, 0755)
+			return os.MkdirAll(filepath.Join(dst, relPath), 0755)
 		}
 
-		judged, err := links.save(src, path, destPath, includeGlobs)
-		var read *readError
-		switch {
-		case err != nil && context == nil && isGone(path):
-			return nil // a temporary file of a program that runs
-		case err != nil && context == nil && errors.As(err, &read):
-			links.leave(belowName(src, relPath), whyNot(path, err))
-			unread = true
+		found = append(found, walkedFile{path: path, relPath: relPath, isLink: isLink, withheld: secretsExcluded, words: links.words()})
+		if context == nil && len(found) < filesInTurn {
 			return nil
-		case err != nil:
-			return err
-		case judged == withholdFile:
-			secretsExcluded++
-		case judged == takeFile:
-			files++
-		case judged == omitKeptFile:
-			// A choice to leave out a kept file is reported in keptOnly.
-		case isLink && len(includeGlobs) > 0 && !isBloatDirSegment(relPath):
-			links.leave(belowName(src, relPath), whyOtherName) // the name of the link itself is one of those
 		}
-		return nil
+		return saveFound() // a validation run checks each path right before the file is opened
 	})
+	if failed := saveFound(); failed != nil {
+		err = failed // the walk found these files before it ended
+	}
+	secretsExcluded += held
 	if err == nil && files == 0 {
 		err = os.RemoveAll(dst)
 		if err == nil && unread {

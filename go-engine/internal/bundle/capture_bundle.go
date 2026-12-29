@@ -20,8 +20,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
@@ -30,6 +28,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -82,6 +81,8 @@ type CaptureBundleRequest struct {
 	Name string
 	// Looks holds, by app ID, what the screens show of the apps.
 	Looks map[string]Look
+	// LooksAtEnd, when set, gives Looks once everything else is staged. The caller can still read them until then.
+	LooksAtEnd func() map[string]Look
 	// ValidationContext virtualizes capture-side host I/O only. Nil preserves
 	// production collection and publication behavior.
 	ValidationContext *validationmode.Context
@@ -124,6 +125,10 @@ type CaptureBundleResult struct {
 	Saved map[string]SavedSettings
 	// HomeNotHeld has the files for Home Manager that the new save names and does not hold.
 	HomeNotHeld []manifest.RestoreEntry
+	// Logins are the modules with an address with a login in the settings files of the new save.
+	Logins []SavedLogin
+	// Cut are the modules with an address that a save for others leaves out, because it can hold a login.
+	Cut []SavedLogin
 }
 
 // LegacyModuleCaptureResult exposes facts from the single schema-v1
@@ -139,7 +144,7 @@ type LegacyModuleCaptureResult struct {
 	// secret declaration contradicts them.
 	Conflicts []modules.RegistryCaptureConflict
 	// Warnings are plain-language notes about settings this capture could not
-	// carry, such as a value that was not set on this PC.
+	// carry, such as a value that could not be read.
 	Warnings []string
 	// Reason says why some or all settings were not saved; empty when none was.
 	Reason string
@@ -355,7 +360,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	if err != nil {
 		return nil, fmt.Errorf("capture bundle: create staging root: %w", err)
 	}
-	defer os.RemoveAll(stagingRoot)
+	defer removeStaging(stagingRoot)
 
 	if request.OnStage != nil && (len(request.Modules) > 0 || len(request.GenerationPlans) > 0) {
 		request.OnStage(StageSettings)
@@ -572,6 +577,9 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		}
 		return nil, fmt.Errorf("capture bundle: write metadata: %w", err)
 	}
+	if request.LooksAtEnd != nil {
+		request.Looks = request.LooksAtEnd()
+	}
 	if err := writeLooks(stagingRoot, request.Looks); err != nil {
 		return nil, fmt.Errorf("capture bundle: write looks: %w", err)
 	}
@@ -583,7 +591,8 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	keptOnly, keptOnlyChanges := keptOnlyInBundle(stagingRoot, legacy, request, kept)
 	earlier = append(earlier, keptOnlyChanges...)
 	kept.forgetFiles() // the archive needs memory for each file too
-	if err := writeCaptureZipAtomicallyUsing(stagingRoot, request.OutputPath, request.ValidationContext != nil, publishSave); err != nil {
+	search := newLoginSearch(baseManifest, legacy.stages, successfulPlans, request.Keep)
+	if err := writeCaptureZipAtomicallyUsing(stagingRoot, request.OutputPath, request.ValidationContext != nil, publishSave, search); err != nil {
 		if request.ValidationContext != nil {
 			return nil, captureIsolation(captureRequestModuleID(request), "outputPath", "path", "outputPath", validationmode.ErrUnsafePath)
 		}
@@ -606,6 +615,8 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 		KeptOnly:               keptOnly,
 		Saved:                  saved,
 		HomeNotHeld:            homeNotHeld,
+		Logins:                 search.owned(search.found),
+		Cut:                    search.owned(redaction.cut),
 	}, nil
 }
 
@@ -833,24 +844,14 @@ func readLegacyModule(mod *modules.Module, context *validationmode.Context, omit
 // settings in memory and start a program that reads the registry.
 var maxModulesAtOnce = 6
 
-// eachModule calls read for each index below n, in any order and side by side. In a validation one follows
-// the other, and none follows one that gives false.
+// eachModule calls read for each index below n, side by side, and none after one gives false. In a validation
+// one follows the other.
 func eachModule(n int, context *validationmode.Context, read func(int) (goOn bool)) {
+	atOnce := min(maxModulesAtOnce, runtime.NumCPU())
 	if context != nil {
-		for i := 0; i < n && read(i); i++ {
-		}
-		return
+		atOnce = 1
 	}
-	var next atomic.Int64
-	var all sync.WaitGroup
-	for range min(maxModulesAtOnce, runtime.NumCPU(), n) {
-		all.Go(func() {
-			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
-				read(i)
-			}
-		})
-	}
-	all.Wait()
+	safepath.SideBySide(atOnce, n, read)
 }
 
 func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string, mixedV2 bool, context *validationmode.Context, omitKeptOnly func(string) bool) (*legacyCaptureCollection, error) {
@@ -936,9 +937,8 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 			legacy.warnings = append(legacy.warnings, warning)
 			moduleWarnings = append(moduleWarnings, warning)
 		}
-		// Explain each setting that restore leaves unchanged before the empty
-		// exit below: a module whose every value is absent still owes the user
-		// one warning per value.
+		// Explain each setting that could not be carried before the empty exit
+		// below: a module without any value still owes the user these warnings.
 		unbound, unboundWarnings := unboundRegistryRestores(mod, registryValues, registryValuesErr)
 		maps.Copy(unbound, read.large)
 		for index, restore := range mod.Restore {
@@ -1532,7 +1532,7 @@ func boundRegistryValue(restore modules.RestoreDef, values []CapturedRegistryVal
 }
 
 // unboundRegistryRestores lists the registry-set restores whose captured value
-// cannot be restored, with one plain-language warning for each. A restore
+// cannot be restored, with one plain-language warning for each that is lost. A restore
 // that names no captured value keeps its authored type and data. A value that
 // could not be read is reported as such, never as absent: collectionErr means
 // the module's values were not captured at all.
@@ -1555,8 +1555,7 @@ func unboundRegistryRestores(mod *modules.Module, collection RegistryCollection,
 		value, found := findCapturedRegistryValue(collection.Values, restore.Key, restore.ValueName)
 		switch {
 		case !found || !value.Existed:
-			unbound[index] = struct{}{}
-			warnings = append(warnings, fmt.Sprintf("%s (%s) is not set on this PC, so restore leaves it unchanged.", restore.ValueName, captureModuleName(mod)))
+			unbound[index] = struct{}{} // nothing is lost, so nothing is said
 		case !manifest.IsRegistrySetValueType(value.ValueType):
 			unbound[index] = struct{}{}
 			warnings = append(warnings, fmt.Sprintf("%s (%s) has type %s, which restore cannot write, so restore leaves it unchanged.", restore.ValueName, captureModuleName(mod), value.ValueType))
@@ -1587,13 +1586,48 @@ func prepareCaptureManifest(base *manifest.Manifest, version int, captures []man
 // errManifestTooLarge says that no reader would take the manifest of the new save.
 var errManifestTooLarge = errors.New("the list of the apps and settings is too long for one save, so nothing was saved; leave out apps with --exclude, or make a new save without --update")
 
+// removeStaging deletes the staging folder. The files go first and side by side, since a deletion waits for
+// the system as an opening does. Each is named below its open folder, so no link leads the deletion out.
+func removeStaging(root string) {
+	const together = 32 // files of one folder for which it is opened once
+	type someFiles struct {
+		folder string
+		names  []string
+	}
+	var all []someFiles
+	_ = fs.WalkDir(os.DirFS(root), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		last := len(all) - 1
+		if last < 0 || all[last].folder != path.Dir(name) || len(all[last].names) == together {
+			all, last = append(all, someFiles{folder: path.Dir(name)}), last+1
+		}
+		all[last].names = append(all[last].names, path.Base(name))
+		return nil
+	})
+	if staging, err := os.OpenRoot(root); err == nil {
+		safepath.SideBySide(safepath.FilesAtOnce, len(all), func(i int) bool {
+			if folder, err := staging.OpenRoot(all[i].folder); err == nil {
+				for _, name := range all[i].names {
+					_ = folder.Remove(name)
+				}
+				_ = folder.Close()
+			}
+			return true
+		})
+		_ = staging.Close()
+	}
+	_ = os.RemoveAll(root) // the folders, and what could not be deleted above
+}
+
 func writeCaptureZipAtomically(stagingRoot, outputPath string) error {
-	return writeCaptureZipAtomicallyUsing(stagingRoot, outputPath, false, publishSave)
+	return writeCaptureZipAtomicallyUsing(stagingRoot, outputPath, false, publishSave, nil)
 }
 
 // writeCaptureZipAtomicallyUsing replaces the save at outputPath only by one that every reader takes. The
 // app of a validation run has a driver that is not for people, and only that run reads such a save.
-func writeCaptureZipAtomicallyUsing(stagingRoot, outputPath string, validation bool, replace func(temporary, destination string) error) error {
+func writeCaptureZipAtomicallyUsing(stagingRoot, outputPath string, validation bool, replace func(temporary, destination string) error, search *loginSearch) error {
 	outputAbs, err := filepath.Abs(outputPath)
 	if err != nil {
 		return fmt.Errorf("capture bundle: resolve output path: %w", err)
@@ -1607,7 +1641,7 @@ func writeCaptureZipAtomicallyUsing(stagingRoot, outputPath string, validation b
 	}
 	temporary := temporaryFile.Name()
 	defer os.Remove(temporary)
-	if err := createZipFromDirFile(stagingRoot, temporaryFile); err != nil {
+	if err := createZipFromDirFile(stagingRoot, temporaryFile, search); err != nil {
 		return fmt.Errorf("capture bundle: create zip: %w", err)
 	}
 	// What no reader takes must not become a save.

@@ -32,8 +32,9 @@ func OtherKey(saved, now string) bool {
 	return saved != "" && now != "" && !strings.EqualFold(saved, now)
 }
 
-// Match finds known entries in a later list. The key and the publisher name an entry. Many
-// installers write a new key with each version. So when no entry has them any more, the known entry
+// Match finds known entries in a later list. The key and the publisher name an entry, and so do the key and
+// the name without the version, because a maker can change its name. Many installers write a new key with
+// each version. So when no entry has them any more, the known entry
 // is the only new one with its publisher and its name without the version. Everything else that is
 // like the known entry is not sure. The caller must then say neither that the app is gone nor that
 // it is new.
@@ -57,7 +58,8 @@ func Match(known []Known, list []Entry) []Found {
 		now[j] = withNames(Known{entry.Key, entry.Publisher, entry.DisplayName, entry.DisplayVersion, entry.Package})
 	}
 	before := make([]named, len(known))
-	wanted := map[int]int{} // how many known entries could have become this one
+	wanted := map[int]int{}  // how many known entries could have become this one
+	again := map[int][]int{} // the known entries that have the key and the name of this one, and another publisher
 	for i := range known {
 		if found[i].Sure {
 			continue
@@ -65,6 +67,23 @@ func Match(known []Known, list []Entry) []Found {
 		before[i] = withNames(known[i])
 		before[i].strict = known[i].Title()
 		before[i].plain, before[i].loose = plainName(before[i].strict), looseName(before[i].strict)
+		for j := range list {
+			if !taken[j] && known[i].Is(list[j]) {
+				again[j] = append(again[j], i)
+			}
+		}
+	}
+	for j, was := range again {
+		if len(was) == 1 {
+			found[was[0]] = Found{append(found[was[0]].Entries, j), true}
+			taken[j] = true
+		}
+	}
+	for i := range known {
+		slices.Sort(found[i].Entries)
+		if found[i].Sure {
+			continue
+		}
 		for j := range list {
 			if !taken[j] && before[i].like(now[j]) {
 				found[i].Entries = append(found[i].Entries, j)
@@ -79,6 +98,16 @@ func Match(known []Known, list []Entry) []Found {
 		}
 	}
 	return found
+}
+
+// Is says that entry has the key of k, and also its publisher or its name without the version. A maker can change its name,
+// and the key with the name still names the app.
+func (k Known) Is(entry Entry) bool {
+	if strings.TrimSpace(k.Key) == "" || !same(k.Key, entry.Key) {
+		return false
+	}
+	title := k.Title()
+	return strings.TrimSpace(k.Publisher) != "" && same(k.Publisher, entry.Publisher) || title != "" && title == NameWithoutVersion(entry.DisplayName, entry.DisplayVersion)
 }
 
 // Title is the name without the version, as Match compares it. Without a version, each number with a
@@ -165,6 +194,7 @@ var (
 	versionInName      = regexp.MustCompile(`(?i)\b(version\s*|v)?\d+(\.\d+)+\S*`)
 	numberInName       = regexp.MustCompile(`\bv?\d+(\.\d+)*\b`)
 	languageInName     = regexp.MustCompile(`\b[a-z]{2,3}-[A-Z]{2}\b`)
+	shortLanguage      = regexp.MustCompile(`\(((?i:x64|x86|arm64)) [a-z]{2,3}\)`)         // as in "Example (x64 de)"
 	wholeNumberInName  = regexp.MustCompile(`(?i)(\s(version\s*|v)?\d+([-+]\S*)?)+(\s|$)`) // not at the start, where it is a part of the name
 	emptyInName        = regexp.MustCompile(`\([\s,]*\)`)
 	noLetter           = regexp.MustCompile(`[^\pL\pN+#]+`)
@@ -192,7 +222,7 @@ func WithoutArchitecture(name string) string {
 
 // ProgramName is the name of an entry without its version, its architecture and its language.
 func ProgramName(name string) string {
-	name = WithoutVersionNumber(WithoutArchitecture(languageInName.ReplaceAllString(name, " ")))
+	name = WithoutVersionNumber(WithoutArchitecture(withoutLanguage(name)))
 	name = emptyInName.ReplaceAllString(wholeNumberInName.ReplaceAllString(name, " "), " ")
 	return strings.Join(strings.Fields(name), " ")
 }
@@ -218,6 +248,70 @@ func looseName(name string) string {
 	return plainName(numberInName.ReplaceAllString(WithoutArchitecture(name), " "))
 }
 
+// companyForm is how a company writes its legal form at the end of its name.
+var companyForm = regexp.MustCompile(`(?i)[\s,-]+(?:a/?s|ab|ag|b\.?v|co|company|corp|corporation|e\.?v|gmbh|inc|incorporated|kg|limited|llc|ltd|oy|pbc|plc|pte|pty|s\.?a|s\.?r\.?[lo])\.?\s*$`)
+
+// addressInName is the start of a web address. Some installers write their address as the publisher, or behind it.
+var addressInName = regexp.MustCompile(`(?i)https?://(?:www\.)?|\bwww\.`)
+
+// mailInName is the mail address that some installers write behind the name of a person.
+var mailInName = regexp.MustCompile(`<[^<>@]*@[^<>]*>`)
+
+// PublisherKey is the name of a publisher without what two writings of it differ in, so that "Example Ltd." and
+// "EXAMPLE, Inc" are the same, and so are "Example, https://www.example.org" and "Example, example.org".
+func PublisherKey(publisher string) string {
+	publisher = addressInName.ReplaceAllString(mailInName.ReplaceAllString(publisher, ""), "")
+	for {
+		shorter := companyForm.ReplaceAllString(publisher, "")
+		if shorter == publisher || NameKey(shorter) == "" {
+			return NameKey(publisher)
+		}
+		publisher = shorter
+	}
+}
+
+// ofStore describes the key of an entry that a store or a browser wrote: Steam, GOG or a web page that a browser shows
+// as an app. Such an entry can have the name of any program.
+var ofStore = regexp.MustCompile(`(?i)^(?:steam app \d+|\d+_is1|[0-9a-f]{32})$`)
+
+// Judgement is what Judge says.
+type Judgement int
+
+const (
+	Another  Judgement = iota // it is another program: of a store or a browser, or with more in its name and of another maker
+	Doubtful                  // its name is the one of the program, and only its publisher is another one
+	Named                     // nothing speaks against it, and only the name speaks for it
+	Proven                    // it also shows the maker of the program
+)
+
+// Judge says whether an uninstall entry that has the name of a program is that program. It is the one answer to that
+// question, so ask here and do not take the name for it. whole says that the name of the program is all of the name of
+// the entry, without the version. madeBy says whether the program has a publisher, and is nil when nobody knows one. An
+// entry without a publisher shows nothing, unless madeBy knows that the installer writes none. A maker can change its
+// name, and the list of makers can be wrong, so another publisher alone is a question for the person and no answer.
+func Judge(key, publisher string, whole bool, madeBy func(publisher string) bool) Judgement {
+	switch {
+	case ofStore.MatchString(strings.TrimSpace(key)):
+		return Another
+	case madeBy != nil && madeBy(publisher):
+		return Proven
+	case madeBy == nil || PublisherKey(publisher) == "":
+		return Named
+	case whole:
+		return Doubtful
+	}
+	return Another
+}
+
+// AnyOf is the madeBy of a program with these publishers, as PublisherKey writes them. An empty one says that the
+// installer writes none.
+func AnyOf(publishers []string) func(string) bool {
+	if len(publishers) == 0 {
+		return nil
+	}
+	return func(publisher string) bool { return slices.Contains(publishers, PublisherKey(publisher)) }
+}
+
 // NameKey is name without what two writings of it differ in, so that "Example Notes"
 // and "example-notes" are the same, and "Example" and "Example++" are not.
 func NameKey(name string) string {
@@ -227,4 +321,8 @@ func NameKey(name string) string {
 		}
 		return -1
 	}, name)
+}
+
+func withoutLanguage(name string) string {
+	return languageInName.ReplaceAllString(shortLanguage.ReplaceAllString(name, "($1)"), " ")
 }

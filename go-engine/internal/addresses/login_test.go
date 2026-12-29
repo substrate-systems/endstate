@@ -5,6 +5,21 @@ package addresses
 
 import "testing"
 
+// The warning, the cut of a share and the look at the address of an app know the same names.
+func TestTheNamesOfALoginAreOneList(t *testing.T) {
+	for _, name := range []string{
+		"password", "db_password", "passwd", "passphrase", "passcode", "pass", "pwd", "pw",
+		"token", "access_token", "X-Amz-Security-Token", "secret", "client_secret", "signature", "sig", "jwt", "bearer",
+		"api_key", "accessKey", "secret-key", "SharedAccessKey", "subscription-key", "private_key", "auth_key",
+		"credential", "X-Amz-Credential", "credentials", "creds", "authorization",
+	} {
+		address := "https://kites.test/a?" + name + "=a1b2c3d4e5"
+		if !HoldsLogin(address) || !SettingsHoldLogin(address) || !MayNameLogin(name) {
+			t.Errorf("%s: %v, %v, %v", name, HoldsLogin(address), SettingsHoldLogin(address), MayNameLogin(name))
+		}
+	}
+}
+
 func TestHoldsLogin(t *testing.T) {
 	for _, address := range []string{
 		"https://user:word@example.com/tool.git",
@@ -29,6 +44,8 @@ func TestHoldsLogin(t *testing.T) {
 		"https://example.com/tool.tar.gz?PASSWORD=word",
 		"https://example.com/tool#access_token=word",
 		"https://example.com/go?to=https%3A%2F%2Fuser%3Aword%40example.org%2F",
+		"https://example.com/go?to=https%253A%252F%252Fuser%253Aword%2540example.org%252F",
+		"git+https://user%25253Aword@example.com/tool#default",
 		"https://example.com/%67hp_example/tool",
 		"github:owner/tool?token=word",
 		"ssh://git:word@example.com/tool",
