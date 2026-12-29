@@ -21,7 +21,7 @@
       "class": "exact",
       "install": { "ref": "io.github.Hexchat", "driver": "flatpak" },
       "equivalents": { "apt": ["hexchat"], "dnf": ["hexchat"], "pacman": ["hexchat"], "zypper": ["hexchat"] },
-      "note": "HexChat is no longer developed, so it gets no more fixes. Its colours and event texts come along. Set up the networks and the options again.",
+      "note": "HexChat is no longer developed, so it gets no more fixes. Set up its networks and options again.",
       "matches": { "exe": ["hexchat"] }
     }
   },

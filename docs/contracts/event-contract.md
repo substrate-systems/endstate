@@ -298,7 +298,7 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"cancelled_by_user"` - Install aborted because the user declined/dismissed an elevation prompt (deterministic exit-code allowlist)
   - `"user_denied"` - User cancelled/denied installation (heuristic, unreliable)
   - `"missing"` - App not installed (verify phase)
-  - `"version_drift"` - The installed version differs from the pin. Verify emits `failed` for the [Windows apps it checks for drift](cli-json-contract.md#version-drift-on-windows)
+  - `"version_drift"` - The installed version differs from the pin. Verify emits `failed` for the [Windows apps it checks for drift](cli-json-contract.md#version-drift-on-windows). `apply --repin` emits it with `present` before it installs the pinned version, and with `failed` when another version is there afterwards
   - `"version_unknown"` - Verify found a pinned program in the Windows uninstall list and could not determine its installed version. Emitted with status `skipped` for driver `catalog`
   - `null` (no specific reason)
   - In `install-updates`, the reasons of [its rows](cli-json-contract.md#command-install-updates), for example `"app_open"`, `"installer_closed"`, `"closed_or_not_allowed"` and `"version_not_read"`. There `"cancelled_by_user"` has the status `skipped`
