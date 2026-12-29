@@ -140,7 +140,7 @@ type LegacyModuleCaptureResult struct {
 	// secret declaration contradicts them.
 	Conflicts []modules.RegistryCaptureConflict
 	// Warnings are plain-language notes about settings this capture could not
-	// carry, such as a value that was not set on this PC.
+	// carry, such as a value that could not be read.
 	Warnings []string
 	// Reason says why some or all settings were not saved; empty when none was.
 	Reason string
@@ -930,9 +930,8 @@ func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string,
 			legacy.warnings = append(legacy.warnings, warning)
 			moduleWarnings = append(moduleWarnings, warning)
 		}
-		// Explain each setting that restore leaves unchanged before the empty
-		// exit below: a module whose every value is absent still owes the user
-		// one warning per value.
+		// Explain each setting that could not be carried before the empty exit
+		// below: a module without any value still owes the user these warnings.
 		unbound, unboundWarnings := unboundRegistryRestores(mod, registryValues, registryValuesErr)
 		maps.Copy(unbound, read.large)
 		for index, restore := range mod.Restore {
@@ -1526,7 +1525,7 @@ func boundRegistryValue(restore modules.RestoreDef, values []CapturedRegistryVal
 }
 
 // unboundRegistryRestores lists the registry-set restores whose captured value
-// cannot be restored, with one plain-language warning for each. A restore
+// cannot be restored, with one plain-language warning for each that is lost. A restore
 // that names no captured value keeps its authored type and data. A value that
 // could not be read is reported as such, never as absent: collectionErr means
 // the module's values were not captured at all.
@@ -1549,8 +1548,7 @@ func unboundRegistryRestores(mod *modules.Module, collection RegistryCollection,
 		value, found := findCapturedRegistryValue(collection.Values, restore.Key, restore.ValueName)
 		switch {
 		case !found || !value.Existed:
-			unbound[index] = struct{}{}
-			warnings = append(warnings, fmt.Sprintf("%s (%s) is not set on this PC, so restore leaves it unchanged.", restore.ValueName, captureModuleName(mod)))
+			unbound[index] = struct{}{} // nothing is lost, so nothing is said
 		case !manifest.IsRegistrySetValueType(value.ValueType):
 			unbound[index] = struct{}{}
 			warnings = append(warnings, fmt.Sprintf("%s (%s) has type %s, which restore cannot write, so restore leaves it unchanged.", restore.ValueName, captureModuleName(mod), value.ValueType))

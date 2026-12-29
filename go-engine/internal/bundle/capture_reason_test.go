@@ -70,6 +70,41 @@ func restoreValues(mod *modules.Module, names ...string) *modules.Module {
 	return mod
 }
 
+// A value that is not set on the old computer is not lost. The save says nothing about it, and
+// has nothing to restore for it.
+func TestAValueThatIsNotSetIsNoWarning(t *testing.T) {
+	fakeRegistry(t, func(name string) (string, bool, error) {
+		if name == "Locked" {
+			return "", false, errors.New("access is denied")
+		}
+		return "on", name == "Set", nil
+	})
+	names := []string{"Set", "Absent", "Locked"}
+	some := restoreValues(registryModule("apps.example-some", true, names...), names...)
+	none := restoreValues(registryModule("apps.example-none", true, "Absent"), "Absent")
+	request := testCaptureBundleRequest(t, t.TempDir(), []*modules.Module{some, none}, nil)
+	result, err := CreateCaptureBundle(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, module := range result.LegacyModules {
+		warnings, want := strings.Join(module.Warnings, "\n"), ""
+		if module.ModuleID == some.ID {
+			want = "Locked (Example) could not be read on this PC, so restore leaves it unchanged."
+		}
+		if warnings != want {
+			t.Errorf("%s warns %q, want %q", module.ModuleID, warnings, want)
+		}
+	}
+	save, err := manifest.LoadManifestOrBundle(request.OutputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(save.Restore) != 1 || save.Restore[0].ValueName != "Set" {
+		t.Errorf("the save restores %+v, want only the value that is set", save.Restore)
+	}
+}
+
 func TestCaptureNamesWhyRegistrySettingsWereNotSaved(t *testing.T) {
 	fakeRegistry(t, func(name string) (string, bool, error) {
 		switch name {

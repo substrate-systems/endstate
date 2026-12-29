@@ -26,11 +26,17 @@ When a `registry-set` restore or a `registry-value-equals` verify names a value 
 
 ### Requirement: A value absent at capture is not restored
 
-When a captured value was absent on the old PC, or has a type that `registry-set` cannot write, the bundle SHALL NOT carry a restore or verify entry for that value. Capture SHALL add a plain-language message for each such value to the module's `configModules[].warnings`.
+When a captured value was absent on the old PC, or has a type that `registry-set` cannot write, the bundle SHALL NOT carry a restore or verify entry for that value. Capture SHALL add a plain-language message to the module's `configModules[].warnings` for each value of a type that cannot be written. It SHALL say nothing about a value that was absent, because nothing was lost.
 
 #### Scenario: An unset value stays unchanged
 
 - **WHEN** an optional captured value does not exist on the old PC
+- **THEN** the bundle has no `registry-set` entry for that value
+- **AND** the module's warnings do not name the value
+
+#### Scenario: A value of an unsupported type
+
+- **WHEN** a captured value has a type that `registry-set` cannot write
 - **THEN** the bundle has no `registry-set` entry for that value
 - **AND** the module's warnings say that restore leaves the value unchanged
 
