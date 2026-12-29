@@ -292,8 +292,9 @@ func (o *restoreEntryOwners) noteKeptOnly(mf *manifest.Manifest, repoRoot string
 }
 
 // leaveKeptOnly makes what each module only keeps an exclude of its entries in mf, also for a
-// setup that does not say so, and gives the module of each entry. Every command that restores
-// passes here. An entry that is such a file itself goes, and so does a lane left without entries.
+// setup that does not say so, and gives the module of each entry. It adds to each entry what its
+// module's rule for a login gives (see ofLoginRule). Every command that restores passes here. An entry that is
+// such a file itself goes, and so does a lane left without entries.
 func leaveKeptOnly(mf *manifest.Manifest, catalog map[string]*modules.Module) (ids []string) {
 	var entries []manifest.RestoreEntry
 	gone, lanes := map[string]bool{}, map[string]bool{}
@@ -305,6 +306,7 @@ func leaveKeptOnly(mf *manifest.Manifest, catalog map[string]*modules.Module) (i
 			gone[entry.LegacyCaptureID] = true
 			continue
 		}
+		entry.LookFirst, entry.AsSaved = ofLoginRule(entry, catalog[id])
 		entries, lanes[entry.LegacyCaptureID] = append(entries, entry), true
 	}
 	mf.Restore = entries
@@ -378,6 +380,7 @@ func (o *restoreEntryOwners) take(mf *manifest.Manifest, saved *manifest.SavedEl
 					continue
 				}
 				places[place] = true
+				look, asSaved := ofLoginRule(entry, module)
 				mf.Settings = slices.DeleteFunc(slices.Clone(mf.Settings), func(s manifest.PortableSetting) bool {
 					inside, ok := module.InCrossing(crossing, s.ID)
 					return ok && s.ModuleID == id && slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(name string) bool { return strings.EqualFold(name, inside) })
@@ -385,6 +388,7 @@ func (o *restoreEntryOwners) take(mf *manifest.Manifest, saved *manifest.SavedEl
 				out[i].entry = &manifest.RestoreEntry{
 					Type: host.Type, Source: "./" + bundle.PortableSource(entry.Source), Target: placeHere(host.Target, goos), Place: host.Target,
 					Backup: host.Backup, Optional: host.Optional, Files: files, FromModule: id, LegacyCaptureID: entry.LegacyCaptureID,
+					LookFirst: look, AsSaved: asSaved,
 				}
 			}
 		}
@@ -584,7 +588,7 @@ func chosenStaying(staying []manifest.Staying, filter string, only *onlySettings
 			if leavesOutManifestEntries(filter) || only != nil && !only.own {
 				continue
 			}
-		} else if !configRestoreFilterIncludes(scope, item.ModuleID) || only != nil && !only.modules[item.ModuleID] {
+		} else if !configRestoreFilterIncludes(scope, item.ModuleID) || !only.takes(item.ModuleID) {
 			continue
 		}
 		file := [2]string{item.ModuleID, item.Path}
@@ -604,7 +608,7 @@ func crossingLanes(entries []manifest.RestoreEntry, filter string, only *onlySet
 	scope := parseConfigRestoreFilter(filter)
 	for _, entry := range entries {
 		id := entry.FromModule
-		if entry.Place == "" || !configRestoreFilterIncludes(scope, id) || only != nil && !only.modules[id] {
+		if entry.Place == "" || !configRestoreFilterIncludes(scope, id) || !only.takes(id) {
 			continue
 		}
 		at := slices.IndexFunc(lanes, func(lane configRestoreLegacyLane) bool { return lane.moduleID == id })

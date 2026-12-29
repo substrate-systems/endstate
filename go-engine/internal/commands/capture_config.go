@@ -121,8 +121,8 @@ type captureConfigFinalizeRequest struct {
 	Flags        CaptureFlags
 	ManifestPath string
 	Apps         []manifest.App
-	// Looks holds, by app ID, what the save shows of its apps.
-	Looks map[string]bundle.Look
+	// Looks gives, by app ID, what the save shows of its apps. The end of the save calls it.
+	Looks func() map[string]bundle.Look
 	// Platform selects the executable module variant. Empty retains the legacy
 	// Windows interpretation for direct unit/integration callers.
 	Platform string
@@ -149,7 +149,8 @@ type captureConfigFinalizeRequest struct {
 }
 
 // scopeCatalogToSelection narrows a catalog to the modules an explicit --only
-// selection permits: matched BY PACKAGE REF to a selected app, or named outright.
+// selection permits: matched BY PACKAGE REF to a selected app, named outright, or
+// in its byName.
 //
 // Narrowing the catalog rather than filtering each tier is deliberate. Planning
 // has two tiers with different discovery rules — legacy modules match against
@@ -166,6 +167,11 @@ func scopeCatalogToSelection(
 	scoped := make(map[string]*modules.Module)
 	for _, mod := range modules.MatchModulesForAppsSelective(catalog, apps) {
 		scoped[mod.ID] = mod
+	}
+	for id := range selection.byName {
+		if mod := catalog[id]; mod != nil {
+			scoped[id] = mod
+		}
 	}
 
 	var unknown []string
@@ -328,6 +334,9 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 	}
 	everything := catalog
 	catalog = modules.FilterCatalogForPlatform(catalog, platform)
+	if !request.Flags.Share { // a name is no proof for somebody else
+		request.Selection.byName = request.Flags.owners.byName(catalog)
+	}
 	// Selection names authored identities; ownership can withhold their execution.
 	if request.Selection.active() {
 		scoped, scopeErr := scopeCatalogToSelection(catalog, request.Apps, request.Selection)
@@ -348,7 +357,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 			delete(catalog, authority.ModuleID)
 		}
 	}
-	catalog = request.Flags.exclusion.kept(catalog)
+	catalog = request.Flags.owners.files(request.Flags.exclusion.kept(catalog))
 	outputPath, err := captureBundleOutputPath(request.Flags, request.ManifestPath)
 	if err != nil {
 		return nil, err
@@ -411,6 +420,11 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 	legacyModules := make(map[string]*modules.Module)
 	for _, mod := range nonNilModules(matchModulesForAppsFn(legacyCatalog, apps)) {
 		legacyModules[mod.ID] = mod
+	}
+	for id := range selection.byName {
+		if mod := legacyCatalog[id]; mod != nil {
+			legacyModules[id] = mod
+		}
 	}
 	explicitModuleIDs := make(map[string]struct{}, len(selection.moduleIDs))
 	for _, id := range selection.moduleIDs {
@@ -695,9 +709,9 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		WithoutKept:            withoutKept,
 		OmitMachineName:        request.Flags.Portable,
 		Name:                   request.Flags.Name,
-		Looks:                  request.Looks,
+		LooksAtEnd:             request.Looks,
 		OnStage:                request.OnStage,
-		Keep:                   request.Keep.from(prepared, request.Flags.exclusion),
+		Keep:                   request.Keep.from(prepared, request.Flags.exclusion, request.Flags.owners),
 		ValidationContext:      validationContext,
 	})
 	if err != nil {
@@ -723,6 +737,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 
 	configSummary := buildCaptureConfigSummary(planning, bundleResult)
 	moduleResults, included, skipped, captureErrors, sensitiveExcluded := buildCaptureModuleResults(planning, bundleResult, configSummary.ConfigSets)
+	captureWarnings, loginWarnings := sayLogins(bundleResult, prepared.Everything, request.Flags.Share, moduleResults)
 	return &captureConfigFinalization{
 		OutputPath:           outputPath,
 		OutputFormat:         "zip",
@@ -734,8 +749,8 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		ConfigsIncluded:      included,
 		ConfigsSkipped:       skipped,
 		ConfigsCaptureErrors: captureErrors,
-		CaptureWarnings:      nonNilCommandStrings(bundleResult.CaptureWarnings),
-		Warnings:             slices.Concat(captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning), earlierSettingsWarnings(bundleResult.Earlier, prepared.Everything, request.Flags.Update), homeNotHeldWarning(bundleResult.HomeNotHeld)),
+		CaptureWarnings:      nonNilCommandStrings(captureWarnings),
+		Warnings:             slices.Concat(captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning), earlierSettingsWarnings(bundleResult.Earlier, prepared.Everything, request.Flags.Update), homeNotHeldWarning(bundleResult.HomeNotHeld), loginWarnings),
 		ConfigCapture:        configSummary,
 		SensitiveExcluded:    sensitiveExcluded,
 		CatalogUnavailable:   prepared.CatalogUnavailable,
@@ -1080,6 +1095,12 @@ func captureSecretScopeWarnings(planning captureConfigPlanning, result *bundle.C
 	return warnings
 }
 
+// keptAsSaved says that this run got nothing of a module and that the earlier save has something of it.
+func keptAsSaved(module, name string) CommandWarning {
+	return CommandWarning{Code: "earlier_settings_not_found", ModuleID: module,
+		Message: fmt.Sprintf("This run got no settings of %s from this computer, so the save keeps the earlier ones.", name)}
+}
+
 // earlierSettingsWarnings names what an earlier save has and a capture of today does not take.
 // update says that this run updates a save: only then a file in the folder of the setup is saved too.
 func earlierSettingsWarnings(earlier []bundle.EarlierSettings, catalog map[string]*modules.Module, update bool) (warnings []CommandWarning) {
@@ -1112,8 +1133,7 @@ func earlierSettingsWarnings(earlier []bundle.EarlierSettings, catalog map[strin
 			w.Code = "earlier_settings_unchecked"
 			w.Message = fmt.Sprintf("The save still has files or values under entries that name no app, and they can hold a login: %s.", list)
 		case e.NotHere:
-			w.Code = "earlier_settings_not_found"
-			w.Message = fmt.Sprintf("This run got no settings of %s from this computer, so the save keeps the earlier ones.", label)
+			w = keptAsSaved(e.ModuleID, label)
 		case e.Replaced:
 			w.Code = "earlier_settings_left_out"
 			w.Message = fmt.Sprintf("The new save does not have these %s any more: %s. This run read the settings on this computer instead. An earlier save that you kept still has them.", what, list)

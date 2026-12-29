@@ -548,7 +548,7 @@ func TestCaptureExcludesFromASelection(t *testing.T) {
 }
 
 // An earlier value that this computer cannot read again goes to an app that stays and
-// has a package of the module. A restore gives it to no other app, so else it leaves.
+// has a package of the module. An app with another package gets it by no name, so else it leaves.
 func TestCaptureHandsAnEarlierValueToTheAppThatStays(t *testing.T) {
 	capture := exampleComputer(t, "windows")
 	const byName = `{"id":"a-copy","displayName":"Example Gone","refs":{"windows":"Other.Copy"}}`
@@ -586,10 +586,10 @@ func TestCaptureKnowsTheNameOfAnEarlierApp(t *testing.T) {
 	}
 }
 
-// A save that never holds settings needs no word about them.
+// A save that never holds settings needs no word about them. A portable save holds preferences.
 func TestCaptureWithoutSettingsSaysNothingAboutThem(t *testing.T) {
 	exampleComputer(t, "windows")
-	install("windows", []aCopy{{"winget", "Example.Notes", "Example Notes"}, {"listed", "{Key-notes3}", "Example Notes 3"}})
+	install("windows", []aCopy{{"winget", "Example.Notes", "Example Notes"}, {"winget", "Example.Notes.Beta", "Example Notes Beta"}})
 	for _, flags := range []CaptureFlags{{}, {Sanitize: true}, {Portable: true}} {
 		flags.Exclude, flags.Drivers = "example-notes", []string{"winget", "chocolatey"}
 		flags.Out = filepath.Join(t.TempDir(), "setup.endstate")
@@ -598,7 +598,7 @@ func TestCaptureWithoutSettingsSaysNothingAboutThem(t *testing.T) {
 			t.Fatalf("%+v: %+v", flags, err)
 		}
 		says := slices.ContainsFunc(raw.(*CaptureResult).Warnings, func(w CommandWarning) bool { return strings.HasPrefix(w.Code, "excluded_settings_") })
-		if want := !flags.Sanitize && !flags.Portable; says != want {
+		if want := !flags.Sanitize; says != want {
 			t.Errorf("sanitize %v, portable %v: a warning about settings = %v", flags.Sanitize, flags.Portable, says)
 		}
 	}

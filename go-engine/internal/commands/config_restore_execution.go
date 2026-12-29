@@ -159,7 +159,10 @@ func (session *configRestoreExecutionSession) Execute(
 		return result, configRestoreInternalError("configuration restore session is not initialized")
 	}
 	// An error keeps what the run restored before it.
-	defer func() { result.Results = append(result.Results, result.RestoreItems...) }()
+	defer func() {
+		session.runtime.notes.add(session.runtime.inputs.looksAfter(result.RestoreItems)...)
+		result.Results = append(result.Results, result.RestoreItems...)
+	}()
 	if options.RestoreEnabled {
 		session.runtime.notes.add(waitForLibreOffice(&session.runtime.inputs, configRestoreActionOptions(options))...)
 	}

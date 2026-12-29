@@ -326,8 +326,9 @@ func (c aCopy) idIn(all savedSetup, named []string) string {
 // A save without some apps is the save of the whole computer without these apps, and
 // without the settings of which they were the only owners. Nothing else differs, and a
 // restore on any system brings the same as before for the rest. A preference goes with
-// its app to the next owner that can get it back. Everything that is different from this
-// is in a warning, and nothing else is.
+// its app to the next owner that can get it back: one with a package that the module names
+// or, on Windows, a channel of that package or a program with all of a name of the app. Everything
+// that is different from this is in a warning, and nothing else is.
 func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 	programs := shippedPrograms(t)
 	for _, goos := range playedSystems() {
@@ -370,6 +371,18 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 				for _, id := range exact {
 					named[id] = append(named[id], c)
 				}
+				for _, p := range programs {
+					if goos != "windows" || len(exact) != 0 {
+						break
+					}
+					channel := c.from == "winget" && slices.Contains(owned, p.id)
+					if channel || slices.ContainsFunc(p.listed, func(pattern string) bool {
+						found := regexp.MustCompile(pattern).FindString(c.name)
+						return found == c.name || found != "" && c.name == p.name
+					}) {
+						named[p.id] = append(named[p.id], c)
+					}
+				}
 				if ids[c] = c.idIn(all, exact); ids[c] == "" {
 					t.Fatalf("the save has no %+v", c)
 				}
@@ -378,6 +391,10 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 			for _, c := range installed {
 				own, _ := c.owned(goos, programs)
 				for _, id := range own {
+					all := slices.ContainsFunc(programs, func(p aProgram) bool { return p.id == id && p.name == c.name })
+					if c.from == "listed" && !all && len(named[id]) > 0 && !slices.Contains(named[id], c) {
+						continue // it only starts as the name of the app, which is here too
+					}
 					owned[ids[c]] = append(owned[ids[c]], "apps."+id)
 				}
 			}
@@ -539,20 +556,24 @@ func sameElsewhere(t *testing.T, all, got savedSetup, gone, out, held map[string
 	t.Helper()
 	noQueries(t)
 	for _, target := range []string{"windows", "linux", "darwin"} {
-		rows := func(s savedSetup) (apps, preferences map[string]string) {
-			apps, preferences = map[string]string{}, map[string]string{}
+		rows := func(s savedSetup) (apps, preferences, owners map[string]string) {
+			apps, preferences, owners = map[string]string{}, map[string]string{}, map[string]string{}
 			plan := runTargetPlan(t, PlanFlags{Manifest: s.Path, Target: target})
 			for _, a := range plan.Actions {
 				apps[a.ID] = strings.Join([]string{a.Driver, a.Ref, a.PlannedAction}, " ")
 			}
 			for _, r := range plan.Settings {
-				preferences[r.ModuleID] = r.Status + " " + r.Reason
+				preferences[r.ModuleID], owners[r.ModuleID] = r.Status+" "+r.Reason, r.AppID
 			}
-			return apps, preferences
+			return apps, preferences, owners
 		}
-		allApps, allPreferences := rows(all)
-		apps, preferences := rows(got)
+		allApps, allPreferences, before := rows(all)
+		apps, preferences, owners := rows(got)
 		for module, want := range allPreferences {
+			skipped := strings.HasSuffix(apps[owners[module]], " skip")
+			if captureGOOSFn() == "windows" && skipped != strings.HasSuffix(allApps[before[module]], " skip") { // it goes where its new app goes
+				want = map[bool]string{true: "skipped setting_owner_unavailable", false: "drift "}[skipped]
+			}
 			if now, there := preferences[module]; there && now != want {
 				t.Errorf("on %s, the preference of %s is %q, want %q", target, module, now, want)
 			} else if gone[strings.TrimPrefix(module, "apps.")] && there {
@@ -564,9 +585,10 @@ func sameElsewhere(t *testing.T, all, got savedSetup, gone, out, held map[string
 			if held[id] && target != "windows" {
 				want = "catalog  skip"
 			}
-			if out[id] && there {
+			leaves := out[id] || gone[id] && !slices.Contains(all.Apps, id) // an offer leaves with the settings it is for
+			if leaves && there {
 				t.Errorf("on %s, %s arrives", target, id)
-			} else if !out[id] && now != want {
+			} else if !leaves && now != want {
 				t.Errorf("on %s, %s is %q, want %q", target, id, now, want)
 			}
 		}

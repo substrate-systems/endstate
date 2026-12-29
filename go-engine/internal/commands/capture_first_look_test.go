@@ -6,7 +6,11 @@ package commands
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +21,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 )
 
@@ -25,7 +30,7 @@ func waitFor(t *testing.T, what string, done <-chan struct{}) {
 	select {
 	case <-done:
 	case <-time.After(20 * time.Second):
-		t.Errorf("%s did not come while Winget worked", what)
+		t.Errorf("%s did not come beside the other work", what)
 	}
 }
 
@@ -213,5 +218,100 @@ func TestAScanShowsTheInstalledProgramsBeforeItsAnswer(t *testing.T) {
 	}
 	if icons < 2 {
 		t.Errorf("apps with an icon = %d", icons)
+	}
+}
+
+// Nobody waits for the catalog when Winget takes longer than its files. All parts of a capture use
+// one reading, and the next capture reads what changed.
+func TestACaptureReadsTheCatalogOnceWhileWingetWorks(t *testing.T) {
+	recordWindows(t, nil)
+	root, load, repoRoot := t.TempDir(), loadCaptureModuleCatalogFn, resolveRepoRootFn
+	t.Cleanup(func() { loadCaptureModuleCatalogFn, resolveRepoRootFn = load, repoRoot })
+	resolveRepoRootFn = func() string { return root }
+	put := func(name string) {
+		dir := filepath.Join(root, "modules", "apps", name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		content := fmt.Sprintf(`{"id":"apps.%s","displayName":"One","sensitivity":"low","matches":{"winget":["Vendor.%s"]}}`, name, name)
+		if err := os.WriteFile(filepath.Join(dir, "module.jsonc"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("player")
+
+	var seen []string
+	var reading sync.Mutex
+	loaded := make(chan struct{})
+	tell := sync.OnceFunc(func() { close(loaded) })
+	loadCaptureModuleCatalogFn = func(root string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error) {
+		catalog, diagnostics, err := modules.GetCatalogWithDiagnostics(root)
+		reading.Lock()
+		defer reading.Unlock()
+		seen = append(seen, strings.Join(slices.Sorted(maps.Keys(catalog)), " "))
+		tell()
+		return catalog, diagnostics, err
+	}
+	answer := enumerateWingetSourceFn
+	update := sync.OnceFunc(func() { put("mixer") }) // of Endstate, in the middle of the first capture
+	enumerateWingetSourceFn = func(winget snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
+		waitFor(t, "the catalog", loaded)
+		update()
+		return answer(winget, source)
+	}
+	for _, want := range []string{"apps.player", "apps.mixer apps.player"} {
+		seen = nil
+		withFakeGenerations(nil, nil, func() {
+			if _, failure := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "saved.jsonc")}); failure != nil {
+				t.Fatalf("capture: %+v", failure)
+			}
+		})
+		if len(seen) < 2 || slices.ContainsFunc(seen, func(got string) bool { return got != want }) {
+			t.Errorf("the parts of a capture saw the catalogs %q, want only %q", seen, want)
+		}
+	}
+}
+
+// All parts of a capture share the modules, so none may change one.
+func TestACaptureChangesNoModule(t *testing.T) {
+	recordWindows(t, nil)
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	load, repoRoot := loadCaptureModuleCatalogFn, resolveRepoRootFn
+	t.Cleanup(func() { loadCaptureModuleCatalogFn, resolveRepoRootFn = load, repoRoot })
+	loadCaptureModuleCatalogFn, resolveRepoRootFn = modules.GetCatalogWithDiagnostics, func() string { return root }
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME"} {
+		t.Setenv(name, home)
+	}
+	release := modules.KeepCatalog(root)
+	shared, _, err := modules.GetCatalogWithDiagnostics(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enumerateWingetSourceFn = func(_ snapshot.Reader, source string) (all []driver.InstalledPackage, _ error) {
+		for _, module := range shared {
+			for _, ref := range module.Matches.Winget {
+				all = append(all, driver.InstalledPackage{Ref: ref, DisplayName: ref, Version: "1.0", Source: source, InventoryRelationshipKnown: true})
+			}
+		}
+		return all, nil
+	}
+	withFakeGenerations(nil, nil, func() {
+		if _, failure := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "saved.jsonc")}); failure != nil {
+			t.Fatalf("capture: %+v", failure)
+		}
+	})
+	release()
+	fresh, _, err := modules.GetCatalogWithDiagnostics(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, module := range fresh {
+		if !reflect.DeepEqual(shared[id], module) {
+			t.Errorf("a capture changed %s", id)
+		}
 	}
 }

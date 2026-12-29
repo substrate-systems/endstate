@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -33,12 +34,9 @@ func observeAppPresence(ledgerPresent bool, ledgerVersion string, app manifest.A
 	if app.Fingerprint == nil {
 		return appPresence{}
 	}
-	if strings.TrimSpace(app.Fingerprint.Key) == "" || strings.TrimSpace(app.Fingerprint.Publisher) == "" {
-		return appPresence{}
-	}
-	versions := map[string]bool{}
+	versions, saved := map[string]bool{}, knownEntry(app)
 	for _, entry := range inventory {
-		if sameFingerprintValue(app.Fingerprint.Key, entry.Key) && sameFingerprintValue(app.Fingerprint.Publisher, entry.Publisher) {
+		if saved.Is(entry) {
 			versions[strings.TrimSpace(entry.DisplayVersion)] = true
 		}
 	}
@@ -58,15 +56,19 @@ func observeAppPresence(ledgerPresent bool, ledgerVersion string, app manifest.A
 
 // listedEntry gives the entry of an app whose save knows its place in the uninstall list.
 func listedEntry(app manifest.App, inventory []arp.Entry) *arp.Entry {
-	if app.Fingerprint == nil || strings.TrimSpace(app.Fingerprint.Key) == "" || strings.TrimSpace(app.Fingerprint.Publisher) == "" {
-		return nil
-	}
-	for i, entry := range inventory {
-		if sameFingerprintValue(app.Fingerprint.Key, entry.Key) && sameFingerprintValue(app.Fingerprint.Publisher, entry.Publisher) {
-			return &inventory[i]
-		}
+	if at := slices.IndexFunc(inventory, knownEntry(app).Is); at >= 0 {
+		return &inventory[at]
 	}
 	return nil
+}
+
+// knownEntry is the uninstall entry of an app of the save, as arp compares it.
+func knownEntry(app manifest.App) arp.Known {
+	known := arp.Known{Name: app.DisplayName}
+	if app.Fingerprint != nil {
+		known.Key, known.Publisher, known.Version = app.Fingerprint.Key, app.Fingerprint.Publisher, app.Fingerprint.Version
+	}
+	return known
 }
 
 func appPresent(ledgerPresent bool, app manifest.App, inventory []arp.Entry) bool {
