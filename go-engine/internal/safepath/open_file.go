@@ -6,7 +6,42 @@ package safepath
 import (
 	"errors"
 	"runtime"
+	"sync"
+	"sync/atomic"
 )
+
+// FilesAtOnce bounds the small files that one loop opens side by side. Nearly all the time of such a file is
+// a wait for the system, above all where a virus scanner looks at each open file, so more of them than there
+// are processors can wait at once.
+var FilesAtOnce = min(8, 2*runtime.NumCPU())
+
+// SideBySide calls work for each index below n, at most limit of them at once, and returns when all are done.
+// It hands out the indexes in their order, and no more once one gives false. So all before a failed one are
+// done too, and the first failure by index is the one that a plain loop meets.
+func SideBySide(limit, n int, work func(i int) (goOn bool)) {
+	if limit = min(limit, n); limit <= 1 {
+		for i := 0; i < n && work(i); i++ {
+		}
+		return
+	}
+	var next atomic.Int64
+	var ended atomic.Bool
+	var all sync.WaitGroup
+	for range limit {
+		all.Go(func() {
+			for !ended.Load() {
+				i := int(next.Add(1)) - 1
+				if i >= n {
+					return
+				}
+				if !work(i) {
+					ended.Store(true)
+				}
+			}
+		})
+	}
+	all.Wait()
+}
 
 // FileID names a file on this computer, whatever path leads to it: every link to a file has the
 // identity of the file.

@@ -10,11 +10,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 )
 
@@ -78,14 +80,27 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 		return catalog, append(diagnostics, unreadableTierDiagnostic(modulesRoot, tier, err)), nil
 	}
 
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
+	entries = slices.DeleteFunc(entries, func(entry fs.DirEntry) bool { return !entry.IsDir() })
+	reads := make([]struct {
+		data                       []byte
+		mod                        *Module
+		unread, unparsed, notValid error
+	}, len(entries))
+	safepath.SideBySide(safepath.FilesAtOnce, len(entries), func(i int) bool {
+		read, moduleFile := &reads[i], filepath.Join(modulesRoot, entries[i].Name(), "module.jsonc")
+		if read.data, read.unread = os.ReadFile(moduleFile); read.unread != nil {
+			return true
 		}
-
+		if read.mod, read.unparsed = ParseModuleJSON(read.data); read.unparsed == nil {
+			read.notValid = validateModule(read.mod, moduleFile)
+		}
+		return true
+	})
+	// What the catalog says about them keeps the order of the folders.
+	for i, entry := range entries {
 		moduleFile := filepath.Join(modulesRoot, entry.Name(), "module.jsonc")
-		data, err := os.ReadFile(moduleFile)
-		if err != nil {
+		data, mod := reads[i].data, reads[i].mod
+		if err := reads[i].unread; err != nil {
 			// A directory without a module.jsonc is not a module. A file that is
 			// there but unreadable is a module the catalog would lose silently.
 			if !errors.Is(err, fs.ErrNotExist) {
@@ -104,8 +119,7 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 			continue
 		}
 
-		mod, err := ParseModuleJSON(data)
-		if err != nil {
+		if err := reads[i].unparsed; err != nil {
 			moduleID, wingetRefs, chocolateyRefs, detectors, associationUnknown := catalogDiagnosticIdentity(data, tier, entry.Name())
 			diagnostics = append(diagnostics, CatalogDiagnostic{
 				Code:               DiagnosticInvalidJSON,
@@ -122,7 +136,7 @@ func LoadTierCatalogWithDiagnostics(modulesRoot, tier string) (map[string]*Modul
 		}
 
 		// Validate required fields.
-		if err := validateModule(mod, moduleFile); err != nil {
+		if err := reads[i].notValid; err != nil {
 			diagnostics = append(diagnostics, CatalogDiagnostic{
 				Code:              DiagnosticCode(err),
 				Severity:          "error",

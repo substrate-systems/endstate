@@ -5,13 +5,17 @@ package modules
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ---------------------------------------------------------------------------
@@ -177,6 +181,56 @@ func TestLoadCatalog_DuplicateIDs(t *testing.T) {
 // ---------------------------------------------------------------------------
 // MatchModulesForApps
 // ---------------------------------------------------------------------------
+
+// The module files are read side by side. The catalog, and what it says about bad modules, is the same as
+// when one follows the other.
+func TestLoadCatalog_SameWithManyReadAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 60 {
+		content := fmt.Sprintf(`{"id": "apps.m%02d", "displayName": "M", "matches": {"winget": ["X.Y%d"]}}`, i, i)
+		switch i % 10 {
+		case 3:
+			content = strings.Repeat("// a long comment\n", 5000) + `{"id": `
+		case 4:
+			content = `{"id": "apps.nameless", "matches": {"winget": ["X.Y"]}}`
+		case 5:
+			content = strings.Replace(content, fmt.Sprintf("apps.m%02d", i), "apps.m00", 1) // a second one with this id
+		}
+		folder := filepath.Join(dir, fmt.Sprintf("m%02d", i))
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if i%10 == 6 {
+			continue // no module
+		}
+		if err := os.WriteFile(filepath.Join(folder, "module.jsonc"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func(n int) { safepath.FilesAtOnce = n }(safepath.FilesAtOnce)
+	load := func(atOnce int) (map[string]*Module, []CatalogDiagnostic) {
+		safepath.FilesAtOnce = atOnce
+		catalog, diagnostics, err := LoadTierCatalogWithDiagnostics(dir, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return catalog, diagnostics
+	}
+	want, wantSaid := load(1)
+	if len(want) != 36 || len(wantSaid) < 12 {
+		t.Fatalf("the catalog proves too little: %d modules, %d diagnostics", len(want), len(wantSaid))
+	}
+	if !slices.IsSortedFunc(wantSaid, func(a, b CatalogDiagnostic) int { return strings.Compare(a.FilePath, b.FilePath) }) {
+		t.Errorf("the diagnostics are not in the order of the folders: %+v", wantSaid)
+	}
+	got, said := load(8)
+	if !reflect.DeepEqual(got, want) {
+		t.Error("the catalogs differ")
+	}
+	if !reflect.DeepEqual(said, wantSaid) {
+		t.Errorf("diagnostics = %+v\nwant          %+v", said, wantSaid)
+	}
+}
 
 func TestMatchModulesForApps_WingetMatch(t *testing.T) {
 	catalog := map[string]*Module{

@@ -77,17 +77,24 @@ func (c *keptOnlyCollector) addSource(dest, source string) {
 	}
 }
 
-func (c *keptOnlyCollector) omitFile(root, file string) (omit bool) {
+// omits gives the rules that leave out file, which lies below the captured folder root.
+func (c *keptOnlyCollector) omits(root, file string) (rules []int) {
 	if c == nil || !c.omit || root == "" {
-		return false
+		return nil
 	}
 	for _, i := range c.sources[filepath.Clean(root)] {
 		if _, matched := KeptOnlyRelative(root, file, c.rules[i]); matched {
-			c.omitted[i] = true
-			omit = true
+			rules = append(rules, i)
 		}
 	}
-	return omit
+	return rules
+}
+
+// omitFile notes the rules that left out file.
+func (c *keptOnlyCollector) omitFile(root, file string) {
+	for _, i := range c.omits(root, file) {
+		c.omitted[i] = true
+	}
 }
 
 func (c *keptOnlyCollector) omitAlias(root, file, resolved string) bool {

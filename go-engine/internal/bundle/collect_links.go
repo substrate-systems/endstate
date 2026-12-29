@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
@@ -28,9 +29,11 @@ type linkedSettings struct {
 	excludes []string
 	keptOnly *keptOnlyCollector
 	entries  []capturedPlace
-	withheld *withheldFiles    // once something asked
-	folders  map[string]string // where each captured folder lies, once something asked
-	off      bool              // a validation run refuses links
+	off      bool // a validation run refuses links
+	// The files of a folder are judged side by side, so lock guards what the first of them looks up.
+	lock     sync.Mutex
+	withheld *withheldFiles
+	folders  map[string]string // where each captured folder lies
 	// left gets what a save leaves out although the module does not say so.
 	left *[]leftOut
 }
@@ -98,6 +101,8 @@ func (l *linkedSettings) captures(source string, include []string) {
 }
 
 func (l *linkedSettings) withheldFiles() *withheldFiles {
+	l.lock.Lock()
+	defer l.lock.Unlock()
 	if l.withheld == nil {
 		l.withheld = findWithheldFiles(l.patterns, l.entries)
 	}
@@ -164,6 +169,8 @@ const (
 	withholdFile
 	leaveFile // by its place, as the module says
 	omitKeptFile
+	noteKeptFile // the same for its name in the captured folder, which omitFile then notes
+	goneFile     // a temporary file of a program that runs
 )
 
 // open opens the captured file at path and judges it. Only with takeFile there is an open file,
@@ -246,13 +253,10 @@ func (l *linkedSettings) holds(file *os.File, place string) (bool, error) {
 	return l.withheldFiles().hold(place, id, names)
 }
 
-// excluded reports whether path leads to a place from which the module saves nothing. Where the
-// module captures that place itself, that entry decides.
-func (l *linkedSettings) excluded(root, path, place string, include []string) bool {
-	source := root
-	if root == "" {
-		source = filepath.Dir(path)
-	}
+// placeOf gives the place of a captured folder, or its name when that is not to be had.
+func (l *linkedSettings) placeOf(source string) string {
+	l.lock.Lock()
+	defer l.lock.Unlock()
 	folder, known := l.folders[source]
 	if !known {
 		var err error
@@ -264,6 +268,17 @@ func (l *linkedSettings) excluded(root, path, place string, include []string) bo
 		}
 		l.folders[source] = folder
 	}
+	return folder
+}
+
+// excluded reports whether path leads to a place from which the module saves nothing. Where the
+// module captures that place itself, that entry decides.
+func (l *linkedSettings) excluded(root, path, place string, include []string) bool {
+	source := root
+	if root == "" {
+		source = filepath.Dir(path)
+	}
+	folder := l.placeOf(source)
 	if rest, below := belowPlace(source, path); below && strings.EqualFold(catalogPath(folder)+rest, catalogPath(place)) {
 		return false // no link on the way
 	}
@@ -388,9 +403,20 @@ func isLostLink(path string, err error) bool {
 	return lost != nil
 }
 
-func (l *linkedSettings) leave(name, why string) {
+func (l *linkedSettings) leave(name, why string) { l.leaveAt(l.words(), name, why) }
+
+// words is the number of names that the save leaves out so far.
+func (l *linkedSettings) words() int {
+	if l.left == nil {
+		return 0
+	}
+	return len(*l.left)
+}
+
+// leaveAt puts a name that the save leaves out at the place in the list where the walk met it.
+func (l *linkedSettings) leaveAt(at int, name, why string) {
 	if l.left != nil {
-		*l.left = append(*l.left, leftOut{name: name, why: why})
+		*l.left = slices.Insert(*l.left, at, leftOut{name: name, why: why})
 	}
 }
 

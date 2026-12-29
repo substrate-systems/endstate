@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -23,6 +24,7 @@ import (
 type withheldFiles struct {
 	secrets  secretPatterns
 	captured []capturedPlace
+	lock     sync.Mutex // of ids, later and unknown, which hold changes after the search
 	ids      map[safepath.FileID]bool
 	// later are withheld files whose identity costs an open file. Only a file with a second
 	// name can be one of them.
@@ -390,13 +392,19 @@ func (w *withheldFiles) holdPlace(place string) bool {
 // hold reports whether an open file with this place, identity and number of names is withheld.
 // It fails when that cannot be known.
 func (w *withheldFiles) hold(place string, id safepath.FileID, names uint64) (bool, error) {
-	if w.ids[id] || w.holdPlace(place) {
+	if w.holdPlace(place) {
+		return true, nil
+	}
+	oneName := names < 2 && !safepath.LiesOnShare(place)
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if w.ids[id] {
 		return true, nil
 	}
 	if w.unsearched != nil {
 		return false, w.unsearched
 	}
-	if names < 2 && !safepath.LiesOnShare(place) {
+	if oneName {
 		return false, nil
 	}
 	for _, file := range w.later {

@@ -20,8 +20,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
@@ -30,6 +28,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -355,7 +354,7 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	if err != nil {
 		return nil, fmt.Errorf("capture bundle: create staging root: %w", err)
 	}
-	defer os.RemoveAll(stagingRoot)
+	defer removeStaging(stagingRoot)
 
 	if request.OnStage != nil && (len(request.Modules) > 0 || len(request.GenerationPlans) > 0) {
 		request.OnStage(StageSettings)
@@ -833,24 +832,14 @@ func readLegacyModule(mod *modules.Module, context *validationmode.Context, omit
 // settings in memory and start a program that reads the registry.
 var maxModulesAtOnce = 6
 
-// eachModule calls read for each index below n, in any order and side by side. In a validation one follows
-// the other, and none follows one that gives false.
+// eachModule calls read for each index below n, side by side, and none after one gives false. In a validation
+// one follows the other.
 func eachModule(n int, context *validationmode.Context, read func(int) (goOn bool)) {
+	atOnce := min(maxModulesAtOnce, runtime.NumCPU())
 	if context != nil {
-		for i := 0; i < n && read(i); i++ {
-		}
-		return
+		atOnce = 1
 	}
-	var next atomic.Int64
-	var all sync.WaitGroup
-	for range min(maxModulesAtOnce, runtime.NumCPU(), n) {
-		all.Go(func() {
-			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
-				read(i)
-			}
-		})
-	}
-	all.Wait()
+	safepath.SideBySide(atOnce, n, read)
 }
 
 func collectLegacyCaptureLanes(candidates []*modules.Module, stagingRoot string, mixedV2 bool, context *validationmode.Context, omitKeptOnly func(string) bool) (*legacyCaptureCollection, error) {
@@ -1586,6 +1575,41 @@ func prepareCaptureManifest(base *manifest.Manifest, version int, captures []man
 
 // errManifestTooLarge says that no reader would take the manifest of the new save.
 var errManifestTooLarge = errors.New("the list of the apps and settings is too long for one save, so nothing was saved; leave out apps with --exclude, or make a new save without --update")
+
+// removeStaging deletes the staging folder. The files go first and side by side, since a deletion waits for
+// the system as an opening does. Each is named below its open folder, so no link leads the deletion out.
+func removeStaging(root string) {
+	const together = 32 // files of one folder for which it is opened once
+	type someFiles struct {
+		folder string
+		names  []string
+	}
+	var all []someFiles
+	_ = fs.WalkDir(os.DirFS(root), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		last := len(all) - 1
+		if last < 0 || all[last].folder != path.Dir(name) || len(all[last].names) == together {
+			all, last = append(all, someFiles{folder: path.Dir(name)}), last+1
+		}
+		all[last].names = append(all[last].names, path.Base(name))
+		return nil
+	})
+	if staging, err := os.OpenRoot(root); err == nil {
+		safepath.SideBySide(safepath.FilesAtOnce, len(all), func(i int) bool {
+			if folder, err := staging.OpenRoot(all[i].folder); err == nil {
+				for _, name := range all[i].names {
+					_ = folder.Remove(name)
+				}
+				_ = folder.Close()
+			}
+			return true
+		})
+		_ = staging.Close()
+	}
+	_ = os.RemoveAll(root) // the folders, and what could not be deleted above
+}
 
 func writeCaptureZipAtomically(stagingRoot, outputPath string) error {
 	return writeCaptureZipAtomicallyUsing(stagingRoot, outputPath, false, publishSave)

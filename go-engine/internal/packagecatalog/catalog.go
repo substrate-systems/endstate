@@ -15,11 +15,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 var (
@@ -152,24 +154,30 @@ func Load(dir string) (*Catalog, error) {
 		return nil, fmt.Errorf("read package catalog %s: %w", dir, err)
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+		ext := strings.ToLower(filepath.Ext(entry.Name()))
+		return entry.IsDir() || ext != ".json" && ext != ".jsonc"
+	})
+	reads := make([]struct {
+		entry *Entry
+		err   error
+	}, len(entries))
+	safepath.SideBySide(safepath.FilesAtOnce, len(entries), func(i int) bool {
+		read, path := &reads[i], filepath.Join(dir, entries[i].Name())
+		data, err := os.ReadFile(path)
+		if err != nil {
+			read.err = fmt.Errorf("read package mapping %s: %w", path, err)
+			return false
+		}
+		read.entry, read.err = ParseEntry(data, path)
+		return read.err == nil
+	})
 	catalog := &Catalog{entries: make(map[string]*Entry), aliases: make(map[string]*Entry)}
-	for _, directoryEntry := range entries {
-		if directoryEntry.IsDir() {
-			continue
+	for _, read := range reads {
+		if read.err != nil {
+			return nil, read.err
 		}
-		ext := strings.ToLower(filepath.Ext(directoryEntry.Name()))
-		if ext != ".json" && ext != ".jsonc" {
-			continue
-		}
-		path := filepath.Join(dir, directoryEntry.Name())
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return nil, fmt.Errorf("read package mapping %s: %w", path, readErr)
-		}
-		entry, parseErr := ParseEntry(data, path)
-		if parseErr != nil {
-			return nil, parseErr
-		}
+		entry := read.entry
 		if previous := catalog.entries[entry.ID]; previous != nil {
 			return nil, fmt.Errorf("duplicate portable package id %q in %s and %s", entry.ID, previous.FilePath, entry.FilePath)
 		}
