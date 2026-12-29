@@ -608,7 +608,8 @@ type App struct {
 	// settings and names no app for them.
 	StandsFor string `json:"-"`
 	// OwnPackage is the package that the one module of this app names, such as
-	// "chocolatey:example", when the file names no package of the app.
+	// "chocolatey:example", when the file names no package of the app. For an app without
+	// a package it is the name that the catalogue gives it, such as "catalog:example".
 	OwnPackage string `json:"-"`
 	// NoPackage says for a person why the app does not get that package.
 	NoPackage string `json:"-"`

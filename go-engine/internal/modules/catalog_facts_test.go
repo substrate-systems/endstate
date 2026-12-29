@@ -71,6 +71,7 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 	}
 
 	owners := indexInstallClaims(catalog)
+	explained := map[string]bool{} // the names of the catalogue that an entry of the facts or a module has
 	for i, raw := range apps {
 		at = fmt.Sprintf("apps[%d]", i)
 		entry, err := parseAppFacts(raw)
@@ -80,8 +81,14 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 		}
 		identities := entry.From
 		if entry.ModuleID != "" {
-			identities = catalog[entry.ModuleID].SourceIdentities()
+			identities = catalog[entry.ModuleID].KnownAs()
 			once(entry.ModuleID)
+		}
+		if entry.Listed != nil && len(entry.Listed.Names) > 0 && entry.Listed.Publisher == "" {
+			bad("a name in listed needs the publisher, because another program can have it")
+		}
+		if entry.Listed != nil && entry.ModuleID != "" && !slices.Contains(identities, CatalogPrefix+InventoryAppID(entry.ModuleID)) {
+			bad("a package names the app of %s, so nothing asks for its publisher", entry.ModuleID)
 		}
 		switch {
 		case entry.ModuleID != "" && catalog[entry.ModuleID] == nil:
@@ -90,6 +97,7 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 			bad("an app has a name here, or a module that names it")
 		}
 		for _, identity := range entry.From {
+			explained[identity] = true
 			once(identity)
 			if mods := owners[identity]; len(mods) > 0 {
 				bad("%s belongs to %s: use moduleId", identity, mods[0].ID)
@@ -116,6 +124,20 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 			}
 			if rows == 0 {
 				bad("on %s no plan shows the statement", goos)
+			}
+		}
+	}
+
+	for goos, p := range prefs {
+		at = "alternatives.json on " + goos
+		for _, identity := range slices.Sorted(maps.Keys(p.Alternatives)) {
+			if strings.HasPrefix(identity, CatalogPrefix) && !explained[identity] && owners[identity] == nil {
+				bad("nothing finds %s in a save", identity)
+			}
+		}
+		for _, identity := range slices.Sorted(maps.Keys(p.LeftBehind)) {
+			if strings.HasPrefix(identity, CatalogPrefix) && !explained[identity] && owners[identity] == nil {
+				bad("nothing finds %s in a save", identity)
 			}
 		}
 	}
@@ -162,6 +184,8 @@ func probe(catalog map[string]*Module, prefs Preferences, goos, identity string)
 		inventory = map[string][]string{manager: {name}}
 	case manager == "winget" || manager == "chocolatey":
 		apps, here = []manifest.App{{ID: "probe", Driver: manager, Refs: map[string]string{PlatformWindows: name}}}, goos == PlatformWindows
+	case identity == CatalogPrefix+name:
+		apps, here = []manifest.App{{ID: "probe", OwnPackage: identity}}, goos == PlatformWindows
 	default:
 		driver, ref, _ := strings.Cut(name, ":")
 		apps, here = []manifest.App{{ID: "probe", Driver: driver, Refs: map[string]string{manager: ref}}}, goos == manager
@@ -389,6 +413,7 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 	catalog := map[string]*Module{
 		"apps.editor": {ID: "apps.editor", DisplayName: "Editor", Matches: MatchCriteria{Winget: []string{"Example.Editor"}},
 			Platforms: map[string]PlatformVariant{PlatformLinux: {Class: ClassExact, Install: &PlatformInstall{Ref: "editor"}}}},
+		"apps.cutter": {ID: "apps.cutter", DisplayName: "Cutter", Matches: MatchCriteria{UninstallDisplayName: []string{"^Cutter"}}},
 		"apps.suite": {ID: "apps.suite", DisplayName: "Suite", Matches: MatchCriteria{Winget: []string{"Example.Suite"}},
 			Platforms: map[string]PlatformVariant{PlatformLinux: {Class: ClassUnsupported, Note: "No Linux version."}}},
 	}
@@ -418,6 +443,14 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 		"a statement for an app that installs": {`{"moduleId":"apps.editor",` + stated("elsewhere") + `}`, `the plan says "same_app"`},
 		"not needed beside a suggestion":       {`{"from":["winget:Example.Paint"],"name":"Example",` + stated("not_needed") + `}`, `the plan says "stand_in"`},
 		"no match beside a suggestion":         {`{"from":["winget:Example.Paint"],"name":"Example",` + stated("no_match") + `}`, `the plan says "stand_in"`},
+		"a program that nothing lists":         {`{"from":["catalog:tool"],"name":"Example"}`, "say in listed"},
+		"a list entry of a package":            {app(`"listed":{"names":["Example"],"publisher":"Example"}`), "listed is for one name of the catalogue"},
+		"a list entry without a name":          {`{"from":["catalog:tool"],"name":"Example","listed":{"publisher":"Example"}}`, "no name and no key"},
+		"a listed name without a publisher":    {`{"from":["catalog:tool"],"name":"Example","listed":{"names":["Example"]}}`, "needs the publisher"},
+		"a pattern that is none":               {`{"from":["catalog:tool"],"name":"Example","listed":{"key":"("}}`, "missing closing"},
+		"names beside a module":                {`{"moduleId":"apps.suite","listed":{"names":["Suite"],"publisher":"Example"}}`, "a module names its app itself"},
+		"a publisher that nothing asks for":    {`{"moduleId":"apps.suite","listed":{"publisher":"Example"}}`, "a package names the app of apps.suite"},
+		"the name of a module's app":           {`{"from":["catalog:cutter"],"name":"Example","listed":{"names":["Cutter"],"publisher":"Example"}}`, "use moduleId"},
 		"a distribution package without a row": {`{"from":["apt:unexplained"],"name":"Example",` + stated("not_needed") + `}`, "no row for apt:unexplained"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -450,5 +483,54 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 	}
 	if want := []string{"apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
 		t.Errorf("the check names %v, want %v: %q", named, want, checkFacts(root, catalog))
+	}
+}
+
+// The catalogue knows a program that no package names by its uninstall entry. The whole name and the whole key
+// count, and an entry of another publisher is another program.
+func TestAProgramIsFoundByItsUninstallEntry(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "catalog"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "catalog", "app-facts.json"), []byte(`{"version":1,"apps":[
+  {"from":["winget:Example.Viewer"],"name":"Example Viewer"},
+  {"from":["catalog:disk-tool"],"name":"Disk Tool","listed":{"names":["Disk Tool","Disk Tool (Pro|Home)"],"publisher":"Example (Inc\\.|Ltd)"}},
+  {"from":["catalog:old-tool"],"name":"Old Tool","listed":{"names":["Old Tool"],"publisher":"(Example Inc\\.)?"}},
+  {"from":["catalog:damaged"],"name":"Damaged","listed":{"key":"("}},
+  {"from":["catalog:store-game"],"name":"Game","listed":{"key":"Store [0-9]+"}},
+  {"moduleId":"apps.cutter","listed":{"publisher":"Example.*"}}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	programs := ListedPrograms(root)
+	var ids []string
+	for _, program := range programs {
+		ids = append(ids, program.ID)
+	}
+	if want := []string{"catalog:disk-tool", "catalog:old-tool", "catalog:store-game", "apps.cutter"}; !slices.Equal(ids, want) {
+		t.Fatalf("%v, want %v", ids, want)
+	}
+	for _, c := range []struct {
+		key, publisher, name string
+		is                   string
+	}{
+		{"{A}", "Example Inc.", "disk tool", "catalog:disk-tool"},
+		{"{A}", " Example Ltd ", "Disk Tool Pro", "catalog:disk-tool"},
+		{"{A}", "", "Disk Tool", ""},
+		{"{A}", "Other Example Inc.", "Disk Tool", ""},
+		{"{A}", "Example Inc.", "Disk Tool Manual", ""},
+		{"{A}", "", "Old Tool", "catalog:old-tool"},
+		{"{A}", "Other", "Old Tool", ""},
+		{"Store 12", "Anybody", "Disk Tool", "catalog:store-game"},
+		{"Store 12 Helper", "Anybody", "Helper", ""},
+	} {
+		for _, program := range programs {
+			if got := program.Is(c.key, c.publisher, c.name); got != (program.ID == c.is) {
+				t.Errorf("%+v is %s: %v", c, program.ID, got)
+			}
+		}
+	}
+	if cutter := programs[3]; !cutter.By("Example Org") || cutter.By("") || cutter.By("Other") {
+		t.Error("the publisher of a module's app")
 	}
 }

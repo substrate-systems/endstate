@@ -192,7 +192,9 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 		mf.Apps = withOwnPackage(mf, newModuleUsers(catalog, mf.Settings))
 	case mf.CaptureOS == modules.PlatformWindows && len(placement) > 0:
 		// The Windows package finds the version or the replacement for this system.
-		mf.Apps = withOwnPackage(mf, newModuleUsers(placement, mf.Settings).onAnotherSystem(placement, modules.NamedPackages(cmp.Or(repoRoot, resolveRepoRootFn()))))
+		root := cmp.Or(repoRoot, resolveRepoRootFn())
+		users := newModuleUsers(placement, mf.Settings).onAnotherSystem(goos, placement, modules.NamedPackages(root), modules.ListedPrograms(root))
+		mf.Apps = withOwnPackage(mf, users)
 	}
 	return catalog
 }

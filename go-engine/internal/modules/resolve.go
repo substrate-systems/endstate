@@ -182,7 +182,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		ids := AppIdentities(app)
 		choice, options := prefs.forApp(app)
 		resolution := AppResolution{AppID: app.ID, Name: app.DisplayName, Suggestions: prefs.suggest(options, ids, goos), about: prefs.factsOf(byIdentity, ids, goos)}
-		if len(ids) == 1 {
+		if len(ids) == 1 || app.OwnPackage != "" {
 			resolution.SourceID = ids[0]
 		}
 		switch {
@@ -698,7 +698,7 @@ func indexInstallClaims(catalog map[string]*Module) map[string][]*Module {
 	index := map[string][]*Module{}
 	for _, id := range ids {
 		mod := catalog[id]
-		for _, identity := range mod.SourceIdentities() {
+		for _, identity := range mod.KnownAs() {
 			index[identity] = append(index[identity], mod)
 		}
 	}
@@ -706,7 +706,8 @@ func indexInstallClaims(catalog map[string]*Module) map[string][]*Module {
 }
 
 // AppIdentities lists an app's package identities on every OS it names, or the
-// package of its module when it names none.
+// package of its module when it names none. An app that no package names has first
+// its entry in the uninstall list, because one name of the catalogue can cover several.
 func AppIdentities(app manifest.App) []string {
 	var ids []string
 	for _, goos := range PlatformOSes() {
@@ -720,14 +721,27 @@ func AppIdentities(app manifest.App) []string {
 		}
 	}
 	if len(ids) == 0 && app.OwnPackage != "" {
+		if strings.HasPrefix(app.OwnPackage, CatalogPrefix) && app.Fingerprint != nil && app.Fingerprint.Key != "" {
+			ids = append(ids, "uninstall_list:"+app.Fingerprint.Key)
+		}
 		ids = append(ids, app.OwnPackage)
 	}
 	return ids
 }
 
+// KnownAs lists the names that an app of m can have in a save: its packages, and the name of the
+// catalogue when no Windows package names it.
+func (m *Module) KnownAs() []string {
+	names := m.SourceIdentities()
+	if m != nil && strings.HasPrefix(m.WindowsPackage(), CatalogPrefix) {
+		names = append(names, m.WindowsPackage())
+	}
+	return names
+}
+
 // Owns reports whether m names a package of app on any system.
 func (m *Module) Owns(app manifest.App) bool {
-	names := m.SourceIdentities()
+	names := m.KnownAs()
 	return slices.ContainsFunc(AppIdentities(app), func(id string) bool { return slices.Contains(names, id) })
 }
 

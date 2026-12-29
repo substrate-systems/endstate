@@ -5,11 +5,13 @@ package modules
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -70,10 +72,62 @@ type appFactsEntry struct {
 	ModuleID string   `json:"moduleId"`
 	Name     string   `json:"name"`
 	What     string   `json:"what"`
+	Listed   *listing `json:"listed"`
 	On       map[string]struct {
 		Outcome string `json:"outcome"`
 		factsClaims
 	} `json:"on"`
+}
+
+// listing is how the list of installed software of Windows shows a program that no package names. Each text is
+// a pattern for the whole name, key or publisher, and the letter case does not count.
+type listing struct {
+	Names     []string `json:"names"`
+	Key       string   `json:"key"`
+	Publisher string   `json:"publisher"`
+}
+
+// ListedProgram is a program that the catalogue knows by its uninstall entry. ID is that of its module, or the
+// catalogue's own name for a program without a module.
+type ListedProgram struct {
+	ID             string
+	names          []*regexp.Regexp
+	key, publisher *regexp.Regexp
+}
+
+// By says whether publisher is the one of the program. An entry that names none passes only a pattern that allows it.
+func (p ListedProgram) By(publisher string) bool {
+	return p.publisher == nil || p.publisher.MatchString(strings.TrimSpace(publisher))
+}
+
+// Is says whether an uninstall entry is the program. names are the ways to write the name of the entry.
+func (p ListedProgram) Is(key, publisher string, names ...string) bool {
+	if len(p.names) == 0 && p.key == nil || !p.By(publisher) || p.key != nil && !p.key.MatchString(key) {
+		return false
+	}
+	return len(p.names) == 0 || slices.ContainsFunc(names, func(name string) bool {
+		return slices.ContainsFunc(p.names, func(known *regexp.Regexp) bool { return known.MatchString(name) })
+	})
+}
+
+// program compiles the patterns of the entry.
+func (e appFactsEntry) program() (p ListedProgram, err error) {
+	whole := func(pattern string) *regexp.Regexp {
+		if pattern == "" {
+			return nil
+		}
+		compiled, failure := regexp.Compile(`^(?i:` + pattern + `)$`)
+		err = cmp.Or(err, failure)
+		return compiled
+	}
+	p = ListedProgram{ID: e.ModuleID, key: whole(e.Listed.Key), publisher: whole(e.Listed.Publisher)}
+	if p.ID == "" {
+		p.ID = e.From[0]
+	}
+	for _, name := range e.Listed.Names {
+		p.names = append(p.names, whole(name))
+	}
+	return p, err
 }
 
 // suggestionFactsEntry is one suggestion of catalog/app-facts.json. From limits
@@ -180,12 +234,44 @@ func NamedPackages(root string) map[string]string {
 	return named
 }
 
+// ListedPrograms gives the programs that catalog/app-facts.json under root describes by their uninstall entry.
+func ListedPrograms(root string) (programs []ListedProgram) {
+	apps, _, err := factsEntries(filepath.Join(root, "catalog", "app-facts.json"))
+	if err != nil {
+		return nil
+	}
+	for _, raw := range apps {
+		if entry, err := parseAppFacts(raw); err == nil && entry.Listed != nil {
+			program, _ := entry.program()
+			programs = append(programs, program)
+		}
+	}
+	return programs
+}
+
 func parseAppFacts(raw json.RawMessage) (entry appFactsEntry, err error) {
 	if err := strictly(raw, &entry); err != nil {
 		return entry, err
 	}
 	if (len(entry.From) == 0) == (entry.ModuleID == "") {
 		return entry, errors.New("name the packages in from, or a moduleId")
+	}
+	ofCatalog := func(source string) bool { return strings.HasPrefix(source, CatalogPrefix) }
+	switch listed := entry.Listed; {
+	case listed == nil:
+		if slices.ContainsFunc(entry.From, ofCatalog) {
+			return entry, errors.New("say in listed how Windows lists the program")
+		}
+	case entry.ModuleID != "" && (len(listed.Names) > 0 || listed.Key != "" || listed.Publisher == ""):
+		return entry, errors.New("a module names its app itself, so listed has only the publisher")
+	case entry.ModuleID == "" && (len(entry.From) != 1 || !ofCatalog(entry.From[0])):
+		return entry, errors.New("listed is for one name of the catalogue, or for a module")
+	case entry.ModuleID == "" && (len(listed.Names) == 0 && listed.Key == "" || slices.Contains(listed.Names, "")):
+		return entry, errors.New("listed has no name and no key")
+	default:
+		if _, err := entry.program(); err != nil {
+			return entry, err
+		}
 	}
 	for goos, facts := range entry.On {
 		if !isPlatformOS(goos) {

@@ -102,9 +102,9 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 	var missed []string
 	for id, m := range modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows) {
 		listed := m.Matches.UninstallDisplayName
-		if !strings.HasPrefix(id, "apps.") || m.WindowsPackage() == "" || len(listed) > 0 &&
+		if !strings.HasPrefix(id, "apps.") || strings.HasPrefix(m.WindowsPackage(), modules.CatalogPrefix) && len(listed) == 0 || len(listed) > 0 &&
 			!slices.ContainsFunc(listed, func(pattern string) bool { return installedName(pattern).MatchString(m.DisplayName) }) {
-			continue // no package, or a display name that no uninstall entry has
+			continue // nothing on Windows names the app, or a display name that no uninstall entry has
 		}
 		app := placed("windows", "linux", m.DisplayName)
 		if app.OwnPackage == "" {

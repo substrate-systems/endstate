@@ -24,8 +24,11 @@ type moduleUsers struct {
 	settings []manifest.PortableSetting
 	packages map[string][]string // the modules that name a package, by its identity
 	names    map[string]moduleNames
-	crossing bool              // the save is on its way to another system
-	named    map[string]string // the package of each app without a module, by nameKey of its name
+	crossing bool                    // the save is on its way to another system
+	named    map[string]string       // the package of each app without a module, by nameKey of its name
+	listed   []modules.ListedProgram // the programs without a package and without a module
+	// The catalogue has answers for programs that no package names. It has them for Linux only.
+	unpackaged bool
 }
 
 // moduleNames is how a module of an app knows its program without a package.
@@ -36,9 +39,10 @@ type moduleNames struct {
 	own    string           // the package that it names itself for Windows
 	// recognised says that own is only the package that the module recognises its app by.
 	recognised bool
-	crossing   bool   // as in moduleUsers
-	major      string // on another system, the number at the end of the module's ID, as in "example-3"
-	noModule   bool   // an app of the facts file, which only its exact name finds
+	crossing   bool                  // as in moduleUsers
+	major      string                // on another system, the number at the end of the module's ID, as in "example-3"
+	noModule   bool                  // an app of the facts file, which only its exact name finds
+	maker      modules.ListedProgram // says which publisher the app has, when the catalogue knows it
 }
 
 // installedNames holds the compiled patterns: one run asks for all of the catalogue
@@ -61,7 +65,7 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 	users := moduleUsers{settings: settings, packages: map[string][]string{}, names: map[string]moduleNames{}}
 	windows := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows) // the only list of installed software
 	for id, m := range catalog {
-		for _, identity := range m.SourceIdentities() {
+		for _, identity := range m.KnownAs() {
 			users.packages[strings.ToLower(identity)] = append(users.packages[strings.ToLower(identity)], id)
 		}
 		if m == nil || !strings.HasPrefix(id, "apps.") {
@@ -85,15 +89,18 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 }
 
 // onAnotherSystem also counts the one Windows package that a module without an own package
-// recognises its app by, and the package of each app in named that no module is for. There the
-// package names the app and installs nothing.
-func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module, named map[string]string) moduleUsers {
-	users.crossing = true
+// recognises its app by, the package of each app in named that no module is for, and the programs of listed that
+// no package names. There the package names the app and installs nothing.
+func (users moduleUsers) onAnotherSystem(goos string, catalog map[string]*modules.Module, named map[string]string, listed []modules.ListedProgram) moduleUsers {
+	users.crossing, users.unpackaged = true, goos == modules.PlatformLinux
 	windows := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows)
 	for id, n := range users.names {
 		n.crossing, n.major = true, id[strings.LastIndex(id, "-")+1:]
 		if w := windows[id]; w != nil && n.own == "" {
 			n.own, n.recognised = w.WindowsPackage(), true
+			if n.unpackaged() && !users.unpackaged {
+				n.own = ""
+			}
 		}
 		users.names[id] = n
 	}
@@ -104,6 +111,18 @@ func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module, nam
 			users.names[identity] = moduleNames{same: []string{nameKey(name)}, own: identity, crossing: true, noModule: true}
 		}
 	}
+	if !users.unpackaged {
+		return users
+	}
+	for _, program := range listed {
+		if n, known := users.names[program.ID]; known {
+			n.maker = program
+			users.names[program.ID] = n
+		} else if strings.HasPrefix(program.ID, modules.CatalogPrefix) {
+			users.names[program.ID] = moduleNames{own: program.ID, crossing: true, noModule: true}
+			users.listed = append(users.listed, program)
+		}
+	}
 	return users
 }
 
@@ -111,6 +130,7 @@ func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module, nam
 var (
 	forWhomInName       = regexp.MustCompile(`(?i)\((?:(?:current |all )?users?|machine|system|installed for [^()]*)\)`)
 	beforeVersionInName = regexp.MustCompile(`(?i)\b(?:release|version) (v?[0-9])`)
+	editionInName       = regexp.MustCompile(`\s*\[[^\[\]]*\]\s*$`)
 )
 
 // withoutInstallerWords is name without whom the program is for and without the word before its version.
@@ -128,7 +148,7 @@ func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 		return identity
 	}
 	for _, id := range slices.Sorted(maps.Keys(users.names)) {
-		if n := users.names[id]; n.own != "" && n.isMajor(name, version) {
+		if n := users.names[id]; n.own != "" && n.isMajor(name, version) && n.maker.By(app.Fingerprint.Publisher) {
 			return id
 		}
 	}
@@ -136,7 +156,9 @@ func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 	if len(fits) == 0 {
 		fits = users.of(manifest.App{DisplayName: program})
 	}
-	maps.DeleteFunc(fits, func(id string, _ bool) bool { return users.names[id].noModule }) // no module, and not its exact name
+	maps.DeleteFunc(fits, func(id string, _ bool) bool { // no module, and not its exact name, or the app of another maker
+		return users.names[id].noModule || !users.names[id].maker.By(app.Fingerprint.Publisher)
+	})
 	module, own := "", ""
 	for _, id := range slices.Sorted(maps.Keys(fits)) {
 		n := users.names[id]
@@ -146,11 +168,26 @@ func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 		own = n.own
 		// The ID or display name of a module can also be the name of another program of the same maker.
 		listed := func(known *regexp.Regexp) bool { return known.MatchString(name) || known.MatchString(program) }
-		if module == "" && n.isApp(name, version) && (!n.recognised || len(n.listed) == 0 || slices.ContainsFunc(n.listed, listed)) {
+		if module == "" && n.isApp(name, version) && (!n.recognised || len(n.listed) == 0 && !n.unpackaged() || slices.ContainsFunc(n.listed, listed)) {
 			module = id
 		}
 	}
 	return module
+}
+
+// unpackaged says that no Windows package names the app of the module.
+func (n moduleNames) unpackaged() bool { return strings.HasPrefix(n.own, modules.CatalogPrefix) }
+
+// listedProgramOf is the catalogue's name of the program that app is, for one without a package and a module, or "".
+func (users moduleUsers) listedProgramOf(app manifest.App) string {
+	name := strings.TrimSpace(app.DisplayName)
+	bare := strings.Join(strings.Fields(arp.WithoutVersionNumber(arp.WithoutArchitecture(withoutInstallerWords(name)))), " ")
+	for _, program := range users.listed {
+		if program.Is(app.Fingerprint.Key, app.Fingerprint.Publisher, name, bare) {
+			return program.ID
+		}
+	}
+	return ""
 }
 
 // of finds the modules of app by its package, else by its name. A package that no
@@ -251,7 +288,14 @@ func (users moduleUsers) ownPackage(app manifest.App) string {
 		return ""
 	}
 	if users.crossing && app.StandsFor == "" {
-		return users.crossingModuleOf(app)
+		if users.unpackaged {
+			app.DisplayName = editionInName.ReplaceAllString(app.DisplayName, "")
+		}
+		module := users.crossingModuleOf(app)
+		if module == "" || users.names[module].unpackaged() { // a store can have installed that very app
+			module = cmp.Or(users.listedProgramOf(app), module)
+		}
+		return module
 	}
 	module := users.onlyModuleOf(app)
 	if n := users.names[module]; n.own == "" || app.StandsFor == "" && !n.isApp(app.DisplayName, app.Fingerprint.Version) {
