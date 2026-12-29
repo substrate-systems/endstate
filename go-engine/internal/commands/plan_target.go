@@ -46,7 +46,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	if err := preflightValidationManifest(mf); err != nil {
 		return nil, err
 	}
-	savedModules, fileApps := modulesWithFiles(mf), appIDs(mf.Apps)
+	savedModules, fileApps, entries := modulesWithFiles(mf), appIDs(mf.Apps), entriesByID(mf.Apps)
 	projectTransfer(mf, goos)
 	catalog := hostCatalog(nil, resolveRepoRootFn())
 	if len(catalog) == 0 {
@@ -69,6 +69,13 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	if err != nil {
 		return nil, err
 	}
+	var only *onlySettings
+	if flags.Only != "" {
+		only = &chosen
+	}
+	if only = placement.holdSettings(only, mf.Apps, catalog, nil); only != nil {
+		chosen = *only
+	}
 	placement.emit(emitter, "plan")
 
 	result, err := planOnNewComputer(flags, mf, emitter)
@@ -77,7 +84,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	}
 	placement.decorate(result)
 	describePackages(result, mf.Apps, goos)
-	result.Target, result.fileApps, result.Unread = goos, fileApps, unread
+	result.Target, result.fileApps, result.entries, result.Unread = goos, fileApps, entries, unread
 	appendCommandWarnings(result, aboutTheSave(&whole))
 	appendCommandWarnings(result, outsideHomeFiles(mf, goos))
 
@@ -92,10 +99,6 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			packages[a.Mapping.SourceID] = a.ID
 		}
 	}
-	var only *onlySettings
-	if flags.Only != "" {
-		only = &chosen
-	}
 	result.Staying = chosenStaying(stayingOn(&whole, catalog, goos), "", only)
 	owned, rows := modulesOfRows(&whole, catalog, packages), planRowsOf(result.Actions, mf, runs)
 	for _, id := range savedModules {
@@ -103,6 +106,12 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			continue // of an app that this run leaves out, or of none
 		}
 		m := planModule(id, mf, catalog, goos, owned[id], rows)
+		if wait, ok := chosen.held[id]; ok {
+			m.Files = planFilesUnknown // the answer to the question of its app decides
+			if !wait.isAsked() {
+				m.Files = planFilesStay
+			}
+		}
 		for _, item := range result.Staying {
 			if item.ModuleID == id {
 				m.Staying = append(m.Staying, item)
@@ -118,8 +127,8 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 		}
 		result.Modules = append(result.Modules, m)
 	}
-	if flags.Only != "" {
-		result.selection = &restoreSelection{only: &chosen}
+	if only != nil {
+		result.selection = &restoreSelection{only: only}
 		runs = chosen.entries(runs)
 		appendCommandWarnings(result, chosen.warnings)
 	}
@@ -140,6 +149,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	}
 	appendCommandWarnings(result, waitingFiles(crossing, catalog))
 	appendCommandWarnings(result, foreign)
+	appendCommandWarnings(result, setup.looksBefore(runs, "", only))
 	appendCommandWarnings(result, notCarriedOn(mf, catalog, goos))
 	appendCommandWarnings(result, restoreWithoutModule(runs))
 	appendCommandWarnings(result, homeSecretsWarning(mf, catalog, goos, nil))

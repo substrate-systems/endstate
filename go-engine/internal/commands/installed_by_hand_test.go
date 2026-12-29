@@ -87,7 +87,15 @@ func onEmptyComputer(t *testing.T, catalog map[string]*modules.Module, run func(
 	pc.moveHome()
 	placeOnHostOS(t, "windows")
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	root := t.TempDir()
+	root, publishers := t.TempDir(), map[string][]string{}
+	for id := range catalog {
+		publishers[id] = []string{listedAs(id).Publisher}
+	}
+	facts, err := json.Marshal(map[string]any{"version": 1, "publishers": publishers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRepoFile(t, root, "catalog/app-facts.json", string(facts))
 	placement, module, repo, setup, inventory, capture := loadPlacementCatalogFn, loadModuleCatalogFn, resolveRepoRootFn, bootstrapBackendsFn, readARPInventoryFn, captureGOOSFn
 	t.Cleanup(func() {
 		loadPlacementCatalogFn, loadModuleCatalogFn, resolveRepoRootFn, bootstrapBackendsFn, readARPInventoryFn, captureGOOSFn = placement, module, repo, setup, inventory, capture
@@ -447,37 +455,58 @@ func TestPlanForWindowsLooksAtNothingHere(t *testing.T) {
 }
 
 // A copy that a person installed by hand here is in the uninstall list, and no package manager
-// is needed to see it.
+// is needed to see it. Another program with the name of the app is no copy.
 func TestAnAppOfTheUninstallListIsHere(t *testing.T) {
 	catalog := readableCatalog(t)
-	here := listedAs("Equalizer APO")
-	here.Key, here.Publisher, here.DisplayVersion = "EqualizerAPO_x64", "Another", "2.0"
 	for name, saved := range map[string]manifest.Manifest{
 		"saved with its uninstall entry": oldComputer(t, catalog, []arp.Entry{listedAs("Equalizer APO")}),
 		"saved with its settings only":   oldComputer(t, catalog, nil, "ProgramFiles/EqualizerAPO/config/config.txt"),
 	} {
-		t.Run(name, func(t *testing.T) {
-			onEmptyComputer(t, catalog, func(pc *emptyComputer) {
-				pc.approved, pc.listed = false, []arp.Entry{here}
-				path := pc.write("saved.jsonc", saved)
-				id := "equalizerapo"
-				if len(saved.ConfigModules) != 0 {
-					id = "equalizer-apo"
-				}
-				for command, row := range map[string]handRow{
-					"plan":   one(t, pc.plan(PlanFlags{Manifest: path}), id),
-					"apply":  one(t, pc.apply(ApplyFlags{Manifest: path}), id),
-					"verify": one(t, pc.verify(VerifyFlags{Manifest: path}), id),
-				} {
-					if row.Status != "present" && row.Status != "pass" || row.Driver != "chocolatey" || row.Ref != "equalizerapo" {
-						t.Errorf("%s: %+v", command, row)
+		id := "equalizerapo"
+		if len(saved.ConfigModules) != 0 {
+			id = "equalizer-apo"
+		}
+		for entry, here := range map[arp.Entry]bool{
+			{Key: "EqualizerAPO_x64", Publisher: "EXAMPLE Ltd."}:              true,
+			{Key: "EqualizerAPO_x64"}:                                         true,
+			{Key: "EqualizerAPO_x64", Publisher: "Another"}:                   false,
+			{Key: "Steam App 12", Publisher: "Example"}:                       false,
+			{Key: "0123456789abcdef0123456789abcdef", Publisher: "Example"}:   false,
+			{Key: "0123456789abcdef0123456789abcdef", Publisher: `A\Browser`}: false,
+		} {
+			t.Run(name+", here "+entry.Key+" of "+entry.Publisher, func(t *testing.T) {
+				entry.DisplayName, entry.DisplayVersion = "Equalizer APO", "2.0"
+				onEmptyComputer(t, catalog, func(pc *emptyComputer) {
+					pc.approved, pc.listed = here == false, []arp.Entry{entry}
+					path := pc.write("saved.jsonc", saved)
+					planned := one(t, pc.plan(PlanFlags{Manifest: path}), id)
+					applied := one(t, pc.apply(ApplyFlags{Manifest: path}), id)
+					verified := one(t, pc.verify(VerifyFlags{Manifest: path}), id)
+					if here {
+						for command, row := range map[string]handRow{"plan": planned, "apply": applied, "verify": verified} {
+							if row.Status != "present" && row.Status != "pass" || row.Driver != "chocolatey" || row.Ref != "equalizerapo" {
+								t.Errorf("%s: %+v", command, row)
+							}
+						}
+						if pc.setups != 0 || len(pc.choco.installCalls) != 0 {
+							t.Errorf("asked for Chocolatey %d times, installed %v", pc.setups, pc.choco.installCalls)
+						}
+						return
 					}
-				}
-				if pc.setups != 0 || len(pc.choco.installCalls) != 0 {
-					t.Errorf("asked for Chocolatey %d times, installed %v", pc.setups, pc.choco.installCalls)
-				}
+					// Everything is as on a computer that does not have the other program.
+					pc.listed, pc.choco.installed, pc.choco.installCalls = nil, map[string]bool{}, nil
+					if row := one(t, pc.plan(PlanFlags{Manifest: path}), id); !reflect.DeepEqual(row, planned) || row.Status == "present" {
+						t.Errorf("plan: %+v, want %+v", planned, row)
+					}
+					if row := one(t, pc.apply(ApplyFlags{Manifest: path}), id); !reflect.DeepEqual(row, applied) || row.Status == "present" {
+						t.Errorf("apply: %+v, want %+v", applied, row)
+					}
+					if row := one(t, pc.verify(VerifyFlags{Manifest: path}), id); !reflect.DeepEqual(row, verified) {
+						t.Errorf("verify: %+v, want %+v", verified, row)
+					}
+				})
 			})
-		})
+		}
 	}
 }
 

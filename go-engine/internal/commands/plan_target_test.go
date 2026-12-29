@@ -35,6 +35,7 @@ func newComputer(t *testing.T, goos string) {
 	t.Helper()
 	placeOnHostOS(t, goos)
 	keepSeams(t)
+	captureGOOSFn = hostOSFn // the rows of a file and the placement are for one system
 	emptyHome(t)
 	portable.SoundRoot = filepath.Join(t.TempDir(), "asound")
 	writeRepoFile(t, portable.SoundRoot, "card0/pcm0p/info", "")
@@ -97,9 +98,11 @@ func keepSeams(t *testing.T) {
 	t.Helper()
 	a, b, c, d, e := newRealizerFn, newDriverFn, newNamedDriverFn, newBrewDriverFn, newFlatpakDriverFn
 	f, g, h, i, j := newHostPackagesFn, hostReleaseFn, packagekitResolveFn, readARPInventoryFn, portable.SoundRoot
+	k := captureGOOSFn
 	t.Cleanup(func() {
 		newRealizerFn, newDriverFn, newNamedDriverFn, newBrewDriverFn, newFlatpakDriverFn = a, b, c, d, e
 		newHostPackagesFn, hostReleaseFn, packagekitResolveFn, readARPInventoryFn, portable.SoundRoot = f, g, h, i, j
+		captureGOOSFn = k
 	})
 }
 

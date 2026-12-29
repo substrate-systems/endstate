@@ -71,6 +71,7 @@ type PlanResult struct {
 	Unread       *SaveUnread      `json:"unread,omitempty"`
 	// fileApps has the IDs of the apps in the file, in its order.
 	fileApps   []string
+	entries    map[string]*manifest.InstallFingerprint // as entriesByID gives them
 	selection  *restoreSelection
 	afterSetup map[string]bool // the preferences whose app comes after the setup, by settingName
 	flags      *PlanFlags      // as the person gave them, for the commands of the text
@@ -138,13 +139,13 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		return nil, busy
 	}
 	defer release()
-	fileApps, outside := appIDs(mf.Apps), aboutTheSave(mf)
+	fileApps, entries, outside := appIDs(mf.Apps), entriesByID(mf.Apps), aboutTheSave(mf)
 	unread := unreadOf(mf, nil)
 	defer func() {
 		describePackages(result, mf.Apps, hostOSFn())
 		appendCommandWarnings(result, outside)
 		if p, ok := result.(*PlanResult); ok && p != nil {
-			p.fileApps, p.Unread = fileApps, unread
+			p.fileApps, p.entries, p.Unread = fileApps, entries, unread
 		}
 	}()
 	declaredHome := mf.HomeManager
@@ -219,6 +220,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			}
 		}
 		p.Warnings = append(p.Warnings, waitingFiles(crossing, catalog)...)
+		p.Warnings = append(p.Warnings, setup.looksBefore(restoreOn(whole, catalog, placementGOOS()), flags.RestoreFilter, only)...)
 		p.Warnings = append(p.Warnings, setup.foreignPlaces(crossing, programsThere(placementGOOS(), true, flags.sideLanes.nixSetupAvailable, actions, mf.Apps, catalog))...)
 		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrote, true)...)
 	}()
@@ -233,13 +235,13 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if needsHostResolution(mf, placementGOOS()) {
 		catalog = hostCatalog(catalog, resolveRepoRootFn())
 	}
+	owners := func(catalog map[string]*modules.Module) *restoreEntryOwners {
+		return newRestoreEntryOwners(catalog, flags.Manifest, "")
+	}
 	if flags.Only != "" {
 		runs := restoreOn(mf, catalog, placementGOOS())
 		limited, settings, onlyErr := limitToOnly(mf, onlyRequest{ids: flags.Only, filter: flags.RestoreFilter, goos: placementGOOS(), ask: true,
-			catalog: catalog, choices: flags.Choices, saved: modulesWithFiles(mf), runs: runs,
-			owners: func(catalog map[string]*modules.Module) *restoreEntryOwners {
-				return newRestoreEntryOwners(catalog, flags.Manifest, "")
-			}})
+			catalog: catalog, choices: flags.Choices, saved: modulesWithFiles(mf), runs: runs, owners: owners})
 		if onlyErr != nil {
 			return nil, onlyErr
 		}
@@ -248,12 +250,18 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	}
 	notCarried := notCarriedOn(mf, catalog, placementGOOS())
 	defer func() { appendCommandWarnings(result, notCarried) }()
-	crossing = crossingLanes(restoreOn(whole, catalog, placementGOOS()), flags.RestoreFilter, only)
 	var placement *hostPlacement
 	if placed {
 		var choiceErr *envelope.Error
 		if placement, choiceErr = placeOnHost(mf, catalog, flags.Choices, true, only.choicesScope()); choiceErr != nil {
 			return nil, choiceErr
+		}
+		asked := 0
+		if only != nil {
+			asked = len(only.warnings)
+		}
+		if only = placement.holdSettings(only, mf.Apps, catalog, owners); only != nil {
+			unattributed = append(unattributed, only.warnings[asked:]...)
 		}
 		placement.emit(emitter, "plan")
 		defer func() {
@@ -284,6 +292,8 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			}
 		}()
 	}
+
+	crossing = crossingLanes(restoreOn(whole, catalog, placementGOOS()), flags.RestoreFilter, only)
 
 	// --- 2a. Realizer path (whole-set, e.g. Nix on linux/darwin) ---
 	// On Windows newRealizerFn returns ErrNoRealizer and control falls through to

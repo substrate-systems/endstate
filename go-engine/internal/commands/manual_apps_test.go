@@ -138,6 +138,8 @@ func TestAppsThatOnlyAModuleKnows(t *testing.T) {
 		{name: "a settings file alone", computer: windowsComputer{files: []string{settings}}, want: []string{}, others: 3},
 		{name: "two entries", computer: windowsComputer{listed: []arp.Entry{studioEntry("{panel}", "Example Studio Panels", "2.0"), studioEntry("{20}", "Example Studio", "20.0")}},
 			want: []string{"manual|uninstall_list|{20}|Example Studio|20.0"}, others: 4},
+		{name: "a game of a store has its name", computer: windowsComputer{listed: []arp.Entry{studioEntry("Steam App 20", "Example Studio", "20.0")}, files: []string{program}},
+			want: []string{"manual|other|apps.example-studio|Example Studio|"}, others: 4},
 		{name: "a package manager knows it", computer: windowsComputer{listed: []arp.Entry{studioEntry("{20}", "Example Studio", "20.0")}, files: []string{program},
 			packages: []driver.InstalledPackage{owned("studio-setup", `ARP\Machine\X64\{20}`)}}, want: []string{}, others: 4},
 		{name: "its own package, and the entry that nothing gives to it", computer: windowsComputer{listed: []arp.Entry{studioEntry("{20}", "Example Studio", "20.0")}, files: []string{program},
