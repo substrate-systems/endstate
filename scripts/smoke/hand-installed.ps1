@@ -161,6 +161,8 @@ $chosen = @(($apps + $neighbours) | ForEach-Object { $ids[$_] }) -join ','
 $ours = @('apps.msi-afterburner', 'apps.obs-studio', 'apps.cursor')
 $save = Join-Path $env:RUNNER_TEMP 'by-hand.endstate'
 $updated = Join-Path $env:RUNNER_TEMP 'by-hand-updated.endstate'
+$similar = Join-Path $env:RUNNER_TEMP 'similar.endstate'
+$arrived = Join-Path $env:RUNNER_TEMP 'similar-updated.endstate'
 $preferences = @("$($ids.cursor): apps.cursor editor.tabSize = 3", "$($ids.cursor): apps.cursor editor.wordWrap = `"on`"", "$($ids.obs): apps.obs-studio tray.show = false")
 
 Invoke-Step '1. Winget has no package for these programs' {
@@ -216,7 +218,9 @@ Invoke-Step '3. A setup gives files and preferences back, and an undo takes them
     Confirm-That 'the setup says that the file of the graphics card stays in the save' $true ('apps.msi-afterburner kept_only' -in @($apply.staying | ForEach-Object { "$($_.moduleId) $($_.reason)" }))
     $check = Invoke-Cli verify --manifest $save --only $chosen
     Confirm-That 'verify looks at each program and each preference' @(7, 3) @('app', 'setting' | ForEach-Object { @($check.results | Where-Object type -EQ $_).Count })
-    Confirm-That 'verify passes' @() @($check.results | Where-Object status -NE 'pass' | ForEach-Object { "$($_.type) $($_.id) $($_.status) $($_.reason) $($_.message)" })
+    # The save also has settings of Windows that the setup of these programs leaves out, so verify skips those.
+    Confirm-That 'verify passes' @() @($check.results | Where-Object { $_.status -ne 'pass' -and ($_.status -ne 'skipped' -or $_.type -in 'app', 'setting' -or
+                "$($_.ref) $($_.message)" -match 'afterburner|obs-studio|\bcursor\b') } | ForEach-Object { "$($_.type) $($_.id) $($_.status) $($_.reason) $($_.message)" })
     $null = Invoke-Cli rollback --run-id $apply.stateRunId --enable-restore --confirm
     $null = Invoke-Cli revert
     Confirm-That 'the undo brings back every byte of before' $before (Get-Settings)
@@ -234,7 +238,7 @@ Invoke-Step '4. Preferences wait for their app' {
     Confirm-That 'the settings of the app have the saved value' $true ((Get-Settings).obs -match '(?m)^SysTrayEnabled\s*=\s*false\s*$')
 }
 
-Invoke-Step '5. An update keeps the settings of apps that are gone' {
+Invoke-Step '5. An update keeps the settings of an app when only similar programs are here' {
     Set-Settings $changed
     Remove-Program obs
     Remove-Program afterburner
@@ -245,9 +249,32 @@ Invoke-Step '5. An update keeps the settings of apps that are gone' {
         "$($ids.obs): apps.obs-studio tray.show = false") $holds.preferences
     Confirm-That 'the apps that are gone stay in the save' @($true, $true) @(($ids.obs -in $holds.apps), ($ids.afterburner -in $holds.apps))
     $said = @($update.warnings | Where-Object moduleId -In $ours | ForEach-Object { "$($_.code) $($_.moduleId)" } | Sort-Object)
-    Confirm-That 'the update says whose settings it kept' @('earlier_settings_not_found apps.msi-afterburner', 'setting_owner_unavailable apps.obs-studio') $said
+    Confirm-That 'the update says once for each app that its settings stayed, and nothing about Cursor' @('setting_owner_unavailable apps.msi-afterburner', 'setting_owner_unavailable apps.obs-studio') $said
     $takers = @($update.appsIncluded | Where-Object { $_.manifestId -in @($neighbours | ForEach-Object { $ids[$_] }) -and (@($_.moduleIds) + @($_.settingIds) | Where-Object { $_ }) } | ForEach-Object manifestId)
     Confirm-That 'no neighbour took the settings over' @() $takers
+}
+
+Invoke-Step '6. The real app arrives from Winget beside a similar program' { # the entry of the app is gone since step 5
+    # The app is no invented entry here: an update adds no new entry while a package of the machine does not say which ones it has.
+    $ofObs = { param($path) @((Read-Save $path).preferences | Where-Object { $_.Contains('apps.obs-studio') }) }
+    Set-Settings $changed
+    $null = Invoke-Cli capture --WithConfig --out $similar --events jsonl
+    Confirm-That 'without the app, a new save has the preference with the similar program' @("$($ids.obsBefore): apps.obs-studio tray.show = true") @(& $ofObs $similar)
+    $out = winget install --id OBSProject.OBSStudio --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-String
+    if ($LASTEXITCODE -ne 0) { throw "Winget did not install OBS Studio: $out" }
+    Set-Settings $saved
+    $update = Invoke-Cli capture --WithConfig --update --manifest $similar --out $arrived --events jsonl
+    $row = @($update.appsIncluded | Where-Object id -EQ 'OBSProject.OBSStudio')
+    Confirm-That 'the update has the app of Winget with its module' @('apps.obs-studio') @($row | ForEach-Object { @($_.moduleIds) -join ' ' })
+    $id = "$($row.manifestId)"
+    Confirm-That 'the update has the preference of now with the app itself' @("${id}: apps.obs-studio tray.show = false") @(& $ofObs $arrived)
+    Confirm-That 'the update warns about nothing of OBS Studio' @() @($update.warnings | Where-Object moduleId -EQ 'apps.obs-studio' | ForEach-Object { "$($_.code)" })
+    Remove-Program obsBefore
+    Remove-Program obsAfter
+    Set-Settings $changed
+    $given = Get-Preferences (Invoke-Cli apply --manifest $arrived --enable-restore --only $id)
+    Confirm-That 'a setup gives the app its preference, and no similar program is here' 'applied' $given["${id}: tray.show"]
+    Confirm-That 'the settings of the app have the value of the update' $true ((Get-Settings).obs -match '(?m)^SysTrayEnabled\s*=\s*false\s*$')
 }
 
 if ($failures.Count) { throw "$($failures.Count) checks failed: $($failures -join '; ')" }
