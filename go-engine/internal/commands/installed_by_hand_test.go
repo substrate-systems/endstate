@@ -87,7 +87,15 @@ func onEmptyComputer(t *testing.T, catalog map[string]*modules.Module, run func(
 	pc.moveHome()
 	placeOnHostOS(t, "windows")
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	root := t.TempDir()
+	root, publishers := t.TempDir(), map[string][]string{}
+	for id := range catalog {
+		publishers[id] = []string{listedAs(id).Publisher}
+	}
+	facts, err := json.Marshal(map[string]any{"version": 1, "publishers": publishers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRepoFile(t, root, "catalog/app-facts.json", string(facts))
 	placement, module, repo, setup, inventory, capture := loadPlacementCatalogFn, loadModuleCatalogFn, resolveRepoRootFn, bootstrapBackendsFn, readARPInventoryFn, captureGOOSFn
 	t.Cleanup(func() {
 		loadPlacementCatalogFn, loadModuleCatalogFn, resolveRepoRootFn, bootstrapBackendsFn, readARPInventoryFn, captureGOOSFn = placement, module, repo, setup, inventory, capture

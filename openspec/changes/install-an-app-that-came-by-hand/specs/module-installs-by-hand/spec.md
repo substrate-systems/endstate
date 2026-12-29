@@ -2,11 +2,11 @@
 
 ### Requirement: The uninstall entry of the app itself brings the app
 
-On Windows, a saved app without a package SHALL get the package that its module names for Windows with class `exact`, when its uninstall entry is the app itself. It SHALL then install as any other app of the save, whatever settings the save holds. It SHALL stay without a package unless exactly one module fits the entry by its ID, its display name or a pattern. A module with a definition for each system (`moduleSchemaVersion` 3) is outside this requirement.
+On Windows, a saved app without a package SHALL get the package that its module names for Windows with class `exact`, when its uninstall entry is the app itself and shows the maker of the app. It SHALL then install as any other app of the save, whatever settings the save holds. It SHALL stay without a package unless exactly one module fits the entry by its ID, its display name or a pattern. A module with a definition for each system (`moduleSchemaVersion` 3) is outside this requirement.
 
 #### Scenario: A new computer
 
-- **WHEN** the save holds the uninstall entry of Example Notes, and its module names a Chocolatey package
+- **WHEN** the save holds the uninstall entry of Example Notes with its maker, and its module names a Chocolatey package
 - **THEN** `plan` shows the app with that package, and `apply` installs it from Chocolatey
 
 #### Scenario: A save without any settings
@@ -18,6 +18,41 @@ On Windows, a saved app without a package SHALL get the package that its module 
 
 - **WHEN** a first `apply` with restore puts the settings there and does not install the app, and the person then allows Chocolatey
 - **THEN** the next `apply` installs the app
+
+### Requirement: A name alone never installs
+
+An uninstall entry SHALL install an app without a question only when its name is the one of the app, its key is not the one of a store or of a web page, and its publisher is one that the catalogue names for the module. This SHALL hold on Windows and on another system, and for each module and each program of the facts. No other evidence in a save SHALL count as much.
+
+Publishers SHALL be compared without letter case, signs, spaces and the legal form at the end, such as "Inc.", "GmbH" or "Ltd".
+
+#### Scenario: A legal form
+
+- **WHEN** the catalogue names "Example Org", and the entry has the publisher "EXAMPLE ORG, Inc."
+- **THEN** the entry installs the app
+
+### Requirement: The key of a store or of a web page comes first
+
+An entry with a key of Steam (`Steam App` and a number), of GOG (a number and `_is1`) or of a page that a browser shows as an app (32 hexadecimal digits) SHALL never install an app. A damaged or missing facts file SHALL NOT change that.
+
+#### Scenario: A game with the name of an app
+
+- **WHEN** the entry is "Example Notes" with the key "Steam App 1234567" and the publisher of the app
+- **THEN** on Linux the row says that Steam installed it, and on Windows the row offers the app; neither installs it
+
+### Requirement: The name without the maker is a question
+
+An entry with the right name and another publisher, with none, or for a module without a known publisher SHALL give an offer. Its row SHALL ask whether this is the app that the person had, and SHALL say that another app can have the same name. Nothing SHALL install before the person chooses. When the install needs a consent, that consent SHALL be the choice, with the same note.
+
+#### Scenario: Another maker
+
+- **WHEN** the catalogue says that "Example Org" publishes Example Notes, and the entry "Example Notes 3" is published by "Other Ltd"
+- **THEN** the row is skipped and offers Example Notes, with the question whether it is the app that the person had
+- **AND** `apply` installs it only after the person chooses it
+
+#### Scenario: No publisher
+
+- **WHEN** the entry "Example Notes 3" has no publisher, or the catalogue names none for its module
+- **THEN** the row gives the same offer
 
 ### Requirement: The name says whether an entry is the app itself
 
@@ -86,7 +121,7 @@ On another system, an uninstall entry of a save from Windows that is the app its
 
 #### Scenario: The app has a version for the system
 
-- **WHEN** a save from Windows holds the uninstall entry "Example Notes", and the catalogue has the same app for Linux
+- **WHEN** a save from Windows holds the uninstall entry "Example Notes" with its maker, and the catalogue has the same app for Linux
 - **THEN** `plan` and `apply` on Linux install it
 
 #### Scenario: The module names its package only to recognise the app
@@ -251,12 +286,12 @@ The row SHALL follow the rules of an app with a package.
 
 #### Scenario: The module has the app for Linux
 
-- **WHEN** the module of Example Sync names no Windows package and has an exact install for Linux, and the entry is "Example Sync 14.2"
+- **WHEN** the module of Example Sync names no Windows package and has an exact install for Linux, and the entry is "Example Sync 14.2" with its maker
 - **THEN** `plan` and `apply` on Linux install it, and on Windows the row stays as it was
 
 ### Requirement: The facts of the catalogue describe a program without a module
 
-A program without a module SHALL be found by an entry of `catalog/app-facts.json` that says how the uninstall list shows it: its names, its key, or both. Each of them SHALL describe the whole text. A module whose app a package installs on Windows SHALL come first. An entry of the facts SHALL come before any other module, because a store can have installed that very app.
+A program without a module SHALL be found by an entry of `catalog/app-facts.json` that says how the uninstall list shows it: its names, its key, or both. Each of them SHALL describe the whole text. A module whose name and maker the entry has SHALL come first, and after it an entry of the facts. A module of which the entry has only the name SHALL come last, with its offer.
 
 #### Scenario: The catalogue only explains the program
 
@@ -283,14 +318,14 @@ A program without a module SHALL be found by an entry of `catalog/app-facts.json
 - **WHEN** a save has two driver packages that one entry of the facts explains
 - **THEN** each of them has its own row and its own `mapping.sourceId`
 
-### Requirement: Another maker is another program
+### Requirement: An explanation is only for the program of that maker
 
-The catalogue MAY say who publishes a program that no package names. An uninstall entry with another publisher SHALL NOT be that program, whatever its name is. Neither SHALL an entry without a publisher, unless the catalogue says that the installer writes none.
+Where the catalogue only says something about a program and installs nothing, an uninstall entry with another publisher SHALL NOT be that program, whatever its name is. Neither SHALL an entry without a publisher, unless the catalogue says that the installer writes none. Where the catalogue names no publisher for a module that only explains, the name SHALL be enough, because nothing installs.
 
 #### Scenario: The same name from another maker
 
-- **WHEN** the catalogue says that Example Sync is published by "Example Org", and an entry "Example Sync" is published by "Other Ltd"
-- **THEN** the entry brings nothing, and its row says that Endstate does not know the program
+- **WHEN** the catalogue only explains Example Studio of "Example Org", and an entry "Example Studio" is published by "Other Ltd"
+- **THEN** its row says that Endstate does not know the program
 
 ### Requirement: Settings alone bring an offer on Linux too
 
@@ -300,7 +335,7 @@ When a save from Windows holds settings of a module and no app of the save uses 
 
 - **WHEN** a save from Windows holds the settings of Example Prompt and no row for it, and the catalogue has it for Linux
 - **THEN** `plan --target linux` has a skipped row for Example Prompt with an offer, and the module of the settings names that row
-- **AND** the text of the plan says that the setup has only settings of it and that the person chooses
+- **AND** the text of the plan says that the setup does not show that the person had it, and that it comes only by choice
 
 #### Scenario: The person takes the offer
 

@@ -278,12 +278,12 @@ func presentOnLinux(apps []manifest.App, catalog map[string]*modules.Module) map
 	return here
 }
 
-// markAppsOfSettings notes which rows for settings alone have their app on this Linux computer already, so
-// that nobody is asked for it.
+// markAppsOfSettings notes which rows for settings alone, or for a name alone, have their app on this Linux
+// computer already, so that nobody is asked for it.
 func markAppsOfSettings(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	var asked []manifest.App
 	for _, app := range mf.Apps {
-		if p := catalog[app.StandsFor].PlatformFor(modules.PlatformLinux); app.OwnPackage != "" && p != nil && p.Install != nil {
+		if p := catalog[cmp.Or(app.StandsFor, app.NamedLike)].PlatformFor(modules.PlatformLinux); app.OwnPackage != "" && p != nil && p.Install != nil {
 			asked = append(asked, manifest.App{ID: app.ID, Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformLinux: p.Install.Ref}, Equivalents: p.Equivalents})
 		}
 	}
@@ -293,7 +293,7 @@ func markAppsOfSettings(mf *manifest.Manifest, catalog map[string]*modules.Modul
 	here := presentOnLinux(asked, catalog)
 	mf.Apps = slices.Clone(mf.Apps)
 	for i, app := range mf.Apps {
-		mf.Apps[i].Installed = app.Installed || app.StandsFor != "" && here[app.ID]
+		mf.Apps[i].Installed = app.Installed || (app.StandsFor != "" || app.NamedLike != "") && here[app.ID]
 	}
 }
 

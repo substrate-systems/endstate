@@ -4,6 +4,10 @@
 package commands
 
 import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -101,10 +105,10 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 		return mf.Apps[0]
 	}
 	placed := func(from, goos, name string) manifest.App { return placedBy("", from, goos, name) }
-	publishers := map[string]string{ // the modules whose app has a publisher in catalog/app-facts.json
+	publishers := map[string]string{ // the modules that only say something about an app that no package names, and only about the one of this publisher
 		"apps.after-effects": "Adobe Inc.", "apps.capture-one": "Capture One A/S", "apps.davinci-resolve": "Blackmagic Design", "apps.fastrawviewer": "LibRaw LLC",
-		"apps.freefilesync": "FreeFileSync.org", "apps.houdini": "Side Effects Software Inc.", "apps.lightroom-classic": "Adobe Inc.",
-		"apps.nuke": "The Foundry", "apps.premiere-pro": "Adobe Inc.", "apps.strawberry": "Jonas Kvinge", "apps.substance-painter": "Adobe Inc.",
+		"apps.houdini": "Side Effects Software Inc.", "apps.lightroom-classic": "Adobe Inc.",
+		"apps.nuke": "The Foundry", "apps.premiere-pro": "Adobe Inc.", "apps.substance-painter": "Adobe Inc.",
 		"apps.vmware-workstation": "VMware, Inc.", "apps.waveform": "Tracktion Software", "apps.zbrush": "Maxon",
 	}
 	var missed []string
@@ -196,6 +200,11 @@ func TestOtherProgramsOfTheSameNameBringNothingOnLinux(t *testing.T) {
 // entries and nothing else. The ID of a row is the name of its entry.
 func planOfEntries(t *testing.T, root string, entries ...manifest.InstallFingerprint) map[string]handRow {
 	t.Helper()
+	return planOfEntriesFor(t, "linux", root, entries...)
+}
+
+func planOfEntriesFor(t *testing.T, target, root string, entries ...manifest.InstallFingerprint) map[string]handRow {
+	t.Helper()
 	save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows}
 	for _, entry := range entries {
 		name, key, _ := strings.Cut(entry.Key, "|")
@@ -204,7 +213,7 @@ func planOfEntries(t *testing.T, root string, entries ...manifest.InstallFingerp
 	var rows map[string]handRow
 	onEmptyComputer(t, readableCatalog(t), func(pc *emptyComputer) {
 		resolveRepoRootFn = func() string { return root }
-		rows = pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: "linux"})
+		rows = pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: target})
 	})
 	return rows
 }
@@ -217,7 +226,6 @@ func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
 	}
 	rows := planOfEntries(t, filepath.Join("..", "..", ".."),
 		entry("FreeFileSync [Supporter Edition]", "FreeFileSync_is1", "FreeFileSync.org"),
-		entry("FreeFileSync", "Other", "Other Ltd"),
 		entry("DaVinci Resolve", "{A}", "Blackmagic Design"),
 		entry("DaVinci Resolve Renderer", "{B}", "Blackmagic Design"),
 		entry("FastRawViewer", "{C}", "LibRaw LLC"),
@@ -301,10 +309,188 @@ func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
 			t.Errorf("%s offers %v: %+v %+v", id, offers, row, row.Mapping)
 		}
 	}
-	for _, id := range []string{"FreeFileSync", "Example Setup", "Virtuoso", "Example Unknown"} { // another maker, another installer, nobody knows it
+	for _, id := range []string{"Example Setup", "Virtuoso", "Example Unknown"} { // another maker, another installer, nobody knows it
 		if row := one(t, rows, id); row.Status != driver.StatusSkipped || row.Mapping == nil || row.Mapping.Reason != modules.ReasonNoPackageIdentity || row.Mapping.Outcome != modules.OutcomeUnknown || len(row.Mapping.Suggestions) != 0 {
 			t.Errorf("%s: %+v %+v", id, row, row.Mapping)
 		}
+	}
+}
+
+// The name of an uninstall entry is no proof. For every module that installs its app on Linux or on Windows, only the
+// right name with the right publisher installs. With another publisher, with none, or with the key of a store or of a
+// web page, the row stays and nothing installs. An answer that the right entry gets becomes a question.
+func TestANameAloneNeverInstalls(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	var facts struct{ Publishers map[string][]string }
+	data, err := os.ReadFile(filepath.Join(root, "catalog", "app-facts.json"))
+	if err != nil || json.Unmarshal(data, &facts) != nil {
+		t.Fatalf("the facts: %v", err)
+	}
+	catalog := readableCatalog(t)
+	for target, want := range map[string]struct {
+		atLeast   int    // modules that an entry can install
+		noMaker   string // nobody knows the publisher, or the installer writes none: always a question
+		notByName string // no name of the module finds it, because its package is for one major version or its names differ
+	}{
+		"linux": {200, "ardour gradle maven vorta",
+			"aws-cli moonlight npm pycharm python-3-14"},
+		"windows": {12, "antidupl equalizer-apo ghidra gradle maven staxrip", "fences gimp-3"},
+	} {
+		t.Run(target, func(t *testing.T) {
+			// Each module is one entry, with the first of its names that brings the app.
+			type entry struct{ name, maker string }
+			names, found := map[string][]string{}, map[string]entry{} // by module
+			for id, m := range catalog {
+				p := m.PlatformFor(target)
+				if !strings.HasPrefix(id, "apps.") || p == nil || p.Install == nil || target == "windows" && m.OwnWindowsPackage() == "" {
+					continue
+				}
+				pack := m.WindowsPackage()
+				names[id] = []string{m.DisplayName, modules.InventoryAppID(id), pack[strings.LastIndexAny(pack, ".:")+1:]}
+				for _, pattern := range m.Matches.UninstallDisplayName { // such as "^VLC media player"
+					name, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(pattern, "(?i)"), "^"), "\\")
+					names[id] = append(names[id], strings.TrimRight(name, "$ "))
+				}
+			}
+			planned := func(entries map[string]entry, as func(i int, maker string) (key, publisher string)) map[string]handRow {
+				var list []manifest.InstallFingerprint
+				for i, id := range slices.Sorted(maps.Keys(entries)) {
+					key, publisher := as(i, entries[id].maker)
+					list = append(list, manifest.InstallFingerprint{Key: entries[id].name + "|" + key, Publisher: publisher})
+				}
+				rows, byModule := planOfEntriesFor(t, target, root, list...), map[string]handRow{}
+				for id, entry := range entries {
+					byModule[id] = rows[entry.name]
+				}
+				return byModule
+			}
+			asks := func(row handRow) bool {
+				return row.Mapping != nil && strings.HasPrefix(row.Mapping.Note, "Is this the app that you had?")
+			}
+			installs := func(row handRow) bool { // or something else than the app itself is the question, such as its licence
+				return row.Status == "to_install" || row.Mapping != nil && !asks(row) &&
+					slices.Contains([]string{modules.ReasonNeedsConsent, modules.ReasonNeedsUnfree, "native_preview_required"}, row.Mapping.Reason)
+			}
+			plain := func(i int) string { return fmt.Sprintf("{%d}", i) }
+			questions := map[string]bool{}
+			for at := range 6 {
+				try := map[string]entry{}
+				for id := range names {
+					if _, done := found[id]; !done && at < len(names[id]) {
+						try[id] = entry{names[id][at], strings.Join(facts.Publishers[id][:min(1, len(facts.Publishers[id]))], "")}
+					}
+				}
+				for id, row := range planned(try, func(i int, maker string) (string, string) { return plain(i), strings.ToUpper(maker) + " Ltd." }) {
+					if installs(row) {
+						found[id] = try[id]
+					}
+					questions[id] = questions[id] || asks(row)
+				}
+			}
+			var noMaker, notByName []string
+			for _, id := range slices.Sorted(maps.Keys(names)) {
+				if _, done := found[id]; done {
+					continue
+				}
+				if short := modules.InventoryAppID(id); questions[id] && len(facts.Publishers[id]) == 0 {
+					noMaker = append(noMaker, short)
+				} else {
+					notByName = append(notByName, short)
+				}
+			}
+			if got := strings.Join(noMaker, " "); got != want.noMaker {
+				t.Errorf("without a publisher in catalog/app-facts.json: %s", got)
+			}
+			if got := strings.Join(notByName, " "); got != want.notByName {
+				t.Errorf("found by no name: %s", got)
+			}
+			if len(found) < want.atLeast {
+				t.Errorf("the right entry installs the app of only %d modules", len(found))
+			}
+
+			for wrong, as := range map[string]func(i int, maker string) (string, string){
+				"another publisher":               func(i int, _ string) (string, string) { return plain(i), "Other Ltd" },
+				"no publisher":                    func(i int, _ string) (string, string) { return plain(i), "" },
+				"a publisher that begins so":      func(i int, maker string) (string, string) { return plain(i), maker + " Fan Club" },
+				"a game of Steam":                 func(i int, maker string) (string, string) { return fmt.Sprintf("Steam App %d", i), maker },
+				"a game of GOG":                   func(i int, _ string) (string, string) { return fmt.Sprintf("%d_is1", i), "GOG.com" },
+				"the key of GOG":                  func(i int, maker string) (string, string) { return fmt.Sprintf("%d_is1", i), maker },
+				"a web page of Chrome":            func(i int, _ string) (string, string) { return fmt.Sprintf("%032x", i), `Google\Chrome` },
+				"a web page of the right browser": func(i int, maker string) (string, string) { return fmt.Sprintf("%032x", i), maker },
+			} {
+				for id, row := range planned(found, as) {
+					if row.Status != driver.StatusSkipped || installs(row) {
+						t.Errorf("%s: %s installs: %+v", wrong, id, row)
+					}
+					// A row that comes from its store says so.
+					if !asks(row) && (row.Mapping == nil || row.Mapping.Reason != modules.ReasonDuplicatePackage && row.Mapping.Outcome != modules.OutcomeElsewhere) {
+						t.Errorf("%s: %s is no question: %+v", wrong, id, row)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Programs that share a name, and what a damaged catalogue does: it can turn an install into a question, and never a
+// question into an install.
+func TestAnEntryWithTheNameOfAnotherAppIsAQuestion(t *testing.T) {
+	shipped := filepath.Join("..", "..", "..")
+	entries := []manifest.InstallFingerprint{
+		{Key: "Warp|Steam App 102850", Publisher: "Digital Extremes"},
+		{Key: "Discord|0123456789abcdef0123456789abcdef", Publisher: `Google\Chrome`},
+		{Key: "Zed 1.2|1234567_is1", Publisher: "GOG.com"},
+		{Key: "Dolphin|{A}", Publisher: "KDE e.V."},
+		{Key: "FreeFileSync|{C}", Publisher: "Other Ltd"}, // no package names it on Windows
+		{Key: "Zotero|{B}", Publisher: "CORPORATION for Digital Scholarship, Inc."},
+	}
+	rows := planOfEntries(t, shipped, entries...)
+	for name, id := range map[string]string{"Warp": "catalog:steam-game", "Discord": "catalog:chrome-web-app", "Zed 1.2": "catalog:gog-game"} {
+		if row := rows[name]; row.Status != driver.StatusSkipped || row.Mapping == nil || row.Mapping.Outcome != modules.OutcomeElsewhere || row.Mapping.Note == "" {
+			t.Errorf("%s is no %s: %+v %+v", name, id, row, row.Mapping)
+		}
+	}
+	for name, id := range map[string]string{"Dolphin": "dolphin-emulator", "FreeFileSync": "freefilesync"} {
+		if row := rows[name]; row.Status != driver.StatusSkipped || row.Mapping == nil || row.Mapping.Reason != modules.ReasonNoPackageIdentity || row.Mapping.Outcome != modules.OutcomeSameApp ||
+			len(row.Mapping.Suggestions) != 1 || row.Mapping.Suggestions[0].ID != id || !strings.HasPrefix(row.Mapping.Note, "Is this the app that you had?") {
+			t.Errorf("%s: %+v %+v", name, row, row.Mapping)
+		}
+	}
+	if row := rows["Zotero"]; row.Status != "to_install" {
+		t.Errorf("Zotero of its own publisher: %+v %+v", row, row.Mapping)
+	}
+	onEmptyComputer(t, readableCatalog(t), func(pc *emptyComputer) {
+		resolveRepoRootFn = func() string { return shipped }
+		save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, Apps: []manifest.App{{ID: "a", DisplayName: "Dolphin", Fingerprint: &manifest.InstallFingerprint{Key: "{A}", Publisher: "KDE e.V."}}}}
+		choices := pc.write("choices.json", map[string]any{"version": 1, "target": "linux", "apps": map[string]any{rows["Dolphin"].Mapping.SourceID: map[string]any{"alternative": "dolphin-emulator"}}})
+		if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: "linux", Choices: choices}), "a"); row.Status != "to_install" {
+			t.Errorf("after the choice: %+v %+v", row, row.Mapping)
+		}
+	})
+
+	zotero := `"publishers":{"apps.zotero":["Corporation for Digital Scholarship"],"apps.warp-terminal":["Digital Extremes"]}`
+	for name, facts := range map[string]string{
+		"no file":             "",
+		"no JSON":             `{"version":1,` + zotero,
+		"another version":     `{"version":2,` + zotero + `}`,
+		"a damaged publisher": `{"version":1,"publishers":{"apps.zotero":"Corporation for Digital Scholarship"}}`,
+		"a damaged pattern":   `{"version":1,` + zotero + `,"apps":[{"from":["catalog:steam-game"],"name":"Steam game","listed":{"key":"("}}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			if facts != "" {
+				writeRepoFile(t, root, "catalog/app-facts.json", facts)
+			}
+			for id, row := range planOfEntries(t, root, entries...) {
+				if id == "Zotero" && name == "a damaged pattern" {
+					if row.Status != "to_install" {
+						t.Errorf("Zotero, which the file still has: %+v %+v", row, row.Mapping)
+					}
+				} else if row.Status != driver.StatusSkipped || row.Mapping == nil || !strings.HasPrefix(row.Mapping.Note, "Is this the app that you had?") {
+					t.Errorf("%s: %+v %+v", id, row, row.Mapping)
+				}
+			}
+		})
 	}
 }
 
@@ -379,7 +565,7 @@ func TestSettingsWithoutTheirAppBringAnOfferOnLinux(t *testing.T) {
 		if len(before.Actions) != 4 {
 			t.Errorf("want VLC and three offers: %+v", before.Actions)
 		}
-		if text := before.String(); !strings.Contains(text, "Starship (starship): the setup has only its settings, so it comes only when you choose it\n") || strings.Contains(text, "does not say which package") {
+		if text := before.String(); !strings.Contains(text, "Starship (starship): the setup does not show that you had this app, so it comes only when you choose it\n") || strings.Contains(text, "does not say which package") {
 			t.Errorf("the offer does not read as a choice:\n%s", text)
 		}
 		for id, want := range map[string]struct{ source, reason, outcome string }{

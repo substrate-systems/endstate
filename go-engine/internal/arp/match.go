@@ -218,6 +218,21 @@ func looseName(name string) string {
 	return plainName(numberInName.ReplaceAllString(WithoutArchitecture(name), " "))
 }
 
+// companyForm is how a company writes its legal form at the end of its name.
+var companyForm = regexp.MustCompile(`(?i)[\s,-]+(?:a/?s|ab|ag|b\.?v|co|company|corp|corporation|e\.?v|gmbh|inc|incorporated|kg|limited|llc|ltd|oy|pbc|plc|pte|pty|s\.?a|s\.?r\.?[lo])\.?\s*$`)
+
+// PublisherKey is the name of a publisher without what two writings of it differ in, so that "Example Ltd." and
+// "EXAMPLE, Inc" are the same.
+func PublisherKey(publisher string) string {
+	for {
+		shorter := companyForm.ReplaceAllString(publisher, "")
+		if shorter == publisher || NameKey(shorter) == "" {
+			return NameKey(publisher)
+		}
+		publisher = shorter
+	}
+}
+
 // NameKey is name without what two writings of it differ in, so that "Example Notes"
 // and "example-notes" are the same, and "Example" and "Example++" are not.
 func NameKey(name string) string {

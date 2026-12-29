@@ -26,9 +26,22 @@ import (
 func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 	at := ""
 	bad := func(format string, args ...any) { problems = append(problems, at+": "+fmt.Sprintf(format, args...)) }
-	apps, suggestions, err := factsEntries(filepath.Join(root, "catalog", "app-facts.json"))
+	shipped, err := readFacts(filepath.Join(root, "catalog", "app-facts.json"))
 	if err != nil {
 		return []string{err.Error()}
+	}
+	for _, module := range slices.Sorted(maps.Keys(shipped.Publishers)) {
+		at = "publishers[" + module + "]"
+		keys, err := parsePublishers(shipped.Publishers[module])
+		if err != nil {
+			bad("%v", err)
+		}
+		if catalog[module] == nil {
+			bad("no module %s", module)
+		}
+		if slices.Sort(keys); len(slices.Compact(keys)) != len(keys) {
+			bad("a publisher is there twice")
+		}
 	}
 	prefs := map[string]Preferences{}
 	for _, goos := range PlatformOSes() {
@@ -72,7 +85,7 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 
 	owners := indexInstallClaims(catalog)
 	explained := map[string]bool{} // the names of the catalogue that an entry of the facts or a module has
-	for i, raw := range apps {
+	for i, raw := range shipped.Apps {
 		at = fmt.Sprintf("apps[%d]", i)
 		entry, err := parseAppFacts(raw)
 		if err != nil {
@@ -86,9 +99,6 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 		}
 		if entry.Listed != nil && len(entry.Listed.Names) > 0 && entry.Listed.Publisher == "" {
 			bad("a name in listed needs the publisher, because another program can have it")
-		}
-		if entry.Listed != nil && entry.ModuleID != "" && !slices.Contains(identities, CatalogPrefix+InventoryAppID(entry.ModuleID)) {
-			bad("a package names the app of %s, so nothing asks for its publisher", entry.ModuleID)
 		}
 		switch {
 		case entry.ModuleID != "" && catalog[entry.ModuleID] == nil:
@@ -142,7 +152,7 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 		}
 	}
 
-	for i, raw := range suggestions {
+	for i, raw := range shipped.Suggestions {
 		at = fmt.Sprintf("suggestions[%d]", i)
 		entry, err := parseSuggestionFacts(raw)
 		if err != nil {
@@ -449,7 +459,6 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 		"a listed name without a publisher":    {`{"from":["catalog:tool"],"name":"Example","listed":{"names":["Example"]}}`, "needs the publisher"},
 		"a pattern that is none":               {`{"from":["catalog:tool"],"name":"Example","listed":{"key":"("}}`, "missing closing"},
 		"names beside a module":                {`{"moduleId":"apps.suite","listed":{"names":["Suite"],"publisher":"Example"}}`, "a module names its app itself"},
-		"a publisher that nothing asks for":    {`{"moduleId":"apps.suite","listed":{"publisher":"Example"}}`, "a package names the app of apps.suite"},
 		"the name of a module's app":           {`{"from":["catalog:cutter"],"name":"Example","listed":{"names":["Cutter"],"publisher":"Example"}}`, "use moduleId"},
 		"a distribution package without a row": {`{"from":["apt:unexplained"],"name":"Example",` + stated("not_needed") + `}`, "no row for apt:unexplained"},
 	} {
@@ -469,6 +478,7 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
   `+app(`"what":"`+long+`"`)+`,`+app(`"what":"Twice"`)+`,
   {"moduleId":"apps.suite","what":"Office program",`+stated("no_match")+`},
   {"moduleId":"apps.suite","what":"Twice"}],
+ "publishers":{"apps.suite":["Example Inc."],"apps.editor":["Example Inc.","EXAMPLE, Ltd"],"apps.cutter":[],"apps.other":["Example"]},
  "suggestions":[
   `+sketch(`"what":"Drawing program"`)+`,`+sketch(`"what":"Twice"`)+`,
   `+sketch(`"from":["winget:Example.Photo"],"sameApp":true,"sources":{"sameApp":"https://sketch.example"}`)+`,
@@ -481,7 +491,7 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 			named = append(named, entry)
 		}
 	}
-	if want := []string{"apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
+	if want := []string{"publishers[apps.cutter]", "publishers[apps.editor]", "publishers[apps.other]", "apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
 		t.Errorf("the check names %v, want %v: %q", named, want, checkFacts(root, catalog))
 	}
 }
@@ -499,7 +509,8 @@ func TestAProgramIsFoundByItsUninstallEntry(t *testing.T) {
   {"from":["catalog:old-tool"],"name":"Old Tool","listed":{"names":["Old Tool"],"publisher":"(Example Inc\\.)?"}},
   {"from":["catalog:damaged"],"name":"Damaged","listed":{"key":"("}},
   {"from":["catalog:store-game"],"name":"Game","listed":{"key":"Store [0-9]+"}},
-  {"moduleId":"apps.cutter","listed":{"publisher":"Example.*"}}]}`), 0o644); err != nil {
+  {"moduleId":"apps.cutter","listed":{"publisher":"Example.*"}}],
+ "publishers":{"apps.cutter":["Example Inc."],"apps.editor":"Example","apps.suite":[],"apps.viewer":["Inc."]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	programs := ListedPrograms(root)
@@ -507,7 +518,7 @@ func TestAProgramIsFoundByItsUninstallEntry(t *testing.T) {
 	for _, program := range programs {
 		ids = append(ids, program.ID)
 	}
-	if want := []string{"catalog:disk-tool", "catalog:old-tool", "catalog:store-game", "apps.cutter"}; !slices.Equal(ids, want) {
+	if want := []string{"catalog:disk-tool", "catalog:old-tool", "catalog:store-game"}; !slices.Equal(ids, want) {
 		t.Fatalf("%v, want %v", ids, want)
 	}
 	for _, c := range []struct {
@@ -530,7 +541,7 @@ func TestAProgramIsFoundByItsUninstallEntry(t *testing.T) {
 			}
 		}
 	}
-	if cutter := programs[3]; !cutter.By("Example Org") || cutter.By("") || cutter.By("Other") {
-		t.Error("the publisher of a module's app")
+	if got := fmt.Sprint(Publishers(root)); got != "map[apps.cutter:[example] apps.viewer:[inc]]" { // without what nobody can read
+		t.Errorf("the publishers are %s", got)
 	}
 }

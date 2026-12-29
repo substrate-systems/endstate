@@ -246,8 +246,8 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		}
 		target := hostApp(app, mod, goos)
 		prefs.fillResolution(&resolution, mod, target, goos)
-		if app.StandsFor != "" && !app.Installed { // settings alone
-			offer := prefs.offer(mod, ids, goos)
+		if (app.StandsFor != "" || app.NamedLike != "") && !app.Installed {
+			offer := prefs.offer(mod, app, ids, goos)
 			switch {
 			case resolution.Class == ClassLossy || resolution.RequiresUnfree:
 				// The app has a question of its own, and the answer to it is also the choice.

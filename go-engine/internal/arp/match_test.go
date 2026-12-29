@@ -166,3 +166,15 @@ func TestProgramName(t *testing.T) {
 		}
 	}
 }
+
+func TestPublisherKey(t *testing.T) {
+	for publisher, want := range map[string]string{
+		"JetBrains s.r.o.": "jetbrains", "JETBRAINS S.R.O": "jetbrains", "JetBrains": "jetbrains", "KDE e.V.": "kde", "Capture One A/S": "captureone",
+		"Discord Inc.": "discord", "Sublime HQ Pty Ltd": "sublimehq", "Example, LLC ": "example", "Bitwig GmbH": "bitwig", "Arduino SA": "arduino",
+		`Google\Chrome`: "googlechrome", "Google LLC": "google", "Coda": "coda", "Example Co-op": "examplecoop", "Inc.": "inc", "Ltd Ltd": "ltd", "": "", " - ": "",
+	} {
+		if got := PublisherKey(publisher); got != want {
+			t.Errorf("%q: %q, want %q", publisher, got, want)
+		}
+	}
+}

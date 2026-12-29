@@ -611,6 +611,9 @@ type App struct {
 	// "chocolatey:example", when the file names no package of the app. For an app without
 	// a package it is the name that the catalogue gives it, such as "catalog:example".
 	OwnPackage string `json:"-"`
+	// NamedLike is the module whose app the uninstall entry of this app has the name of, when nothing else
+	// shows that it is that app. It then waits for the person's choice.
+	NamedLike string `json:"-"`
 	// NoPackage says for a person why the app does not get that package.
 	NoPackage string `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.

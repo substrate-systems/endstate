@@ -189,11 +189,14 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 	}
 	switch {
 	case goos == modules.PlatformWindows:
-		mf.Apps = withOwnPackage(mf, newModuleUsers(catalog, mf.Settings))
+		users := newModuleUsers(catalog, mf.Settings)
+		users.publishers = modules.Publishers(cmp.Or(repoRoot, resolveRepoRootFn()))
+		mf.Apps = withOwnPackage(mf, users)
 	case mf.CaptureOS == modules.PlatformWindows && len(placement) > 0:
 		// The Windows package finds the version or the replacement for this system.
 		root := cmp.Or(repoRoot, resolveRepoRootFn())
 		users := newModuleUsers(placement, mf.Settings).onAnotherSystem(goos, placement, modules.NamedPackages(root), modules.ListedPrograms(root))
+		users.publishers = modules.Publishers(root)
 		mf.Apps = withOwnPackage(mf, users)
 		if goos == modules.PlatformLinux {
 			mf.Apps = withRowsOfSettings(mf, placement, users, goos)
@@ -203,8 +206,8 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 	return catalog
 }
 
-// withOwnPackage notes on each app that the file names without a package the Windows one of its module, or
-// why the app does not get it.
+// withOwnPackage notes on each app that the file names without a package the Windows one of its module, and whether
+// only the name says so, or why the app does not get it.
 func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 	apps := slices.Clone(mf.Apps)
 	for i, app := range apps {
@@ -217,6 +220,9 @@ func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 			continue
 		}
 		apps[i].OwnPackage = users.names[module].own
+		if app.StandsFor == "" && !users.proves(app, module) {
+			apps[i].NamedLike = module
+		}
 	}
 	return apps
 }
@@ -255,7 +261,7 @@ func withRowsOfSettings(mf *manifest.Manifest, catalog map[string]*modules.Modul
 
 // markAppsHere notes which apps with a package of their module this computer has. A folder is no
 // answer: a restore of the same save writes there. So it asks the uninstall list, and for an app
-// with only settings also the package manager.
+// that would be an offer also the package manager.
 func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	if !slices.ContainsFunc(mf.Apps, func(app manifest.App) bool { return app.OwnPackage != "" }) {
 		return
@@ -276,7 +282,7 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 			seen = appPresence{Present: true, Version: inventory[at].DisplayVersion}
 		}
 		app.Installed, app.InstalledVersion = seen.Present, seen.Version
-		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && app.StandsFor != "" && p != nil && p.Install != nil {
+		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && (app.StandsFor != "" || app.NamedLike != "") && p != nil && p.Install != nil {
 			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: p.Install.Ref}})
 		}
 	}
@@ -384,7 +390,7 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 	prefs.SkipScope = skipScope
 	if len(prefs.FactsProblems) > 0 {
 		placement.warnings = append(placement.warnings, CommandWarning{Code: WarningAppFactsUnreadable,
-			Message: "Endstate leaves out what it cannot read in catalog/app-facts.json. The plan and what installs stay the same: " + strings.Join(prefs.FactsProblems, "; ")})
+			Message: "Endstate leaves out what it cannot read in catalog/app-facts.json. Because of that, an app that was installed by hand can wait for your choice, and nothing else installs: " + strings.Join(prefs.FactsProblems, "; ")})
 	}
 	if ask && goos == modules.PlatformWindows {
 		markAppsHere(mf, catalog)

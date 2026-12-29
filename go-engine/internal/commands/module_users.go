@@ -27,6 +27,8 @@ type moduleUsers struct {
 	crossing bool                    // the save is on its way to another system
 	named    map[string]string       // the package of each app without a module, by nameKey of its name
 	listed   []modules.ListedProgram // the programs without a package and without a module
+	// publishers are those of the app of each module, as arp.PublisherKey writes them.
+	publishers map[string][]string
 	// The catalogue has answers for programs that no package names. It has them for Linux only.
 	unpackaged bool
 }
@@ -39,10 +41,10 @@ type moduleNames struct {
 	own    string           // the package that it names itself for Windows
 	// recognised says that own is only the package that the module recognises its app by.
 	recognised bool
-	crossing   bool                  // as in moduleUsers
-	major      string                // on another system, the number at the end of the module's ID, as in "example-3"
-	noModule   bool                  // an app of the facts file, which only its exact name finds
-	maker      modules.ListedProgram // says which publisher the app has, when the catalogue knows it
+	crossing   bool   // as in moduleUsers
+	major      string // on another system, the number at the end of the module's ID, as in "example-3"
+	noModule   bool   // an app of the facts file, which only its exact name finds
+	explains   bool   // on Linux, no package names the app, and the module installs nothing and only says something about it
 }
 
 // installedNames holds the compiled patterns: one run asks for all of the catalogue
@@ -101,6 +103,8 @@ func (users moduleUsers) onAnotherSystem(goos string, catalog map[string]*module
 			if n.unpackaged() && !users.unpackaged {
 				n.own = ""
 			}
+			here := catalog[id].PlatformFor(goos)
+			n.explains = n.unpackaged() && (here == nil || here.Install == nil || here.Class == modules.ClassUnsupported)
 		}
 		users.names[id] = n
 	}
@@ -114,16 +118,28 @@ func (users moduleUsers) onAnotherSystem(goos string, catalog map[string]*module
 	if !users.unpackaged {
 		return users
 	}
+	users.listed = listed
 	for _, program := range listed {
-		if n, known := users.names[program.ID]; known {
-			n.maker = program
-			users.names[program.ID] = n
-		} else if strings.HasPrefix(program.ID, modules.CatalogPrefix) {
-			users.names[program.ID] = moduleNames{own: program.ID, crossing: true, noModule: true}
-			users.listed = append(users.listed, program)
-		}
+		users.names[program.ID] = moduleNames{own: program.ID, crossing: true, noModule: true}
 	}
 	return users
+}
+
+// notInstalledByItself describes the key of an uninstall entry that a store or a browser wrote: Steam, GOG or a web
+// page that a browser shows as an app. Such an entry can have the name of any app.
+var notInstalledByItself = regexp.MustCompile(`(?i)^(?:steam app \d+|\d+_is1|[0-9a-f]{32})$`)
+
+// proves says whether the uninstall entry app shows that it is the app of module: its publisher is one that the
+// catalogue knows for that app. A name alone shows nothing.
+func (users moduleUsers) proves(app manifest.App, module string) bool {
+	return !notInstalledByItself.MatchString(app.Fingerprint.Key) &&
+		slices.Contains(users.publishers[module], arp.PublisherKey(app.Fingerprint.Publisher))
+}
+
+// anotherProgram says that the entry is not the app of module. Where the module installs the app, the person decides
+// that. A sentence about the app of another publisher would only be wrong.
+func (users moduleUsers) anotherProgram(app manifest.App, module string) bool {
+	return users.names[module].explains && len(users.publishers[module]) > 0 && !users.proves(app, module)
 }
 
 // An installer can put more into the name of its entry than the program and its version.
@@ -141,15 +157,12 @@ func withoutInstallerWords(name string) string {
 
 // crossingModuleOf is the module whose Windows package names the uninstall entry app on another system, or "".
 // A module of the major version, as "Example 3" for "Example 3.0.4", comes before the one of the app. Several
-// modules may fit when all of them have the same package. An app without a module is itself its module.
+// modules may fit when all of them have the same package.
 func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 	name, version := strings.TrimSpace(app.DisplayName), app.Fingerprint.Version
 	program := arp.ProgramName(withoutInstallerWords(name))
-	if identity := users.named[exactKey(name)]; identity != "" {
-		return identity
-	}
 	for _, id := range slices.Sorted(maps.Keys(users.names)) {
-		if n := users.names[id]; n.own != "" && n.isMajor(name, version) && n.maker.By(app.Fingerprint.Publisher) {
+		if n := users.names[id]; n.own != "" && n.isMajor(name, version) && !users.anotherProgram(app, id) {
 			return id
 		}
 	}
@@ -157,9 +170,7 @@ func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 	if len(fits) == 0 {
 		fits = users.of(manifest.App{DisplayName: program})
 	}
-	maps.DeleteFunc(fits, func(id string, _ bool) bool { // no module, and not its exact name, or the app of another maker
-		return users.names[id].noModule || !users.names[id].maker.By(app.Fingerprint.Publisher)
-	})
+	maps.DeleteFunc(fits, func(id string, _ bool) bool { return users.names[id].noModule || users.anotherProgram(app, id) })
 	module, own := "", ""
 	for _, id := range slices.Sorted(maps.Keys(fits)) {
 		n := users.names[id]
@@ -214,7 +225,7 @@ func (users moduleUsers) of(app manifest.App, packages ...string) map[string]boo
 			found[id], known = true, true
 		}
 	}
-	if known {
+	if known || strings.HasPrefix(app.OwnPackage, modules.CatalogPrefix) { // the catalogue says which program it is
 		return found
 	}
 	name, own := strings.TrimSpace(app.DisplayName), nameKey(app.ID)
@@ -293,10 +304,11 @@ func (users moduleUsers) ownPackage(app manifest.App) string {
 			app.DisplayName = trademarkInName.ReplaceAllString(editionInName.ReplaceAllString(app.DisplayName, ""), "")
 		}
 		module := users.crossingModuleOf(app)
-		if module == "" || users.names[module].unpackaged() { // a store can have installed that very app
-			module = cmp.Or(users.listedProgramOf(app), module)
+		if module != "" && users.proves(app, module) {
+			return module
 		}
-		return module
+		// A store, a driver or an app without a module can have the name of the app of a module.
+		return cmp.Or(users.listedProgramOf(app), users.named[exactKey(strings.TrimSpace(app.DisplayName))], module)
 	}
 	module := users.onlyModuleOf(app)
 	if n := users.names[module]; n.own == "" || app.StandsFor == "" && !n.isApp(app.DisplayName, app.Fingerprint.Version) {
