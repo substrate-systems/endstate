@@ -6,6 +6,7 @@ package manifest
 import (
 	"archive/zip"
 	"errors"
+	"path"
 	"testing"
 )
 
@@ -87,5 +88,16 @@ func TestBundleFolders(t *testing.T) {
 				t.Errorf("%s: folder %q = %t, want %t", goos, path, got, want)
 			}
 		}
+	}
+}
+
+func TestACleanNameOfAnEntryNeedsNoCopy(t *testing.T) {
+	for _, name := range []string{"", ".", "/", "//", "a", "/a", "//a", "./a", "../a", "/../a", "a/..", "a//b", "a/./b/", "configs/x/y.json"} {
+		if got, want := cleanUnder(name), path.Join(".", name); got != want {
+			t.Errorf("%q is %q, want %q", name, got, want)
+		}
+	}
+	if copies := testing.AllocsPerRun(10, func() { cleanUnder("configs/an-app/a-file.json") }); copies != 0 {
+		t.Errorf("a clean name takes %v copies", copies)
 	}
 }

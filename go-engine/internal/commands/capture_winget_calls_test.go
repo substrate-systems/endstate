@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -337,5 +338,37 @@ func TestTheQuestionForBothSourcesCostsNoApp(t *testing.T) {
 				t.Errorf("asked %s, want %s", got, tc.calls)
 			}
 		})
+	}
+}
+
+// Winget locks its database, so a second call beside the first one can fail.
+func TestACaptureAsksWingetOneThingAtATime(t *testing.T) {
+	recordWindows(t, nil)
+	enumerateWingetSourceFn = enumerateWingetSource
+	var winget sync.Mutex
+	alone := func() {
+		if !winget.TryLock() {
+			t.Error("two calls of Winget at the same time")
+			return
+		}
+		defer winget.Unlock()
+		time.Sleep(5 * time.Millisecond)
+	}
+	calls := withWingetAnswers(t, func(kind, source string, _ int) (string, error) {
+		alone()
+		if kind == "export" {
+			return `{"Sources":[{"SourceDetails":{"Name":"winget"},"Packages":[{"PackageIdentifier":"Example.Notes","Version":"2.5"}]}]}`, nil
+		}
+		return "", wingetEnded(15)
+	})
+	own := snapshot.ExecCommand
+	snapshot.ExecCommand = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if args[0] == "source" {
+			alone()
+		}
+		return own(ctx, name, args...)
+	}
+	if _, result := seenCapture(t, CaptureFlags{Icons: true}); len(result.AppsIncluded) == 0 || len(*calls) < 3 {
+		t.Errorf("%d apps after the calls %q", len(result.AppsIncluded), *calls)
 	}
 }

@@ -445,7 +445,7 @@ func (o *restoreEntryOwners) unknownWarnings(mf *manifest.Manifest, filter map[s
 	places := map[string][]string{}
 	for _, entry := range mf.UnknownRestores {
 		id := entry.FromModule
-		if !own && (!configRestoreFilterIncludes(filter, id) || only != nil && !only.modules[id]) {
+		if !own && (!configRestoreFilterIncludes(filter, id) || !only.takes(id)) {
 			continue
 		}
 		if !slices.Contains(places[id], entry.Target) && o.inSetup(entry) {

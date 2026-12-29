@@ -298,7 +298,7 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"cancelled_by_user"` - Install aborted because the user declined/dismissed an elevation prompt (deterministic exit-code allowlist)
   - `"user_denied"` - User cancelled/denied installation (heuristic, unreliable)
   - `"missing"` - App not installed (verify phase)
-  - `"version_drift"` - The installed version differs from the pin. Verify emits `failed` for the [Windows apps it checks for drift](cli-json-contract.md#version-drift-on-windows)
+  - `"version_drift"` - The installed version differs from the pin. Verify emits `failed` for the [Windows apps it checks for drift](cli-json-contract.md#version-drift-on-windows). `apply --repin` emits it with `present` before it installs the pinned version, and with `failed` when another version is there afterwards
   - `"version_unknown"` - Verify found a pinned program in the Windows uninstall list and could not determine its installed version. Emitted with status `skipped` for driver `catalog`
   - `null` (no specific reason)
   - In `install-updates`, the reasons of [its rows](cli-json-contract.md#command-install-updates), for example `"app_open"`, `"installer_closed"`, `"closed_or_not_allowed"` and `"version_not_read"`. There `"cancelled_by_user"` has the status `skipped`
@@ -441,7 +441,7 @@ Tracks progress of individual restore actions during apply with `--EnableRestore
 - `status` (string, required): One of:
   - `"restoring"` - In progress
   - `"restored"` - The action changed the target. In a dry run, the action would change the target and nothing was changed.
-  - `"skipped_up_to_date"` - The target already has the desired state, so nothing needed to change. An optional `delete-glob` action whose target directory is absent reports this status, because there is nothing to delete.
+  - `"skipped_up_to_date"` - The target already has the desired state, so nothing needed to change. A file that differs from the saved one only in what a rule in `secrets.withoutLogin` leaves out of a save has it too. An optional `delete-glob` action whose target directory is absent reports this status, because there is nothing to delete.
   - `"skipped_missing_source"` - An optional input is not included in the saved setup.
   - `"failed"` - The action could not complete. A required input that the saved setup does not include fails with the message "The saved setup does not include this required file."; `source` carries the path. A file that is open in another program fails with a message that names it.
 - `reason` (string | null, required): Reason for skip/failure, or null. The codes are `already_up_to_date`, `source_missing`, `restore_failed`, and the additive `target_collision`: a `failed` entry that names no module met a place that another part of the setup writes, so the run did not try to write it, and the same run again ends the same way. In a dry run, `restored` has the additive code `network_path_not_checked` when the source or the target is on a network share: the dry run did not look at it.

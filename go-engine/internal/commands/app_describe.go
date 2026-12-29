@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/Artexis10/endstate/go-engine/internal/appicon"
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/chocolatey"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -45,7 +46,7 @@ func newDescriber(catalog map[string]*modules.Module) *describer {
 		if catalog == nil {
 			catalog, _, _ = modules.GetCatalogWithDiagnostics(root)
 		}
-		return newModuleUsers(catalog, nil)
+		return newModuleUsers(catalog, nil).withPublishers(root).atLeast(arp.Named)
 	})
 	return &describer{texts: modules.LoadDescriptions(root), ofModule: func(app manifest.App) []string {
 		of := users().of(app)
@@ -171,4 +172,13 @@ func plainLine(text string) string {
 // appOfRow is an app of which a row has only the package.
 func appOfRow(goos, driver, ref, name string) manifest.App {
 	return manifest.App{DisplayName: name, Driver: driver, Refs: map[string]string{goos: ref}}
+}
+
+// entriesByID are the uninstall entries of apps, by the ID of the app.
+func entriesByID(apps []manifest.App) map[string]*manifest.InstallFingerprint {
+	entries := map[string]*manifest.InstallFingerprint{}
+	for _, app := range apps {
+		entries[app.ID] = app.Fingerprint
+	}
+	return entries
 }

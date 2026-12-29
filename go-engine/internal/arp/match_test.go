@@ -39,8 +39,11 @@ func TestMatch(t *testing.T) {
 		{"the other one is known too", []string{"{1} | Tool 1.2 | 1.2", "{2} | Tool 1.3 | 1.3"}, []string{"{2} | Tool 1.3 | 1.3"}, []string{"", "{2}"}},
 		{"two copies with one key", []string{"tool | Tool | 1.2"}, []string{"tool | Tool | 1.2", "tool | Tool | 1.1"}, []string{"tool tool"}},
 
-		{"another publisher and the same key", []string{"{1} | Tool | 1.2"}, []string{"{1} | Tool | 1.2 | Example Holding"}, []string{"{1} ?"}},
-		{"no publisher any more", []string{"{1} | Tool | 1.2"}, []string{"{1} | Tool | 1.2 | "}, []string{"{1} ?"}},
+		{"another publisher and the same key", []string{"{1} | Tool 1.2 | 1.2"}, []string{"{1} | Tool 1.3 | 1.3 | Example Holding"}, []string{"{1}"}},
+		{"no publisher any more", []string{"{1} | Tool | 1.2"}, []string{"{1} | Tool | 1.2 | "}, []string{"{1}"}},
+		{"another publisher and another program with the key", []string{"{1} | Tool | 1.2"}, []string{"{1} | Tool Helper | 1.2 | Example Holding"}, []string{"{1} ?"}},
+		{"another publisher, and another copy with the key", []string{"{1} | Tool | 1.2"}, []string{"{1} | Tool | 1.2 | Example Holding", "{1} | Tool | 1.2"}, []string{"{1}"}},
+		{"another publisher, and two known entries have the key", []string{"{1} | Tool | 1.2", "{1} | Tool | 1.2 | Other"}, []string{"{1} | Tool | 1.3 | Example Holding"}, []string{"{1} ?", "{1} ?"}},
 		{"another publisher and another key", []string{"{1} | Tool | 1.2"}, []string{"{2} | Tool | 1.3 | Example Holding"}, []string{"{2} ?"}},
 		{"the first part of the version", []string{"{1} | Studio 19 | 19.0"}, []string{"{2} | Studio 20 | 20.0"}, []string{"{2}"}},
 		{"a number that is not the version", []string{"{1} | Studio 2019 | 16.1"}, []string{"{2} | Studio 2022 | 17.0"}, []string{"{2} ?"}},
@@ -155,6 +158,7 @@ func TestProgramName(t *testing.T) {
 		"Example 7.0.0-beta.80+abc":    "Example",
 		"Example 1.4-nightly (64-bit)": "Example",
 		"Example (x64 en-US)":          "Example",
+		"Example (x64 de)":             "Example",
 		"Example (x64) version 1.29.2": "Example",
 		"Example 17 Player":            "Example Player",
 		"Example (Preview) 0.90.1 x64": "Example (Preview)",
@@ -163,6 +167,75 @@ func TestProgramName(t *testing.T) {
 	} {
 		if got := ProgramName(name); got != want {
 			t.Errorf("%q is %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestTheProgramOfAnEntry(t *testing.T) {
+	for _, same := range [][]string{
+		{"Example Tuner", "Example Tuner 4.6", "Example Tuner 4.6.6 Beta 5", "Example Tuner version 4.7 (x64)", "Example Tuner 4.6 (User)", "example-tuner 4.6.6 RC1"},
+		{"Example Tuner Beta", "Example Tuner Beta 4.6"},
+		{"Example Runtime 8", "Example Runtime 8 Update 381", "Example Runtime 8 Update 391"},
+		{"Example 2", "Example 2 (64-bit)"},
+		{"Example 3"},
+		{"Example Office", "Example Office 24.8.4.2 (en-US)"},
+		{"Example Office Help Pack", "Example Office 24.8 Help Pack"},
+	} {
+		for _, name := range same {
+			if !SameProgram(same[0], name) {
+				t.Errorf("%q is %q and %q is %q", same[0], Program(same[0]), name, Program(name))
+			}
+		}
+	}
+	programs := []string{"Example Tuner", "Example Tuner Beta 4.6", "Example Runtime 8 Update 381", "Example 2", "Example 3", "Example Office 24.8", "Example Office 24.8 Help Pack", "Example Tuner++"}
+	for i, one := range programs {
+		for _, other := range programs[:i] {
+			if SameProgram(one, other) {
+				t.Errorf("%q and %q are both %q", one, other, Program(one))
+			}
+		}
+	}
+	if NewerFirst("4.10", "4.9") >= 0 || NewerFirst("4.9", "4.9.1") <= 0 || NewerFirst("4.09", "4.9") != 0 {
+		t.Error("versions are not in the order of their numbers")
+	}
+}
+
+func TestPublisherKey(t *testing.T) {
+	for publisher, want := range map[string]string{
+		"JetBrains s.r.o.": "jetbrains", "JETBRAINS S.R.O": "jetbrains", "JetBrains": "jetbrains", "KDE e.V.": "kde", "Capture One A/S": "captureone",
+		"Discord Inc.": "discord", "Sublime HQ Pty Ltd": "sublimehq", "Example, LLC ": "example", "Bitwig GmbH": "bitwig", "Arduino SA": "arduino",
+		`Google\Chrome`: "googlechrome", "Google LLC": "google", "Coda": "coda", "Example Co-op": "examplecoop", "Inc.": "inc", "Ltd Ltd": "ltd", "": "", " - ": "",
+		"The Example community, https://www.example.org": "theexamplecommunityexampleorg", "The Example Community, www.example.org": "theexamplecommunityexampleorg",
+		"HTTP://example.org": "exampleorg", "https://www.": "", "Awww. Example": "awwwexample", "Example Person <person@example.org>": "exampleperson",
+	} {
+		if got := PublisherKey(publisher); got != want {
+			t.Errorf("%q: %q, want %q", publisher, got, want)
+		}
+	}
+}
+
+func TestJudge(t *testing.T) {
+	known, none, writesNone := AnyOf([]string{"example", "exampleold"}), AnyOf(nil), AnyOf([]string{""})
+	for _, c := range []struct {
+		key, publisher string
+		madeBy         func(string) bool
+		want, longer   Judgement // for the name of the program, and for one that has more words
+	}{
+		{"{A}", "Example Ltd.", known, Proven, Proven},
+		{"{A}", "Example Old, https://www.", known, Proven, Proven},
+		{"{A}", " - ", known, Named, Named},
+		{"{A}", "Other Ltd", known, Doubtful, Another},
+		{"{A}", "Other Ltd", none, Named, Named},
+		{"{A}", "", none, Named, Named},
+		{"{A}", "", writesNone, Proven, Proven},
+		{"{A}", "Other Ltd", writesNone, Doubtful, Another},
+		{"Example_is1", "Example", known, Proven, Proven}, // the key of an ordinary installer
+		{"Steam App 12", "Example", known, Another, Another},
+		{"1207658924_is1", "", none, Another, Another},
+		{"0123456789abcdef0123456789abcdef", "", writesNone, Another, Another},
+	} {
+		if got, longer := Judge(c.key, c.publisher, true, c.madeBy), Judge(c.key, c.publisher, false, c.madeBy); got != c.want || longer != c.longer {
+			t.Errorf("%s of %q: %d and %d, want %d and %d", c.key, c.publisher, got, longer, c.want, c.longer)
 		}
 	}
 }

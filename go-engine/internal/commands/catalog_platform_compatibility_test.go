@@ -69,7 +69,9 @@ func assertCommandCatalogPlatformContracts(t *testing.T, load func(string) (map[
 					t.Errorf("%s lost its frozen source contract", id)
 				}
 				if source.EffectiveSchemaVersion() <= 2 {
-					if !reflect.DeepEqual(got, source) {
+					moved := got.Tier != source.Tier || got.FilePath != source.FilePath || got.ModuleDir != source.ModuleDir
+					source.TakeLoaded(got) // the packages of the other modules too
+					if moved || !reflect.DeepEqual(got, source) {
 						t.Errorf("legacy module %s changed its executable declarations", id)
 					}
 					continue

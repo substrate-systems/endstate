@@ -38,7 +38,8 @@ func MatchModulesForAppsIncludingInstall(catalog map[string]*Module, apps []mani
 }
 
 // MatchModulesForAppsSelective matches apps against the catalog by package
-// reference only (winget/chocolatey), ignoring matches.pathExists.
+// reference only (winget/chocolatey), ignoring matches.pathExists and names. A
+// name can be the start of another program's, so it chooses nothing here.
 //
 // Under an explicit selection (--only), a module that merely has a path on this
 // filesystem is not part of the selection — it has to be named. 141 of 357
@@ -123,6 +124,12 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 	})
 
 	return matched
+}
+
+// ListedAs says whether name, from the system's list of installed software, is one that the
+// module expects. A name is no proof: another program's can start with the same words.
+func (m *Module) ListedAs(name string) bool {
+	return slices.ContainsFunc(m.listedNames(), func(expected *regexp.Regexp) bool { return expected.MatchString(name) })
 }
 
 func moduleHasCaptureDeclarations(mod *Module) bool {

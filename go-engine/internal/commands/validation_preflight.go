@@ -124,11 +124,8 @@ func validationModuleAuthorityIsPinned(mod *modules.Module) bool {
 			return false
 		}
 	}
-	liveDeclarations, pinnedDeclarations := *mod, *pinned
-	liveDeclarations.FilePath, liveDeclarations.ModuleDir, liveDeclarations.Tier = "", "", ""
-	pinnedDeclarations.FilePath, pinnedDeclarations.ModuleDir, pinnedDeclarations.Tier = "", "", ""
-	liveDeclarations.Former = nil // the catalogue adds them, not the module
-	return reflect.DeepEqual(liveDeclarations, pinnedDeclarations)
+	pinned.TakeLoaded(mod)
+	return reflect.DeepEqual(pinned, mod)
 }
 
 func deriveValidationInstancePolicies(context *validationmode.Context, session *ValidationModeSession, mod *modules.Module, instances []modules.ConfigInstance) (map[string]validationmode.HostPathPolicy, error) {

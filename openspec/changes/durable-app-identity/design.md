@@ -51,6 +51,15 @@ parallel X86 and X64 registrations), so capture retains every binding and consum
 all of them before filtering. The legacy zero-export guard stays intact: a non-empty
 ARP inventory is not proof that an empty WinGet export was authoritative.
 
+The key with the display name without its version establishes presence too, since
+`install-an-app-that-came-by-hand`. A maker can change its name, and then the publisher in the
+save no longer matches the installed app. Programs that share a display name mostly have different
+keys, because a store writes a key of its own. Two installers can still write the same key and the
+same name, for example when both name the key after the program. The engine then takes one program
+for the other: it calls the app installed, or takes over its entry in an update of the save. This is
+rare. Without the rule, an app of a maker with a new name would install a second time when no package
+manager lists it.
+
 ## Decisions
 
 ### Decision: the ARP key is the identity; the display name is not
@@ -81,7 +90,8 @@ the Steam game Everything both present as `Everything`; Dolphin Emulator and KDE
 both present as `Dolphin`. Publisher separates them, and it is recorded in the same registry
 values, so requiring both costs nothing.
 
-A match therefore requires key AND publisher. Neither alone is sufficient.
+A match therefore requires key AND publisher. Neither alone is sufficient. The amendment above
+adds the key with the display name.
 
 ### Decision: no regex, no catalog bridge, no prefix matching
 

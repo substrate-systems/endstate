@@ -117,7 +117,9 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 			apps[i].Maker, apps[i].Icon = looks.takeMaker(look.Maker), iconAddress(look.Icon) // read counted the icon
 			words.describe(&apps[i].About, buildModuleMatchApps([]capturedApp{*apps[i].app})[0], saysHere(*apps[i].app))
 		} else {
-			words.describe(&apps[i].About, appOfRow(captureGOOSFn(), apps[i].Source, apps[i].Ref, apps[i].Name), nil)
+			app := appOfRow(captureGOOSFn(), apps[i].Source, apps[i].Ref, apps[i].Name)
+			app.Fingerprint = &manifest.InstallFingerprint{Key: apps[i].Ref} // the reference of an uninstall entry is its key
+			words.describe(&apps[i].About, app, nil)
 		}
 	}
 	result := ScanResult{Apps: apps, Changes: &changes, Sources: scanSources(reading, capture), SystemPackages: systemPackages(reading, capture.sources)}
@@ -260,9 +262,9 @@ func (c *saveComparison) takeSavedEntries() {
 			own[captureFingerprintIdentity(app.Fingerprint)] = true
 		}
 	}
-	names, modules := entryNames(c.listed), map[string]foundApp{}
+	modules := map[string]foundApp{}
 	for _, module := range c.modules {
-		if entry := module.app(names); entry >= 0 {
+		if entry := module.app(c.listed); entry >= 0 {
 			modules[entryIdentity(c.listed[entry])] = c.ofModule(module.ID)
 		}
 	}

@@ -76,6 +76,8 @@ type Module struct {
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
 	canonicalSnapshot    []byte
 	linuxPackageIdentity string
+	makers               []string            // as Publishers gives them
+	packages             map[string][]string // see PackagesOf
 }
 
 // KeptOnlyDef names files below a legacy directory capture that a user's save
@@ -161,6 +163,12 @@ func (m *Module) CanonicalSnapshot() []byte {
 		return nil
 	}
 	return append([]byte(nil), m.canonicalSnapshot...)
+}
+
+// TakeLoaded gives m what the loading of the catalogue adds to from after its definition is parsed.
+func (m *Module) TakeLoaded(from *Module) {
+	m.FilePath, m.ModuleDir, m.Tier, m.Former = from.FilePath, from.ModuleDir, from.Tier, from.Former
+	m.makers, m.packages = from.makers, from.packages
 }
 
 // ConfigDef contains the optional generation-aware schema-v2 declarations.
@@ -440,8 +448,10 @@ type SecretsDef struct {
 	// UnnamedFilesIn are folders in which any file that capture does not name can hold a login.
 	// Only an update of a save asks for them: capture takes no such file anyway.
 	UnnamedFilesIn []string `json:"unnamedFilesIn,omitempty"`
-	Warning        string   `json:"warning,omitempty"`
-	Restorer       string   `json:"restorer,omitempty"`
+	// WithoutLogin are the files of Files whose settings a save gets without what can hold a login.
+	WithoutLogin []FileWithoutLogin `json:"withoutLogin,omitempty"`
+	Warning      string             `json:"warning,omitempty"`
+	Restorer     string             `json:"restorer,omitempty"`
 }
 
 // RegistrySecretValue declares secret registry values. An omitted ValueName

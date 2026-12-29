@@ -500,7 +500,7 @@ func TestWriteCaptureZipAtomicallyPreservesExistingArtifactOnPublishFailure(t *t
 		t.Fatal(err)
 	}
 	wantErr := errors.New("injected publish failure")
-	err := writeCaptureZipAtomicallyUsing(staging, output, false, func(_, _ string) error { return wantErr })
+	err := writeCaptureZipAtomicallyUsing(staging, output, false, func(_, _ string) error { return wantErr }, nil)
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("writeCaptureZipAtomicallyUsing error = %v, want %v", err, wantErr)
 	}
@@ -569,7 +569,7 @@ func TestWriteCaptureZipAtomicallyUsesUniqueTempsForConcurrentPublishers(t *test
 				seen[temporary] = struct{}{}
 				seenMu.Unlock()
 				return wantErr
-			})
+			}, nil)
 			errs <- err
 		}()
 	}

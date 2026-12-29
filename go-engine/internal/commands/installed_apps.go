@@ -223,6 +223,7 @@ func readWindowsApps(flags *CaptureFlags, emitter *events.Emitter) (*installedRe
 	}
 	reading.leaveOutClosed(list.Closed, named)
 	if listCounts {
+		reading.copies.listed = reading.withoutMaker()
 		if slices.ContainsFunc(open, func(item enumeratedCapturePackage) bool { return item.Driver == "winget" }) {
 			warnings = append(warnings, CommandWarning{Code: warningNoDetails, Driver: "winget", Message: "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."})
 		}
@@ -233,11 +234,7 @@ func readWindowsApps(flags *CaptureFlags, emitter *events.Emitter) (*installedRe
 		}
 		captured = append(captured, reading.appsOfNoPackage()...)
 	} else {
-		if flags.Only == "" {
-			for _, entry := range inventory {
-				reading.copies.listed = append(reading.copies.listed, entry.DisplayName)
-			}
-		}
+		reading.copies.listed = inventory
 		warnings = append(warnings, CommandWarning{Code: warningUnowned, Message: "The installed-software list was not added, because without an answer from Winget nobody can say which of its entries belong to a package."})
 	}
 	captured = collapseSharedInstallRows(captured)
@@ -295,6 +292,9 @@ func (r *installedReading) setUnownedAside(open []enumeratedCapturePackage) {
 		return
 	}
 	r.unowned = r.appsOfNoPackage()
+	for _, app := range r.unowned {
+		r.copies.listed = append(r.copies.listed, app.entries...)
+	}
 	for _, item := range open {
 		if item.Driver == "chocolatey" { // a warning about Winget says that it gave no details
 			r.withoutRecord = append(r.withoutRecord, item.Package.Ref)
@@ -382,6 +382,17 @@ func (r *installedReading) appsOfNoPackage() (apps []capturedApp) {
 	return apps
 }
 
+// withoutMaker gives the entries that appsOfNoPackage leaves out: without a key and a maker,
+// no run can tell such a program from another one, so a save has no row for it.
+func (r *installedReading) withoutMaker() (entries []arp.Entry) {
+	for i, entry := range r.listed {
+		if !r.ofPackages[i] && (strings.TrimSpace(entry.Key) == "" || strings.TrimSpace(entry.Publisher) == "") {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
 // appOfEntry is the program that an uninstall entry names by itself.
 func appOfEntry(entry arp.Entry) capturedApp {
 	app := capturedApp{
@@ -445,10 +456,11 @@ func entriesOf(source string, pkg driver.InstalledPackage, inventory []arp.Entry
 	return matches, false
 }
 
-// entriesNamedAs finds the uninstall entries that can have the name of a package.
+// entriesNamedAs finds the uninstall entries that can have the name of a package. The one of a store or of a web page
+// is another program.
 func entriesNamedAs(name string, inventory []arp.Entry) (matches []int) {
 	for i, entry := range inventory {
-		if arp.MayBeNamed(name, entry.DisplayName, entry.DisplayVersion) {
+		if arp.MayBeNamed(name, entry.DisplayName, entry.DisplayVersion) && arp.Judge(entry.Key, entry.Publisher, true, nil) != arp.Another {
 			matches = append(matches, i)
 		}
 	}

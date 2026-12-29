@@ -57,9 +57,13 @@ func (c linuxHost) use(t *testing.T) (home string) {
 	root := t.TempDir()
 	writeRepoFile(t, root, "catalog/alternatives.json", `{"version":1,"leftBehind":[],"alternatives":[
 		{"id":"sketch","name":"Sketch","platform":"linux","from":["winget:Example.Paint"],"note":"Fixture.","install":{"driver":"flatpak","ref":"org.example.Sketch"}}]}`)
+	writeRepoFile(t, root, "catalog/app-facts.json", `{"version":1,"publishers":{"apps.paint":["Example"]}}`)
 	t.Setenv("ENDSTATE_ROOT", root)
-	load, observed, nix := loadPlacementCatalogFn, settingProcesses, newRealizerFn
-	t.Cleanup(func() { loadPlacementCatalogFn, settingProcesses, newRealizerFn = load, observed, nix })
+	load, observed, nix, goos := loadPlacementCatalogFn, settingProcesses, newRealizerFn, captureGOOSFn
+	t.Cleanup(func() {
+		loadPlacementCatalogFn, settingProcesses, newRealizerFn, captureGOOSFn = load, observed, nix, goos
+	})
+	captureGOOSFn = func() string { return "linux" }
 	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return c.catalog, nil }
 	settingProcesses = processes(c.running...)
 	if c.silent {
@@ -119,6 +123,9 @@ func TestFilesFromAnotherSystemFollowTheirApp(t *testing.T) {
 		`"secrets": {`, `"portableSettingsRequireAppClosed": true, "secrets": {`)
 	const skip = `{"version":1,"target":"linux","apps":{"winget:Example.Paint":{"skip":true}}}`
 	const other = `{"version":1,"target":"linux","apps":{"winget:Example.Paint":{"alternative":"sketch"}}}`
+	// The maker of Paint has another name in the save, and the person can say that it is Paint.
+	const newMaker = `{"id":"paint","displayName":"Paint","fingerprint":{"key":"{A}","publisher":"New Name"}}`
+	const itIsPaint = `{"version":1,"target":"linux","apps":{"uninstall_list:{A}":{"alternative":"paint"}}}`
 	rpm := map[string]bool{"paint": true, "viewer": true}
 	for name, state := range map[string]struct {
 		linuxHost
@@ -129,27 +136,34 @@ func TestFilesFromAnotherSystemFollowTheirApp(t *testing.T) {
 		ahead                       string // the reason in a preview, when it is another one
 		says                        string // the code of plan about the files
 	}{
-		"a Flatpak":                       {apps: paintApp, linuxHost: linuxHost{flatpak: true}, want: "flatpak"},
-		"a distribution package":          {apps: paintApp, linuxHost: linuxHost{installed: rpm}, want: "personal"},
-		"both":                            {apps: paintApp, linuxHost: linuxHost{installed: rpm, flatpak: true}, want: "flatpak", says: "two_copies_installed"},
-		"no copy yet":                     {apps: paintApp, want: "flatpak"},
-		"the install fails":               {apps: paintApp, linuxHost: linuxHost{fails: true}, reason: "target_not_detected", ahead: "planned"},
-		"skipped":                         {apps: paintApp, choices: skip, linuxHost: linuxHost{flatpak: true}, reason: "restore_filtered"},
-		"another app in its place":        {apps: paintApp, choices: other, linuxHost: linuxHost{flatpak: true}, reason: "target_not_detected", says: "target_not_detected"},
-		"outside of the filter":           {apps: paintApp, filter: "viewer", linuxHost: linuxHost{flatpak: true}, reason: "restore_filtered"},
-		"outside of --only":               {apps: paintApp + "," + viewerApp, only: "viewer", linuxHost: linuxHost{flatpak: true}, reason: "restore_filtered"},
-		"not in the setup, no copy":       {apps: toolApp, reason: "target_not_detected", says: "target_not_detected"},
-		"not in the setup, a Flatpak":     {apps: toolApp, linuxHost: linuxHost{flatpak: true}, want: "flatpak"},
-		"not in the setup, a package":     {apps: toolApp, linuxHost: linuxHost{installed: rpm}, want: "personal"},
-		"the app runs":                    {apps: paintApp, linuxHost: linuxHost{flatpak: true, running: []string{"paint"}}, reason: "app_running", says: "app_running"},
-		"a distribution package runs":     {apps: paintApp, linuxHost: linuxHost{installed: rpm, running: []string{"paint"}}, reason: "app_running", says: "app_running"},
-		"the app runs, restore is off":    {apps: paintApp, off: true, linuxHost: linuxHost{flatpak: true, running: []string{"paint"}}, reason: "restore_not_enabled", says: "app_running"},
-		"no list of the running apps":     {apps: paintApp, linuxHost: linuxHost{flatpak: true, silent: true}, reason: "process_observation_failed", says: "process_observation_failed"},
-		"a Nix package":                   {apps: viewerApp, linuxHost: linuxHost{nix: true}, want: "viewer"},
-		"a package in place of Nix":       {apps: viewerApp, linuxHost: linuxHost{installed: rpm}, want: "viewer"},
-		"not in the setup, in Nix":        {apps: toolApp, linuxHost: linuxHost{nix: true}, want: "viewer"},
-		"not in the setup, nor in Nix":    {apps: toolApp, reason: "target_not_detected", says: "target_not_detected"},
-		"one app of two, by --only paint": {apps: paintApp + "," + viewerApp, only: "paint", linuxHost: linuxHost{flatpak: true, nix: true}, want: "flatpak"},
+		"a Flatpak":                         {apps: paintApp, linuxHost: linuxHost{flatpak: true}, want: "flatpak"},
+		"a distribution package":            {apps: paintApp, linuxHost: linuxHost{installed: rpm}, want: "personal"},
+		"both":                              {apps: paintApp, linuxHost: linuxHost{installed: rpm, flatpak: true}, want: "flatpak", says: "two_copies_installed"},
+		"no copy yet":                       {apps: paintApp, want: "flatpak"},
+		"the install fails":                 {apps: paintApp, linuxHost: linuxHost{fails: true}, reason: "target_not_detected", ahead: "planned"},
+		"skipped":                           {apps: paintApp, choices: skip, linuxHost: linuxHost{flatpak: true}, reason: "restore_filtered"},
+		"another app in its place":          {apps: paintApp, choices: other, linuxHost: linuxHost{flatpak: true}, reason: "target_not_detected", says: "target_not_detected"},
+		"outside of the filter":             {apps: paintApp, filter: "viewer", linuxHost: linuxHost{flatpak: true}, reason: "restore_filtered"},
+		"outside of --only":                 {apps: paintApp + "," + viewerApp, only: "viewer", linuxHost: linuxHost{flatpak: true}, reason: "restore_filtered"},
+		"not in the setup, no copy":         {apps: toolApp, reason: "target_not_detected", says: "target_not_detected"},
+		"not in the setup, a Flatpak":       {apps: toolApp, linuxHost: linuxHost{flatpak: true}, want: "flatpak"},
+		"not in the setup, a package":       {apps: toolApp, linuxHost: linuxHost{installed: rpm}, want: "personal"},
+		"the app runs":                      {apps: paintApp, linuxHost: linuxHost{flatpak: true, running: []string{"paint"}}, reason: "app_running", says: "app_running"},
+		"a distribution package runs":       {apps: paintApp, linuxHost: linuxHost{installed: rpm, running: []string{"paint"}}, reason: "app_running", says: "app_running"},
+		"the app runs, restore is off":      {apps: paintApp, off: true, linuxHost: linuxHost{flatpak: true, running: []string{"paint"}}, reason: "restore_not_enabled", says: "app_running"},
+		"no list of the running apps":       {apps: paintApp, linuxHost: linuxHost{flatpak: true, silent: true}, reason: "process_observation_failed", says: "process_observation_failed"},
+		"a Nix package":                     {apps: viewerApp, linuxHost: linuxHost{nix: true}, want: "viewer"},
+		"a package in place of Nix":         {apps: viewerApp, linuxHost: linuxHost{installed: rpm}, want: "viewer"},
+		"not in the setup, in Nix":          {apps: toolApp, linuxHost: linuxHost{nix: true}, want: "viewer"},
+		"not in the setup, nor in Nix":      {apps: toolApp, reason: "target_not_detected", says: "target_not_detected"},
+		"a new maker, no answer":            {apps: newMaker, reason: "restore_filtered"},
+		"a new maker, no answer, a Flatpak": {apps: newMaker, linuxHost: linuxHost{flatpak: true}, reason: "restore_filtered"},
+		"a new maker, no answer, --only":    {apps: newMaker, only: "paint", linuxHost: linuxHost{flatpak: true}, reason: "restore_filtered"},
+		"a new maker, yes":                  {apps: newMaker, choices: itIsPaint, want: "flatpak"},
+		"a new maker, yes, a Flatpak":       {apps: newMaker, choices: itIsPaint, linuxHost: linuxHost{flatpak: true}, want: "flatpak"},
+		"a new maker, yes, a package":       {apps: newMaker, choices: itIsPaint, linuxHost: linuxHost{installed: rpm}, want: "personal"},
+		"a new maker, yes, --only":          {apps: newMaker, choices: itIsPaint, only: "paint", want: "flatpak"},
+		"one app of two, by --only paint":   {apps: paintApp + "," + viewerApp, only: "paint", linuxHost: linuxHost{flatpak: true, nix: true}, want: "flatpak"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			state.catalog = catalog
@@ -223,6 +237,52 @@ func TestFilesFromAnotherSystemFollowTheirApp(t *testing.T) {
 			}
 			if left := written(); len(left) != 0 {
 				t.Errorf("revert left %v", left)
+			}
+		})
+	}
+}
+
+// A save can hold the settings of an app without the app. An app that this computer has is there and nobody is
+// asked. Another one is an offer, and after the choice one run installs it and writes its files.
+func TestSettingsWithoutTheirAppOnThisComputer(t *testing.T) {
+	catalog := inventedCatalog(t)
+	const take = `{"version":1,"target":"linux","apps":{"winget:Example.Paint":{"alternative":"paint"}}}`
+	for name, state := range map[string]struct {
+		linuxHost
+		choices, status, files string
+	}{
+		"nobody chose it":         {status: "skipped", files: "target_not_detected"},
+		"chosen":                  {choices: take, status: "installed", files: "restored"},
+		"here as a Flatpak":       {linuxHost: linuxHost{flatpak: true}, status: "present", files: "restored"},
+		"here as a package":       {linuxHost: linuxHost{installed: map[string]bool{"paint": true}}, status: "present", files: "restored"},
+		"chosen and already here": {linuxHost: linuxHost{flatpak: true}, choices: take, status: "present", files: "restored"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state.catalog = catalog
+			state.use(t)
+			file, choices := saveFromWindows(t, "", savedKeys+","+savedBrushes, "", ""), ""
+			if state.choices != "" {
+				choices = writeTempManifest(t, state.choices)
+			}
+			raw, e := RunPlan(PlanFlags{Manifest: file, Choices: choices})
+			if e != nil {
+				t.Fatalf("plan: %+v", e)
+			}
+			if rows := raw.(*PlanResult).Actions; len(rows) != 1 || rows[0].ID != "paint" || rows[0].Mapping == nil || (rows[0].PlannedAction == "skip") != (state.status == "skipped") ||
+				rows[0].PlannedAction == "skip" && // Sketch, which stands in for it, and the app itself
+					(len(rows[0].Mapping.Suggestions) != 2 || rows[0].Mapping.SourceID != "winget:Example.Paint") {
+				t.Errorf("plan: %+v", rows)
+			}
+			applied, e := RunApply(ApplyFlags{Manifest: file, EnableRestore: true, Choices: choices})
+			if e != nil {
+				t.Fatalf("apply: %+v", e)
+			}
+			result := applied.(*ApplyResult)
+			if len(result.Actions) != 1 || result.Actions[0].Status != state.status {
+				t.Errorf("apply: %+v", result.Actions)
+			}
+			if got := resolutionOf(result, "apps.paint"); got != state.files {
+				t.Errorf("the files: %s, want %s", got, state.files)
 			}
 		})
 	}

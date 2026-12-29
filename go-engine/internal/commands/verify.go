@@ -218,12 +218,13 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	catalog := addModuleRows(mf, wholeCatalog, nil, repoRoot, captureGOOSFn())
 
 	selection := &restoreSelection{filter: parseConfigRestoreFilter(flags.RestoreFilter)}
+	owners := func(catalog map[string]*modules.Module) *restoreEntryOwners {
+		return newRestoreEntryOwners(catalog, flags.Manifest, "")
+	}
 	if flags.Only != "" {
 		limited, settings, e := limitToOnly(mf, onlyRequest{ids: flags.Only, filter: flags.RestoreFilter, goos: placementGOOS(), ask: true,
 			catalog: placementCatalog, whole: wholeCatalog, choices: flags.Choices, saved: modulesWithFiles(mf),
-			owners: func(catalog map[string]*modules.Module) *restoreEntryOwners {
-				return newRestoreEntryOwners(catalog, flags.Manifest, "")
-			}})
+			owners: owners})
 		if e != nil {
 			return nil, e
 		}
@@ -242,6 +243,10 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
+	if wholeCatalog == nil {
+		wholeCatalog = placementCatalog
+	}
+	selection.only = placement.holdSettings(selection.only, mf.Apps, wholeCatalog, owners)
 	if selection.only != nil || len(selection.filter) > 0 {
 		mf.Verify = selection.checks(mf.Verify, wholeCatalog)
 	}

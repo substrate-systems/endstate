@@ -10,7 +10,8 @@
   "matches": {
     "winget": ["Anki.Anki"],
     "exe": ["anki.exe"],
-    "uninstallDisplayName": ["^Anki\\b"],
+    // The installer of Anki 25.09 calls its entry "Anki Launcher"
+    "uninstallDisplayName": ["^Anki\\b", "^Anki Launcher$"],
     "pathExists": [
       "%APPDATA%\\Anki2"
     ]

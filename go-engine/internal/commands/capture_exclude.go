@@ -121,7 +121,9 @@ func (e captureExclusion) settle(out *captureManifestOutput) {
 // keepsPreferences says that a preference of m stays in the save with a when the app that
 // it was read from leaves: a restore can bring it back for a.
 func (a placedApp) keepsPreferences(m *modules.Module) bool {
-	return m != nil && (portable.Packaged(m, a.app, captureGOOSFn()) || slices.ContainsFunc(a.packages, func(id string) bool { return slices.Contains(m.SourceIdentities(), id) }))
+	return m != nil && (portable.Packaged(m, a.app, captureGOOSFn()) ||
+		captureGOOSFn() == modules.PlatformWindows && a.uses[m.ID] && m.IsApp(a.app) ||
+		slices.ContainsFunc(a.packages, func(id string) bool { return slices.Contains(m.SourceIdentities(), id) }))
 }
 
 // asDetected notes the ID that this computer gives each app, which the merge of
@@ -179,19 +181,7 @@ func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[
 			WithRemediation("Provide one or more comma-separated ids, e.g. --exclude git-git,apps.vscode.")
 	}
 
-	earlierModules := map[string]bool{}
-	for _, s := range earlier.Settings {
-		earlierModules[s.ModuleID] = true
-	}
-	for _, id := range earlier.ConfigModules {
-		earlierModules[id] = true
-	}
-	for _, c := range earlier.ConfigCaptures {
-		earlierModules[c.ModuleID] = true
-	}
-	for _, lane := range earlier.LegacyConfigLanes {
-		earlierModules[lane.ModuleID] = true
-	}
+	earlierModules := modulesWithSettings(earlier)
 	out := captureExclusion{modules: map[string]bool{}, programs: map[string]bool{}, recorded: map[string]bool{}, preferences: map[string]bool{}, catalog: catalog}
 	var unknown []string
 	for _, id := range named.moduleIDs {
@@ -201,7 +191,7 @@ func leaveOut(flags *CaptureFlags, detected, saved []capturedApp, inventory map[
 		out.modules[id] = true
 	}
 
-	users := newModuleUsers(catalog, earlier.Settings)
+	users := newModuleUsers(catalog, earlier.Settings).among(flags.owners)
 	place := func(apps []capturedApp) (placed []placedApp) {
 		for _, app := range buildModuleMatchApps(apps) {
 			placed = append(placed, users.place(app))
@@ -476,7 +466,7 @@ func nothingLeft(flags CaptureFlags) *envelope.Error {
 	return envelope.NewError(envelope.ErrCaptureFailed, "Nothing is left to save after --exclude.").WithRemediation("Leave out less, then run capture again.")
 }
 
-func matching(apps []capturedApp, match func(capturedApp) bool) (found []capturedApp) {
+func matching[App any](apps []App, match func(App) bool) (found []App) {
 	for _, app := range apps {
 		if match(app) {
 			found = append(found, app)

@@ -300,8 +300,9 @@ type ApplyResult struct {
 	// config stage ran.
 	HomeManager *ApplyHomeManager `json:"homeManager,omitempty"`
 	*ConfigResultFields
-	fileApps   []string            // the IDs of the apps in the file, in its order
-	moduleRows map[string][]string // the rows that own the settings of each module, for the look at what is left out
+	fileApps   []string                                // the IDs of the apps in the file, in its order
+	entries    map[string]*manifest.InstallFingerprint // as entriesByID gives them
+	moduleRows map[string][]string                     // the rows that own the settings of each module, for the look at what is left out
 	selection  *restoreSelection
 	restoreOn  bool        // --enable-restore
 	flags      *ApplyFlags // as the person gave them, for the commands of the text
@@ -621,7 +622,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
-	fileApps := appIDs(mf.Apps)
+	fileApps, entries := appIDs(mf.Apps), entriesByID(mf.Apps)
 	unread := unreadOf(mf, nil)
 	if flags.leftOut { // its row comes from the look at the run, which alone evaluates it
 		flags.unevaluatedHome, mf.HomeManager = mf.HomeManager, nil
@@ -741,6 +742,13 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
+	asked := len(chosen.warnings)
+	if only = placement.holdSettings(only, mf.Apps, whole, owners); only != nil {
+		chosen = *only
+		if flags.EnableRestore {
+			placementWarnings = append(placementWarnings, chosen.warnings[asked:]...)
+		}
+	}
 	if flags.DryRun {
 		configRuntime.installs = mf.Apps
 	}
@@ -750,7 +758,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		if !ok || v == nil {
 			return
 		}
-		v.Manifest.Hash, v.fileApps, v.Unread = mf.Hash, fileApps, unread
+		v.Manifest.Hash, v.fileApps, v.entries, v.Unread = mf.Hash, fileApps, entries, unread
 		v.NetworkPaths = checksOnShares
 		appendCommandWarnings(v, verifyShareWarning(checksOnShares))
 		if flags.leftOut {
@@ -1026,7 +1034,7 @@ func scopeConfigRestoreRuntimeForOnly(runtime *configRestoreRuntime, chosen only
 	}
 	for index := range runtime.inputs.generationSources {
 		source := &runtime.inputs.generationSources[index]
-		source.selected = source.selected && chosen.modules[source.source.ModuleID]
+		source.selected = source.selected && chosen.takes(source.source.ModuleID)
 		if !source.selected {
 			delete(runtime.inputs.targetMappings, source.source.CaptureID)
 		}

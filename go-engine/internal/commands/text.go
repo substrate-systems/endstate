@@ -242,7 +242,10 @@ const nativeListsLoading = "Endstate could not find out whether the package exis
 // placed is because for an app row. The words for a reason of the catalogue go before its
 // message, unless the message has a note that m does not repeat.
 func placed(message, reason string, m *modules.PlatformMapping) string {
-	if reason == modules.ReasonNoPackageIdentity && m != nil && m.Note != "" && len(m.Suggestions) == 0 {
+	if reason == modules.ReasonNoPackageIdentity && m != nil && m.Note != "" {
+		if m.Outcome == modules.OutcomeSameApp {
+			return "the setup does not show that you had this app, so it comes only when you choose it"
+		}
 		return m.Note // it says why this app gets no package
 	}
 	if m != nil && m.Native != nil && m.Native.ListsLoading && reason == "native_unknown" {

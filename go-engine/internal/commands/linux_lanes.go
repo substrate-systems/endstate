@@ -251,6 +251,18 @@ func markInstalledSuggestions(p *PlanResult, catalog map[string]*modules.Module)
 	for _, id := range slices.Sorted(maps.Keys(suggested)) {
 		apps = append(apps, suggested[id])
 	}
+	here := presentOnLinux(apps, catalog)
+	for _, a := range p.Actions {
+		if a.Mapping != nil {
+			for i := range a.Mapping.Suggestions {
+				a.Mapping.Suggestions[i].Installed = here[a.Mapping.Suggestions[i].ID]
+			}
+		}
+	}
+}
+
+// presentOnLinux gives the IDs of the apps that this Linux computer has, from any package manager.
+func presentOnLinux(apps []manifest.App, catalog map[string]*modules.Module) map[string]bool {
 	nameNativePackages(apps)
 	flatpakApps, rest := partitionFlatpakApps(apps, "linux")
 	var flatpakDrv driver.Driver
@@ -263,12 +275,25 @@ func markInstalledSuggestions(p *PlanResult, catalog map[string]*modules.Module)
 		here[found.app.ID] = true
 	}
 	maps.Copy(here, presentInNix(rest))
-	for _, a := range p.Actions {
-		if a.Mapping != nil {
-			for i := range a.Mapping.Suggestions {
-				a.Mapping.Suggestions[i].Installed = here[a.Mapping.Suggestions[i].ID]
-			}
+	return here
+}
+
+// markAppsOfSettings notes which rows for settings alone, or for a name alone, have their app on this Linux
+// computer already, so that nobody is asked for it.
+func markAppsOfSettings(mf *manifest.Manifest, catalog map[string]*modules.Module) {
+	var asked []manifest.App
+	for _, app := range mf.Apps {
+		if p := catalog[cmp.Or(app.StandsFor, app.NamedLike)].PlatformFor(modules.PlatformLinux); app.OwnPackage != "" && (!app.AnotherMaker || app.SaidYes) && p != nil && p.Install != nil {
+			asked = append(asked, manifest.App{ID: app.ID, Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformLinux: p.Install.Ref}, Equivalents: p.Equivalents})
 		}
+	}
+	if len(asked) == 0 {
+		return
+	}
+	here := presentOnLinux(asked, catalog)
+	mf.Apps = slices.Clone(mf.Apps)
+	for i, app := range mf.Apps {
+		mf.Apps[i].Installed = app.Installed || (app.StandsFor != "" || app.NamedLike != "" && (!app.AnotherMaker || app.SaidYes)) && here[app.ID]
 	}
 }
 

@@ -129,9 +129,28 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 
 const publicCache = "https://cache.nixos.org"
 
-// cachedAt reports whether a binary cache serves storePath. Nix itself stops at
-// the first path that a cache lacks, so it cannot list them all.
-func cachedAt(ctx context.Context, cache, storePath string) (bool, error) {
+// cachedAt reports whether a binary cache serves storePath. The cache can say once that it lacks a path that it has, so
+// only the same answer three times counts.
+func cachedAt(ctx context.Context, cache, storePath string) (has bool, err error) {
+	for try := range 3 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return false, ctx.Err()
+			case <-time.After(cacheAskAgain):
+			}
+		}
+		if has, err = askCache(ctx, cache, storePath); has || err != nil {
+			break
+		}
+	}
+	return has, err
+}
+
+var cacheAskAgain = 10 * time.Second
+
+// askCache asks once. Nix itself stops at the first path that a cache lacks, so it cannot list them all.
+func askCache(ctx context.Context, cache, storePath string) (bool, error) {
 	hash, _, _ := strings.Cut(path.Base(storePath), "-")
 	request, err := http.NewRequestWithContext(ctx, http.MethodHead, cache+"/"+hash+".narinfo", nil)
 	if err != nil {

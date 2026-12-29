@@ -98,6 +98,25 @@ func TestLoadRejectsDuplicatePortableIDsAndSourceAliases(t *testing.T) {
 	}
 }
 
+// The mappings are read side by side, and the first bad one by name is still the one that is reported.
+func TestLoadNamesTheFirstBadMapping(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"a.jsonc": validRipgrep,
+		"b.jsonc": strings.Repeat("// a long comment\n", 20000) + `{"id": 1}`, // slower to read than the next
+		"c.jsonc": `{`,
+		"d.jsonc": `{`,
+		"notes":   `no mapping`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "b.jsonc") {
+		t.Fatalf("Load error = %v, want one about b.jsonc", err)
+	}
+}
+
 func TestCatalogResolvesOnlyExactSourceQualifiedAlias(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "ripgrep.jsonc"), []byte(validRipgrep), 0o600); err != nil {

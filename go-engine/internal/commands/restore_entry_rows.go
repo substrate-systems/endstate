@@ -75,7 +75,7 @@ type restoreSelection struct {
 	filter   map[string]struct{} // the value of --restore-filter
 	captures map[string]bool     // config sets and lanes, by capture ID
 	entries  *restoreEntrySelection
-	only     *onlySettings               // nil without --only
+	only     *onlySettings               // nil for everything
 	home     *manifest.HomeManagerConfig // what the run keeps of the homeManager configuration
 }
 
@@ -106,7 +106,7 @@ func planSelection(mf *manifest.Manifest, value string, owners *restoreEntryOwne
 	}
 	for _, set := range mf.ConfigCaptures {
 		selection.captures[set.CaptureID] = configRestoreFilterIncludes(filter, set.ModuleID) &&
-			(only == nil || only.modules[set.ModuleID] && !only.waitsFor(set.ModuleID))
+			only.takes(set.ModuleID) && !only.waitsFor(set.ModuleID)
 	}
 	return selection
 }
@@ -118,7 +118,7 @@ func (s *restoreSelection) app(id string) bool {
 
 // setting reports a preference. Only a run with its app writes one.
 func (s *restoreSelection) setting(r portable.Result) bool {
-	return s == nil || s.app(r.AppID) && configRestoreFilterIncludes(s.filter, r.ModuleID) && (s.only == nil || s.only.modules[r.ModuleID])
+	return s == nil || s.app(r.AppID) && configRestoreFilterIncludes(s.filter, r.ModuleID) && s.only.takes(r.ModuleID)
 }
 
 func (s *restoreSelection) capture(id string) *bool {
@@ -173,8 +173,8 @@ func (s *restoreSelection) checks(entries []manifest.VerifyEntry, catalog map[st
 		if verifySharePath(entry) != "" {
 			ids = nil
 		}
-		if entry.FromModule != "" || len(ids) == 0 && own || slices.ContainsFunc(ids, func(id string) bool {
-			return configRestoreFilterIncludes(s.filter, id) && (s.only == nil || s.only.modules[id] && !s.only.waitsFor(id))
+		if entry.FromModule != "" && (s.only == nil || s.only.held[entry.FromModule].app == "") || len(ids) == 0 && own || slices.ContainsFunc(ids, func(id string) bool {
+			return configRestoreFilterIncludes(s.filter, id) && s.only.takes(id) && !s.only.waitsFor(id)
 		}) {
 			selected = append(selected, entry)
 		}

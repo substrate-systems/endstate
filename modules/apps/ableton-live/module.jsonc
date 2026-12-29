@@ -11,7 +11,7 @@
     // Ableton Live is installed via vendor installer (no winget ID)
     "winget": [],
     "exe": ["Ableton Live*.exe"],
-    "uninstallDisplayName": ["^Ableton Live"],
+    "uninstallDisplayName": ["^Ableton Live", "^Ableton Live( \\d+)? (Intro|Standard|Suite|Lite)$"],
     "pathExists": [
       "%ProgramData%\\Ableton\\Live*\\Program\\Ableton Live*.exe"
     ]

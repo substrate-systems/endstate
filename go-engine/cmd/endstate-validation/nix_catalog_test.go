@@ -67,9 +67,14 @@ func TestPrebuiltProblemsNamesWhatThePublicCacheLacks(t *testing.T) {
 }
 
 func TestCachedAtTellsAMissingCopyFromAFailedRequest(t *testing.T) {
+	asked := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/served.narinfo":
+		case "/late.narinfo":
+			if asked++; asked < 3 {
+				w.WriteHeader(http.StatusNotFound)
+			}
 		case "/missing.narinfo":
 			w.WriteHeader(http.StatusNotFound)
 		default:
@@ -77,7 +82,10 @@ func TestCachedAtTellsAMissingCopyFromAFailedRequest(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	for storePath, want := range map[string]bool{"/nix/store/served-tool-1.0": true, "/nix/store/missing-tool-1.0": false} {
+	wait := cacheAskAgain
+	cacheAskAgain = 0
+	defer func() { cacheAskAgain = wait }()
+	for storePath, want := range map[string]bool{"/nix/store/served-tool-1.0": true, "/nix/store/missing-tool-1.0": false, "/nix/store/late-tool-1.0": true} {
 		if got, err := cachedAt(context.Background(), server.URL, storePath); err != nil || got != want {
 			t.Errorf("%s: got %v, %v; want %v", storePath, got, err, want)
 		}

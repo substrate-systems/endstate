@@ -475,13 +475,20 @@ func TestRunCaptureUpdateInventoryOnlyFingerprintPreservesExistingRef(t *testing
 	})
 }
 
-func TestAppPresentRequiresExactKeyAndPublisher(t *testing.T) {
+func TestAppPresentRequiresTheKeyAndASecondField(t *testing.T) {
 	app := manifest.App{Fingerprint: &manifest.InstallFingerprint{Key: " Everything ", Publisher: "voidtools"}}
 	if appPresent(false, app, []arp.Entry{{Key: "Everything", Publisher: "Valve Corporation"}}) {
 		t.Fatal("publisher mismatch established presence")
 	}
 	if !appPresent(false, app, []arp.Entry{{Key: " everything ", Publisher: " VOIDTOOLS "}}) {
 		t.Fatal("trimmed case-insensitive exact key and publisher did not establish presence")
+	}
+	app.DisplayName, app.Fingerprint.Version = "Everything 1.4", "1.4"
+	if !appPresent(false, app, []arp.Entry{{Key: "Everything", DisplayName: "Everything 1.5", DisplayVersion: "1.5", Publisher: "New Name"}}) {
+		t.Fatal("the key and the name did not establish presence after the maker changed its name")
+	}
+	if appPresent(false, app, []arp.Entry{{Key: "Steam App 1", DisplayName: "Everything", Publisher: "New Name"}}) {
+		t.Fatal("the name alone established presence")
 	}
 }
 

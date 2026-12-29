@@ -566,3 +566,24 @@ func TestEveryShippedModuleWithConfigSetsMatchesItsPinnedSnapshot(t *testing.T) 
 		t.Error("no module with config sets has a former target")
 	}
 }
+
+// So does a publisher that the catalogue knows for the app.
+func TestAPublisherLeavesAModuleItsPinnedSnapshot(t *testing.T) {
+	root := t.TempDir()
+	module, err := os.ReadFile(filepath.Join("..", "..", "..", "modules", "apps", "poetry", "module.jsonc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		"modules/apps/poetry/module.jsonc": string(module),
+		"catalog/app-facts.json":           `{"version":1,"publishers":{"apps.poetry":["Example"]},"apps":[],"suggestions":[]}`,
+	} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o755), os.WriteFile(filepath.Join(root, path), []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	catalog, err := modules.GetCatalog(root)
+	if m := modules.FilterCatalogForPlatform(catalog, "windows")["apps.poetry"]; err != nil || m == nil || m.Config == nil || !moduleMatchesPinnedSnapshot(m) {
+		t.Errorf("with a publisher the module is not the one that a save pins: %+v %v", m, err)
+	}
+}

@@ -5,6 +5,7 @@ package bundle
 
 import (
 	"archive/zip"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // BundleMetadata is the metadata.json content written into the zip bundle.
@@ -336,18 +338,143 @@ func rewriteSourcePath(source string, moduleDirName string) string {
 	return source
 }
 
+// These bound what a zip holds in memory ahead of its writing: so many files, and so much of each one.
+const (
+	zipFilesInTurn = 64
+	zipBytesAhead  = 128 << 10
+)
+
+// zipEntry is one name of a zip. ahead has the start of a file, and rest is the open file when there is more.
+// login says that a file that is searched has an address with a login.
+type zipEntry struct {
+	path, name string
+	info       os.FileInfo
+	ahead      []byte
+	rest       *os.File
+	err        error
+	searched   bool
+	login      bool
+}
+
+// readAhead opens the file and reads what the zip may hold of it in memory.
+func (e *zipEntry) readAhead() error {
+	// Looked at again right before it is opened: the walk that found it can be ahead by many files.
+	info, err := os.Lstat(e.path)
+	if err != nil {
+		return err
+	}
+	if err := zipTakes(e.path, info); err != nil {
+		return err
+	}
+	file, err := os.Open(e.path)
+	if err != nil {
+		return err
+	}
+	e.ahead, err = io.ReadAll(io.LimitReader(file, zipBytesAhead))
+	if err == nil && len(e.ahead) == zipBytesAhead {
+		e.rest = file
+		return nil
+	}
+	if e.searched {
+		e.login = holdsLogin(e.ahead)
+	}
+	return errors.Join(err, file.Close())
+}
+
+func zipTakes(path string, info os.FileInfo) error {
+	if isLinkOrReparse(info) {
+		return fmt.Errorf("zip entry %q is a link or reparse point", path)
+	}
+	if !info.IsDir() && !info.Mode().IsRegular() {
+		return fmt.Errorf("zip entry %q is not a regular file", path)
+	}
+	return nil
+}
+
+// writeZipEntries writes the entries in their order. It opens and reads the files before that side by side,
+// since nearly all the time of a small file goes there.
+func writeZipEntries(w *zip.Writer, entries []zipEntry) error {
+	defer func() {
+		for _, entry := range entries {
+			if entry.rest != nil {
+				_ = entry.rest.Close()
+			}
+		}
+	}()
+	safepath.SideBySide(safepath.FilesAtOnce, len(entries), func(i int) bool {
+		if entry := &entries[i]; !entry.info.IsDir() {
+			entry.err = entry.readAhead()
+		}
+		return entries[i].err == nil
+	})
+	for i := range entries {
+		entry := &entries[i]
+		if entry.info.IsDir() {
+			// Add trailing slash for directories in zip.
+			if _, err := w.Create(entry.name + "/"); err != nil {
+				return err
+			}
+			continue
+		}
+		// Create file entry in zip.
+		header, err := zip.FileInfoHeader(entry.info)
+		if err != nil {
+			return err
+		}
+		header.Name = entry.name
+		header.Method = zip.Deflate
+
+		writer, err := w.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+		if entry.err != nil {
+			return entry.err
+		}
+		if _, err := writer.Write(entry.ahead); err != nil {
+			return err
+		}
+		text := bytes.NewBuffer(entry.ahead)
+		if entry.ahead = nil; entry.rest == nil {
+			continue
+		}
+		rest := io.Reader(entry.rest)
+		if entry.searched {
+			rest = io.TeeReader(rest, text)
+		}
+		_, copyErr := io.Copy(writer, rest)
+		closeErr := entry.rest.Close()
+		if entry.rest = nil; copyErr != nil || closeErr != nil {
+			return errors.Join(copyErr, closeErr)
+		}
+		if entry.searched {
+			entry.login = holdsLogin(text.Bytes())
+		}
+	}
+	return nil
+}
+
 // createZipFromDirFile writes a zip to an already-created file and owns the
 // file from entry through Sync and Close. Every finalization error participates
 // in the returned error so callers never publish a partially finalized zip.
-func createZipFromDirFile(srcDir string, zipFile *os.File) error {
+// search can be nil. It gets the files that have an address with a login.
+func createZipFromDirFile(srcDir string, zipFile *os.File, search *loginSearch) error {
 	w := zip.NewWriter(zipFile)
 
+	var found []zipEntry
+	writeFound := func() error {
+		entries := found
+		found = nil
+		err := writeZipEntries(w, entries)
+		search.add(entries)
+		return err
+	}
 	walkErr := filepath.Walk(srcDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
-		if isLinkOrReparse(info) {
-			return fmt.Errorf("zip entry %q is a link or reparse point", path)
+		if err := zipTakes(path, info); err != nil {
+			return err
 		}
 
 		// Skip the root directory itself.
@@ -364,38 +491,16 @@ func createZipFromDirFile(srcDir string, zipFile *os.File) error {
 		}
 
 		// Use forward slashes in zip entries.
-		zipEntryName := filepath.ToSlash(relPath)
-
-		if info.IsDir() {
-			// Add trailing slash for directories in zip.
-			_, err := w.Create(zipEntryName + "/")
-			return err
+		name := filepath.ToSlash(relPath)
+		found = append(found, zipEntry{path: path, name: name, info: info, searched: search.takes(name, info)})
+		if len(found) < zipFilesInTurn {
+			return nil
 		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("zip entry %q is not a regular file", path)
-		}
-
-		// Create file entry in zip.
-		header, err := zip.FileInfoHeader(info)
-		if err != nil {
-			return err
-		}
-		header.Name = zipEntryName
-		header.Method = zip.Deflate
-
-		writer, err := w.CreateHeader(header)
-		if err != nil {
-			return err
-		}
-
-		file, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		_, copyErr := io.Copy(writer, file)
-		closeErr := file.Close()
-		return errors.Join(copyErr, closeErr)
+		return writeFound()
 	})
+	if failed := writeFound(); failed != nil {
+		walkErr = failed // the walk found these files before it ended
+	}
 	writerCloseErr := w.Close()
 	syncErr := checkpoint.Flush(zipFile.Sync)
 	fileCloseErr := zipFile.Close()

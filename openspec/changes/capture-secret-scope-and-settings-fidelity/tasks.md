@@ -10,7 +10,7 @@
 ## 2. Windows settings fidelity
 
 - [x] 2.1 Load every catalog tier and synthesize no app entry for a module outside the `apps` tier.
-- [x] 2.2 Bind `registry-set` restore and `registry-value-equals` verify entries to the captured type and data; drop entries for absent or unwritable values with a module warning.
+- [x] 2.2 Bind `registry-set` restore and `registry-value-equals` verify entries to the captured type and data; drop entries for absent or unwritable values, with a module warning for the unwritable ones.
 - [x] 2.3 Scope a `fromModule` verify entry to values the same run restored; skip it with reason `not_restored` otherwise.
 
 ## 3. Capture selection grammar

@@ -24,7 +24,7 @@ import (
 // untrackedDepsWarning is surfaced by best-effort package-driver rollback paths:
 // package-manager-pulled transitive dependencies and co-installs are not recorded
 // in a Provisioning Generation, so a best-effort rollback may leave them behind.
-const untrackedDepsWarning = "Package-manager-pulled transitive dependencies and co-installs are not tracked and may remain installed."
+const untrackedDepsWarning = "What a package manager added along with an app can stay installed. Endstate keeps no list of it."
 
 // rollbackDriverFn is the named-driver construction seam used only after a
 // rollback target has been resolved. Keeping it lazy means dry-run can preview

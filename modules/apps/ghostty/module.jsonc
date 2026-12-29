@@ -21,6 +21,24 @@
     { "type": "file-exists", "path": "~/.config/ghostty/config" }
   ],
 
+  "platforms": {
+    "windows": {
+      "class": "unsupported",
+      "note": "Winget and Chocolatey have no Ghostty."
+    },
+    "linux": {
+      "class": "exact",
+      "note": "Not every distribution has Ghostty in its own package sources. Where it is missing, the website ghostty.org says how to get it.",
+      "install": { "ref": "ghostty", "driver": "packagekit" },
+      "equivalents": { "apt": ["ghostty"], "pacman": ["ghostty"], "zypper": ["ghostty"] },
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/ghostty/config", "target": "~/.config/ghostty/config", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/ghostty/config.ghostty", "target": "~/.config/ghostty/config.ghostty", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/ghostty/themes", "target": "~/.config/ghostty/themes", "backup": true, "optional": true }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Primary single-file config: fonts, theme, keybinds, window settings (pre-1.2.3 name)

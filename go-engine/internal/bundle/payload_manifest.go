@@ -86,7 +86,7 @@ func BuildPayloadManifest(payloadRoot string) ([]manifest.PayloadManifestEntry, 
 		return nil, integrityError(IntegrityNotRegular, payloadRoot, "payload root is not a directory")
 	}
 
-	entries := make([]manifest.PayloadManifestEntry, 0)
+	entries, files := make([]manifest.PayloadManifestEntry, 0), []string(nil)
 	err = filepath.WalkDir(payloadRoot, func(hostPath string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return integrityError(IntegrityNotRegular, hostPath, "walk payload: %v", walkErr)
@@ -115,15 +115,18 @@ func BuildPayloadManifest(payloadRoot string) ([]manifest.PayloadManifestEntry, 
 		if err != nil {
 			return integrityError(IntegrityUnsafePath, filepath.ToSlash(relative), "%v", err)
 		}
-		size, hash, err := hashRegularFile(hostPath)
-		if err != nil {
-			return err
-		}
-		entries = append(entries, manifest.PayloadManifestEntry{RelativePath: portable, Size: size, SHA256: hash})
+		entries, files = append(entries, manifest.PayloadManifestEntry{RelativePath: portable}), append(files, hostPath)
 		return nil
 	})
-	if err != nil {
-		return nil, err
+	failures := make([]error, len(files), len(files)+1)
+	safepath.SideBySide(safepath.FilesAtOnce, len(files), func(i int) bool {
+		entries[i].Size, entries[i].SHA256, failures[i] = hashRegularFile(files[i])
+		return failures[i] == nil
+	})
+	for _, err := range append(failures, err) { // the walk found the files before it ended
+		if err != nil {
+			return nil, err
+		}
 	}
 	paths := make([]string, 0, len(entries))
 	for _, entry := range entries {

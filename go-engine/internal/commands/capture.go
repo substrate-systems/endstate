@@ -81,6 +81,7 @@ type CaptureFlags struct {
 	linuxUnreadSettings []string
 
 	exclusion        captureExclusion // what Exclude means for this run
+	owners           *settingsOwners  // who has the settings of a module, on Windows
 	linuxInventory   map[string][]string
 	linuxSections    map[string]map[string]string
 	linuxEquivalents map[string]map[string][]string
@@ -113,6 +114,8 @@ type CaptureFlags struct {
 	savedFromStore bool
 	// first is what was read while the package managers worked.
 	first *firstLook
+	// later reads the looks of the apps while the capture goes on.
+	later *laterLooks
 	// linuxFlatpakListing is how discovery's listing of Flatpak apps ended.
 	linuxFlatpakListing discovery.SourceState
 	// linuxSettingsApps/linuxSettingsModules allow a Linux --only selection to
@@ -152,6 +155,7 @@ func validateShareFlags(flags CaptureFlags) *envelope.Error {
 type captureSelection struct {
 	appIDs    []string
 	moduleIDs []string
+	byName    map[string]bool // see settingsOwners. It chooses nothing by itself.
 }
 
 // active reports whether a selection was supplied.
@@ -435,7 +439,9 @@ var loadModuleCatalogFn = func(repoRoot string) (map[string]*modules.Module, err
 
 // matchModulesForAppsFn is the narrow matching boundary used after capture.
 // Tests replace it to inspect the runtime evidence supplied to module matching.
-var matchModulesForAppsFn = modules.MatchModulesForApps
+var matchModulesForAppsFn = func(catalog map[string]*modules.Module, apps []manifest.App) []*modules.Module {
+	return modules.MatchModulesForApps(catalog, apps)
+}
 
 // capturedApp is an internal representation of a captured application entry
 // before it is written to the output manifest.
@@ -463,6 +469,7 @@ type capturedApp struct {
 	SeenVersion      string                       `json:"seenVersion,omitempty"` // see saw
 	SeenSource       string                       `json:"seenSource,omitempty"`
 	detectedID       string                       // see asDetected
+	ofSave           bool                         // the save that an update reads has it
 	entries          []arp.Entry                  // its entries in the uninstall list
 	byName           bool                         // entries only have the name of the package, and no record names them
 	namesakes        []arp.Entry                  // programs of the save that only have the name of the package, see besideSave
@@ -894,6 +901,23 @@ func (out captureManifestOutput) MarshalJSON() ([]byte, error) {
 	return jsontext.Marshal(text)
 }
 
+// loadCatalogBeside loads the module catalog while the package managers work, and the whole capture uses this
+// one. The caller calls done at the end. A validation does one thing after the other, and a list for others
+// holds no settings.
+func loadCatalogBeside(flags CaptureFlags) (done func()) {
+	root := resolveRepoRootFn()
+	if currentValidationMode != nil || flags.Sanitize || root == "" {
+		return func() {}
+	}
+	forget, load := modules.KeepCatalog(root), loadCaptureModuleCatalogFn
+	var loading sync.WaitGroup
+	loading.Go(func() { _, _, _ = load(root) }) // who needs it gets the error too
+	return func() {
+		loading.Wait()
+		forget()
+	}
+}
+
 // RunCapture executes the capture command with the provided flags.
 //
 // The algorithm:
@@ -948,6 +972,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		return nil, busy
 	}
 	defer release()
+	defer loadCatalogBeside(flags)()
 
 	// --- 2 and 3. Read what is installed ---
 	if flags.updates() {
@@ -1008,6 +1033,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// After the merge, so --exclude also takes out what only the earlier capture
 	// has. The warnings and the item events below then skip an excluded app.
 	merged := captured
+	beside := update.beside()
+	everything := slices.Concat(merged, beside)
+	flags.owners = newSettingsOwners(flags, selection, merged, beside, onComputer, copies, earlier)
 	captured, excludeErr := leaveOut(&flags, onComputer, merged, nil, earlier, update)
 	if excludeErr != nil {
 		return nil, excludeErr
@@ -1017,9 +1045,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 			update.warn("matched_by_likeness", app, app.likeness)
 		}
 	}
-	everything := slices.Concat(merged, update.beside())
 	reported := reported(selectedApps, captured)
-	show, looks := captureLooks(flags, captured)
+	looks := startLooks(flags, captured)
+	defer looks.end()
 	skipped += len(selectedApps) - len(reported)
 
 	warnings = append(warnings, possibleDuplicateWarnings(reported)...)
@@ -1114,6 +1142,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	warnings = append(warnings, update.joined(captured, outManifest.LeftOut)...)
 
 	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
+	warnings = append(warnings, flags.owners.warnNotRead(flags, warnings)...)
 	homeFiles, logins := homeWithoutLogins(onlyHomeFiles(earlier.HomeManager)) // a save of Windows has no Home Manager
 	warnings = slices.Concat(warnings, logins, droppedHomeFiles(homeFiles, nil, nil))
 	flags.exclusion.settle(&outManifest)
@@ -1206,15 +1235,12 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 
 	// --- 9. Build appsIncluded with package-manager provenance ---
 	appsIncluded := buildAppsIncluded(captured, nil)
-	for i := range appsIncluded {
-		appsIncluded[i].AppLook = show(appsIncluded[i].ManifestID)
-	}
 
 	// --- 10. Plan config capture and publish one canonical artifact ---
 	finalization, finalizeErr := finalizeCaptureConfig(captureConfigFinalizeRequest{
 		Flags: flags, ManifestPath: absPath,
 		Apps:              read,
-		Looks:             looks,
+		Looks:             looks.all,
 		Keep:              keep,
 		Platform:          captureGOOSFn(),
 		Selection:         selection,
@@ -1236,6 +1262,11 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 			envelope.ErrCaptureFailed,
 			fmt.Sprintf("Failed to create capture bundle: %v", finalizeErr),
 		)
+	}
+
+	looks.all()
+	for i := range appsIncluded {
+		appsIncluded[i].AppLook = looks.show(appsIncluded[i].ManifestID)
 	}
 
 	if finalization.CatalogUnavailable {
@@ -1342,6 +1373,7 @@ func buildModuleMatchApps(apps []capturedApp) []manifest.App {
 			Backend:          app.Backend,
 			DisplayName:      app.Name,
 			Fingerprint:      app.Fingerprint,
+			InSave:           app.ofSave,
 		})
 	}
 	return result

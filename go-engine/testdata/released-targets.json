@@ -1835,7 +1835,7 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Ryujinx\\profiles"}
     ],
     "apps.scoop": [
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\scoop\\config.json"}
+      {"on":["windows"],"type":"merge-json","target":"%USERPROFILE%\\.config\\scoop\\config.json"}
     ],
     "apps.screentogif": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\ScreenToGif\\Settings.xaml"}

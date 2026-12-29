@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -375,5 +377,89 @@ func TestDiscoverWithAdaptersPreservesFailedSourceHealth(t *testing.T) {
 	result, err := DiscoverWithAdapters(context.Background(), Request{SelectedSources: []string{"failed"}}, fakeAdapter{id: "failed", err: errors.New("unreadable")})
 	if err == nil || len(result.Sources) != 1 || result.Sources[0].State != SourceFailed || len(result.Warnings) != 1 {
 		t.Fatalf("discovery entry point erased source health: result=%+v err=%v", result, err)
+	}
+}
+
+// callAdapter asks a function, as a source asks its program.
+type callAdapter struct {
+	id  string
+	ask func(context.Context) AdapterInventory
+}
+
+func (adapter callAdapter) ID() string { return adapter.id }
+func (adapter callAdapter) Inventory(ctx context.Context) (AdapterInventory, error) {
+	return adapter.ask(ctx), ctx.Err()
+}
+
+// Sources that need each other's lock wait for each other. All others answer at the same time, and the result
+// has them in its own order.
+func TestTheSourcesAnswerAtTheSameTime(t *testing.T) {
+	var together sync.WaitGroup // each source waits until all others were asked too
+	var adapters []Adapter
+	for _, id := range []string{"c-source", "a-source", "b-source"} {
+		together.Add(1)
+		adapters = append(adapters, callAdapter{id, func(ctx context.Context) AdapterInventory {
+			together.Done()
+			all := make(chan struct{})
+			go func() { together.Wait(); close(all) }()
+			select {
+			case <-all:
+			case <-ctx.Done():
+			}
+			return AdapterInventory{Items: []InventoryItem{{Source: "debian", Kind: EvidencePackage, Ref: "ripgrep", Version: id, Explicit: true}}}
+		}})
+	}
+	locks := map[string]*sync.Mutex{"nix": {}, "rpm": {}}
+	for id, program := range map[string]string{"endstate-profile": "nix", "nix-user-profile": "nix", "rpm-explicit": "rpm", "zypper-explicit": "rpm"} {
+		adapters = append(adapters, callAdapter{id, func(context.Context) AdapterInventory {
+			if !locks[program].TryLock() {
+				t.Errorf("two questions to %s at the same time", program)
+				return AdapterInventory{}
+			}
+			defer locks[program].Unlock()
+			time.Sleep(20 * time.Millisecond)
+			return AdapterInventory{}
+		}})
+	}
+	result, err := Orchestrator{Catalog: testPackageCatalog(t), NixpkgsInput: "github:NixOS/nixpkgs/release", Adapters: adapters}.
+		Discover(context.Background(), Request{SourceTimeout: 20 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources, versions []string
+	for _, source := range result.Sources {
+		sources = append(sources, source.ID+" "+string(source.State))
+	}
+	for _, evidence := range result.Resolved[0].Evidence {
+		versions = append(versions, evidence.Version)
+	}
+	if got, want := strings.Join(sources, ", "), "a-source succeeded, b-source succeeded, c-source succeeded, endstate-profile succeeded, nix-user-profile succeeded, rpm-explicit succeeded, zypper-explicit succeeded"; got != want {
+		t.Errorf("sources = %s\nwant      %s", got, want)
+	}
+	if got := strings.Join(versions, ", "); got != "a-source, b-source, c-source" {
+		t.Errorf("evidence = %s", got)
+	}
+}
+
+// When a run ends, no source goes on, and one that waited for its turn is not asked any more.
+func TestTheEndOfARunEndsEachSource(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var asked, running atomic.Int32
+	ask := func(ctx context.Context) AdapterInventory {
+		running.Add(1)
+		defer running.Add(-1)
+		if asked.Add(1) == 2 {
+			cancel()
+		}
+		<-ctx.Done()
+		time.Sleep(20 * time.Millisecond)
+		return AdapterInventory{}
+	}
+	_, err := Orchestrator{Catalog: testPackageCatalog(t), NixpkgsInput: "github:NixOS/nixpkgs/release", Adapters: []Adapter{
+		callAdapter{"a-source", ask}, callAdapter{"endstate-profile", ask}, callAdapter{"nix-user-profile", ask},
+	}}.Discover(ctx, Request{SourceTimeout: 20 * time.Second})
+	if !errors.Is(err, context.Canceled) || running.Load() != 0 || asked.Load() != 2 {
+		t.Errorf("error %v, %d sources still run, %d were asked", err, running.Load(), asked.Load())
 	}
 }

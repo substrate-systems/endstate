@@ -59,7 +59,7 @@ Capture success response includes:
 The zip MUST contain all captured source payload and provenance needed on another machine, with no external payload references. Generation-aware target rules come from the restoring engine's pinned trusted catalog; the bundle never embeds executable target authority.
 
 ### INV-BUNDLE-2: Sensitive files never bundled
-Files listed in `module.secrets.files` MUST NOT appear in the zip. Enforced at capture time.
+Files listed in `module.secrets.files` MUST NOT appear in the zip. Enforced at capture time. A module can state in `secrets.withoutLogin` which settings of such a file come in a new file that the capture writes; see the capability `capture-files-without-login`.
 
 A folder named `.git`, `.hg` or `.svn` inside a captured folder MUST NOT appear in the zip, because the address of a remote in it can hold a token. No module needs to name it.
 

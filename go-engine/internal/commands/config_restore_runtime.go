@@ -256,6 +256,7 @@ func cloneConfigModule(value *modules.Module) *modules.Module {
 		secrets.RegistryKeys = cloneConfigSlice(value.Secrets.RegistryKeys)
 		secrets.RegistryValues = cloneConfigSlice(value.Secrets.RegistryValues)
 		secrets.UnnamedFilesIn = cloneConfigSlice(value.Secrets.UnnamedFilesIn)
+		secrets.WithoutLogin = modules.CloneFilesWithoutLogin(value.Secrets.WithoutLogin)
 		cloned.Secrets = &secrets
 	}
 	cloned.Config = cloneConfigModuleConfigDef(value.Config)

@@ -5,13 +5,18 @@ package modules
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ---------------------------------------------------------------------------
@@ -177,6 +182,56 @@ func TestLoadCatalog_DuplicateIDs(t *testing.T) {
 // ---------------------------------------------------------------------------
 // MatchModulesForApps
 // ---------------------------------------------------------------------------
+
+// The module files are read side by side. The catalog, and what it says about bad modules, is the same as
+// when one follows the other.
+func TestLoadCatalog_SameWithManyReadAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 60 {
+		content := fmt.Sprintf(`{"id": "apps.m%02d", "displayName": "M", "matches": {"winget": ["X.Y%d"]}}`, i, i)
+		switch i % 10 {
+		case 3:
+			content = strings.Repeat("// a long comment\n", 5000) + `{"id": `
+		case 4:
+			content = `{"id": "apps.nameless", "matches": {"winget": ["X.Y"]}}`
+		case 5:
+			content = strings.Replace(content, fmt.Sprintf("apps.m%02d", i), "apps.m00", 1) // a second one with this id
+		}
+		folder := filepath.Join(dir, fmt.Sprintf("m%02d", i))
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if i%10 == 6 {
+			continue // no module
+		}
+		if err := os.WriteFile(filepath.Join(folder, "module.jsonc"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func(n int) { safepath.FilesAtOnce = n }(safepath.FilesAtOnce)
+	load := func(atOnce int) (map[string]*Module, []CatalogDiagnostic) {
+		safepath.FilesAtOnce = atOnce
+		catalog, diagnostics, err := LoadTierCatalogWithDiagnostics(dir, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return catalog, diagnostics
+	}
+	want, wantSaid := load(1)
+	if len(want) != 36 || len(wantSaid) < 12 {
+		t.Fatalf("the catalog proves too little: %d modules, %d diagnostics", len(want), len(wantSaid))
+	}
+	if !slices.IsSortedFunc(wantSaid, func(a, b CatalogDiagnostic) int { return strings.Compare(a.FilePath, b.FilePath) }) {
+		t.Errorf("the diagnostics are not in the order of the folders: %+v", wantSaid)
+	}
+	got, said := load(8)
+	if !reflect.DeepEqual(got, want) {
+		t.Error("the catalogs differ")
+	}
+	if !reflect.DeepEqual(said, wantSaid) {
+		t.Errorf("diagnostics = %+v\nwant          %+v", said, wantSaid)
+	}
+}
 
 func TestMatchModulesForApps_WingetMatch(t *testing.T) {
 	catalog := map[string]*Module{
@@ -1048,5 +1103,45 @@ func TestCatalog_AWarningIsOneLine(t *testing.T) {
 	text, _ := os.ReadFile(log.Name())
 	if said := string(text); first != nil || second != nil || strings.Count(said, "x "+own) < 2 || strings.Contains(said, "\n"+own) {
 		t.Errorf("%v, %v, the terminal shows\n%s", first, second, said)
+	}
+}
+
+// Everything in one run works with one reading of the catalog. What one part takes out of its copy stays in the
+// others, and the next run sees what changed on the disk.
+func TestARunReadsTheCatalogOnce(t *testing.T) {
+	root := t.TempDir()
+	put := func(name string) {
+		dir := filepath.Join(root, "modules", "apps", name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		content := fmt.Sprintf(`{"id":"apps.%s","displayName":"One","sensitivity":"low","matches":{"winget":["X.%s"]}}`, name, name)
+		if err := os.WriteFile(filepath.Join(dir, "module.jsonc"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func() string {
+		catalog, _, err := GetCatalogWithDiagnostics(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(slices.Sorted(maps.Keys(catalog)), " ")
+	}
+	put("one")
+	first, second := KeepCatalog(root), KeepCatalog(root)
+	catalog, _, _ := GetCatalogWithDiagnostics(root)
+	delete(catalog, "apps.one")
+	put("two")
+	if got := names(); got != "apps.one" {
+		t.Errorf("a run reads %q, and the disk had apps.one when it began", got)
+	}
+	first()
+	first() // a second call of one run may not end the other run
+	if got := names(); got != "apps.one" {
+		t.Errorf("the run that goes on reads %q", got)
+	}
+	second()
+	if got := names(); got != "apps.one apps.two" {
+		t.Errorf("the next run reads %q", got)
 	}
 }

@@ -4,12 +4,14 @@
 package restore
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -49,7 +51,7 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 
 	// Up-to-date detection via hash comparison.
 	upToDate, err := isUpToDateWithBoundary(source, target, boundary)
-	if err == nil && upToDate {
+	if err == nil && (upToDate || savesAsTheSame(entry, source, target, boundary)) {
 		result.Status = "skipped_up_to_date"
 		return result, nil
 	}
@@ -100,6 +102,24 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 
 	result.Status = "restored"
 	return result, nil
+}
+
+// savesAsTheSame reports whether a save of target would hold what source is. Then target differs only in
+// what the rule of its module leaves out of a save, such as a login, and that would be lost.
+func savesAsTheSame(entry RestoreAction, source, target string, boundary legacyValidationBoundary) bool {
+	if entry.AsSaved == nil {
+		return false
+	}
+	own, err := boundary.readSettings("target-up-to-date-read", target, configdoc.SavedLines)
+	if err != nil {
+		return false
+	}
+	saved, err := boundary.readSettings("source-up-to-date-read", source, configdoc.SavedLines)
+	if err != nil {
+		return false
+	}
+	own, err = entry.AsSaved(own)
+	return err == nil && bytes.Equal(own, saved)
 }
 
 // restoreCopyDir copies a directory tree from source to target, supporting

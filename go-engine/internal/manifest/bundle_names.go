@@ -46,7 +46,7 @@ func hasNamelessPart(slashed string) bool {
 }
 
 func bundleEntryPath(goos, name string) string {
-	slashed := path.Join(".", strings.ReplaceAll(name, `\`, "/"))
+	slashed := cleanUnder(strings.ReplaceAll(name, `\`, "/"))
 	if goos == "windows" {
 		slashed = safepath.TrimNames(slashed, "/")
 	}
@@ -58,7 +58,15 @@ func bundleEntryPath(goos, name string) string {
 	if goos == "windows" {
 		return slashed
 	}
-	return path.Join(".", name) // elsewhere a backslash can be a part of a file name
+	return cleanUnder(name) // elsewhere a backslash can be a part of a file name
+}
+
+// cleanUnder is path.Join(".", name). It gives a clean name back without a copy: a save can have a million of them.
+func cleanUnder(name string) string {
+	if strings.HasPrefix(name, "/") {
+		return path.Join(".", name)
+	}
+	return path.Clean(name)
 }
 
 // bundleFolders returns a check whether a path relative to the bundle is a folder in it,

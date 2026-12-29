@@ -9,7 +9,7 @@ The `notes` field of each `module.jsonc` names the exact files and gives the rea
 
 When an app or a Home Manager configuration was installed from an address in which Endstate recognises a login, a save leaves the app or the configuration out and says so. Install it again yourself.
 Endstate looks before the host, in the query and in the fragment of the address. In a web address (`https://name@host`), a name that stands alone before the host counts as a login too, unless it is `git` or the path has it again. Endstate does not recognise a token in the path.
-This holds only for what is installed. Endstate does not look for a login in the addresses that the settings of an app hold.
+This holds only for what is installed. In the settings of an app, Endstate takes the login out of an address only for FreeFileSync and Scoop, and in a save for others from [some more addresses](#before-you-share-a-save). For the other settings that a save holds, it tells you when it finds such an address: see [What can still hold a login](#what-can-still-hold-a-login).
 A link in a settings folder counts as the file that it leads to: a save takes that file, unless it leaves it out under its own name too.
 A save does not follow a link to a folder. It keeps the other settings of the app and names the link, so copy that folder yourself.
 Some apps keep a connection to a running program beside their settings. That is no file, so a save leaves it out, names it and keeps the rest.
@@ -55,7 +55,7 @@ Endstate has no package for Cobian Reflector, FastRawViewer, GPU Tweak III, Marm
 
 The other apps:
 
-> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, FreeFileSync, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Scoop, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
+> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
 
 For digiKam, Heroic Games Launcher, Joplin, Kdenlive, KeePassXC, OBS Studio, Strawberry, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
 It never holds the bookmarks, the passwords or the extensions of a browser.
@@ -286,6 +286,7 @@ Playlists, snippets, bookmarks and connections that you saved yourself are no su
 | DBeaver | The list of connections. The SQL scripts are saved |
 | Equalizer APO | The chosen sound device and the VST plug-ins. Tick the device in the Device Selector and restart |
 | Fences | The look and the options. The fences, their icons and the snapshots are saved |
+| FreeFileSync | The passwords of servers, the notes, the command after a sync and the commands that you typed or named yourself. The folder pairs of the last session, the options and the last folders are saved, also the address of a server and the user name for it. The names of folders and the filters are saved as you typed them. FreeFileSync 12 or later asks for the password. The questions and warnings that you switched off are on again. The job files (`.ffs_gui`, `.ffs_batch`) stay behind. **Before the first sync on the new computer, check both folders of each pair.** A drive letter can be another disk there. A sync that mirrors deletes each file that the other folder does not have, so a source folder that is still empty or has other files is a danger too. The setup reminds you of this. When the new computer has other pairs or options already, the saved ones replace them, and the passwords in them go too. Endstate makes a backup of the earlier files first. A file of the new computer that differs only in what this row names as left out stays as it is, with its passwords. Nothing syncs by itself after the setup |
 | Ghidra | Everything except your scripts. Export the tools and the themes yourself, because a tool keeps the last arguments of the debugger |
 | Gpg4win | `dirmngr.conf` |
 | JetBrains Rider | What stays behind of the other JetBrains IDEs, and `GlobalSettingsStorage.DotSettings` with the C# code style. Export that in Rider |
@@ -299,6 +300,7 @@ Playlists, snippets, bookmarks and connections that you saved yourself are no su
 | Rainmeter | The skins. The layouts are saved |
 | RealVNC Viewer | The options that the module does not name |
 | RetroArch | The override files of a core or a game |
+| Scoop | The proxy, the tokens, the aliases, the folders of Scoop, the extra options of aria2, the date until which Scoop does not update itself, and the two options that only `scoop config` can set. The address of Scoop itself, its shim, the processor type and the style of `scoop cat` stay behind when they are not ones that Endstate knows. The other options are saved. Install the buckets and the apps again |
 | Shotcut | The key of an online service, and the presets for a network stream (`presets\NetworkProducerWidget`), because such a preset holds an address and can hold its password |
 | SQL Server Management Studio | The registered servers |
 | StaxRip | Files other than the options, the encoder profiles and the project templates |
@@ -309,6 +311,26 @@ Playlists, snippets, bookmarks and connections that you saved yourself are no su
 ## What can still hold a login
 
 Endstate saves some files as they are, because they are the settings themselves. A login that you typed into one of them is saved with it.
+
+When Endstate finds an address with a login in these files, it says so after the save. It names the app, the number of files and the place that Endstate knows for the first one, and it leaves nothing out. It does not repeat the login, or the name of a file or folder that you or a program chose, because that can be the name of a server. A file that belongs to no app gets the same sentence without an app. Keep such a save private, or take the login out of the file and save again. A save that you make for others (`--share`) loses some logins, not all: see [Before you share a save](#before-you-share-a-save).
+
+It finds most of these addresses, not all. It finds a name and a password before the host (`https://name:password@host`), and a password, a token, an access key or a signature behind `?`, `#` or `;` in an address. It looks only in text files of up to 1 MiB, and stops after 64 MiB of files of this size. No message does not mean that there is no login. Endstate does not find these:
+
+- A key or a password that stands alone and not in an address.
+- A login in a header, such as `Authorization: Basic`.
+- An address without `https://` or the like at its start.
+- A password before the host with a space or `://` in it, or with the quote that stands around the address. In an XML file also one with a `<`, `>` or `"` that is written as it is.
+- An address that is written in codes as a whole, such as `http%3A%2F%2F`.
+- A login in the path of an address, as some video streams and webhooks have it: `http://tv.example/live/name/password/1.ts`.
+- A name that can also mean something else, such as `?key=`, `?code=` or `?auth=`.
+- A value that looks like a placeholder as a whole, such as `password`, `secret`, `changeme`, `***`, `<password>`, `$name` or `%NAME%`, also when it is your real password.
+- A password behind `?`, `#` or `;` with fewer than four characters. A token or key there with fewer than eight, or without a letter and a digit.
+- A user name or a token alone before the host, unless it is a token of a well-known service.
+- An address at a host that is kept for examples, such as `example.com`.
+- A password that begins like a port and a path, as in `http://name:80/a@host`.
+- A login in a larger file, in a file that is not text, or in a value that the setup itself holds, such as one of the registry.
+
+These files and options can hold a login:
 
 - A settings file in which you typed a key or a password yourself, for example of Windows Terminal, WezTerm or Notepad++.
 - The `settings.json` of VS Code, VSCodium, Antigravity IDE, Cursor, Windsurf, Arduino IDE and Azure Data Studio: the login of a proxy, the environment of the terminal and the keys of extensions.
@@ -328,6 +350,7 @@ Endstate saves some files as they are, because they are the settings themselves.
 - The macros, the scripts, the AutoText and the templates of LibreOffice: a login, a command or a text that you typed.
 - The texts of Espanso: a password, an address or a command that you let it type for you.
 - The saved queries and pipelines of MongoDB Compass: what you searched for, such as the data of a person, and the name of the server. Compass keeps the login of the server in another file, which Endstate does not save.
+- The aliases and triggers of WeeChat, and the commands and menus of HexChat: a command that you typed.
 - The aliases of GitHub CLI, the language servers of Helix, and the options of Starship and Sublime Text: a command or a setting that you typed.
 - The options of Alacritty, fastfetch, lazydocker, lazygit, RStudio, Typora, Yazi and Zellij: a command or an address that you typed.
 - The scripts of darktable, Emacs, Ghidra (`.java` and `.py`), Mixxx, OpenSCAD and Yazi, and the script templates of Godot.
@@ -335,13 +358,29 @@ Endstate saves some files as they are, because they are the settings themselves.
 - The bindings in mpv and mpv.net, their scripts and saved script options.
 - The style sheets of CopyQ, darktable, Dolphin, Gajim, Typora and Zettlr, and the filters of Wireshark: a text or an address that you typed.
 - Playlists, for example of AIMP and foobar2000: the address of a stream can hold a login.
-- An address of a server in the options: the proxy of Cemu and Parsec, the print server of OpenSCAD and the online service of Shotcut. Endstate does not look for a login in it.
+- An address of a server in the options: the proxy of Cemu and Parsec, the print server of OpenSCAD and the online service of Shotcut.
 
 A save can also name you or your files. Rhinoceros saves the e-mail address that you gave it. No source lists the options of Honeyview, so they can name the last files.
 Some apps keep the last files or folders in their settings file, and that file is saved whole: Aseprite, Cemu, KiCad, LMMS, MarkText, mGBA, MKVToolNix, Okular, RawTherapee and StaxRip, and possibly others.
 Obsidian saves the list of your vaults, with the path of each folder. A profile of AntiDupl.NET has the full path of each folder that it searches or skips.
 
-Do not share a save that holds one of these. `--share` does not remove passwords, tokens or keys.
+### Before you share a save
+
+Do not share a save that holds one of the files or options above. `--share` makes a save for others and cuts some logins out of it, not all.
+
+It cuts an address behind its `name://` when an `@` stands there, or a value behind `?`, `&`, `#` or `;` whose name says password, token, key or signature. So `http://name:password@host/list` becomes `http://redacted`.
+
+These logins stay in the save, and no message names them:
+
+- A login in the path of an address. The address of a webhook is one: `https://hooks.example/services/T0/B0/…`. Everyone who has it can use it. The addresses of many video streams have the name and the password there: `http://tv.example/live/name/password/1.ts`.
+- A login behind another name in an address, such as `?code=`, `?sid=` or `?p=`.
+- A login in an address without `name://`, and a password, a token or a key that stands alone.
+
+Look for them yourself before you give the save to anyone. To look into a save, make a copy of it and change its ending to `.zip`.
+
+`--share` cannot read a file in an old encoding (not UTF-8 or UTF-16), and no file that is not text. Such a file stays as it is. The list `unscanned` in the `metadata.json` of the save names it. Endstate says so when it finds a login in one of them, and it does not find all.
+
+The cut can take more than the login: the rest of the line, or the rest of the text that holds the address. A snippet that an app stores as one text ends at its first such address. Harmless addresses with an `@` go as well. So a script or a command can stop working for the person who gets the save. Endstate names each app that lost something this way, so that you can tell that person. Your own save, made without `--share`, is not cut.
 
 Some restored files run by themselves or can start a program: scripts, plug-ins and macros of an app, live templates of a JetBrains IDE, hooks and MCP servers in the skills, commands and agents of a coding assistant, and the text files of Equalizer APO, which can load a plug-in. Take a save with such files only from people you trust.
 

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -34,13 +35,16 @@ type onlyRequest struct {
 	owners func(map[string]*modules.Module) *restoreEntryOwners
 }
 
-// onlySettings is what a run with --only restores.
+// onlySettings is what a run restores that does not take everything: with --only, or while settings wait for an answer.
 type onlySettings struct {
-	skipScope *manifest.Manifest // the complete setup for choices that hold shared installs
-	modules   map[string]bool
-	own       bool            // the setup's own part, which the reserved word of the filter names
-	left      map[string]bool // the rows of the file that --only leaves out
-	waiting   map[string]bool // the modules whose captured sets need an app that --only leaves out
+	skipScope *manifest.Manifest    // the complete setup for choices that hold shared installs
+	modules   map[string]bool       // ask takes, which knows the others too
+	all       bool                  // without --only
+	named     map[string]bool       // the modules that --only names itself
+	held      map[string]waitingFor // see holdBack
+	own       bool                  // the setup's own part, which the reserved word of the filter names
+	left      map[string]bool       // the rows of the file that --only leaves out
+	waiting   map[string]bool       // the modules whose captured sets need an app that --only leaves out
 	catalog   map[string]*modules.Module
 	owners    *restoreEntryOwners // nil for another computer
 	warnings  []CommandWarning
@@ -51,6 +55,47 @@ func (chosen *onlySettings) choicesScope() *manifest.Manifest {
 		return nil
 	}
 	return chosen.skipScope
+}
+
+// takes reports whether the run brings the settings of a module.
+func (chosen *onlySettings) takes(module string) bool {
+	if chosen == nil {
+		return true
+	}
+	_, held := chosen.held[module]
+	return !held && (chosen.all || chosen.modules[module])
+}
+
+// holdBack leaves out the settings that wait for an answer, from hostPlacement.waitingSettings, and gives what the run
+// restores then: nil is still everything. A module that --only names itself comes without an answer, and leaves waiting.
+// With --only a warning says what does not come. entries belong to modules as owners and catalog say.
+func (chosen *onlySettings) holdBack(waiting map[string]waitingFor, catalog map[string]*modules.Module, owners func(map[string]*modules.Module) *restoreEntryOwners) *onlySettings {
+	if chosen != nil {
+		maps.DeleteFunc(waiting, func(id string, _ waitingFor) bool { return chosen.named[id] || !chosen.modules[id] })
+	}
+	if len(waiting) == 0 {
+		return chosen
+	}
+	if chosen == nil {
+		chosen = &onlySettings{all: true, own: true, held: waiting, catalog: catalog}
+		if owners != nil {
+			chosen.owners = owners(catalog)
+		}
+		return chosen
+	}
+	chosen.held = waiting
+	for _, id := range slices.Sorted(maps.Keys(waiting)) {
+		why, hint := "because nobody has said yet that %s is this app. ", "Answer the question of the app with --choices. "
+		switch waiting[id].reason {
+		case modules.ReasonExcluded:
+			why, hint = "because the choices leave out %s. ", ""
+		case modules.ReasonUnknownChoice:
+			why = "because the choices name an app for %s that Endstate does not offer. "
+		}
+		chosen.warn(id, fmt.Sprintf("This run does not bring the settings of %s, "+why, moduleLabel(chosen.catalog, id), waiting[id].app)+staysInSetup,
+			hint+"To bring the settings without the app, add "+id+" to --only.")
+	}
+	return chosen
 }
 
 // names gives the module that entry belongs to, and the one that an older save has for it.
@@ -68,8 +113,11 @@ func (chosen onlySettings) names(entry manifest.RestoreEntry) []string {
 // owns reports whether entry belongs to a chosen module, or to the setup's own part when
 // that is chosen.
 func (chosen onlySettings) owns(entry manifest.RestoreEntry) bool {
+	if _, held := chosen.held[modules.CurrentID(entry.FromModule)]; held {
+		return false
+	}
 	if ids := chosen.names(entry); len(ids) > 0 {
-		return slices.ContainsFunc(ids, func(id string) bool { return chosen.modules[id] })
+		return slices.ContainsFunc(ids, chosen.takes)
 	}
 	return chosen.own
 }
@@ -101,7 +149,7 @@ func (chosen onlySettings) entries(all []manifest.RestoreEntry) (some []manifest
 // --only cannot name is an error. The inventory is resolved with the same catalogue and
 // choices as the placement that follows, so both see the same rows. It leaves mf as it is.
 func limitToOnly(mf *manifest.Manifest, r onlyRequest) (*manifest.Manifest, onlySettings, *envelope.Error) {
-	chosen := onlySettings{skipScope: mf, modules: map[string]bool{}, left: map[string]bool{}, waiting: map[string]bool{}, catalog: r.catalog}
+	chosen := onlySettings{skipScope: mf, modules: map[string]bool{}, named: map[string]bool{}, left: map[string]bool{}, waiting: map[string]bool{}, catalog: r.catalog}
 	ids, err := onlyIDs(r.ids, r.prune)
 	if err != nil {
 		return nil, chosen, err
@@ -161,7 +209,7 @@ func limitToOnly(mf *manifest.Manifest, r onlyRequest) (*manifest.Manifest, only
 				return false
 			}
 		}
-		chosen.modules[id] = true
+		chosen.modules[id], chosen.named[id] = true, true
 		return true
 	})
 	if len(unknown) > 0 {
@@ -272,13 +320,23 @@ func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.Resto
 
 // modulesOfRows lists for each module the rows of mf whose settings it holds: its apps,
 // the packages of its source inventory by the row that packages gives them, and each app
-// of which it has only a preference.
+// of which it has only a preference. Only the best ones of moduleUsers.holds count.
 func modulesOfRows(mf *manifest.Manifest, catalog map[string]*modules.Module, packages map[string]string) map[string][]string {
-	users, owned, rows := newModuleUsers(catalog, mf.Settings), map[string][]string{}, map[string]bool{}
+	users, owned, rows := newModuleUsers(catalog, mf.Settings).withPublishers(resolveRepoRootFn()).among(ownersInSave(mf)), map[string][]string{}, map[string]bool{}
 	listed := map[[2]string]bool{} // module and row
+	best := map[string]arp.Judgement{}
 	add := func(app manifest.App, identities ...string) {
 		rows[app.ID] = true
 		for id := range users.of(app, identities...) {
+			is := users.holds(app, id)
+			if is < best[id] {
+				continue
+			} else if is > best[id] {
+				for _, row := range owned[id] {
+					delete(listed, [2]string{id, row})
+				}
+				best[id], owned[id] = is, nil
+			}
 			if pair := [2]string{id, app.ID}; !listed[pair] {
 				listed[pair] = true
 				owned[id] = append(owned[id], app.ID)
@@ -289,7 +347,11 @@ func modulesOfRows(mf *manifest.Manifest, catalog map[string]*modules.Module, pa
 		add(app)
 	}
 	for _, identity := range slices.Sorted(maps.Keys(packages)) {
-		_, name, _ := strings.Cut(identity, ":")
+		source, name, _ := strings.Cut(identity, ":")
+		if source == "uninstall_list" { // no package, and the key is no name
+			rows[packages[identity]] = true
+			continue
+		}
 		add(manifest.App{ID: packages[identity], DisplayName: name}, identity)
 	}
 	for _, s := range mf.Settings {

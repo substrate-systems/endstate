@@ -1,7 +1,7 @@
 {
   // Config Module: FreeFileSync
   // Folder comparison and sync. Both settings files can hold the login of a server, so
-  // "secrets" keeps them out of a save. The restore serves saves of earlier versions.
+  // "secrets" lets their settings into a save and keeps the login out.
 
   "id": "apps.freefilesync",
   "displayName": "FreeFileSync",
@@ -76,9 +76,91 @@
       "%APPDATA%\\FreeFileSync\\GlobalSettings.xml",
       "%APPDATA%\\FreeFileSync\\LastRun.ffs_gui"
     ],
-    "warning": "GlobalSettings.xml and LastRun.ffs_gui can hold the login of an FTP or SFTP server, which FreeFileSync only encodes. Neither is captured. Set the options and the folder pairs again after a rebuild.",
+    "withoutLogin": [
+      {
+        "file": "%APPDATA%\\FreeFileSync\\LastRun.ffs_gui",
+        "format": "xml",
+        "what": "the folder pairs",
+        "setup": "Before you start a sync with FreeFileSync, check both folders of each pair. A drive letter can be another disk on this computer, and a sync can delete files in either folder. If FreeFileSync already has other pairs here, the saved ones replace them, and the passwords of servers, the notes and the command after a sync go with them. Endstate makes a backup of the earlier file first.",
+        "names": [
+          "FreeFileSync", "XmlType", "XmlFormat", "Compare", "Variant", "Symlinks", "IgnoreTimeShift",
+          "Synchronize", "Differences", "LeftOnly", "LeftNewer", "RightNewer", "RightOnly", "Changes", "Left",
+          "Right", "Create", "Update", "Delete", "CustomDirections", "Different", "DetectMovedFiles",
+          "DeletionPolicy", "VersioningFolder", "Threads", "Style", "MaxAge", "MinCount", "MaxCount", "Filter",
+          "Include", "Exclude", "Item", "SizeMin", "SizeMax", "Unit", "TimeSpan", "Type", "FolderPairs", "Pair",
+          "Errors", "Ignore", "Retry", "Delay", "Condition", "LogFolder", "EmailNotification", "Gui",
+          "GridViewType"
+        ],
+        // FreeFileSync takes its own default for an option that is missing, and a missing filter can delete files
+        "complete": true,
+        "empty": [
+          { "name": "PostSyncCommand", "words": "the command after a sync" },
+          { "name": "Notes", "words": "the notes" }
+        ],
+        // "|pwprompt" lets FreeFileSync ask for the password (since 12.0). A pair without its server is left out of a sync.
+        "replace": [
+          { "match": "(?i)\\|\\s*pass64\\s*=[^|]*", "with": "|pwprompt", "words": "the passwords of servers" },
+          // A typed "user:password@". FreeFileSync ends it at the first @. With one more @ in the path, the form below fails.
+          { "match": "(?i)^(\\s*s?ftp:[\\\\/]*[^:@]*):[^@]*@(?:[^@/\\\\|]*@)*([^@|]*)(\\|.*)?$", "with": "${1}@${2}|pwprompt${3}", "words": "the passwords of servers" }
+        ],
+        "forms": [
+          // A folder of Google Drive has the address of the account, and the login is in another file
+          { "of": "(?i)^\\s*gdrive:", "is": "(?i)^\\s*gdrive:[\\\\/]+(?:[^:@|\\\\/]+@[^:@|\\\\/]+(?::[^:@|\\\\/]*)?(?:[\\\\/][^|]*)?)?(?:\\|\\s*(?:timeout=\\d+)?\\s*)*$" },
+          { "of": "(?i)pass64|ftp:", "is": "(?i)^\\s*s?ftp:[\\\\/]*(?:[^:@|]*@(?:\\[[0-9a-f:.]+\\]|[0-9a-f:.]*|[^:@|\\\\/]*)(?::\\d+)?(?:[\\\\/][^|]*)?(?:\\|\\s*(?:(?:timeout|chan|con|cpc)=\\d+|zlib|ssl|agent|pwprompt|keyfile=[^|]*)?\\s*)*|(?:\\[[0-9a-f:.]+\\]|[0-9a-f:.]*|[^:@|\\\\/]*)(?::\\d+)?(?:[\\\\/][^@|]*)?(?:\\|\\s*(?:(?:timeout|chan|con|cpc)=\\d+|zlib|ssl|agent|pwprompt|keyfile=[^@|]*)?\\s*)*)$" }
+        ]
+      },
+      {
+        "file": "%APPDATA%\\FreeFileSync\\GlobalSettings.xml",
+        "format": "xml",
+        "what": "the options",
+        "setup": "If FreeFileSync already has other options here, the saved ones replace them, and its passwords of servers and the commands that you typed go with them. Endstate makes a backup of the earlier file first.",
+        "names": [
+          "FreeFileSync", "XmlType", "XmlFormat", "Language", "Name", "Code", "ColorTheme", "Appearance",
+          "FailSafeFileCopy", "CopyLockedFiles", "CopyFilePermissions", "RunWithBackgroundPriority",
+          "LockDirectoriesDuringSync", "VerifyCopiedFiles", "Enabled", "FileTimeTolerance", "Seconds", "LogFiles",
+          "MaxAge", "Format", "ProgressDialog", "AutoClose", "OptionalDialogs", "Show", "ConfirmStartSync",
+          "ConfirmSaveConfig", "ConfirmSwapSides", "ConfirmCommandMassInvoke", "WarnFolderNotExisting",
+          "WarnFoldersDifferInCase", "WarnUnresolvedConflicts", "WarnNotEnoughDiskSpace",
+          "WarnSignificantDifference", "WarnRecycleBinNotAvailable", "WarnDependentFolderPair",
+          "WarnDependentBaseFolders", "WarnDirectoryLockFailed", "WarnVersioningFolderPartOfSync", "Sounds",
+          "NotificationSound", "CompareFinished", "SyncFinished", "AlertPending", "Path", "MainDialog",
+          "SearchPanel", "CaseSensitive", "ConfigPanel", "ScrollPos", "SyncOverdue", "SortByColumn",
+          "SortAscending", "Configurations", "MaxSize", "LastSelected", "LastSync", "Result", "Config", "Log",
+          "Items", "Bytes", "TotalTime", "Errors", "Warnings", "Color", "LastUsed", "OverviewPanel",
+          "ShowPercentage", "FilePanel", "ShowIcons", "IconSize", "SashOffset", "FolderPairsMax", "PathFormat",
+          "PathFormatLeft", "PathFormatRight", "FolderHistoryLeft", "FolderHistoryRight", "ManualCopyTo",
+          "KeepRelativePaths", "OverwriteIfExists", "FolderHistory", "TargetFolder", "DefaultViewFilter", "Equal",
+          "Conflict", "Excluded", "Difference", "LeftOnly", "RightOnly", "LeftNewer", "RightNewer", "Different",
+          "Action", "CreateLeft", "CreateRight", "UpdateLeft", "UpdateRight", "DeleteLeft", "DeleteRight",
+          "DoNothing", "SftpKeyFile", "DefaultFilter", "Include", "Exclude", "Item", "SizeMin", "SizeMax", "Unit",
+          "TimeSpan", "Type", "VersioningFolderHistory", "LogFolder", "LogFolderHistory", "EmailHistory",
+          "LastOnlineCheck", "LastOnlineVersion", "WelcomeDialogVersion", "DpiLayouts", "Layout", "Scale",
+          "MainWindow", "Width", "Height", "PosX", "PosY", "Maximized", "Panels", "PanelLayout", "Perspective",
+          "Columns", "ColumnsLeft", "ColumnsRight", "FilePanelLeft", "FilePanelRight", "Visible", "Stretch"
+        ],
+        "empty": [
+          { "name": "CommandHistory", "words": "the commands that you typed" },
+          // The two commands that FreeFileSync has at first stay
+          { "name": "ExternalApps", "unless": "(?i)^(?:explorer(?:\\.exe)?\\s+/select,\\s*)?\"?%[a-z0-9_]+%\"?$", "words": "the commands that you typed" },
+          { "name": "Label", "unless": "^(?:Show in Explorer|Show in file manager|Browse directory|Open with default application)$", "words": "the commands that you typed" }
+        ],
+        "replace": [
+          { "match": "(?i)\\|\\s*pass64\\s*=[^|]*", "with": "|pwprompt", "words": "the passwords of servers" },
+          // A typed "user:password@". FreeFileSync ends it at the first @. With one more @ in the path, the form below fails.
+          { "match": "(?i)^(\\s*s?ftp:[\\\\/]*[^:@]*):[^@]*@(?:[^@/\\\\|]*@)*([^@|]*)(\\|.*)?$", "with": "${1}@${2}|pwprompt${3}", "words": "the passwords of servers" },
+          // On a new computer a person needs these questions again. They do not find each wrong folder, so "setup" says more.
+          { "in": "Show", "match": "^false$", "with": "true", "words": "the choice to hide its questions and warnings" }
+        ],
+        "forms": [
+          // A folder of Google Drive has the address of the account, and the login is in another file
+          { "of": "(?i)^\\s*gdrive:", "is": "(?i)^\\s*gdrive:[\\\\/]+(?:[^:@|\\\\/]+@[^:@|\\\\/]+(?::[^:@|\\\\/]*)?(?:[\\\\/][^|]*)?)?(?:\\|\\s*(?:timeout=\\d+)?\\s*)*$" },
+          { "of": "(?i)pass64|ftp:", "is": "(?i)^\\s*s?ftp:[\\\\/]*(?:[^:@|]*@(?:\\[[0-9a-f:.]+\\]|[0-9a-f:.]*|[^:@|\\\\/]*)(?::\\d+)?(?:[\\\\/][^|]*)?(?:\\|\\s*(?:(?:timeout|chan|con|cpc)=\\d+|zlib|ssl|agent|pwprompt|keyfile=[^|]*)?\\s*)*|(?:\\[[0-9a-f:.]+\\]|[0-9a-f:.]*|[^:@|\\\\/]*)(?::\\d+)?(?:[\\\\/][^@|]*)?(?:\\|\\s*(?:(?:timeout|chan|con|cpc)=\\d+|zlib|ssl|agent|pwprompt|keyfile=[^@|]*)?\\s*)*)$" }
+        ]
+      }
+    ],
+    "warning": "GlobalSettings.xml and LastRun.ffs_gui can hold the login of an FTP or SFTP server, which FreeFileSync only encodes. The save has the folder pairs and the options without the passwords. FreeFileSync asks for a password when you compare the folders.",
     "restorer": "warn-only"
   },
 
-  "notes": "Nothing is saved. FreeFileSync keeps its options (GlobalSettings.xml) and the last session with the folder pairs (LastRun.ffs_gui) in %APPDATA%\\FreeFileSync. Both can hold the login of an FTP or SFTP server, which is encoded and not encrypted, so a save leaves them out. A save of an earlier version that has them still brings them back. The job files (*.ffs_gui, *.ffs_batch) are where a person saved them and do not travel either: copy them yourself and keep them private. Set the options again on a new PC. Confidence: high - %APPDATA%\\FreeFileSync layout and the GlobalSettings.xml / LastRun.ffs_gui file roles confirmed by the official FreeFileSync manual (expert-settings) and forum threads (freefilesync.org/forum t=3828, t=11395, t=10241)."
+  "notes": "The options (GlobalSettings.xml) and the last session with the folder pairs (LastRun.ffs_gui) in %APPDATA%\\FreeFileSync are saved. Both can hold the login of an FTP or SFTP server, which is encoded and not encrypted. The save has the server and the folder without the password, and FreeFileSync 12 or later asks for it. The notes of a session, the command after a sync and the commands that you typed can hold any login, so they stay out. The questions and warnings that you switched off are on again. Before the first sync on a new PC, check both folders of each pair. A drive letter can be another disk there, and a sync that mirrors deletes each file that the other folder does not have. Nothing syncs by itself after a restore, because FreeFileSync opens the last session and waits. The job files (*.ffs_gui, *.ffs_batch) are where a person saved them and do not travel: copy them yourself and keep them private. Confidence: high - %APPDATA%\\FreeFileSync layout and the GlobalSettings.xml / LastRun.ffs_gui file roles confirmed by the official FreeFileSync manual (expert-settings) and forum threads (freefilesync.org/forum t=3828, t=11395, t=10241)."
 }

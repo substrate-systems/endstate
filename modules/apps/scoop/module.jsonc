@@ -1,7 +1,7 @@
 {
   // Config Module: Scoop
   // Package manager for Windows. config.json can hold the login of a proxy or a token, so
-  // "secrets" keeps it out of a save. The restore serves saves of earlier versions.
+  // "secrets" lets its options into a save and keeps the login out.
 
   "id": "apps.scoop",
   "displayName": "Scoop",
@@ -21,8 +21,8 @@
 
   "restore": [
     {
-      // Scoop settings + alias definitions + configured-bucket metadata
-      "type": "copy",
+      // A merge, because the save has only a part of the options and the new PC can have its own proxy and folders
+      "type": "merge-json",
       "source": "./payload/apps/scoop/config.json",
       "target": "%USERPROFILE%\\.config\\scoop\\config.json",
       "backup": true,
@@ -44,9 +44,48 @@
     "files": [
       "%USERPROFILE%\\.config\\scoop\\config.json"
     ],
-    "warning": "config.json can hold the login of a proxy (proxy) and the tokens of VirusTotal and GitHub (virustotal_token, gh_token), together with the options. It is not captured. Set the options again with scoop config after a rebuild.",
+    "withoutLogin": [
+      {
+        "file": "%USERPROFILE%\\.config\\scoop\\config.json",
+        "format": "json",
+        "what": "the options",
+        "names": [
+          "use_external_7zip", "use_lessmsi", "use_git_history", "no_junction", "autostash_on_conflict", "debug",
+          "force_update", "show_update_log", "show_manifest", "ignore_running_processes", "update_nightly",
+          "aria2-enabled", "aria2-warning-enabled", "aria2-fallback-enabled", "aria2-retry-wait",
+          "aria2-split", "aria2-max-connection-per-server", "aria2-min-split-size"
+        ],
+        "empty": [
+          { "name": "proxy", "words": "the proxy" },
+          { "name": "gh_token", "words": "the tokens" },
+          { "name": "virustotal_api_key", "words": "the tokens" },
+          { "name": "virustotal_token", "words": "the tokens" },
+          { "name": "private_hosts", "words": "the tokens" },
+          // The two are free text: arguments of aria2, and the names of scripts on this computer
+          { "name": "aria2-options", "words": "the extra options of aria2" },
+          { "name": "alias", "words": "the aliases" },
+          { "name": "root_path", "words": "the folders of Scoop" },
+          { "name": "global_path", "words": "the folders of Scoop" },
+          { "name": "cache_path", "words": "the folders of Scoop" },
+          // Scoop updates itself from there
+          { "name": "scoop_repo", "unless": "(?i)^https://github\\.com/ScoopInstaller/Scoop(?:\\.git)?/?$", "words": "the address of your own Scoop" },
+          { "name": "scoop_branch", "unless": "^(?:master|develop)$", "words": "the address of your own Scoop" },
+          { "name": "shim", "unless": "^(?:kiennq|scoopcs|71)$", "words": "the shim" },
+          { "name": "default_architecture", "unless": "^(?:32bit|64bit)$", "words": "the processor type" },
+          // "scoop config" also moves the PATH or fills a database when it sets these, so the value alone is not enough
+          { "name": "use_isolated_path", "words": "the options that only Scoop can set" },
+          { "name": "use_sqlite_cache", "words": "the options that only Scoop can set" },
+          // The words for the parts of a page of bat, and nothing else that a person typed
+          { "name": "cat_style", "unless": "^[+-]?(?:default|auto|full|plain|changes|header|header-filename|header-filesize|grid|rule|numbers|snip)(?:,[+-]?(?:default|auto|full|plain|changes|header|header-filename|header-filesize|grid|rule|numbers|snip))*$", "words": "the style of \"scoop cat\"" },
+          { "name": "hold_update_until", "words": "the date until which Scoop does not update itself" },
+          // Scoop writes this time itself, so the save says nothing about it
+          { "name": "last_update" }
+        ]
+      }
+    ],
+    "warning": "config.json can hold the login of a proxy (proxy) and the tokens of VirusTotal and GitHub (virustotal_api_key, gh_token), together with the options. The save has the options without the proxy, the tokens, the aliases and the folders. Set these again with scoop config after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Nothing is saved. Scoop keeps its options and aliases in %USERPROFILE%\\.config\\scoop\\config.json. The file can hold the login of a proxy and the tokens of VirusTotal and GitHub (virustotal_token, gh_token), so a save leaves it out. A save of an earlier version that has it still brings it back. On a new PC, set the options again with `scoop config`, and add the buckets and the apps with `scoop bucket add` and `scoop install`. Confidence: high - %USERPROFILE%\\.config\\scoop\\config.json default location confirmed by official Scoop documentation; proxy/token fields documented in Scoop settings."
+  "notes": "Scoop keeps its options and aliases in %USERPROFILE%\\.config\\scoop\\config.json. The file can hold the login of a proxy and the tokens of VirusTotal and GitHub (virustotal_api_key, gh_token). A save has the known options without them, and also without the aliases, the folders and the two options that `scoop config` has to set itself (use_isolated_path, use_sqlite_cache). A restore adds the options to the ones that the new PC has. Set the rest again with `scoop config`, and add the buckets and the apps with `scoop bucket add` and `scoop install`. Confidence: high - %USERPROFILE%\\.config\\scoop\\config.json default location confirmed by official Scoop documentation; proxy/token fields documented in Scoop settings."
 }

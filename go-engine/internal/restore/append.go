@@ -59,17 +59,17 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 	// Compute the appended content using line-level deduplication.
 	// Only lines from source that are not already present in target are appended.
 	// This matches PowerShell Invoke-AppendRestore behavior (idempotent).
-	sourceLines := splitNonEmpty(sourceContent)
-
 	var mergedContent string
 	if targetExists {
-		targetLines := splitNonEmpty(targetContent)
+		_, saved := configdoc.CutMark(sourceData)
+		_, own := configdoc.CutMark([]byte(targetContent))
+		targetLines := splitNonEmpty(string(own))
 		present := make(map[string]bool, len(targetLines))
 		for _, l := range targetLines {
 			present[l] = true
 		}
 		var missing []string
-		for _, l := range sourceLines {
+		for _, l := range splitNonEmpty(string(saved)) {
 			if !present[l] {
 				missing = append(missing, l)
 			}

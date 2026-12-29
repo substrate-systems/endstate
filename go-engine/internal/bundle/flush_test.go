@@ -53,7 +53,7 @@ func TestTheSystemFlushesTheFilesOfASave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := createZipFromDirFile(staging, zipFile); err != nil {
+	if err := createZipFromDirFile(staging, zipFile, nil); err != nil {
 		t.Errorf("archive: %v", err)
 	}
 }

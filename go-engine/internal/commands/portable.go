@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -79,9 +80,10 @@ func withSettingIDs(apps []CaptureApp, settings []manifest.PortableSetting) []Ca
 // the packages that it captured. A preference is captured only from the copy of
 // its app that is installed.
 type installedCopies struct {
-	// listed are the names in the installed-software list of Windows, when that
-	// capture could not tell which of them belong to a package.
-	listed   []string
+	// listed are the entries of the installed-software list of Windows that this capture
+	// has no row for: those without a maker, or all of them when it could not tell which
+	// belong to a package.
+	listed   []arp.Entry
 	flatpaks map[string]string // versions of the installed Flatpak apps, by ref
 	// listing is SourceSucceeded when the Flatpak apps are known, SourceFailed
 	// when they could not be listed, and empty when the capture did not ask.
@@ -184,13 +186,16 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 			warnings = append(warnings, packageQueryWarning(hidden, "Of an app that is installed as a Flatpak, this capture read only the Flatpak's preferences. Check the package manager, then capture again."))
 		}
 	}
-	for _, name := range copies.listed {
-		rows = append(rows, manifest.App{DisplayName: name, Installed: true})
-	}
-	values, unread := catalog.Capture(home, platform, rows, prior)
+	values, unread := catalog.CaptureOf(home, platform, func(m *modules.Module) []manifest.App {
+		if flags.owners == nil {
+			return rows
+		}
+		return flags.owners.of(m).read
+	}, prior)
 	out.Settings = values
 	for _, note := range unread {
-		if flags.exclusion.modules[note.ModuleID] {
+		if m := catalog[note.ModuleID]; flags.exclusion.modules[note.ModuleID] ||
+			note.Reason == portable.ReasonNoCopy && flags.owners != nil && m != nil && flags.owners.of(m).similar != "" { // see warnNotRead
 			continue
 		}
 		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
@@ -277,7 +282,7 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 	case note.Reason == portable.ReasonNoIdentity:
 		warning.Code = note.Reason
 		next := "Install " + name + " with winget, then capture again."
-		if len(flags.Drivers) > 0 {
+		if !includesCaptureDriver(flags, "winget") {
 			next = "To look for every package, capture again without --drivers."
 		}
 		warning.Message = fmt.Sprintf("Windows lists %q, but Endstate found no package of %s that it knows, so the preferences of %[2]s were not read.%s %s", note.Listed, name, kept, next)
@@ -394,7 +399,7 @@ func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.
 	}
 	platform := hostOSFn()
 	var owners []manifest.App
-	for _, app := range mf.Apps {
+	for _, app := range slices.Concat(mf.Apps, mf.Here) {
 		by, present := packages[app.ID]
 		if !present {
 			continue

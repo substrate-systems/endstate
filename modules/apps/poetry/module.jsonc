@@ -51,6 +51,8 @@
     },
 
     "linux": {
+      "class": "exact",
+      "install": { "ref": "poetry" },
       "realization": "home-manager",
       "matches": {
         "pathExists": [

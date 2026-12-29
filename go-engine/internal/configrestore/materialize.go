@@ -470,6 +470,7 @@ func materializeJSONMerge(source, target string, boundary HostBoundary) ([]byte,
 	if err != nil {
 		return nil, err
 	}
+	mark, targetData := configdoc.CutMark(targetData)
 	var targetDocument any = map[string]any{}
 	if exists && len(targetData) > 0 {
 		targetDocument, err = configdoc.ParseJSON(targetData)
@@ -477,7 +478,8 @@ func materializeJSONMerge(source, target string, boundary HostBoundary) ([]byte,
 			return nil, err
 		}
 	}
-	return configdoc.EncodeJSON(restore.DeepMerge(targetDocument, sourceDocument))
+	merged, err := configdoc.EncodeJSON(restore.DeepMerge(targetDocument, sourceDocument))
+	return append(mark, merged...), err
 }
 
 func materializeINIMerge(source, target string, boundary HostBoundary) ([]byte, error) {
@@ -515,9 +517,11 @@ func materializeAppend(source, target string, boundary HostBoundary) ([]byte, er
 		return result, nil
 	}
 
+	_, sourceData = configdoc.CutMark(sourceData)
+	_, targetText := configdoc.CutMark(targetData)
 	targetContent := string(targetData)
 	present := make(map[string]struct{})
-	for _, line := range splitNonEmpty(targetContent) {
+	for _, line := range splitNonEmpty(string(targetText)) {
 		present[line] = struct{}{}
 	}
 	missing := make([]string, 0)

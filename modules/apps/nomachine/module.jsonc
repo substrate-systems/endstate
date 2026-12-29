@@ -16,6 +16,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\NoMachine\\bin\\nxplayer.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "Installs NoMachine Player, which connects to other computers. Nobody can connect to this computer with it.",
+      "install": { "ref": "com.nomachine.nxplayer", "driver": "flatpak" }
+    }
+  },
+
   // Capture-only: restore array is intentionally empty (no shipped payload)
   "restore": [],
 

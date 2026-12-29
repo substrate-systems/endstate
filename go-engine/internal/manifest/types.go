@@ -52,7 +52,10 @@ type Manifest struct {
 	// ExcludedApps holds the root apps that Exclude removed from Apps. It is
 	// never serialized; profile inspection reads it so that a setting for an
 	// excluded app still names its package and reads as not in the profile.
-	ExcludedApps   []App           `json:"-"`
+	ExcludedApps []App `json:"-"`
+	// Here holds the apps that the save knows without a package and that this computer has.
+	// They install nothing, so a run takes them out of Apps, and they still own their preferences.
+	Here           []App           `json:"-"`
 	Includes       []string        `json:"includes,omitempty"`
 	Restore        []RestoreEntry  `json:"restore,omitempty"`
 	Verify         []VerifyEntry   `json:"verify,omitempty"`
@@ -608,16 +611,29 @@ type App struct {
 	// settings and names no app for them.
 	StandsFor string `json:"-"`
 	// OwnPackage is the package that the one module of this app names, such as
-	// "chocolatey:example", when the file names no package of the app.
+	// "chocolatey:example", when the file names no package of the app. For an app without
+	// a package it is the name that the catalogue gives it, such as "catalog:example".
 	OwnPackage string `json:"-"`
+	// NamedLike is the module whose app the uninstall entry of this app has the name of, when nothing else
+	// shows that it is that app. It then waits for the person's choice.
+	NamedLike string `json:"-"`
+	// AnotherMaker says that the entry also shows something against it, such as another publisher. The app of
+	// NamedLike is then only a question: nothing that the catalogue says about it is true for this app.
+	AnotherMaker bool `json:"-"`
+	// SaidYes says that the person chose the app of NamedLike for such an entry. It is that app then, for everything.
+	SaidYes bool `json:"-"`
+	// SettingsWait has the modules whose settings in the save only such an entry can own. They wait for that choice too.
+	SettingsWait []string `json:"-"`
 	// NoPackage says for a person why the app does not get that package.
 	NoPackage string `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.
-	ChoiceKey        string        `json:"-"`
-	Copy             InstalledCopy `json:"-"`
-	Installed        bool          `json:"-"`
-	InstalledVersion string        `json:"-"`
-	Backend          string        `json:"-"`
+	ChoiceKey string        `json:"-"`
+	Copy      InstalledCopy `json:"-"`
+	Installed bool          `json:"-"`
+	// InSave says that the save which a capture updates has this app.
+	InSave           bool   `json:"-"`
+	InstalledVersion string `json:"-"`
+	Backend          string `json:"-"`
 }
 
 // InstalledCopy is which copy of an app this computer has. That copy alone
@@ -685,6 +701,14 @@ type RestoreEntry struct {
 	// TargetExpanded says that Target is a path of this computer that the engine found, in which
 	// nothing is a variable.
 	TargetExpanded bool `json:"-"`
+
+	// LookFirst is what the module tells a person to look at in the app before they use what this
+	// entry restores. The engine sets it from its catalogue.
+	LookFirst string `json:"-"`
+
+	// AsSaved gives what a save holds of a file with this content, when a rule of the module takes
+	// a login out of the file. The engine sets it with LookFirst.
+	AsSaved func(content []byte) ([]byte, error) `json:"-"`
 }
 
 // RegistryKeyLeftOut is a registry key that a restore leaves alone with everything below it,
