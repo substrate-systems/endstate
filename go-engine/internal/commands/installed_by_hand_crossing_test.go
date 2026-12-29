@@ -342,6 +342,9 @@ func TestSettingsWithoutTheirAppBringAnOfferOnLinux(t *testing.T) {
 		if len(before.Actions) != 4 {
 			t.Errorf("want VLC and three offers: %+v", before.Actions)
 		}
+		if text := before.String(); !strings.Contains(text, "Starship (starship): the setup has only its settings, so it comes only when you choose it\n") || strings.Contains(text, "does not say which package") {
+			t.Errorf("the offer does not read as a choice:\n%s", text)
+		}
 		for id, want := range map[string]struct{ source, reason, outcome string }{
 			"starship":    {"winget:Starship.Starship", modules.ReasonNoPackageIdentity, modules.OutcomeSameApp},
 			"claude-code": {"winget:Anthropic.ClaudeCode", modules.ReasonNeedsUnfree, modules.OutcomeSameApp},

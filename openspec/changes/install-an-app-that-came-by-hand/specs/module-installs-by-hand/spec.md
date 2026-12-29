@@ -295,6 +295,7 @@ When a save from Windows holds settings of a module and no app of the save uses 
 
 - **WHEN** a save from Windows holds the settings of Example Prompt and no row for it, and the catalogue has it for Linux
 - **THEN** `plan --target linux` has a skipped row for Example Prompt with an offer, and the module of the settings names that row
+- **AND** the text of the plan says that the setup has only settings of it and that the person chooses
 
 #### Scenario: The person takes the offer
 
