@@ -9,6 +9,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/appicon"
@@ -55,6 +57,8 @@ type lookReader struct {
 	// forOthers keeps to what a package manager or the uninstall list names. A desktop entry or a start menu entry
 	// can be one that the person wrote, with a picture of their own.
 	forOthers bool
+	// later is set while a save goes on beside the reading. The time ends only once the save waits for it.
+	later *laterLooks
 }
 
 func newLookReader(icons bool) *lookReader {
@@ -73,7 +77,9 @@ func (r *lookReader) goOnAfter(first *firstLook) {
 	}
 }
 
-func (r *lookReader) mayRead() bool { return r.left > 0 && time.Now().Before(r.end) }
+func (r *lookReader) mayRead() bool {
+	return r.left > 0 && (time.Now().Before(r.end) || r.later != nil && !r.later.awaited.Load())
+}
 
 func (r *lookReader) read(app capturedApp) (look bundle.Look) {
 	switch {
@@ -223,9 +229,12 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 	}
 	icons, forOthers := flags.Icons || !flags.Sanitize, flags.Share || flags.Sanitize
 	reader := newLookReader(icons)
-	reader.forOthers = forOthers
+	reader.forOthers, reader.later = forOthers, flags.later
 	reader.goOnAfter(flags.first)
 	for _, app := range apps {
+		if flags.later.isOver() {
+			return show, saved
+		}
 		if forOthers && (app.SeenSource == "" || !isPackageManager(app.SeenSource)) {
 			continue
 		}
@@ -256,6 +265,44 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 		}
 	}
 	return show, saved
+}
+
+// laterLooks reads the looks of a capture while the capture goes on. The icon of a program can take long, and
+// only the end of a save and its answer need it.
+type laterLooks struct {
+	over    atomic.Bool
+	awaited atomic.Bool // the save has nothing else left to do
+	work    sync.WaitGroup
+	// Only for use after all.
+	show  func(id string) AppLook
+	saved map[string]bundle.Look
+}
+
+func startLooks(flags CaptureFlags, apps []capturedApp) *laterLooks {
+	looks := &laterLooks{}
+	flags.later, apps = looks, slices.Clone(apps) // the capture sorts its apps and changes what they say
+	read := func() { looks.show, looks.saved = captureLooks(flags, apps) }
+	if currentValidationMode != nil { // it does one thing after the other
+		read()
+	} else {
+		looks.work.Go(read)
+	}
+	return looks
+}
+
+func (l *laterLooks) isOver() bool { return l != nil && l.over.Load() }
+
+// all waits for the looks and gives what the save holds.
+func (l *laterLooks) all() map[string]bundle.Look {
+	l.awaited.Store(true)
+	l.work.Wait()
+	return l.saved
+}
+
+// end stops the reading and waits for the icon that it reads now. A capture that failed needs no more of them.
+func (l *laterLooks) end() {
+	l.over.Store(true)
+	l.work.Wait()
 }
 
 // wordsFor gives the describer of an answer about a save, and none when nobody sends the answer.
@@ -289,7 +336,9 @@ func (p *PlanResult) showLooks(flags PlanFlags) {
 		}
 		p.Actions[i].Maker, p.Actions[i].Icon = answer.show(look)
 		p.Actions[i].Kind = kindOf(row.Driver, row.Ref, row.DisplayName, nil)
-		words.describe(&p.Actions[i].About, appOfRow(cmp.Or(flags.Target, hostOSFn()), row.Driver, row.Ref, row.DisplayName), nil, mappedNames(row.Mapping)...)
+		app := appOfRow(cmp.Or(flags.Target, hostOSFn()), row.Driver, row.Ref, row.DisplayName)
+		app.Fingerprint = p.entries[row.ID]
+		words.describe(&p.Actions[i].About, app, nil, mappedNames(row.Mapping)...)
 	}
 }
 
@@ -316,7 +365,9 @@ func (r *ApplyResult) showLooks(flags ApplyFlags) {
 		}
 		r.Actions[i].Maker, r.Actions[i].Icon = answer.show(look)
 		r.Actions[i].Kind = kindOf(row.Driver, derefRef(row.Ref), row.Name, nil)
-		words.describe(&r.Actions[i].About, appOfRow(hostOSFn(), row.Driver, derefRef(row.Ref), row.Name), nil, mappedNames(row.Mapping)...)
+		app := appOfRow(hostOSFn(), row.Driver, derefRef(row.Ref), row.Name)
+		app.Fingerprint = r.entries[row.ID]
+		words.describe(&r.Actions[i].About, app, nil, mappedNames(row.Mapping)...)
 	}
 }
 

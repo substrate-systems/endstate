@@ -34,6 +34,8 @@ type RedactionReport struct {
 	// text — binaries, databases, unlabelled encodings. Their contents were
 	// neither examined nor altered, so identity inside them travels as-is.
 	Unscanned []string `json:"unscanned,omitempty"`
+	// cut has the names in the save of the files that lost an address with a sign of a login.
+	cut []string
 }
 
 // Redaction rule names, stable for reporting.
@@ -42,6 +44,7 @@ const (
 	RedactRuleEmail    = "email"
 	RedactRuleHostname = "hostname"
 	RedactRuleGitUser  = "git-user"
+	RedactRuleLogin    = "login"
 )
 
 // Parts of the patterns below.
@@ -127,6 +130,7 @@ func ShareModuleDenied(moduleID string) bool {
 // surfaced:
 //   - usernames outside a path context, because a bare token replace mangles
 //     unrelated words
+//   - passwords and keys outside an address, and a login in the path of an address
 //   - licence keys and product-key shapes, because GUID-like regexes corrupt
 //     functional identifiers at an unacceptable rate
 //   - anything inside a file that does not decode as text; those are reported as
@@ -164,8 +168,14 @@ func redactShareTree(stagingRoot, hostname, account string) (RedactionReport, er
 		}
 		report.FilesScanned++
 
-		redacted, own := withoutOwnFolder(text, account)
+		// The logins first, because each other rule can find something in a password.
+		redacted, logins := cutLogins(text)
+		redacted, own := withoutOwnFolder(redacted, account)
 		redacted, counts := redactText(redacted, hostname, isGitConfigPath(relSlash))
+		if logins > 0 {
+			counts[RedactRuleLogin] = logins
+			report.cut = append(report.cut, relSlash)
+		}
 		if own > 0 {
 			counts[RedactRuleUserPath] += own
 		}
@@ -186,7 +196,7 @@ func redactShareTree(stagingRoot, hostname, account string) (RedactionReport, er
 	return report, nil
 }
 
-// redactText applies the rules to one decoded payload, returning the result and
+// redactText applies the rules behind cutLogins to one decoded payload, returning the result and
 // per-rule replacement counts.
 func redactText(text, hostname string, gitConfig bool) (string, map[string]int) {
 	counts := map[string]int{}

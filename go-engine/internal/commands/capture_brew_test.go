@@ -4,13 +4,18 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -326,5 +331,76 @@ func TestRunCapture_Update_NixIDCollisionWithExistingBrewGetsNixSuffix(t *testin
 	}
 	if !ids["foo"] || !ids["foo-nix"] {
 		t.Fatalf("IDs = %+v, want foo and foo-nix", ids)
+	}
+}
+
+// askedBrew tells when it is asked, and with which context.
+type askedBrew struct {
+	*fakeBrewEnumerator
+	asked func(context.Context)
+}
+
+func (b askedBrew) EnumerateInstalledWithin(ctx context.Context) ([]driver.InstalledPackage, error) {
+	b.asked(ctx)
+	return b.EnumerateInstalled()
+}
+
+// askedNix tells when it is asked.
+type askedNix struct {
+	*fakeRealizer
+	asked func()
+}
+
+func (n askedNix) Current() (realizer.Set, error) {
+	n.asked()
+	return n.fakeRealizer.Current()
+}
+
+func TestHomebrewAnswersWhileNixWorks(t *testing.T) {
+	recordMac(t, &fakeRealizer{}, nil)
+	brew, nix := make(chan struct{}), make(chan struct{})
+	newRealizerFn = func() (realizer.Realizer, error) {
+		return askedNix{&fakeRealizer{currentSet: nixSetWithVersion("ripgrep", "14.1.0")}, sync.OnceFunc(func() {
+			close(nix)
+			waitFor(t, "Homebrew", brew)
+		})}, nil
+	}
+	fake := &fakeBrewEnumerator{apps: []driver.InstalledPackage{{Ref: "hello", DisplayName: "hello", Version: "2.12"}}}
+	newBrewDriverFn = func() (driver.Driver, error) {
+		return askedBrew{fake, func(context.Context) {
+			close(brew)
+			waitFor(t, "Nix", nix)
+		}}, nil
+	}
+	_, result := seenCapture(t, CaptureFlags{})
+	var apps []string
+	for _, app := range result.AppsIncluded {
+		apps = append(apps, app.Source+" "+app.ID)
+	}
+	if got := strings.Join(apps, ", "); got != "brew hello, nix ripgrep" || fake.calls != 1 {
+		t.Errorf("apps = %s after %d questions to Homebrew", got, fake.calls)
+	}
+}
+
+// Without an answer of Nix there is no save, so nobody needs the one of Homebrew any more.
+func TestANixThatFailsEndsHomebrew(t *testing.T) {
+	recordMac(t, &fakeRealizer{}, nil)
+	nixHasTraceFn = func() bool { return true }
+	brew := make(chan struct{})
+	var ended atomic.Bool
+	newRealizerFn = func() (realizer.Realizer, error) {
+		return askedNix{&fakeRealizer{currentErr: &realizer.Error{Code: envelope.ErrRealizerUnavailable, Raw: "daemon down"}}, func() { waitFor(t, "Homebrew", brew) }}, nil
+	}
+	newBrewDriverFn = func() (driver.Driver, error) {
+		return askedBrew{&fakeBrewEnumerator{}, func(ctx context.Context) {
+			close(brew)
+			waitFor(t, "the end", ctx.Done())
+			time.Sleep(20 * time.Millisecond)
+			ended.Store(true)
+		}}, nil
+	}
+	_, failure := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "saved.jsonc")})
+	if failure == nil || failure.Code != envelope.ErrRealizerUnavailable || !ended.Load() {
+		t.Errorf("failure %+v, Homebrew ended: %v", failure, ended.Load())
 	}
 }

@@ -52,14 +52,15 @@ func nameOwners(result *CaptureResult, saved []capturedApp, settings []manifest.
 	if flags.Icons && !flags.Portable && currentValidationMode == nil {
 		words = newDescriber(catalog)
 	}
-	alone, users := maps.Clone(spoken), newModuleUsers(catalog, settings)
+	alone, users := maps.Clone(spoken), newModuleUsers(catalog, settings).among(flags.owners)
 	for i, app := range buildModuleMatchApps(saved) {
 		row := &result.AppsIncluded[i]
 		row.ExcludeID, row.ModuleIDs = excludeEscapes.Replace(exactName(saved[i])), []string{}
 		row.Kind = kindOfApp(saved[i])
 		words.describe(&row.About, app, saysHere(saved[i]))
 		row.Names = append([]string{}, names[saved[i].detectedID]...)
-		for id := range users.of(app) {
+		uses := users.of(app)
+		for id := range uses {
 			if delete(alone, id); spoken[id] {
 				row.ModuleIDs = append(row.ModuleIDs, id)
 			}
@@ -68,7 +69,7 @@ func nameOwners(result *CaptureResult, saved []capturedApp, settings []manifest.
 		for _, s := range settings {
 			list := &row.SettingIDsByModule
 			if s.AppID != row.ManifestID {
-				if list = &row.KeepsSettingIDs; !(placedApp{app: app}).keepsPreferences(catalog[s.ModuleID]) {
+				if list = &row.KeepsSettingIDs; !(placedApp{app: app, uses: uses}).keepsPreferences(catalog[s.ModuleID]) {
 					continue
 				}
 			}
