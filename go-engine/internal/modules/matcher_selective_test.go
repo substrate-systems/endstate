@@ -166,3 +166,30 @@ func moduleIDs(mods []*Module) []string {
 	}
 	return out
 }
+
+// An app from its maker's site is only in the list of installed software. A save takes its
+// settings all the same. A package goes by its own name, and a selection by packages alone.
+func TestMatchModulesForCaptureCountsAListedAppWithoutAPackage(t *testing.T) {
+	catalog := map[string]*Module{
+		"apps.tuner":  capturable("apps.tuner", MatchCriteria{Winget: []string{"Vendor.Tuner"}, UninstallDisplayName: []string{"^Example Tuner"}}),
+		"apps.broken": capturable("apps.broken", MatchCriteria{Winget: []string{"Vendor.Broken"}, UninstallDisplayName: []string{"("}}),
+	}
+	listed := []manifest.App{{ID: "tuner", Refs: map[string]string{}, DisplayName: "Example Tuner 4.6"}}
+	for name, tt := range map[string]struct {
+		match func(map[string]*Module, []manifest.App) []*Module
+		apps  []manifest.App
+		want  int
+	}{
+		"listed":            {MatchModulesForCapture, listed, 1},
+		"another name":      {MatchModulesForCapture, []manifest.App{{ID: "other", DisplayName: "My Example Tuner"}}, 0},
+		"another package":   {MatchModulesForCapture, []manifest.App{{ID: "other", Refs: map[string]string{"windows": "Other.Tuner"}, DisplayName: "Example Tuner 4.6"}}, 0},
+		"a Linux package":   {MatchModulesForCapture, []manifest.App{{ID: "other", Refs: map[string]string{"linux": "tuner"}, DisplayName: "Example Tuner"}}, 0},
+		"without a name":    {MatchModulesForCapture, []manifest.App{{ID: "tuner"}}, 0},
+		"on another system": {MatchModulesForApps, listed, 0},
+		"in a selection":    {MatchModulesForAppsSelective, listed, 0},
+	} {
+		if got := moduleIDs(tt.match(catalog, tt.apps)); len(got) != tt.want || tt.want == 1 && got[0] != "apps.tuner" {
+			t.Errorf("%s: matched %v, want %d", name, got, tt.want)
+		}
+	}
+}

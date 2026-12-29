@@ -1856,6 +1856,8 @@ A token selects a config module when the text before its first dot names a catal
 
 Under an active selection, a config module attaches only when **(a)** a selected app matches it by package reference (`matches.winget` / `matches.chocolatey`), or **(b)** the module is named outright. A module matched solely by `matches.pathExists` is never pulled in by a selection: that matcher tests the filesystem without consulting the app list, so including it would attach configs for apps the user did not select.
 
+Without a selection, a config module also attaches when an app without any package reference has a name in the list of installed software that fits `matches.uninstallDisplayName`: the settings of an app that came from its maker's site are saved like those of a package. An app with a package reference matches by that reference alone. Apply, plan and verify do not match by name.
+
 | Flag | Behavior |
 |------|----------|
 | `--only <ids>` | App ids not detected on the machine fail the run with `MANIFEST_VALIDATION_ERROR` naming them. Module ids absent from the catalog fail the same way. An empty or blank value is rejected. A selection naming only modules and no apps is rejected — a capture must contain at least one app. |

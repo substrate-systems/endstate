@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -141,10 +140,7 @@ func Packaged(m *modules.Module, app manifest.App, platform string) bool {
 // installed software is one that the module expects. A name is no proof: another
 // program's can start with the same words.
 func ListedAs(m *modules.Module, app manifest.App, platform string) bool {
-	return app.Refs[platform] == "" && slices.ContainsFunc(m.Matches.UninstallDisplayName, func(pattern string) bool {
-		found, err := regexp.MatchString(pattern, app.DisplayName)
-		return err == nil && found
-	})
+	return app.Refs[platform] == "" && m.ListedAs(app.DisplayName)
 }
 
 // place is the one rule for which file a preference of app is read from and

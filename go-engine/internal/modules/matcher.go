@@ -23,10 +23,20 @@ import (
 //   - Whether an app's Windows ref matches the matcher for its selected driver
 //   - Whether any module's matches.pathExists paths exist on the filesystem
 //
+// MatchModulesForCapture also counts an app by its name in the list of installed software.
+//
 // Only modules with capture sections are returned. Results are sorted by
 // module ID for deterministic output.
 func MatchModulesForApps(catalog map[string]*Module, apps []manifest.App) []*Module {
-	return matchModulesForApps(catalog, apps, true, true)
+	return matchModulesForApps(catalog, apps, true, true, false)
+}
+
+// MatchModulesForCapture is MatchModulesForApps for the computer that a save is made of. There
+// an app without a package also counts by its name in the list of installed software: it came
+// from its maker's site, and its settings are the same. A name is no proof, but it only decides
+// whether a capture looks at the places that the module names.
+func MatchModulesForCapture(catalog map[string]*Module, apps []manifest.App) []*Module {
+	return matchModulesForApps(catalog, apps, true, true, true)
 }
 
 // MatchModulesForAppsIncludingInstall matches package-backed modules even when
@@ -34,11 +44,12 @@ func MatchModulesForApps(catalog map[string]*Module, apps []manifest.App) []*Mod
 // retain install-only module identity and ownership; capture keeps using
 // MatchModulesForApps so it cannot invent configuration payloads.
 func MatchModulesForAppsIncludingInstall(catalog map[string]*Module, apps []manifest.App) []*Module {
-	return matchModulesForApps(catalog, apps, true, false)
+	return matchModulesForApps(catalog, apps, true, false, false)
 }
 
 // MatchModulesForAppsSelective matches apps against the catalog by package
-// reference only (winget/chocolatey), ignoring matches.pathExists.
+// reference only (winget/chocolatey), ignoring matches.pathExists and names. A
+// name can be the start of another program's, so it chooses nothing here.
 //
 // Under an explicit selection (--only), a module that merely has a path on this
 // filesystem is not part of the selection — it has to be named. 141 of 357
@@ -47,10 +58,10 @@ func MatchModulesForAppsIncludingInstall(catalog map[string]*Module, apps []mani
 // in configs for most installed apps regardless of what the user picked. That is
 // a payload leak precisely when the artifact is being handed to another person.
 func MatchModulesForAppsSelective(catalog map[string]*Module, apps []manifest.App) []*Module {
-	return matchModulesForApps(catalog, apps, false, true)
+	return matchModulesForApps(catalog, apps, false, true, false)
 }
 
-func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includePathExists, requireCapture bool) []*Module {
+func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includePathExists, requireCapture, includeListed bool) []*Module {
 	if len(catalog) == 0 || len(apps) == 0 {
 		return nil
 	}
@@ -59,7 +70,11 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 	// legacy Winget default; explicit drivers never cross-match.
 	wingetIDs := make(map[string]bool)
 	chocolateyIDs := make(map[string]bool)
+	var listed []string // the names of the apps without any package
 	for _, app := range apps {
+		if includeListed && len(app.Refs) == 0 && app.DisplayName != "" {
+			listed = append(listed, app.DisplayName)
+		}
 		ref := app.Refs["windows"]
 		if ref == "" {
 			continue
@@ -102,6 +117,10 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 			}
 		}
 
+		if !isMatch {
+			isMatch = mod.listedAsAny(listed)
+		}
+
 		// Check pathExists matches (expand env vars, check filesystem).
 		if !isMatch && includePathExists && hasCapture {
 			for _, pathPattern := range mod.Matches.PathExists {
@@ -123,6 +142,17 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 	})
 
 	return matched
+}
+
+// ListedAs says whether name, from the system's list of installed software, is one that the
+// module expects. A name is no proof: another program's can start with the same words.
+func (m *Module) ListedAs(name string) bool { return m.listedAsAny([]string{name}) }
+
+func (m *Module) listedAsAny(names []string) bool {
+	return len(names) > 0 && slices.ContainsFunc(m.Matches.UninstallDisplayName, func(pattern string) bool {
+		expected, err := regexp.Compile(pattern)
+		return err == nil && slices.ContainsFunc(names, expected.MatchString)
+	})
 }
 
 func moduleHasCaptureDeclarations(mod *Module) bool {

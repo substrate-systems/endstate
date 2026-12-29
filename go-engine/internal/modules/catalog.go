@@ -351,12 +351,11 @@ func validateModule(mod *Module, filePath string) error {
 	// something must declare one the engine consults.
 	//
 	// exe and uninstallDisplayName satisfy the first rule but not the second.
-	// Neither takes part in matching: matchModulesForApps reads only winget,
-	// chocolatey and pathExists, exe supplies the planner's running-process
-	// guard, and uninstallDisplayName only breaks precedence ties between modules
-	// that already matched. Accepting them as sufficient let seven modules load
-	// cleanly, appear in the catalog, and never attach to anything — the silent
-	// failure behind Artexis10/endstate#208.
+	// exe takes no part in matching and supplies the planner's running-process
+	// guard. uninstallDisplayName matches in a capture without a selection alone,
+	// and only an app that no package manager knows. Accepting them as sufficient
+	// let seven modules load cleanly, appear in the catalog, and never attach to
+	// anything — the silent failure behind Artexis10/endstate#208.
 	//
 	// The stricter rule is scoped to modules carrying capture or restore work,
 	// because those are the only ones that can strand a user. Inert stubs that
