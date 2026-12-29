@@ -16,7 +16,10 @@ Settings also stay behind when somebody removes an app. So a settings folder mus
 - Four modules name a Chocolatey package from now on: Keypirinha, Equalizer APO, AntiDupl and Ghidra.
 - An app that a person wrote into the setup as a manual one stays manual.
 - **On Linux, a save from Windows finds the app too.** An uninstall entry that is the app itself leads to the version for Linux, to a question or to the replacements, as for an app that the save has as a package. Before, such a row said only that the setup names no package. There a module needs no `platforms.windows.install`: the one Windows package that it recognises its app by names the app as well, and nothing of it installs on Linux. On a Mac the row says that Endstate knows no package of the app for macOS, and nothing installs.
-- Not in this change: apps without a package anywhere. On another system, a save with only the settings of an app gives no offer.
+- **On Linux, a program that no Windows package names gets an answer too.** A module can recognise its app only by the uninstall list, such as FreeFileSync. Its entry now leads to the Linux version, to replacements or to one sentence. For a program without a module, `catalog/app-facts.json` can say how the uninstall list shows it (`listed`: names, key, publisher), and its entry gets the same: the sentence of `leftBehind`, the outcome and the replacements. This covers drivers, parts of programs and the games of a store.
+- **Another maker is another program.** Where the catalogue says who publishes a program, an entry with another publisher is not that program.
+- **On Linux, settings without an app bring an offer.** When the catalogue has the app for Linux and no row of the save uses the settings, the app gets a row that the person can choose. Its settings then come in the same run. Nothing installs by itself, because the save does not say that the app was there.
+- Not in this change: a save from Linux or macOS that has only the settings of an app gives no offer on another system.
 
 ## Which modules this reaches
 
@@ -81,9 +84,10 @@ On Windows, modules that name a package only to recognise an app are also outsid
 
 ## Limits
 
-- **Several packages**: a module that recognises its app by several Windows packages names none of them alone, so an uninstall entry of that app finds nothing on Linux.
+- **Several packages**: a module that recognises its app by several Windows packages names none of them alone. An uninstall entry of that app then needs a name that the module lists.
 - **Names that Endstate does not match**: a name with more in it than the app finds nothing on Linux, because it can be an add-on or another edition. So does an entry that a module only recognises by the start of its name, such as "KeePass Password Safe 2.57": an older edition can have the same name. The same holds for Python 3.14, Temurin 8 JRE, PyCharm Community, Gpg4win, the command line of YubiKey Manager, AWS CLI and Moonlight.
-- **The same name from another maker**: the rule compares names and no publisher. A program with exactly the name of another one finds the wrong app.
+- **The same name from another maker**: the rule compares the publisher only where the catalogue names one, which it does for programs that no package names. Otherwise a program with exactly the name of another one finds the wrong app.
+- **A program that nobody described**: a program without a package, a module and an entry in the facts still has the row of an unknown app.
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
 - **New modules**: AntiDupl and Ghidra have no trace in a save that an earlier release made, because no module knew them.
 - **Apps without an installer**: AntiDupl and Ghidra usually have no uninstall entry. They mostly come as offers. A folder without a file that fits their settings gives no offer. Gradle usually has no uninstall entry either, and a new save has no settings of it, so nothing offers it. A save from an earlier version can still have Gradle settings and give an offer.

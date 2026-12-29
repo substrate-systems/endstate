@@ -16,6 +16,9 @@
 - [x] 2.3 Describe the whole name that the installers of FileZilla and PowerToys write
 - [x] 2.4 Place the uninstall entry of a save from Windows on another system, also by the only package of a module without an own one, with tests over the catalogue for the version, the question, the replacement and what the save leaves out
 - [x] 2.5 Find an app without a module by its name in the facts of the catalogue, and count no word that an installer adds to a name
+- [x] 2.6 Find a program that no package names, by its module or by the facts of the catalogue, and never one of another publisher
+- [x] 2.7 Explain widely used programs of this kind, each with a source
+- [x] 2.8 Offer the app of settings that no app of the save uses, on Linux
 
 ## 3. Real Windows
 

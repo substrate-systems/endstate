@@ -210,12 +210,17 @@ A module of the major version in the entry SHALL come first. Otherwise every mod
 
 ### Requirement: More names count on another system
 
-On another system, the name of an uninstall entry SHALL also count without whom the program is for, such as "(User)", and without "release" or "version" before a number. The whole ID of the package of a module SHALL count as a name of its app. An app that the save leaves out SHALL stay out under each of these names. A name that a module lists without its end SHALL NOT be enough.
+On another system, the name of an uninstall entry SHALL also count without whom the program is for, such as "(User)", and without "release" or "version" before a number. Text in square brackets at the end of a name, such as "[Supporter Edition]", SHALL NOT count either. The whole ID of the package of a module SHALL count as a name of its app. An app that the save leaves out SHALL stay out under each of these names. A name that a module lists without its end SHALL NOT be enough.
 
 #### Scenario: The left-out app has such a name
 
 - **WHEN** the save leaves out "Example Notes (User)" and holds its uninstall entry
 - **THEN** the entry brings nothing and says why
+
+#### Scenario: The edition stands in brackets
+
+- **WHEN** the entry is "Example Notes [Supporter Edition]" and the catalogue has Example Notes for Linux
+- **THEN** the entry is Example Notes
 
 #### Scenario: Only the start of the name fits
 
@@ -235,3 +240,77 @@ On another system, an uninstall entry of a save from Windows whose name, without
 
 - **WHEN** the entry is "Example Launcher Prerequisites"
 - **THEN** the row brings nothing
+
+### Requirement: A program that no package names has a name of the catalogue
+
+On Linux, an uninstall entry of a save from Windows SHALL also find its program when no package installs it on Windows. When a module without such a package lists names of the uninstall list, the entry SHALL fit one of them and SHALL be the app itself.
+
+The row SHALL follow the rules of an app with a package.
+
+`mapping.sourceId` of such a row SHALL be `uninstall_list:` and the key of its entry, so that each row has its own.
+
+#### Scenario: The module has the app for Linux
+
+- **WHEN** the module of Example Sync names no Windows package and has an exact install for Linux, and the entry is "Example Sync 14.2"
+- **THEN** `plan` and `apply` on Linux install it, and on Windows the row stays as it was
+
+### Requirement: The facts of the catalogue describe a program without a module
+
+A program without a module SHALL be found by an entry of `catalog/app-facts.json` that says how the uninstall list shows it: its names, its key, or both. Each of them SHALL describe the whole text. A module whose app a package installs on Windows SHALL come first. An entry of the facts SHALL come before any other module, because a store can have installed that very app.
+
+#### Scenario: The catalogue only explains the program
+
+- **WHEN** the facts of the catalogue list "Example Disk Tool" with its maker and a note for Linux
+- **THEN** the row is skipped with `unsupported_on_linux`, the outcome that the catalogue states and the note
+
+#### Scenario: A part of a program
+
+- **WHEN** the entry is "Example Studio Renderer", the module lists names that start with "Example Studio", and the facts list the renderer as a part
+- **THEN** the row says that the part comes with Example Studio, and offers no install of Example Studio
+
+#### Scenario: A game that a store installed
+
+- **WHEN** the key of the entry is "Steam App 1234567"
+- **THEN** the row says that the game comes back through Steam, whether or not the save has Steam
+
+#### Scenario: Two parts with one explanation
+
+- **WHEN** a save has two driver packages that one entry of the facts explains
+- **THEN** each of them has its own row and its own `mapping.sourceId`
+
+### Requirement: Another maker is another program
+
+The catalogue MAY say who publishes a program that no package names. An uninstall entry with another publisher SHALL NOT be that program, whatever its name is. Neither SHALL an entry without a publisher, unless the catalogue says that the installer writes none.
+
+#### Scenario: The same name from another maker
+
+- **WHEN** the catalogue says that Example Sync is published by "Example Org", and an entry "Example Sync" is published by "Other Ltd"
+- **THEN** the entry brings nothing, and its row says that Endstate does not know the program
+
+### Requirement: Settings alone bring an offer on Linux too
+
+When a save from Windows holds settings of a module and no app of the save uses them, and the catalogue has an install of that module for Linux, the save SHALL have a row for the app. The engine SHALL NOT install it before the person chooses it, and the row SHALL say that the save does not show the app. When the person takes the app, its settings SHALL come in the same run.
+
+#### Scenario: The settings of a command line tool
+
+- **WHEN** a save from Windows holds the settings of Example Prompt and no row for it, and the catalogue has it for Linux
+- **THEN** `plan --target linux` has a skipped row for Example Prompt with an offer, and the module of the settings names that row
+
+#### Scenario: The person takes the offer
+
+- **WHEN** the choices name that offer
+- **THEN** `plan --target linux` installs Example Prompt and restores its settings
+
+#### Scenario: A module without an install
+
+- **WHEN** the catalogue has no install of the module for this system
+- **THEN** the save has no row for it, as before
+
+### Requirement: An offer for settings asks at most one question
+
+An install that needs a question of its own, about its licence or about a missing part, SHALL ask that question, and the answer SHALL also be the choice. No row SHALL appear for settings when another row installs the same package. When this computer has the app already, `plan` and `apply` SHALL show it as present and ask nothing.
+
+#### Scenario: The app is not free software
+
+- **WHEN** the install of the app needs consent to its licence
+- **THEN** the row has the reason `unfree_consent_required`, and that consent installs the app
