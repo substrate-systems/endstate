@@ -71,7 +71,7 @@ func TestASaveHoldsTheSettingsOfAnAppWithoutAPackage(t *testing.T) {
 }
 
 // A program without a maker in the list of installed software has no row in a save, because nothing could
-// tell it from another one later. The save says so, and an update keeps what an earlier save has of it.
+// tell it from another one later. The save says so. In an update it takes the row of the earlier save.
 func TestASaveSaysThatAnAppWithoutAMakerIsMissing(t *testing.T) {
 	put, capture := computerWith(t, "windows", []aProgram{
 		{id: "other", name: "Other", named: map[string][]string{"windows winget": {"Vendor.Other"}}},
@@ -85,16 +85,16 @@ func TestASaveSaysThatAnAppWithoutAMakerIsMissing(t *testing.T) {
 	}
 	withoutMaker := arp.Entry{Key: "Tuner_is1", DisplayName: "Example Tuner 4.6"}
 	readARPInventoryFn = func() []arp.Entry { return []arp.Entry{withoutMaker} }
-	putHome(t, os.Getenv("HOME"), map[string]string{"AppData/Roaming/tuner/s.json": `{}`})
+	putHome(t, os.Getenv("HOME"), map[string]string{"AppData/Roaming/tuner/s.json": `{"tabs":false}`})
 	for name, test := range map[string]struct {
 		flags CaptureFlags
 		warns bool
-		tuner bool // the save has the preference
+		tuner string // the preference in the save
 	}{
-		"a new save":          {CaptureFlags{}, true, false},
-		"an update":           {CaptureFlags{Update: true, Manifest: earlier.Path}, true, true},
-		"another chosen app":  {CaptureFlags{Only: "vendor-other"}, false, false},
-		"the app is left out": {CaptureFlags{Exclude: "apps.tuner"}, false, false},
+		"a new save":          {CaptureFlags{}, true, ""},
+		"an update":           {CaptureFlags{Update: true, Manifest: earlier.Path}, false, "false"},
+		"another chosen app":  {CaptureFlags{Only: "vendor-other"}, false, ""},
+		"the app is left out": {CaptureFlags{Exclude: "apps.tuner"}, false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			saved, err := capture(test.flags)
@@ -113,17 +113,16 @@ func TestASaveSaysThatAnAppWithoutAMakerIsMissing(t *testing.T) {
 			if test.warns != slices.Equal(said, []string{"app_identity_unavailable"}) || !test.warns && len(said) != 0 {
 				t.Errorf("the capture warns %q", said)
 			}
-			if got := len(valuesOf(t, saved, "apps.tuner")) != 0; got != test.tuner {
-				t.Errorf("preferences of %v", saved.Preferences)
+			if got := valuesOf(t, saved, "apps.tuner")["tabs"]; got != test.tuner {
+				t.Errorf("the save has the preference %q, want %q", got, test.tuner)
 			}
 		})
 	}
 }
 
-// An update that does not ask winget cannot tell which entries belong to a package, so it reads no
-// preference of the listed apps and keeps every value of the earlier save, also one that the settings
-// file no longer has.
-func TestAnUpdateWithoutWingetKeepsThePreferencesOfAnAppWithoutAPackage(t *testing.T) {
+// An update that does not ask winget cannot tell which entries belong to a package. A listed app with the
+// whole name is the app all the same, so the update reads its preferences of now.
+func TestAnUpdateWithoutWingetReadsThePreferencesOfAnAppWithoutAPackage(t *testing.T) {
 	capture := handInstalled(t)
 	earlier := capture(CaptureFlags{})
 	putHome(t, os.Getenv("HOME"), map[string]string{cursorFile: `{"editor.tabSize":5}`})
@@ -139,12 +138,10 @@ func TestAnUpdateWithoutWingetKeepsThePreferencesOfAnAppWithoutAPackage(t *testi
 		t.Fatalf("%+v", failed)
 	}
 	values := valuesOf(t, updated, "apps.cursor")
-	if want := map[string]string{"editor.tabSize": "3", "editor.wordWrap": `"on"`}; !maps.Equal(values, want) {
+	if want := map[string]string{"editor.tabSize": "5"}; !maps.Equal(values, want) {
 		t.Errorf("the update has %v, want %v", values, want)
 	}
-	if !slices.ContainsFunc(updated.Warnings, func(w CommandWarning) bool {
-		return w.Code == "app_identity_unavailable" && w.ModuleID == "apps.cursor" && strings.Contains(w.Message, "keeps the values from the earlier capture")
-	}) {
+	if slices.ContainsFunc(updated.Warnings, func(w CommandWarning) bool { return w.ModuleID == "apps.cursor" }) {
 		t.Errorf("warnings: %+v", updated.Warnings)
 	}
 }
@@ -259,7 +256,7 @@ func TestAllOfANameOrOnlyItsStart(t *testing.T) {
 		{module("Example", `^Example\b`), "Example Pro 4.6 (x64)", false},
 		{module("Example", "^Other"), "Example", false},
 	} {
-		if got := test.module.IsNamed(test.name); got != test.want {
+		if got := test.module.IsApp(manifest.App{DisplayName: test.name}); got != test.want {
 			t.Errorf("%q of %v is all of the name: %v, want %v", test.name, test.module.Matches.UninstallDisplayName, got, test.want)
 		}
 	}

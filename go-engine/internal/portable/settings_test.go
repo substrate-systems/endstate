@@ -550,11 +550,14 @@ func TestAnInstalledAppWithoutAPackageOwnsItsPreferences(t *testing.T) {
 		change   func(*manifest.App)
 		owns     bool
 	}{
-		"installed":       {platform: "windows", owns: true},
-		"not installed":   {platform: "windows", change: func(app *manifest.App) { app.Installed = false }},
-		"another name":    {platform: "windows", change: func(app *manifest.App) { app.DisplayName = "My Example Tuner" }},
-		"another package": {platform: "windows", change: func(app *manifest.App) { app.Refs = map[string]string{"windows": "Other.Tuner"} }},
-		"on Linux":        {platform: "linux"},
+		"installed":                      {platform: "windows", owns: true},
+		"not installed":                  {platform: "windows", change: func(app *manifest.App) { app.Installed = false }},
+		"another name":                   {platform: "windows", change: func(app *manifest.App) { app.DisplayName = "My Example Tuner" }},
+		"a package that no module names": {platform: "windows", owns: true, change: func(app *manifest.App) { app.Refs = map[string]string{"windows": "Other.Tuner"} }},
+		"such a package with more in its name": {platform: "windows", change: func(app *manifest.App) {
+			app.DisplayName, app.Refs = "Example Tuner Pro", map[string]string{"windows": "Other.Tuner"}
+		}},
+		"on Linux": {platform: "linux"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app := app

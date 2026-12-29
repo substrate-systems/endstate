@@ -292,6 +292,9 @@ func (r *installedReading) setUnownedAside(open []enumeratedCapturePackage) {
 		return
 	}
 	r.unowned = r.appsOfNoPackage()
+	for _, app := range r.unowned {
+		r.copies.listed = append(r.copies.listed, app.entries...)
+	}
 	for _, item := range open {
 		if item.Driver == "chocolatey" { // a warning about Winget says that it gave no details
 			r.withoutRecord = append(r.withoutRecord, item.Package.Ref)

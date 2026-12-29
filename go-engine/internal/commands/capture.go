@@ -155,6 +155,7 @@ func validateShareFlags(flags CaptureFlags) *envelope.Error {
 type captureSelection struct {
 	appIDs    []string
 	moduleIDs []string
+	byName    map[string]bool // see settingsOwners. It chooses nothing by itself.
 }
 
 // active reports whether a selection was supplied.
@@ -439,7 +440,7 @@ var loadModuleCatalogFn = func(repoRoot string) (map[string]*modules.Module, err
 // matchModulesForAppsFn is the narrow matching boundary used after capture.
 // Tests replace it to inspect the runtime evidence supplied to module matching.
 var matchModulesForAppsFn = func(catalog map[string]*modules.Module, apps []manifest.App) []*modules.Module {
-	return modules.MatchModulesForCapture(catalog, apps, captureGOOSFn())
+	return modules.MatchModulesForApps(catalog, apps)
 }
 
 // capturedApp is an internal representation of a captured application entry
@@ -1032,9 +1033,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// After the merge, so --exclude also takes out what only the earlier capture
 	// has. The warnings and the item events below then skip an excluded app.
 	merged := captured
-	everything := slices.Concat(merged, update.beside())
-	_, absent := update.leftOut()
-	flags.owners = newSettingsOwners(flags, selection, everything, onComputer, absent, copies, earlier)
+	beside := update.beside()
+	everything := slices.Concat(merged, beside)
+	flags.owners = newSettingsOwners(flags, selection, merged, beside, onComputer, copies, earlier)
 	captured, excludeErr := leaveOut(&flags, onComputer, merged, nil, earlier, update)
 	if excludeErr != nil {
 		return nil, excludeErr

@@ -122,7 +122,7 @@ func (e captureExclusion) settle(out *captureManifestOutput) {
 // it was read from leaves: a restore can bring it back for a.
 func (a placedApp) keepsPreferences(m *modules.Module) bool {
 	return m != nil && (portable.Packaged(m, a.app, captureGOOSFn()) ||
-		captureGOOSFn() == modules.PlatformWindows && a.uses[m.ID] && a.app.Refs[modules.PlatformWindows] == "" && m.IsNamed(a.app.DisplayName) ||
+		captureGOOSFn() == modules.PlatformWindows && a.uses[m.ID] && m.IsApp(a.app) ||
 		slices.ContainsFunc(a.packages, func(id string) bool { return slices.Contains(m.SourceIdentities(), id) }))
 }
 
@@ -466,7 +466,7 @@ func nothingLeft(flags CaptureFlags) *envelope.Error {
 	return envelope.NewError(envelope.ErrCaptureFailed, "Nothing is left to save after --exclude.").WithRemediation("Leave out less, then run capture again.")
 }
 
-func matching(apps []capturedApp, match func(capturedApp) bool) (found []capturedApp) {
+func matching[App any](apps []App, match func(App) bool) (found []App) {
 	for _, app := range apps {
 		if match(app) {
 			found = append(found, app)

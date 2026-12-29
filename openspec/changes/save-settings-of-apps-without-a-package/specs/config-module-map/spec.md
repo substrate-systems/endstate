@@ -2,7 +2,7 @@
 
 ### Requirement: A capture saves the settings of an app without a package
 
-On Windows, a capture without a selection SHALL attach a config module to an installed app that has no package reference when the app's name in the list of installed software fits one of the module's `matches.uninstallDisplayName` patterns. It SHALL then collect what the module names, with the module's `secrets` rules, as for a package. This holds for modules without a `package` detector.
+On Windows, a capture without a selection SHALL attach a config module to an installed app without a package that a module names, when the app's name fits one of the module's `matches.uninstallDisplayName` patterns. It SHALL then collect what the module names, with the module's `secrets` rules, as for a package. This holds for modules without a `package` detector.
 
 #### Scenario: An app from its maker's site
 
@@ -13,22 +13,24 @@ On Windows, a capture without a selection SHALL attach a config module to an ins
 #### Scenario: Another package with the same name
 
 - **WHEN** an app has the package `Other.Tuner` and the name "Example Tuner 4.6"
-- **THEN** the module of `Vendor.Tuner` does not attach by the name
+- **THEN** the module of `Vendor.Tuner` attaches by the name when no module names `Other.Tuner`, as for the same app from the Microsoft Store
+- **AND** it does not attach when another module names `Other.Tuner`, or when the name is "Example Tuner Pro 4.6"
 
 #### Scenario: The app was removed and left its files
 
 - **WHEN** a save has the settings of an app without a package, the app is no longer installed, and `capture --update` runs
-- **THEN** the save keeps the settings that it had, and does not take what the app left on the computer
+- **THEN** the save keeps the preferences that it had, and does not take those that the app left on the computer
+- **AND** files that the capture still finds are read, because their module also knows a path, and the others stay as they were
 
 #### Scenario: An entry without a maker
 
 - **WHEN** the entry "Example Tuner 4.6" names no maker, so the save has no row for it, and the module has preferences
 - **THEN** the capture reads no preference of the app and warns `app_identity_unavailable` with the module
-- **AND** an update keeps every value that the save had
+- **AND** in an update the row that the save has for the app stands for it, and its settings are read
 
 ### Requirement: One program has the settings of a module
 
-On Windows, when several installed programs fit a module, its files and preferences SHALL belong to one of them: a package that the module names, else a program with all of a name that the module expects, else the one with the fewest more words, then the first by name. Copies of one program SHALL count as one. Capture, plan, apply and verify SHALL use this rule. The order and the keys of the entries SHALL NOT change the result.
+On Windows, when several installed programs fit a module, its files and preferences SHALL belong to one of them: the app itself, which is a package that the module names, else a program with all of a name that the module expects or another channel of that package; else the one with the fewest more words, then the first by name. Copies of one program SHALL count as one. Capture, plan, apply and verify SHALL use this rule. The order and the keys of the entries SHALL NOT change the result.
 
 #### Scenario: Two programs with similar names
 
@@ -52,20 +54,36 @@ On Windows, when several installed programs fit a module, its files and preferen
 - **THEN** a capture saves the settings with this entry only when no other entry fits
 - **AND** on a new computer an entry with the saved key is the app, and one with another key and another publisher is not
 
-### Requirement: An update keeps the settings with the program that has them
+### Requirement: An update reads the settings of the app itself
 
-On Windows, the program that has the settings of a module in a save SHALL be found by the same rule among the apps of the save. When it is not on this computer, `capture --update` SHALL read no file and no preference of the module, and the save SHALL keep what it had. When another program fits the module, a warning SHALL say so.
+On Windows, `capture --update` SHALL ask which program has the settings of a module on this computer now. When it is the app itself, they SHALL be read, and it SHALL have them in the save. When it is only a program with a similar name and the save has the app itself, they SHALL stay as they were, with one warning. When both are only similar, they SHALL be read. When no program fits, the preferences SHALL stay as they were.
 
-#### Scenario: Another program stayed
+#### Scenario: The app came from elsewhere
+
+- **WHEN** a save has the settings with the package `Vendor.Tuner`, and the app is here now by hand, from the Microsoft Store or as another channel, whatever its key, its publisher or its source is
+- **THEN** the update reads its files and its preferences, and they stay with `Vendor.Tuner`, which a setup can install
+
+#### Scenario: The app arrived beside a similar program
+
+- **WHEN** a save has the settings with "Example Tuner Beta 5.0", and "Example Tuner 4.6" or the package `Vendor.Tuner` is now here too
+- **THEN** the update reads the settings, and the app itself has them in the save
+- **AND** a setup of that save writes the preferences on a new computer that has the app
+
+#### Scenario: The app arrived, and the save gets no row for it
+
+- **WHEN** a save has the settings with "Example Tuner Beta 5.0", "Example Tuner 4.6" is now here too, and a package does not say which entries it has, so that `inventory_union_skipped` counts the new entry
+- **THEN** the preferences stay as they were, and the warning `app_identity_unavailable` names the module
+
+#### Scenario: Only a similar program stayed
 
 - **WHEN** a save has "Example Tuner 4.6" with its settings, that app was removed, "Example Tuner Pro 4.6" is here, and `capture --update` runs
-- **THEN** the save keeps the settings of "Example Tuner 4.6" as they were and says that it kept them
+- **THEN** the files and the preferences stay as they were, and one warning says so and that a new save takes those of "Example Tuner Pro 4.6"
 - **AND** "Example Tuner Pro 4.6" gets an entry of its own and no settings
 
 #### Scenario: The other program is chosen
 
 - **WHEN** the save has the settings with "Example Tuner 4.6", and `capture --update --only` names "Example Tuner Pro 4.6"
-- **THEN** the settings stay as they were, and no warning says that the save has none
+- **THEN** the settings stay as they were, and one warning says so
 
 ### Requirement: A selection takes the settings of an app without a package only by all of its name
 

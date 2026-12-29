@@ -76,7 +76,8 @@ type Module struct {
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
 	canonicalSnapshot    []byte
 	linuxPackageIdentity string
-	makers               []string // the publishers that its app has in the list of installed software, if they are known
+	makers               []string            // the publishers that its app has in the list of installed software, if they are known
+	packages             map[string][]string // see PackagesOf
 }
 
 // KeptOnlyDef names files below a legacy directory capture that a user's save
@@ -167,7 +168,7 @@ func (m *Module) CanonicalSnapshot() []byte {
 // TakeLoaded gives m what the loading of the catalogue adds to from after its definition is parsed.
 func (m *Module) TakeLoaded(from *Module) {
 	m.FilePath, m.ModuleDir, m.Tier, m.Former = from.FilePath, from.ModuleDir, from.Tier, from.Former
-	m.makers = from.makers
+	m.makers, m.packages = from.makers, from.packages
 }
 
 // ConfigDef contains the optional generation-aware schema-v2 declarations.

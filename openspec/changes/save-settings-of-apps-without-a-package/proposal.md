@@ -15,12 +15,16 @@ An installed app without a package counts by its name in the list of installed s
 
 This replaces the earlier decision that a name is no proof, for this one use. A name decides whether the module's own places are read, and whether a preference is written to its own place there. It never decides what is installed or removed. The contract and the cross-system spec change with it. So does the requirement "A program without a package is present when the uninstall list proves it" of the change `show-programs-before-the-answer`: an entry with the same name and another key was another program there, and for the app of a module it is now the app.
 
-- **One program has the settings of a module**, for its files and its preferences: a package that the module names, else a program with all of a name of the module, else the one with the fewest more words. The order of the entries never decides. A key of a game store or of a web page in a browser rules an entry out. A publisher that the catalogue does not have for the app puts it last, because a maker can get a new name.
-- **What stays as it is:** an app with a package goes by the package.
+- **One program has the settings of a module**, for its files and its preferences: a package that the module names, else a program with all of a name of the module or another channel of that package, else the one with the fewest more words. The first two are the app itself, whatever their key, their publisher or their source is, and the last is only a program with a similar name. The order of the entries never decides. A key of a game store or of a web page in a browser rules an entry out. A publisher that the catalogue does not have for the app puts it last, because a maker can get a new name.
+- **An update** asks which program has the settings of the module on this computer now:
+  - The app itself: its files and its preferences are read, and it has them in the save, also when another program or another package had them there.
+  - Only a program with a similar name, and the save has the app itself: the files and the preferences stay as they were. A warning says so, and that a new save takes those of the other program.
+  - Only programs with a similar name, here and in the save: the settings are read.
+  - No program: the preferences stay as they were. Files that the run still finds are read, and the others stay.
+- **What stays as it is:** an app whose package a module names goes by that package.
 - **A selection with `--only`** takes the settings of such an app when its name is all of a name that the module expects. When only the start fits, the name can be that of another program, so the save has no settings of it and the warning `app_identity_unavailable` says how to add them. `--share` takes nothing by a name and says so too.
-- **An exclusion** leaves a preference in the save when the app that stays has all of a name of the module.
-- **An app that is gone** does not count. A save that is updated keeps the settings that it had, and not what the app left on the computer. Another program that fits the module does not take them over.
-- **`app_identity_unavailable`** stays for an entry that the save has no row for, for example one that names no maker. The save then reads no preference of it and keeps the values that it had.
+- **An exclusion** leaves a preference in the save when the app that stays is the app itself too.
+- **`app_identity_unavailable`** stays for an app that the save has no row for, for example one whose entry names no maker, or one that arrived since the save and that can belong to a package without details (`inventory_union_skipped`). The save then reads no preference of it and keeps the values that it had.
 
 ## Risks
 
@@ -32,11 +36,11 @@ This replaces the earlier decision that a name is no proof, for this one use. A 
 - Modules that find their app with a `package` detector (`moduleSchemaVersion` 2) still need the package, for example ownCloud. The save says nothing about it.
 - An entry without a maker whose module has files and no preferences. The save has no row for it and does not name it.
 - A question to the person whether an entry with another key and another publisher is the saved app. Its preferences are not written, with the reason `setting_owner_unavailable`.
-- The identity of an app in an update. An entry with the saved key and another publisher still gives the warning `uncertain_match`. The settings of the app are read all the same.
+- The entries of the apps in an update. One with the saved key and another publisher still gives the warning `uncertain_match`. The settings of the app are read all the same.
 - An app that has another name on the new computer, apart from its version, its architecture and the words of its installer. It counts only as a package that the module names.
 - A warning when a file that is saved whole holds a login.
 
 ## Impact
 
-- Engine: `internal/arp/another.go`, `internal/modules/owner.go`, `internal/modules/matcher.go`, `internal/portable/place.go`, `internal/portable/settings.go`, `internal/manifest/types.go`; in `internal/commands` the capture (`capture.go`, `capture_config.go`, `capture_exclude.go`, `installed_apps.go`, `module_users.go`, `portable.go`, `settings_owner.go`) and the apps that a computer has (`platform_resolution.go`)
+- Engine: `internal/arp/another.go`, `internal/modules/owner.go`, `internal/modules/matcher.go`, `internal/modules/types.go`, `internal/modules/platform.go`, `internal/modules/catalog.go`, `internal/portable/place.go`, `internal/portable/settings.go`, `internal/manifest/types.go`, `internal/bundle/config_capture.go`; in `internal/commands` the capture (`capture.go`, `capture_config.go`, `capture_exclude.go`, `capture_update.go`, `installed_apps.go`, `module_users.go`, `portable.go`, `settings_owner.go`, `validation_preflight.go`) and the apps that a computer has (`platform_resolution.go`)
 - No new field, flag or code. Saves get settings that were missing before.

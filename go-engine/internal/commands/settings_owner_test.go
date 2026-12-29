@@ -17,8 +17,10 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 )
 
@@ -98,7 +100,10 @@ func (p lineup) entries(reverse bool) (list []arp.Entry) {
 	return list
 }
 
-const itsName lineup = 1<<aName | 1<<anotherOne | 1<<noMaker
+const (
+	itsName lineup = 1<<aName | 1<<anotherOne | 1<<noMaker
+	itself         = 1<<aPackage | itsName | 1<<newMaker | 1<<otherMaker
+)
 
 // again says which programs of a computer are the owner that a save has. The save knows the maker and the key of row.
 func again(owner lineup, row lineup, sameKeys bool) lineup {
@@ -124,6 +129,14 @@ func ownerIn(p lineup) (owner lineup) {
 
 // rows says which of p a save has as an app of its own.
 func (p lineup) rows() lineup { return p &^ (1 << noMaker) }
+
+// ownerInSave is the row that has the settings in a save of p. An app without a row can only take that of another copy.
+func ownerInSave(p lineup) lineup {
+	if owner := ownerIn(p); p.rows()&owner != 0 {
+		return owner
+	}
+	return ownerIn(p.rows() & itself)
+}
 
 const (
 	tunersFile  = `{"file":"of %s"}`
@@ -174,12 +187,39 @@ func settingsNow(t *testing.T, word string, tabs bool) {
 	putHome(t, os.Getenv("HOME"), map[string]string{tunerFile: fmt.Sprintf(tunersFile, word), tunerPrefs: fmt.Sprintf(tunersPrefs, tabs)})
 }
 
-// tunersIn says what a save has of the module: the word in its file, the switch, and the kind of the row that has it.
-func tunersIn(t *testing.T, saved savedSetup) (word, tabs string, owner lineup) {
+// tunerOf gives the kinds that a row of a save can be.
+func tunerOf(app manifest.App) lineup {
+	switch name := app.DisplayName; {
+	case app.Refs["windows"] == "Vendor.Tuner":
+		return 1 << aPackage
+	case app.Refs["windows"] != "":
+		return 0
+	case !strings.HasPrefix(name, "Example Tuner"):
+		return 0
+	case strings.Contains(name, "Pro"):
+		return 1 << aLongerName
+	case strings.Contains(name, "Tools"):
+		return 1 << aLongName
+	case app.Fingerprint.Publisher == "Somebody":
+		return 1 << otherMaker
+	case app.Fingerprint.Publisher == "Renamed":
+		return 1 << newMaker
+	case strings.HasSuffix(name, "Tuner"):
+		return 1 << fromAStore
+	}
+	return itsName
+}
+
+// tunersIn says what a save has of the module: the word in its file, the switch, the kind of the row that has it, and
+// the kinds of all rows.
+func tunersIn(t *testing.T, saved savedSetup) (word, tabs string, owner, rows lineup) {
 	t.Helper()
 	mf, failed := loadManifest(saved.Path)
 	if failed != nil {
 		t.Fatal(failed)
+	}
+	for _, app := range mf.Apps {
+		rows |= tunerOf(app)
 	}
 	for _, s := range mf.Settings {
 		if s.ModuleID != "apps.tuner" {
@@ -187,22 +227,8 @@ func tunersIn(t *testing.T, saved savedSetup) (word, tabs string, owner lineup) 
 		}
 		tabs = string(s.Value)
 		for _, app := range mf.Apps {
-			switch name := app.DisplayName; {
-			case app.ID != s.AppID:
-			case app.Refs["windows"] == "Vendor.Tuner":
-				owner = 1 << aPackage
-			case strings.Contains(name, "Pro"):
-				owner = 1 << aLongerName
-			case strings.Contains(name, "Tools"):
-				owner = 1 << aLongName
-			case app.Fingerprint.Publisher == "Somebody":
-				owner = 1 << otherMaker
-			case app.Fingerprint.Publisher == "Renamed":
-				owner = 1 << newMaker
-			case strings.HasSuffix(name, "Tuner"):
-				owner = 1 << fromAStore
-			default:
-				owner = itsName
+			if app.ID == s.AppID {
+				owner = tunerOf(app)
 			}
 		}
 	}
@@ -211,7 +237,7 @@ func tunersIn(t *testing.T, saved savedSetup) (word, tabs string, owner lineup) 
 			word = strings.TrimSuffix(strings.TrimSpace(rest), `"}`)
 		}
 	}
-	return word, tabs, owner
+	return word, tabs, owner, rows
 }
 
 // told says that a run said something of the module.
@@ -224,7 +250,7 @@ func told(warnings []CommandWarning, code, words string) bool {
 // isTunersIn checks what a save has of the module.
 func isTunersIn(t *testing.T, what string, saved savedSetup, word, tabs string, owner lineup) {
 	t.Helper()
-	if gotWord, gotTabs, got := tunersIn(t, saved); gotWord != word || gotTabs != tabs || got != owner {
+	if gotWord, gotTabs, got, _ := tunersIn(t, saved); gotWord != word || gotTabs != tabs || got != owner {
 		t.Errorf("%s has the file %q and the preference %q of %v, want %q and %q of %v", what, gotWord, gotTabs, got, word, tabs, owner)
 	}
 }
@@ -261,10 +287,10 @@ func TestOneProgramOwnsTheSettingsInASave(t *testing.T) {
 	settingsNow(t, "old", true)
 	for _, p := range all() {
 		for _, reverse := range []bool{false, true} {
-			what, owner := fmt.Sprintf("a save of %v (reverse %v)", p, reverse), ownerIn(p)
+			what, owner := fmt.Sprintf("a save of %v (reverse %v)", p, reverse), ownerInSave(p)
 			put(p, reverse)
 			saved := save(CaptureFlags{})
-			if p.rows()&owner != 0 {
+			if owner != 0 {
 				isTunersIn(t, what, saved, "old", "true", owner)
 				continue
 			}
@@ -276,8 +302,9 @@ func TestOneProgramOwnsTheSettingsInASave(t *testing.T) {
 	}
 }
 
-// An update takes the settings of the program that has them in the save, or leaves them as they are.
-func TestAnUpdateReadsOnlyTheOwnerInTheSave(t *testing.T) {
+// An update reads the settings of the app itself, whatever is here of it, and those of a similar program as long as the
+// save does not have the app itself.
+func TestAnUpdateReadsTheOwnerOfNow(t *testing.T) {
 	put, save := lookalikes(t)
 	was := fewSaves(t, put, save)
 	settingsNow(t, "new", false)
@@ -285,35 +312,42 @@ func TestAnUpdateReadsOnlyTheOwnerInTheSave(t *testing.T) {
 		put(now, reverse)
 		what := fmt.Sprintf("an update of %v to %v (reverse %v to %v)", before, now, reversed, reverse)
 		saved := save(CaptureFlags{Update: true, Manifest: was[before][reversed]})
-		owner := ownerIn(before)
-		held := before.rows()&owner != 0
-		if !held { // the save has nothing of the module
-			owner = ownerIn(before.rows() | now)
+		mine, had, owner := ownerIn(now), ownerIn(before.rows()), ownerInSave(before) // here, and in the save
+		gotWord, gotTabs, got, rows := tunersIn(t, saved)
+		word, tabs, says := "", "", ""
+		if owner != 0 {
+			word, tabs = "old", "true"
 		}
-		// A saved program with the name of the owner, which is no longer here.
-		gone := before & (1<<otherMaker | 1<<newMaker | 1<<fromAStore) &^ now
-		here := now.rows() & owner
-		if !held && gone.has(newMaker) && reversed == reverse && now.has(aName) && owner.has(aName) { // it has the same key
-			gone, owner = gone&^(1<<newMaker), 1<<newMaker
-		}
-		if before.rows()&owner != 0 {
-			here = now.rows() & again(owner, before, reversed == reverse)
-		}
-		switch here := here != 0; {
-		case here && !held && gone != 0 && !owner.has(aLongerName, aLongName): // the update asks before it adds the program
-			isTunersIn(t, what, saved, "", "", 0)
-			if !saved.says("uncertain_match", "") || !told(saved.Warnings, "", "not read") {
-				t.Errorf("%s does not say that it lacks the settings: %v", what, saved.Warnings)
+		switch {
+		case mine == 0:
+			if owner != 0 {
+				says = "The transfer keeps the value from the earlier capture."
+			} else if now != 0 {
+				says = "not read"
 			}
-		case here:
-			isTunersIn(t, what, saved, "new", "false", owner)
-		case held:
-			isTunersIn(t, what, saved, "old", "true", owner)
-			if !told(saved.Warnings, "", "The transfer keeps the value from the earlier capture.") {
-				t.Errorf("%s does not say that it keeps the preference: %v", what, saved.Warnings)
+			if had == 1<<aPackage {
+				word = "new" // its files are still there, and the save names the package
+			}
+		case mine&itself == 0 && had&itself != 0:
+			says = "make a new save"
+		case mine&itself != 0 && rows&itself == 0:
+			says = "not read" // no row of the save can have the preference
+			if mine == 1<<aPackage {
+				word = "new"
 			}
 		default:
-			isTunersIn(t, what, saved, "", "", 0)
+			word, tabs, owner = "new", "false", mine
+			moved := told(saved.Warnings, "uncertain_match", "") || reversed != reverse && before&mine&itself != 0 // no row is surely it
+			if moved || rows.has(aPackage) || rows&mine == 0 {
+				owner = ownerIn(rows & itself) // a setup can install a package, and any row is better than none
+			}
+		}
+		if gotWord != word || gotTabs != tabs || got != owner {
+			t.Errorf("%s has the file %q and the preference %q of %v, want %q and %q of %v", what, gotWord, gotTabs, got, word, tabs, owner)
+		}
+		said := told(saved.Warnings, "setting_owner_unavailable", "") || told(saved.Warnings, portable.ReasonNoIdentity, "")
+		if said != (says != "") || said && !told(saved.Warnings, "", says) {
+			t.Errorf("%s says %v, want %q", what, saved.Warnings, says)
 		}
 	}
 	for i, before := range few(2) {
@@ -346,6 +380,7 @@ func TestAnUpdateOfAChosenAppSpeaksOnlyOfThatApp(t *testing.T) {
 		{longer, longer, longer, "old", "true", longer, "The transfer keeps the value from the earlier capture."},
 		{0, name | longer, longer, "", "", 0, "has no settings of"},
 		{store, name, name, "new", "false", itsName, ""}, // the way that the hint of uncertain_match names
+		{name, longer, longer, "old", "true", itsName, "make a new save"},
 	} {
 		settingsNow(t, "old", true)
 		put(test.before, false)
@@ -458,8 +493,9 @@ func TestASetupFindsTheSavedProgramInEveryLineup(t *testing.T) {
 	}
 }
 
-// The shipped modules of apps that have a neighbour with a similar name. With the app gone, the settings that it left
-// behind are nobody's, and on a computer with the neighbour alone they go nowhere.
+// The shipped modules of apps that have a neighbour with a similar name. With the app gone, a similar program leaves its
+// settings in the save as they were, and on a computer with the neighbour alone they go nowhere. Another channel of the
+// package is the app itself.
 func TestAShippedModuleKnowsItsAppBesideANeighbour(t *testing.T) {
 	const code, options = "AppData/Roaming/Code/User/settings.json", "AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu"
 	backup := func(on bool) string {
@@ -503,7 +539,7 @@ func TestAShippedModuleKnowsItsAppBesideANeighbour(t *testing.T) {
 					copies := []aCopy{{"winget", "Vendor.Other", "Other"}}
 					for _, program := range programs {
 						if len(program) == 1 {
-							copies = append(copies, aCopy{"winget", program[0], "Microsoft Visual Studio Code"})
+							copies = append(copies, aCopy{"winget", program[0], "Microsoft Visual Studio Code" + map[bool]string{true: " Insiders"}[program[0] == insiders]})
 						}
 					}
 					put(copies)
@@ -539,8 +575,18 @@ func TestAShippedModuleKnowsItsAppBesideANeighbour(t *testing.T) {
 				if failed != nil {
 					t.Fatalf("%+v", failed)
 				}
-				if owner, values := value(next); owner != test.app[0] || !slices.Equal(values, []string{test.value}) {
-					t.Errorf("the update has %q of %q, want %q of %q", values, owner, test.value, test.app[0])
+				wants, by, says := test.value, test.app[0], 1
+				if len(test.neighbour) == 1 {
+					wants, says = "5", 0
+					if len(test.app) == 2 {
+						by = test.neighbour[0]
+					}
+				}
+				if owner, values := value(next); owner != by || !slices.Equal(values, []string{wants}) {
+					t.Errorf("the update has %q of %q, want %q of %q", values, owner, wants, by)
+				}
+				if said := matching(next.Warnings, func(w CommandWarning) bool { return w.ModuleID == "apps."+test.module }); len(said) != says || says > 0 && !strings.Contains(said[0].Message, "make a new save") {
+					t.Errorf("the update says %+v", said)
 				}
 				for _, both := range []bool{true, false} {
 					there := [][]string{test.neighbour}
@@ -577,7 +623,7 @@ func TestAShippedModuleKnowsItsAppBesideANeighbour(t *testing.T) {
 }
 
 // The files of an app stay safe with every publisher that its entry shows, also when the catalogue expects another one:
-// a save takes them, an update goes on with them under the same key, and a setup gives them back.
+// a save takes them, an update goes on with them under any key, and a setup gives them back.
 func TestAPublisherNeverCostsAnAppItsFiles(t *testing.T) {
 	const config, card, key = "Programs/MSI Afterburner/MSIAfterburner.cfg", "Programs/MSI Afterburner/Profiles/VEN_0000.cfg", "Afterburner"
 	put, capture := computerWith(t, "windows", []aProgram{{id: "other", name: "Other", named: map[string][]string{"windows winget": {"Vendor.Other"}}}})
@@ -617,10 +663,174 @@ func TestAPublisherNeverCostsAnAppItsFiles(t *testing.T) {
 		if saved := save(CaptureFlags{Update: true, Manifest: first.Path}, key, next, "new"); !has(saved, "new") {
 			t.Errorf("the entry of %q is one of %q now, and the update has %q", publisher, next, saved.Entries)
 		}
-		for _, other := range []string{key + "2", ""} { // of another publisher, or no entry
-			if saved := save(CaptureFlags{Update: true, Manifest: first.Path}, other, "Somebody", "new"); !has(saved, "old") || saved.says("earlier_settings_not_found", "apps.msi-afterburner") != (other != "") {
+		for other, word := range map[string]string{key + "2": "new", "": "old"} { // of another publisher, or no entry
+			if saved := save(CaptureFlags{Update: true, Manifest: first.Path}, other, "Somebody", "new"); !has(saved, word) || saved.says("earlier_settings_not_found", "apps.msi-afterburner") {
 				t.Errorf("with the key %q the update has %q and says %+v", other, saved.Entries, saved.Warnings)
 			}
+		}
+	}
+}
+
+// A person can have installed the app in another way since the save. Whatever is the app itself on the day of an update
+// gives its settings of that day. A program that is only similar never replaces what the save has of the app.
+func TestAnUpdateReadsTheAppHoweverItCameHere(t *testing.T) {
+	const kept, gone = "make a new save", "was not found"
+	type program struct{ ref, source, name, key, maker string } // without a ref it is installed by hand
+	hand := func(name, key, maker string) program { return program{name: name, key: key, maker: maker} }
+	pkg := program{"Vendor.Tuner", "winget", "Example Tuner", "Tuner", "Example"}
+	byHand := hand("Example Tuner 4.6", "Hand", "Example")
+	store := program{"9NEXAMPLE", packagesource.MSStore, "Example Tuner", "", ""}
+	channel := program{"Vendor.Tuner.Beta", "winget", "Example Tuner Beta", "Beta", "Example"}
+	beta, pro := hand("Example Tuner Beta 5.0", "Beta", "Example"), hand("Example Tuner Pro", "Pro", "Example")
+	for name, test := range map[string]struct {
+		was, now   []program
+		chocolatey bool // the update asks Chocolatey alone
+		blind      bool // on the day of the update, Winget does not say which entries its packages have
+		read       bool
+		row, says  string // the app that the save names for the settings, and the one warning
+	}{
+		"the package, and now nothing":                     {was: []program{pkg}, row: "Vendor.Tuner", says: gone},
+		"by hand, and now nothing":                         {was: []program{byHand}, row: "Example Tuner 4.6", says: gone},
+		"the package, and now by hand with its key":        {was: []program{pkg}, now: []program{hand("Example Tuner", "Tuner", "Example")}, read: true, row: "Vendor.Tuner"},
+		"the package, and now by hand":                     {was: []program{pkg}, now: []program{byHand}, read: true, row: "Vendor.Tuner"},
+		"the package, and now by hand from another maker":  {was: []program{pkg}, now: []program{hand("Example Tuner", "Hand", "Somebody")}, read: true, row: "Vendor.Tuner"},
+		"the package, and now from the Store":              {was: []program{pkg}, now: []program{store}, read: true, row: "Vendor.Tuner"},
+		"the package, and now its channel":                 {was: []program{pkg}, now: []program{channel}, read: true, row: "Vendor.Tuner"},
+		"the package, and Winget is not asked":             {was: []program{pkg}, now: []program{pkg}, chocolatey: true, read: true, row: "Vendor.Tuner"},
+		"the channel, and nothing else":                    {was: []program{channel}, now: []program{channel}, read: true, row: "Vendor.Tuner.Beta"},
+		"the Store, and nothing else":                      {was: []program{store}, now: []program{store}, read: true, row: "9NEXAMPLE"},
+		"by hand, and now from the Store":                  {was: []program{byHand}, now: []program{store}, read: true},
+		"by hand, and now by hand from another maker":      {was: []program{byHand}, now: []program{hand("Example Tuner", "New", "Somebody")}, read: true},
+		"by hand, and now without a maker":                 {was: []program{byHand}, now: []program{hand("Example Tuner 4.7", "Hand", "")}, read: true, row: "Example Tuner 4.6"},
+		"by hand, and Winget does not know its entries":    {was: []program{byHand}, now: []program{byHand}, blind: true, read: true, row: "Example Tuner 4.6"},
+		"a beta, and now the package beside it":            {was: []program{beta}, now: []program{beta, pkg}, read: true, row: "Vendor.Tuner"},
+		"a beta, and now the app by hand beside it":        {was: []program{beta}, now: []program{beta, byHand}, read: true, row: "Example Tuner 4.6"},
+		"a beta, and now only the package":                 {was: []program{beta}, now: []program{pkg}, read: true, row: "Vendor.Tuner"},
+		"a beta, and now another similar program":          {was: []program{beta}, now: []program{pro}, read: true, row: "Example Tuner Pro"},
+		"the package and a beta, and now the beta":         {was: []program{pkg, beta}, now: []program{beta}, row: "Vendor.Tuner", says: kept},
+		"the app by hand and a beta, and now the beta":     {was: []program{byHand, beta}, now: []program{beta}, row: "Example Tuner 4.6", says: kept},
+		"the app by hand, and now a similar program":       {was: []program{byHand}, now: []program{pro}, row: "Example Tuner 4.6", says: kept},
+		"the app and a beta, and now the beta among blind": {was: []program{byHand, beta}, now: []program{beta}, blind: true, row: "Example Tuner 4.6", says: kept},
+	} {
+		for _, path := range []bool{false, true} { // whether the module also finds its files by their place
+			t.Run(fmt.Sprintf("%s, path %v", name, path), func(t *testing.T) {
+				programs := []aProgram{{id: "other", name: "Other", named: map[string][]string{"windows winget": {"Vendor.Other"}}},
+					{id: "tuner", name: "Example Tuner", listed: []string{"^Example Tuner"}, named: map[string][]string{"windows winget": {"Vendor.Tuner"}}}}
+				if path {
+					slices.Reverse(programs)
+				}
+				put, _ := computerWith(t, "windows", programs)
+				writeRepoFile(t, resolveRepoRootFn(), "catalog/app-facts.json", `{"version":1,"publishers":{"apps.tuner":["Example"]},"apps":[],"suggestions":[]}`)
+				put(nil)
+				drivers := []string{"winget", "chocolatey"} // no package of Chocolatey is here, so an update cannot be sure what is gone
+				computer := func(blind bool, here []program) {
+					packages := []driver.InstalledPackage{{Ref: "Vendor.Other", DisplayName: "Other", InventoryRelationshipKnown: !blind}}
+					var listed []arp.Entry
+					for _, p := range here {
+						entry := arp.Entry{Key: p.key, LocalIdentifier: `ARP\User\X64\` + p.key, DisplayName: p.name, DisplayVersion: "4.6", Publisher: p.maker}
+						if p.key != "" {
+							listed = append(listed, entry)
+						}
+						if p.ref != "" {
+							packages = append(packages, driver.InstalledPackage{Ref: p.ref, Source: p.source, DisplayName: p.name, InventoryRelationshipKnown: true, InventoryLocalIdentifiers: []string{entry.LocalIdentifier}})
+						}
+					}
+					readARPInventoryFn = func() []arp.Entry { return listed }
+					resolveCaptureEnumeratorFn = func(name string, _ bool) (driver.InstalledEnumerator, error) {
+						if name == "winget" {
+							return fakeInstalledEnumerator{packages: packages}, nil
+						}
+						return fakeInstalledEnumerator{packages: []driver.InstalledPackage{{Ref: "unrelated", DisplayName: "Unrelated", InventoryRelationshipKnown: true}}[:len(drivers)%2]}, nil
+					}
+				}
+				computer(false, test.was)
+				settingsNow(t, "old", true)
+				first, failed := captureTo(t, CaptureFlags{Drivers: drivers})
+				if failed != nil {
+					t.Fatalf("%+v", failed)
+				}
+				if test.chocolatey {
+					drivers = drivers[1:]
+				}
+				computer(test.blind, test.now)
+				settingsNow(t, "new", false)
+				next, failed := captureTo(t, CaptureFlags{Update: true, Manifest: first.Path, Drivers: drivers})
+				if failed != nil {
+					t.Fatalf("%+v", failed)
+				}
+				word, tabs := "old", "true"
+				if test.read {
+					word, tabs = "new", "false"
+				} else if test.says == gone && (path || test.was[0] == pkg) { // the file is still there, and the module finds it
+					word = "new"
+				}
+				mf, failed := loadManifest(next.Path)
+				if failed != nil {
+					t.Fatal(failed)
+				}
+				gotWord, gotTabs, _, _ := tunersIn(t, next)
+				if gotWord != word || gotTabs != tabs {
+					t.Errorf("the save has the file %q and the preference %q, want %q and %q", gotWord, gotTabs, word, tabs)
+				}
+				for _, app := range mf.Apps {
+					if row := cmp.Or(app.Refs["windows"], app.DisplayName); slices.ContainsFunc(mf.Settings, func(s manifest.PortableSetting) bool { return s.ModuleID == "apps.tuner" && s.AppID == app.ID }) && test.row != "" && row != test.row {
+						t.Errorf("the save names %q for the preference, want %q", row, test.row)
+					}
+				}
+				var said []string
+				for _, w := range next.Warnings {
+					if w.ModuleID == "apps.tuner" {
+						said = append(said, w.Message)
+					}
+				}
+				if (len(said) == 1) != (test.says != "") || len(said) > 1 || len(said) == 1 && !strings.Contains(said[0], test.says) {
+					t.Errorf("the update says %q, want one warning with %q or none", said, test.says)
+				}
+
+				// A new computer with the packages of the save gets both, and so does one with the package of the app when
+				// the save has the app from elsewhere.
+				there := map[string]string{}
+				for _, app := range mf.Apps {
+					if ref := app.Refs["windows"]; ref != "" && ref != "Vendor.Other" {
+						there["winget:"+ref] = "4.6"
+					}
+				}
+				if len(there) == 0 {
+					there["winget:Vendor.Tuner"] = "4.6"
+				}
+				trip := restoreAll(t, targetComputer{goos: modules.PlatformWindows, packages: there}.use(t), next.Path)
+				preferences, status := fmt.Sprintf(tunersPrefs, tabs), "applied"
+				if test.row == pro.name { // it stands for no other program
+					preferences, status = "", "skipped/setting_owner_unavailable"
+				}
+				if trip.after[tunerFile] != fmt.Sprintf(tunersFile, word) || trip.after[tunerPrefs] != preferences || trip.settings["apply apps.tuner tabs"] != status {
+					t.Errorf("a setup gives the file %s and the preferences %s, which are %q", trip.after[tunerFile], trip.after[tunerPrefs], trip.settings["apply apps.tuner tabs"])
+				}
+			})
+		}
+	}
+}
+
+// An uninstall entry that can be no app of a save, because it has no maker or a key of a store, takes nothing away from
+// a module that finds its files by their place.
+func TestAModuleThatKnowsAPlaceKeepsItsFiles(t *testing.T) {
+	const config = "AppData/Roaming/pypoetry/config.toml"
+	for _, entry := range []arp.Entry{
+		{Key: "Poetry", DisplayName: "Poetry 2.1", Publisher: "Example"},
+		{Key: "Poetry", DisplayName: "Poetry 2.1"},
+		{Key: "Steam App 7", DisplayName: "Poetry", Publisher: "Example"},
+	} {
+		put, save := computerWith(t, "windows", []aProgram{{id: "other", name: "Other", named: map[string][]string{"windows winget": {"Vendor.Other"}}}})
+		shipped(t, "poetry")
+		put([]aCopy{{"winget", "Vendor.Other", "Other"}})
+		readARPInventoryFn = func() []arp.Entry { return []arp.Entry{entry} }
+		putHome(t, os.Getenv("HOME"), map[string]string{config: `{"file":"of poetry"}`})
+		saved, failed := save(CaptureFlags{})
+		if failed != nil {
+			t.Fatalf("%+v", failed)
+		}
+		if !slices.Contains(saved.Files, "poetry") || slices.ContainsFunc(saved.Warnings, func(w CommandWarning) bool { return w.ModuleID == "apps.poetry" }) {
+			t.Errorf("with the entry %+v the save has the files of %q and says %+v", entry, saved.Files, saved.Warnings)
 		}
 	}
 }

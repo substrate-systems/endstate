@@ -17,48 +17,53 @@ import (
 // preferences, --only, --exclude and an update. Only Windows has programs that a module knows by their name. On
 // another system there is no settingsOwners, and each program that a module names has its settings.
 type settingsOwners struct {
-	rows   []manifest.App  // the programs of the save and of this computer
-	chosen int             // the first of rows, which this run saves. --only does not name the others.
+	here   []manifest.App  // the programs of this computer. One without an ID has no row in the save.
+	chosen int             // the first of here, whose settings this run reads. --only does not name the others.
+	save   []manifest.App  // the rows of the new save, also of programs that are not here
 	held   map[string]bool // the modules of which the earlier save has settings
 	only   map[string]bool // the modules that --only names, or nil without it
-	known  map[string]foundOwner
+	known  map[string]settingsOwner
 }
 
-type foundOwner struct {
+type settingsOwner struct {
 	modules.Owner
-	found bool
+	found, here bool
+	read        []manifest.App // the copies whose settings this run saves, the best one first
+	similar     string         // the program that is here in place of the app of the save, see of
 }
 
-// newSettingsOwners reads the programs of a capture. saved are the apps of the new save and those that its update looks
-// at beside them, detected are all of this computer, absent are those that the person left out and that are not here,
-// and copies has the entries that never get a row.
-func newSettingsOwners(flags CaptureFlags, selection captureSelection, saved, detected []capturedApp, absent []manifest.App, copies installedCopies, earlier *manifest.Manifest) *settingsOwners {
+// newSettingsOwners reads the programs of a capture: the rows of the new save, those that an update looks at beside
+// them, all of this computer, and the entries that never get a row.
+func newSettingsOwners(flags CaptureFlags, selection captureSelection, saved, beside, detected []capturedApp, copies installedCopies, earlier *manifest.Manifest) *settingsOwners {
 	if captureGOOSFn() != modules.PlatformWindows {
 		return nil
 	}
-	o := &settingsOwners{rows: buildModuleMatchApps(saved), held: modulesWithSettings(earlier), known: map[string]foundOwner{}}
-	var unnamed []manifest.App
+	o := &settingsOwners{save: buildModuleMatchApps(saved), held: modulesWithSettings(earlier), known: map[string]settingsOwner{}}
+	is := map[string]bool{}
+	for _, app := range matching(saved, func(app capturedApp) bool { return app.Installed }) {
+		is[app.detectedID] = true
+		o.here = append(o.here, buildModuleMatchApps([]capturedApp{app})...)
+	}
+	if flags.Only != "" {
+		o.chosen, o.only = len(o.here), map[string]bool{}
+		for _, id := range selection.moduleIDs {
+			o.only[id] = true
+		}
+		beside = matching(detected, func(app capturedApp) bool { return !is[app.detectedID] })
+	}
+	for i, app := range buildModuleMatchApps(beside) {
+		if o.only == nil && !beside[i].ofSave {
+			app.ID = "" // no row of the save is certainly this program
+		}
+		o.here = append(o.here, app)
+	}
 	for _, entry := range copies.listed {
-		unnamed = append(unnamed, manifest.App{DisplayName: entry.DisplayName, Installed: true,
+		o.here = append(o.here, manifest.App{DisplayName: entry.DisplayName, Installed: true,
 			Fingerprint: &manifest.InstallFingerprint{Key: entry.Key, Publisher: entry.Publisher, Version: entry.DisplayVersion}})
 	}
-	if flags.Only == "" {
-		o.rows = slices.Concat(o.rows, unnamed, absent)
-		o.chosen = len(o.rows)
-		return o
+	if o.only == nil {
+		o.chosen = len(o.here)
 	}
-	o.chosen, o.only = len(o.rows), map[string]bool{}
-	for _, id := range selection.moduleIDs {
-		o.only[id] = true
-	}
-	is := map[string]bool{}
-	for _, app := range saved {
-		if app.Installed {
-			is[app.detectedID] = true
-		}
-	}
-	beside := matching(detected, func(app capturedApp) bool { return !is[app.detectedID] })
-	o.rows = slices.Concat(o.rows, buildModuleMatchApps(beside), unnamed)
 	return o
 }
 
@@ -67,11 +72,7 @@ func ownersInSave(mf *manifest.Manifest) *settingsOwners {
 	if mf.CaptureOS != modules.PlatformWindows {
 		return nil
 	}
-	rows := slices.Clone(mf.Apps)
-	for i := range rows {
-		rows[i].InSave = true
-	}
-	return &settingsOwners{rows: rows, chosen: len(rows), held: modulesWithSettings(mf), known: map[string]foundOwner{}}
+	return &settingsOwners{here: mf.Apps, chosen: len(mf.Apps), known: map[string]settingsOwner{}}
 }
 
 // modulesWithSettings are the modules of which mf has files or preferences.
@@ -92,125 +93,82 @@ func modulesWithSettings(mf *manifest.Manifest) map[string]bool {
 	return has
 }
 
-// of finds the owner of m among all programs. When --only does not name the best one and names another copy of the app,
-// that copy has the settings, as when the best one is excluded. An update never changes the owner that the save has.
-func (o *settingsOwners) of(m *modules.Module) foundOwner {
+// of finds the owner of m on this computer. When --only does not name it and names another copy of the app, that copy
+// has the settings, as when the owner is excluded. When the app is in the save and only a similar program is here, the
+// app stays the owner and nothing is read.
+func (o *settingsOwners) of(m *modules.Module) settingsOwner {
 	owner, known := o.known[m.ID]
 	if known {
 		return owner
 	}
-	owner.Owner, owner.found = m.OwnerAmong(o.rows, o.held[m.ID])
-	if owner.found && o.only != nil && !o.held[m.ID] && len(owner.Here(o.rows[:o.chosen])) == 0 {
-		copies := slices.DeleteFunc(slices.Clone(o.rows[:o.chosen]), func(app manifest.App) bool { return !app.Installed || !owner.Shares(app) })
-		if other, found := m.OwnerAmong(copies, false); found {
-			owner.Owner = other
+	owner.Owner, owner.here = m.OwnerAmong(o.here)
+	saved, inSave := m.OwnerAmong(matching(o.save, func(app manifest.App) bool { return app.InSave }))
+	chosen, isChosen := m.OwnerAmong(o.here[:o.chosen])
+	itself := owner.here && m.IsApp(owner.Copies[0])
+	switch {
+	case !owner.here:
+		if owner.Owner = saved; o.only == nil {
+			owner.read = m.CopiesAmong(o.here)
+		}
+	case !itself && inSave && m.IsApp(saved.Copies[0]):
+		if isChosen {
+			owner.similar = chosen.Copies[0].DisplayName
+		} else if o.only[m.ID] {
+			owner.similar = owner.Copies[0].DisplayName
+		}
+		owner.Owner, owner.here = saved, false
+	case isChosen && owner.Shares(chosen.Copies[0]):
+		owner.Owner = chosen
+		if o.only != nil && !itself && !o.only[m.ID] {
+			break // it can be another program, which needs the module in --only as well
+		}
+		row, hasRow := m.OwnerAmong(matching(o.save, func(app manifest.App) bool { return m.IsApp(app) == itself }))
+		for _, app := range owner.Copies {
+			// A program without a row takes the one that the save has for it, and a setup can install a package.
+			if hasRow && (app.ID == "" || row.ByPackage() && !owner.ByPackage()) {
+				app.ID = row.Copies[0].ID
+			}
+			owner.read = append(owner.read, app)
 		}
 	}
+	owner.found = owner.here || inSave
 	o.known[m.ID] = owner
 	return owner
 }
 
-// copies gives the installed copies of the owner of m whose settings this run saves, the best one first. It gives none
-// when that program is not here or --only does not name it. A name of which only the start is that of the app can be
-// another program, which needs the module in --only as well.
-func (o *settingsOwners) copies(m *modules.Module) []manifest.App {
-	owner := o.of(m)
-	switch {
-	case !owner.found && o.only == nil:
-		return m.CopiesAmong(o.rows, false)
-	case !owner.found, o.only != nil && owner.ByStart() && !o.only[m.ID]:
-		return nil
-	}
-	var copies []manifest.App
-	for _, app := range owner.Here(o.rows[:o.chosen]) {
-		// A program that an update only looks at beside the save has the ID of one of the apps that it can be. When that
-		// one is another program, the settings stay with the owner's own row in the save. Without such a row only the
-		// same key proves that the app is that one.
-		is := slices.IndexFunc(o.rows, func(row manifest.App) bool { return row.InSave && row.ID == app.ID })
-		if !app.InSave && is >= 0 && !owner.Shares(o.rows[is]) {
-			own := slices.IndexFunc(o.rows, func(row manifest.App) bool { return row.InSave && owner.Is(row) })
-			switch was := o.rows[is].Fingerprint; {
-			case own >= 0:
-				app.ID = o.rows[own].ID
-			case was == nil || app.Fingerprint == nil || !sameFingerprintValue(was.Key, app.Fingerprint.Key):
-				continue
-			}
-		}
-		copies = append(copies, app)
-	}
-	return copies
-}
-
-// stays says that the program with the settings of m is not here, or not as a program that this run can save. What an
-// earlier save has of it stays, whatever else fits m on this computer.
-func (o *settingsOwners) stays(m *modules.Module) bool {
-	copies := o.copies(m)
-	return o.of(m).found && (len(copies) == 0 || o.held[m.ID] && copies[0].ID == "")
-}
-
-// uses says whether app, which fits m by its package or its name, can have its settings.
+// uses says whether app can have the settings of m, which its package or its name fits.
 func (o *settingsOwners) uses(m *modules.Module, app manifest.App) bool {
-	owner := o.of(m)
-	switch {
-	case app.Refs[modules.PlatformWindows] != "" || !m.ListedAs(app.DisplayName):
-		return true // it did not come by a name that another program can have
-	case owner.found:
-		return owner.Shares(app)
+	if !m.Fits(app) {
+		return app.Refs[modules.PlatformWindows] != "" || !m.ListedAs(app.DisplayName)
 	}
-	return !modules.OfStore(app.Fingerprint)
+	owner := o.of(m)
+	return !owner.found || owner.Shares(app)
 }
 
-// files is catalog for the search for settings files. A module whose program left this computer, or is not chosen, is not
-// in it: what the save has of it stays. The name of another program finds no files.
+// files is catalog for the search for settings files, without the modules of which only a similar program is here.
 func (o *settingsOwners) files(catalog map[string]*modules.Module) map[string]*modules.Module {
-	if o == nil {
-		return catalog
-	}
 	catalog = maps.Clone(catalog)
-	for id, m := range catalog {
-		switch copies := o.copies(m); {
-		case o.stays(m) && !(o.only[id] && len(o.of(m).Here(o.rows)) > 0):
-			delete(catalog, id)
-		case len(copies) > 0 && copies[0].ID == "":
-			catalog[id] = m.WithoutListedNames()
-		}
-	}
+	maps.DeleteFunc(catalog, func(_ string, m *modules.Module) bool { return o != nil && o.of(m).similar != "" })
 	return catalog
 }
 
-// byName gives the modules of catalog whose program --only names and which know it by its name alone.
+// byName gives the modules of catalog whose program this run reads and which do not name its package.
 func (o *settingsOwners) byName(catalog map[string]*modules.Module) (ids map[string]bool) {
 	ids = map[string]bool{}
-	if o == nil {
-		return ids
-	}
 	for id, m := range catalog {
-		if copies := o.copies(m); len(copies) > 0 && copies[0].ID != "" && !o.of(m).ByPackage() {
+		if o == nil {
+			break
+		}
+		if owner := o.of(m); len(owner.read) > 0 && owner.read[0].ID != "" && !owner.ByPackage() {
 			ids[id] = true
 		}
 	}
 	return ids
 }
 
-// namesake gives an installed program that this run saves and that fits m by its name. The owner comes first, and
-// then the first name.
-func (o *settingsOwners) namesake(m *modules.Module) (app manifest.App, found bool) {
-	owner := o.of(m)
-	for _, its := range o.rows[:o.chosen] {
-		if its.Installed && its.Refs[modules.PlatformWindows] == "" && m.ListedAs(its.DisplayName) {
-			if isOwner := owner.found && owner.Is(its); !found || isOwner || its.DisplayName < app.DisplayName {
-				if app, found = its, true; isOwner {
-					break
-				}
-			}
-		}
-	}
-	return app, found
-}
-
 // warnNotRead names the programs whose name fits a module and whose settings this capture did not read all the same:
-// with --only because only the start of the name fits or because the app is another one, and with an update because the
-// app of the save left this computer. A file to share takes nothing by a name. said are the warnings so far.
+// with an update because the save has the app itself, and with --only because only the start of the name fits or because
+// the app is another one. A file to share takes nothing by a name. said are the warnings so far.
 func (o *settingsOwners) warnNotRead(flags CaptureFlags, said []CommandWarning) (warnings []CommandWarning) {
 	if o == nil || flags.Sanitize || currentValidationMode != nil {
 		return nil
@@ -219,40 +177,41 @@ func (o *settingsOwners) warnNotRead(flags CaptureFlags, said []CommandWarning) 
 	here := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows)
 	for _, id := range slices.Sorted(maps.Keys(here)) {
 		m, files := here[id], here[id].SavesSettings()
-		app, fits := o.namesake(m)
-		aside := o.only == nil && !o.held[id] && len(o.copies(m)) == 0 && len(o.of(m).Here(o.rows)) > 0
-		if !fits && !aside || flags.exclusion.modules[id] || slices.ContainsFunc(said, func(w CommandWarning) bool { return w.ModuleID == id }) {
+		owner, name := o.of(m), m.DisplayName
+		if flags.exclusion.modules[id] || !files && len(catalog[id].PortableSettings) == 0 {
 			continue
 		}
-		owner, read, name := o.of(m), len(o.copies(m)) > 0, m.DisplayName
-		if o.only == nil {
-			switch {
-			case aside && (files || len(catalog[id].PortableSettings) > 0):
-				warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable", ModuleID: id,
-					Message: "The save does not have the " + name + " of this computer as an app, so its settings were not read."})
-			case files && o.held[id] && o.stays(m):
-				warnings = append(warnings, keptAsSaved(id, name))
-			}
+		if owner.similar != "" {
+			warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable", ModuleID: id,
+				Message: fmt.Sprintf("Windows lists %q, which can be another program than %s, so the settings of %[2]s in this save stay as they were. To save those of %[1]q, make a new save.", owner.similar, name)})
 			continue
+		}
+		chosen := m.CopiesAmong(o.here[:o.chosen])
+		if o.only == nil || len(chosen) == 0 || chosen[0].Refs[modules.PlatformWindows] != "" || slices.ContainsFunc(said, func(w CommandWarning) bool { return w.ModuleID == id }) {
+			continue
+		}
+		app, read, itself := chosen[0], len(owner.read) > 0, "" // the ID of the owner, when it is here
+		if owner.here {
+			itself = owner.Copies[0].ID
 		}
 		if !read && owner.found && o.only[id] && !flags.Share && len(catalog[id].PortableSettings) > 0 && !o.held[id] {
-			if its := owner.Here(o.rows); len(its) > 0 && its[0].ID != "" {
+			if itself != "" {
 				warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable", ModuleID: id,
 					Message:      name + " is not one of the chosen apps, so its preferences were not read.",
-					TerminalHint: "To add them, add " + its[0].ID + " to --only."})
+					TerminalHint: "To add them, add " + itself + " to --only."})
 			}
 			continue
 		}
-		if o.only[id] || read && !(flags.Share && !owner.ByPackage()) || o.held[id] || m.FoundByPackageOnly() || !files && (flags.Share || len(catalog[id].PortableSettings) == 0) {
+		if o.only[id] || read && !(flags.Share && !owner.ByPackage()) || o.held[id] || m.FoundByPackageOnly() || !files && flags.Share {
 			continue
 		}
 		message := fmt.Sprintf("Windows lists %q, which can be another program than %s, so this capture of chosen apps has no settings of %[2]s.", app.DisplayName, name)
-		if read && !owner.ByStart() {
+		if read && m.IsApp(owner.Copies[0]) {
 			message = fmt.Sprintf("Windows lists %q, but Endstate found no package of %s that it knows, so the file to share has no settings of %[2]s.", app.DisplayName, name)
 		}
 		add := id
-		if its := owner.Here(o.rows); !read && owner.found && !flags.Share && !owner.ByStart() && len(its) > 0 && its[0].ID != "" {
-			add = its[0].ID // the app itself is here, and nobody chose it
+		if !read && itself != "" && !flags.Share && m.IsApp(owner.Copies[0]) {
+			add = itself // the app itself is here, and nobody chose it
 		}
 		warnings = append(warnings, CommandWarning{Code: portable.ReasonNoIdentity, ModuleID: id, Message: message,
 			TerminalHint: "To add them, add " + add + " to --only."})

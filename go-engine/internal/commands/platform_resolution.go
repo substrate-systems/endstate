@@ -144,7 +144,7 @@ func (p *hostPlacement) takeHere(mf *manifest.Manifest, catalog map[string]*modu
 			continue
 		}
 		mod := catalog[mf.Settings[at].ModuleID]
-		if mod == nil || !mod.IsNamed(app.DisplayName) || modules.OfStore(app.Fingerprint) {
+		if mod == nil || !mod.IsApp(app) {
 			continue // another program can have a name with the same start
 		}
 		for _, identity := range mod.SourceIdentities() {

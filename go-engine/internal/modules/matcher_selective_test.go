@@ -166,38 +166,3 @@ func moduleIDs(mods []*Module) []string {
 	}
 	return out
 }
-
-// An app from its maker's site is only in the list of installed software. A save takes its
-// settings all the same. A package goes by its own name, and a selection by packages alone.
-func TestMatchModulesForCaptureCountsAListedAppWithoutAPackage(t *testing.T) {
-	catalog := map[string]*Module{
-		"apps.tuner":  capturable("apps.tuner", MatchCriteria{Winget: []string{"Vendor.Tuner"}, UninstallDisplayName: []string{"^Example Tuner"}}),
-		"apps.broken": capturable("apps.broken", MatchCriteria{Winget: []string{"Vendor.Broken"}, UninstallDisplayName: []string{"("}}),
-	}
-	listed := []manifest.App{{ID: "tuner", Installed: true, Refs: map[string]string{}, DisplayName: "Example Tuner 4.6"}}
-	on := func(platform string) func(map[string]*Module, []manifest.App) []*Module {
-		return func(catalog map[string]*Module, apps []manifest.App) []*Module {
-			return MatchModulesForCapture(catalog, apps, platform)
-		}
-	}
-	windows := on(PlatformWindows)
-	for name, tt := range map[string]struct {
-		match func(map[string]*Module, []manifest.App) []*Module
-		apps  []manifest.App
-		want  int
-	}{
-		"listed":            {windows, listed, 1},
-		"no longer there":   {windows, []manifest.App{{ID: "tuner", DisplayName: "Example Tuner 4.6"}}, 0},
-		"another name":      {windows, []manifest.App{{ID: "other", Installed: true, DisplayName: "My Example Tuner"}}, 0},
-		"another package":   {windows, []manifest.App{{ID: "other", Installed: true, Refs: map[string]string{"windows": "Other.Tuner"}, DisplayName: "Example Tuner 4.6"}}, 0},
-		"a Linux package":   {windows, []manifest.App{{ID: "other", Installed: true, Refs: map[string]string{"linux": "tuner"}, DisplayName: "Example Tuner"}}, 0},
-		"without a name":    {windows, []manifest.App{{ID: "tuner", Installed: true}}, 0},
-		"on Linux":          {on(PlatformLinux), listed, 0},
-		"outside a capture": {MatchModulesForApps, listed, 0},
-		"in a selection":    {MatchModulesForAppsSelective, listed, 0},
-	} {
-		if got := moduleIDs(tt.match(catalog, tt.apps)); len(got) != tt.want || tt.want == 1 && got[0] != "apps.tuner" {
-			t.Errorf("%s: matched %v, want %d", name, got, tt.want)
-		}
-	}
-}

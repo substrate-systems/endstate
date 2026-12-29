@@ -45,13 +45,10 @@ type moduleNames struct {
 // newModuleUsers reads catalog. settings are saved preferences, and each of them says
 // itself which app and which module it is of.
 func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.PortableSetting) moduleUsers {
-	users := moduleUsers{settings: settings, packages: map[string][]string{}, names: map[string]moduleNames{}}
+	users := moduleUsers{settings: settings, packages: modules.PackagesOf(catalog), names: map[string]moduleNames{}}
 	windows := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows) // the only list of installed software
 	users.windows = windows
 	for id, m := range catalog {
-		for _, identity := range m.SourceIdentities() {
-			users.packages[strings.ToLower(identity)] = append(users.packages[strings.ToLower(identity)], id)
-		}
 		if m == nil || !strings.HasPrefix(id, "apps.") {
 			continue
 		}

@@ -150,7 +150,7 @@ type captureConfigFinalizeRequest struct {
 
 // scopeCatalogToSelection narrows a catalog to the modules an explicit --only
 // selection permits: matched BY PACKAGE REF to a selected app, named outright, or
-// in byName, see settingsOwners.
+// in its byName.
 //
 // Narrowing the catalog rather than filtering each tier is deliberate. Planning
 // has two tiers with different discovery rules — legacy modules match against
@@ -163,13 +163,12 @@ func scopeCatalogToSelection(
 	catalog map[string]*modules.Module,
 	apps []manifest.App,
 	selection captureSelection,
-	byName map[string]bool,
 ) (map[string]*modules.Module, error) {
 	scoped := make(map[string]*modules.Module)
 	for _, mod := range modules.MatchModulesForAppsSelective(catalog, apps) {
 		scoped[mod.ID] = mod
 	}
-	for id := range byName {
+	for id := range selection.byName {
 		if mod := catalog[id]; mod != nil {
 			scoped[id] = mod
 		}
@@ -335,13 +334,12 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 	}
 	everything := catalog
 	catalog = modules.FilterCatalogForPlatform(catalog, platform)
+	if !request.Flags.Share { // a name is no proof for somebody else
+		request.Selection.byName = request.Flags.owners.byName(catalog)
+	}
 	// Selection names authored identities; ownership can withhold their execution.
 	if request.Selection.active() {
-		byName := request.Flags.owners.byName(catalog)
-		if request.Flags.Share {
-			byName = nil
-		}
-		scoped, scopeErr := scopeCatalogToSelection(catalog, request.Apps, request.Selection, byName)
+		scoped, scopeErr := scopeCatalogToSelection(catalog, request.Apps, request.Selection)
 		if scopeErr != nil {
 			return nil, scopeErr
 		}
@@ -422,6 +420,11 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 	legacyModules := make(map[string]*modules.Module)
 	for _, mod := range nonNilModules(matchModulesForAppsFn(legacyCatalog, apps)) {
 		legacyModules[mod.ID] = mod
+	}
+	for id := range selection.byName {
+		if mod := legacyCatalog[id]; mod != nil {
+			legacyModules[id] = mod
+		}
 	}
 	explicitModuleIDs := make(map[string]struct{}, len(selection.moduleIDs))
 	for _, id := range selection.moduleIDs {

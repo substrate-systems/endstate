@@ -107,7 +107,7 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 		if platform != modules.PlatformWindows {
 			return apps
 		}
-		return m.CopiesAmong(apps, false)
+		return m.CopiesAmong(slices.DeleteFunc(slices.Clone(apps), func(app manifest.App) bool { return !app.Installed }))
 	}, prior)
 }
 
@@ -202,8 +202,8 @@ func capturePreference(home, platform string, m *modules.Module, apps []manifest
 		if !app.Installed {
 			continue
 		}
-		if !Packaged(m, app, platform) {
-			if most > 0 || !ListedAs(m, app, platform) {
+		if !Packaged(m, app, platform) || app.ID == "" {
+			if most > 0 || !ListedAs(m, app, platform) && !(platform == modules.PlatformWindows && m.Fits(app)) {
 				continue
 			}
 			from, reason, most = app, ReasonNoIdentity, 1

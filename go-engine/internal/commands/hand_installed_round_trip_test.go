@@ -69,7 +69,7 @@ func handInstalled(t *testing.T) (capture func(CaptureFlags) savedSetup) {
 // shipped adds shipped modules to the catalogue of the test, with paths that every system can read.
 func shipped(t *testing.T, ids ...string) {
 	t.Helper()
-	plain := strings.NewReplacer(`\\b"`, `\\b"`, `%APPDATA%\\`, "~/AppData/Roaming/", `%USERPROFILE%\\`, "~/", `%ProgramFiles(x86)%\\`, "~/Programs/", `\\`, "/")
+	plain := strings.NewReplacer(`\\b"`, `\\b"`, `%APPDATA%\\`, "~/AppData/Roaming/", "${windows.appdata}/", "${home}/AppData/Roaming/", `%USERPROFILE%\\`, "~/", `%ProgramFiles(x86)%\\`, "~/Programs/", `\\`, "/")
 	for _, id := range ids {
 		file := filepath.Join("modules", "apps", id, "module.jsonc")
 		text, err := os.ReadFile(filepath.Join("..", "..", "..", file))

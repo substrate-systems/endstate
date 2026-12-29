@@ -145,10 +145,10 @@ func ListedAs(m *modules.Module, app manifest.App, platform string) bool {
 // place is the one rule for which file a preference of app is read from and
 // written to. It has no answer for a copy of the app that the module does not
 // name, because that can be another program with other files. On Windows an installed app
-// without a package counts by its name in the list of installed software: it came from its
-// maker's site, and it keeps its settings where the package does. The key of a store says that it is another program.
+// or another package also counts when it fits as an owner: it came from its maker's site, from
+// another source or as a channel, and it keeps its settings where the package does.
 func place(m *modules.Module, app manifest.App, platform string, target modules.SettingTarget) (placement, bool) {
-	if platform == modules.PlatformWindows && app.Installed && ListedAs(m, app, platform) && !modules.OfStore(app.Fingerprint) {
+	if platform == modules.PlatformWindows && (app.Installed || app.Refs[platform] != "") && m.Fits(app) {
 		return placements(m, platform, target)[0], true
 	}
 	if !Packaged(m, app, platform) {

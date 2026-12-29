@@ -105,7 +105,7 @@ func projectPlatformVariant(mod *Module, platform string, variant PlatformVarian
 		FilePath: mod.FilePath, ModuleDir: mod.ModuleDir, Tier: mod.Tier, Revision: mod.Revision,
 		Unversioned: schemaVersion == 1, canonicalSnapshot: mod.CanonicalSnapshot(),
 		SourceSchemaVersion: 3, Platform: platform, Realization: variant.Realization,
-		Former: mod.Former, makers: mod.makers,
+		Former: mod.Former, makers: mod.makers, packages: mod.packages,
 	}
 }
 

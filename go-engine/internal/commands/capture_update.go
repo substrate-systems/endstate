@@ -779,10 +779,7 @@ func (k *settingsToKeep) from(prepared *captureConfigPreparation, exclusion capt
 		maps.Copy(used, users.of(app))
 	}
 	for id, m := range prepared.Catalog {
-		read[id] = !used[id]
-		if owners != nil && owners.of(m).found {
-			read[id] = true // see settingsOwners.files
-		}
+		read[id] = !used[id] || owners != nil && owners.of(m).here
 	}
 	maps.Copy(excluded, exclusion.modules)
 	for _, id := range k.modules { // without the module, only its name can say that the person left its app out

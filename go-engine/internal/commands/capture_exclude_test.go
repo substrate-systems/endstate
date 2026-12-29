@@ -586,7 +586,7 @@ func TestCaptureKnowsTheNameOfAnEarlierApp(t *testing.T) {
 	}
 }
 
-// A save that never holds settings needs no word about them.
+// A save that never holds settings needs no word about them. A portable save holds preferences.
 func TestCaptureWithoutSettingsSaysNothingAboutThem(t *testing.T) {
 	exampleComputer(t, "windows")
 	install("windows", []aCopy{{"winget", "Example.Notes", "Example Notes"}, {"winget", "Example.Notes.Beta", "Example Notes Beta"}})
@@ -598,7 +598,7 @@ func TestCaptureWithoutSettingsSaysNothingAboutThem(t *testing.T) {
 			t.Fatalf("%+v: %+v", flags, err)
 		}
 		says := slices.ContainsFunc(raw.(*CaptureResult).Warnings, func(w CommandWarning) bool { return strings.HasPrefix(w.Code, "excluded_settings_") })
-		if want := !flags.Sanitize && !flags.Portable; says != want {
+		if want := !flags.Sanitize; says != want {
 			t.Errorf("sanitize %v, portable %v: a warning about settings = %v", flags.Sanitize, flags.Portable, says)
 		}
 	}

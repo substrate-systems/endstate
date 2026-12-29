@@ -221,9 +221,10 @@ func TestNixCopyDoesNotReadTheFlatpakFile(t *testing.T) {
 func TestEarlierPreferenceSurvivesOnlyAnUnreadSource(t *testing.T) {
 	catalog := shippedCatalog(t)
 	zed := manifest.App{ID: "zed", Installed: true, Refs: map[string]string{"windows": "ZedIndustries.Zed"}}
-	gone, otherSource := zed, zed
+	gone, channel, otherSource := zed, zed, zed
 	gone.Installed = false
-	otherSource.Refs = map[string]string{"windows": "ZedIndustries.Zed.Preview"}
+	channel.Refs = map[string]string{"windows": "ZedIndustries.Zed.Preview"}
+	otherSource.Refs = map[string]string{"windows": "Vendor.Other"}
 	prior := []manifest.PortableSetting{{AppID: "zed", ModuleID: "apps.zed", ID: "autosave", SourceOS: "windows", Value: json.RawMessage(`"on_focus_change"`)}}
 
 	for name, source := range map[string]struct {
@@ -245,6 +246,7 @@ func TestEarlierPreferenceSurvivesOnlyAnUnreadSource(t *testing.T) {
 		"comments before a broken object":            {app: zed, file: "// x\n{", survives: true},
 		"a file that does not parse":                 {app: zed, file: `{"autosave":`, survives: true},
 		"the app is not installed":                   {app: gone, file: `{}`, survives: true},
+		"another channel of the package":             {app: channel, file: `{}`},
 		"a package the module does not name":         {app: otherSource, file: `{}`, survives: true},
 	} {
 		t.Run(name, func(t *testing.T) {

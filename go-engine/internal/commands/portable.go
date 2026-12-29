@@ -190,11 +190,12 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 		if flags.owners == nil {
 			return rows
 		}
-		return flags.owners.copies(m)
+		return flags.owners.of(m).read
 	}, prior)
 	out.Settings = values
 	for _, note := range unread {
-		if flags.exclusion.modules[note.ModuleID] {
+		if m := catalog[note.ModuleID]; flags.exclusion.modules[note.ModuleID] ||
+			note.Reason == portable.ReasonNoCopy && flags.owners != nil && m != nil && flags.owners.of(m).similar != "" { // see warnNotRead
 			continue
 		}
 		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))

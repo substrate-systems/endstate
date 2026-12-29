@@ -19,12 +19,12 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
-// Owner is the one program of a Windows computer that has the settings of a module, when several fit it. The
-// name of a program is no proof, and all of them can stand beside each other: the app, a beta of it, its help.
+// Owner is the one program that has the settings of a module, when several fit it. The name of a program is no proof,
+// and all of them can stand beside each other: the app, a beta of it, its help.
 type Owner struct {
-	m    *Module
-	fit  fit
-	save []*manifest.InstallFingerprint // of the rows that the save has for this program
+	Copies []manifest.App // the best one first
+	m      *Module
+	fit    fit
 }
 
 // fit says how a program fits a module. The first one is a package that the module names.
@@ -45,103 +45,59 @@ func (a fit) compare(b fit) int {
 	return cmp.Or(cmp.Compare(min(len(a.maker), 1), min(len(b.maker), 1)), cmp.Compare(a.kind, b.kind), cmp.Compare(a.more, b.more), strings.Compare(a.program, b.program), strings.Compare(a.maker, b.maker))
 }
 
-// OwnerAmong finds the owner of m's settings among the programs of the save and of this computer. The best fit
-// is a package that m names, then a program with all of the name that m expects, then the one with the fewest
-// more words, and then the first name. A program with a publisher that nobody knows for the app comes after all of
-// these. Copies of one program, such as two versions of it, are one. held says that the save has settings of m. They
-// belong to the best fit in the save, also when that program is no longer here. Neither the order of apps nor their
-// keys count.
-func (m *Module) OwnerAmong(apps []manifest.App, held bool) (owner Owner, found bool) {
-	if held {
-		if owner, found = m.bestOf(apps, true); found {
-			return owner, true
+// OwnerAmong finds the owner of m's settings among apps. The best fit is a package that m names, then a program with
+// all of the name that m expects, then the one with the fewest more words, and then the first name. A program with a
+// publisher that nobody knows for the app comes after all of these. Copies of one program, such as two versions of it,
+// are one. Neither the order of apps nor their keys count.
+func (m *Module) OwnerAmong(apps []manifest.App) (owner Owner, found bool) {
+	for _, app := range apps {
+		switch its, fits := m.fitOf(app); {
+		case !fits:
+		case !found || its.compare(owner.fit) < 0:
+			owner, found = Owner{[]manifest.App{app}, m, its}, true
+		case its == owner.fit:
+			owner.Copies = append(owner.Copies, app)
 		}
 	}
-	return m.bestOf(apps, false)
+	slices.SortStableFunc(owner.Copies, func(a, b manifest.App) int {
+		switch {
+		case a.Installed != b.Installed:
+			return map[bool]int{true: -1, false: 1}[a.Installed]
+		case (a.ID == "") != (b.ID == ""): // without an ID it has no row in a save
+			return strings.Compare(b.ID, a.ID)
+		case owner.fit.kind == fitsByPackage:
+			return 0
+		}
+		return cmp.Or(arp.NewerFirst(versionOfEntry(a), versionOfEntry(b)), strings.Compare(a.DisplayName, b.DisplayName), strings.Compare(a.ID, b.ID))
+	})
+	return owner, found
 }
 
-// CopiesAmong gives the installed copies of the owner, see Here. Without an owner it gives the programs that only have
-// a name that m expects. They have no ID, so that a capture reads nothing for them and says so.
-func (m *Module) CopiesAmong(apps []manifest.App, held bool) (copies []manifest.App) {
-	if owner, found := m.OwnerAmong(apps, held); found {
-		return owner.Here(apps)
+// CopiesAmong gives the copies of the owner among apps. Without an owner it gives the programs that only have a name
+// that m expects. They have no ID, so that a capture reads nothing for them and says so.
+func (m *Module) CopiesAmong(apps []manifest.App) (copies []manifest.App) {
+	if owner, found := m.OwnerAmong(apps); found {
+		return owner.Copies
 	}
 	for _, app := range apps {
-		if app.Installed && app.Refs[PlatformWindows] == "" && m.ListedAs(app.DisplayName) {
+		if app.Refs[PlatformWindows] == "" && m.ListedAs(app.DisplayName) {
 			app.ID = ""
 			copies = append(copies, app)
 		}
 	}
+	slices.SortStableFunc(copies, func(a, b manifest.App) int { return strings.Compare(a.DisplayName, b.DisplayName) })
 	return copies
-}
-
-func (m *Module) bestOf(apps []manifest.App, inSave bool) (owner Owner, found bool) {
-	owner.m = m
-	for _, app := range apps {
-		if inSave && !app.InSave {
-			continue
-		}
-		if its, fits := m.fitOf(app); fits && (!found || its.compare(owner.fit) < 0) {
-			owner.fit, found = its, true
-		}
-	}
-	for _, app := range apps {
-		if its, fits := m.fitOf(app); fits && app.InSave && its == owner.fit && app.Fingerprint != nil {
-			owner.save = append(owner.save, app.Fingerprint)
-		}
-	}
-	return owner, found
-}
-
-// Is says that app is the owner, or another copy of the same program. When the save has the program, IsAgain decides
-// between entries with the same name.
-func (o Owner) Is(app manifest.App) bool {
-	its, fits := o.m.fitOf(app)
-	if !fits || len(o.save) == 0 || its.kind == fitsByPackage {
-		return fits && its == o.fit
-	}
-	its.maker = o.fit.maker
-	return its == o.fit && slices.ContainsFunc(o.save, func(saved *manifest.InstallFingerprint) bool { return o.m.IsAgain(saved, app.Fingerprint) })
 }
 
 // Shares says that app can have the settings when the owner is left out: it is the owner, or another copy of
 // the app, such as one from its maker's site beside the package.
 func (o Owner) Shares(app manifest.App) bool {
 	its, fits := o.m.fitOf(app)
-	return fits && its.maker == "" && its.kind <= fitsByName || o.Is(app)
+	return fits && (its == o.fit || its.maker == "" && its.kind != fitsByStart)
 }
-
-// ByStart says that the owner has only the start of the name that the module expects.
-func (o Owner) ByStart() bool { return o.fit.kind == fitsByStart }
 
 // ByPackage says that the module names the package of the owner.
 func (o Owner) ByPackage() bool { return o.fit.kind == fitsByPackage }
-
-// Here gives the installed copies of the owner, the newest one first. One without an ID has no row in a save.
-func (o Owner) Here(apps []manifest.App) (here []manifest.App) {
-	for _, app := range apps {
-		if app.Installed && o.Is(app) {
-			here = append(here, app)
-		}
-	}
-	if !o.ByPackage() {
-		slices.SortStableFunc(here, func(a, b manifest.App) int {
-			if (a.ID == "") != (b.ID == "") {
-				return strings.Compare(b.ID, a.ID)
-			}
-			// The save can have a program from an unknown maker, and the one from the known maker can be here as well.
-			return cmp.Or(cmp.Compare(o.distance(a), o.distance(b)), arp.NewerFirst(versionOfEntry(a), versionOfEntry(b)), strings.Compare(a.DisplayName, b.DisplayName), strings.Compare(a.ID, b.ID))
-		})
-	}
-	return here
-}
-
-func (o Owner) distance(app manifest.App) int {
-	if its, _ := o.m.fitOf(app); its != o.fit {
-		return 1
-	}
-	return 0
-}
 
 func versionOfEntry(app manifest.App) string {
 	if app.Fingerprint == nil {
@@ -150,17 +106,34 @@ func versionOfEntry(app manifest.App) string {
 	return cmp.Or(app.InstalledVersion, app.Fingerprint.Version)
 }
 
+// Fits says whether app can have the settings of m on Windows.
+func (m *Module) Fits(app manifest.App) bool {
+	_, fits := m.fitOf(app)
+	return fits
+}
+
+// IsApp says whether app is the app of m, and not only a program with a similar name: m names its package, or its name
+// is all of a name that m expects. A version, an architecture and the words of an installer do not count.
+func (m *Module) IsApp(app manifest.App) bool {
+	its, fits := m.fitOf(app)
+	return fits && its.kind != fitsByStart
+}
+
+// fitOf judges app by its package, else by its name. A package that no module names is another channel, language or
+// edition of the package before its last dot, or it has all of the name. Other packages have settings of their own.
 func (m *Module) fitOf(app manifest.App) (its fit, fits bool) {
-	if ref := app.Refs[PlatformWindows]; ref != "" {
-		identity, matches := PackageIdentity(PlatformWindows, app.Driver, ref), m.windowsMatches()
-		names := func(driver string, refs []string) bool {
-			return slices.ContainsFunc(refs, func(ref string) bool {
-				return strings.EqualFold(PackageIdentity(PlatformWindows, driver, ref), identity)
-			})
+	packages := m.packages
+	if packages == nil { // a module that no catalogue holds
+		packages = PackagesOf(map[string]*Module{m.ID: m})
+	}
+	identity := strings.ToLower(PackageIdentity(PlatformWindows, app.Driver, app.Refs[PlatformWindows]))
+	for name := identity; name != ""; name = name[:max(strings.LastIndex(name, "."), 0)] {
+		if by := packages[name]; len(by) > 0 {
+			if name != identity {
+				its = fit{kind: fitsByName, more: 1}
+			}
+			return its, slices.Contains(by, m.ID)
 		}
-		installs := m.PlatformFor(PlatformWindows)
-		return its, names("winget", matches.Winget) || names("chocolatey", matches.Chocolatey) ||
-			installs != nil && installs.Install != nil && names(installs.Install.Driver, []string{installs.Install.Ref})
 	}
 	if !m.ListedAs(app.DisplayName) {
 		return its, false
@@ -197,7 +170,7 @@ func (m *Module) fitOf(app manifest.App) (its fit, fits bool) {
 			}
 		}
 	}
-	return its, true
+	return its, identity == ""
 }
 
 // words counts the words of name. A number alone is none.
@@ -235,13 +208,6 @@ func OfStore(entry *manifest.InstallFingerprint) bool {
 	return entry != nil && arp.DoubtOf(entry.Key, "", nil) == arp.OtherProgram
 }
 
-// IsNamed says whether name, from the list of installed software, is all of a name that m expects, and not only
-// its start. A version, an architecture and the words of an installer do not count.
-func (m *Module) IsNamed(name string) bool {
-	its, fits := m.fitOf(manifest.App{DisplayName: name})
-	return fits && its.kind == fitsByName
-}
-
 // listedNames are the names that m expects in the list of installed software. One run asks for all of the
 // catalogue several times, so each pattern is compiled once.
 func (m *Module) listedNames() (names []*regexp.Regexp) {
@@ -265,9 +231,25 @@ func ListedName(pattern string) *regexp.Regexp {
 	return compiled
 }
 
-// attachMakers gives each module the publishers that catalog/app-facts.json has for it. Without them only the
-// maker in a save speaks against an entry.
-func attachMakers(catalog map[string]*Module, repoRoot string) {
+// PackagesOf gives the modules of catalog that name each package, by its identity in lower case.
+func PackagesOf(catalog map[string]*Module) map[string][]string {
+	packages := map[string][]string{}
+	for _, id := range slices.Sorted(maps.Keys(catalog)) {
+		for _, identity := range catalog[id].SourceIdentities() {
+			identity = strings.ToLower(identity)
+			packages[identity] = append(packages[identity], id)
+		}
+	}
+	return packages
+}
+
+// attachOwners gives each module the packages of all modules, and the publishers that catalog/app-facts.json has for
+// it. Without them only the maker in a save speaks against an entry.
+func attachOwners(catalog map[string]*Module, repoRoot string) {
+	packages := PackagesOf(catalog)
+	for _, m := range catalog {
+		m.packages = packages
+	}
 	var facts struct {
 		Publishers map[string]json.RawMessage `json:"publishers"`
 	}

@@ -6,9 +6,11 @@
 - [x] 1.4 Test a whole save: the files, the preferences, no warning, and an update after the app was removed
 - [x] 1.5 Give the preferences back on the same computer, and on a new one with the app by hand, as a package or on Linux; without the app each one says why it waits
 - [x] 1.6 Test the whole way for Cursor, OBS Studio and an invented app: save, plan, apply, verify and undo; and that another program with a similar name gets nothing
-- [x] 1.7 Warn about an entry without a maker, and keep the earlier values of an app that has no row in this capture
+- [x] 1.7 Warn about an entry without a maker, and keep the earlier values of an app that has no row in the save
 - [x] 1.8 Take all settings of an app that `--only` names, or say that they are missing
 - [x] 1.9 Decide in one place which program has the settings when several fit, and test each combination of programs on the old and the new computer in both orders
+- [x] 1.10 In an update, read the settings of the app itself, whatever its key, its publisher or its source is, and leave them as they were when only a program with a similar name is here
+- [x] 1.11 Test that a setup gives the preferences back after each of these updates, also for a package that no module names
 
 ## 2. Texts
 
