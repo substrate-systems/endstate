@@ -15,15 +15,21 @@
     },
     {
       "id": "rapidraw", "name": "RapidRAW", "platform": "linux",
-      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer"],
+      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer", "catalog:capture-one"],
       "install": {"driver": "flatpak", "ref": "io.github.CyberTimon.RapidRAW"},
       "note": "Process raw photos. It opens Lightroom presets, but they usually need small changes."
     },
     {
       "id": "darktable", "name": "darktable", "platform": "linux",
-      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer"],
+      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer", "catalog:capture-one"],
       "moduleId": "apps.darktable",
       "note": "Process raw photos. The source library and edits do not transfer."
+    },
+    {
+      "id": "blender", "name": "Blender", "platform": "linux",
+      "from": ["catalog:zbrush", "winget:Maxon.ZBrush.2024", "winget:Maxon.ZBrush.2025", "winget:Maxon.ZBrush.2026"],
+      "moduleId": "apps.blender",
+      "note": "Make 3D models and render them. Your ZBrush settings stay behind."
     },
     {
       "id": "scarlett-controls", "name": "ALSA Scarlett GUI", "platform": "linux",
@@ -583,6 +589,76 @@
       "platform": "linux",
       "from": ["catalog:cmder"],
       "note": "Stays on Windows. Cmder is a terminal for Windows only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:fairlight-accelerator"],
+      "note": "Stays on Windows. It is only for the Fairlight Audio Accelerator, a card for sound work in DaVinci Resolve. That card works with Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:immerse-gamepack"],
+      "note": "Stays on Windows. Embody says that Immerse Gamepack does not officially support Linux."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:nvidia-frameview-sdk"],
+      "note": "Stays on Windows. It belongs to NVIDIA FrameView, which measures how fast games run and needs Windows."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:realtek-usb-audio-driver"],
+      "note": "Stays on Windows. It is the Windows driver for Realtek sound chips that connect over USB. Linux has a driver of its own for USB sound devices, so nothing replaces it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:playstation-pc-sdk"],
+      "note": "Stays on Windows. PlayStation games for the PC bring it along, so there is nothing to install for it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:pace-license-support"],
+      "note": "Stays on Windows. It comes with iLok License Manager and holds its drivers. PACE publishes both for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:brother-usb-bridge"],
+      "note": "Stays on Windows. It connects the Windows app Brother iPrint&Scan to the settings of a printer over USB, so nothing replaces it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:nefarius-virtualpad"],
+      "note": "Stays on Windows. Other companies use it in their programs to imitate a game controller. It does nothing without such a program, so nothing replaces it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:gearup"],
+      "note": "Stays on Windows. Its maker publishes GearUP for Windows, phones and routers only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:graphworks-eq"],
+      "note": "Not installed. GraphWorks EQ has a Linux version, as a download of its own that Endstate does not install from. Get it from the GraphWorks website. You need a membership or a licence."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:tidewave"],
+      "note": "Not installed. Tidewave has a Linux version, as a download of its own that Endstate does not install from. Get it from its page on GitHub."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:virtuoso"],
+      "note": "Stays on Windows. Its maker publishes Virtuoso for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:catalyst-browse"],
+      "note": "Stays on Windows. Sony joined Catalyst Browse and Catalyst Prepare into one app, and publishes it for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:zbrush", "winget:Maxon.ZBrush.2024", "winget:Maxon.ZBrush.2025", "winget:Maxon.ZBrush.2026"],
+      "note": "Stays on Windows. Maxon publishes ZBrush for Windows and macOS only."
     },
     {
       "platform": "linux",

@@ -273,6 +273,11 @@ A program without a module SHALL be found by an entry of `catalog/app-facts.json
 - **WHEN** the key of the entry is "Steam App 1234567"
 - **THEN** the row says that the game comes back through Steam, whether or not the save has Steam
 
+#### Scenario: A trademark sign in the name
+
+- **WHEN** the facts list "Example Runtime", and the entry is "Example(R) Runtime 2.1" or "Example™ Runtime"
+- **THEN** the row is the one of Example Runtime
+
 #### Scenario: Two parts with one explanation
 
 - **WHEN** a save has two driver packages that one entry of the facts explains

@@ -102,10 +102,10 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 	}
 	placed := func(from, goos, name string) manifest.App { return placedBy("", from, goos, name) }
 	publishers := map[string]string{ // the modules whose app has a publisher in catalog/app-facts.json
-		"apps.after-effects": "Adobe Inc.", "apps.davinci-resolve": "Blackmagic Design", "apps.fastrawviewer": "LibRaw LLC",
+		"apps.after-effects": "Adobe Inc.", "apps.capture-one": "Capture One A/S", "apps.davinci-resolve": "Blackmagic Design", "apps.fastrawviewer": "LibRaw LLC",
 		"apps.freefilesync": "FreeFileSync.org", "apps.houdini": "Side Effects Software Inc.", "apps.lightroom-classic": "Adobe Inc.",
 		"apps.nuke": "The Foundry", "apps.premiere-pro": "Adobe Inc.", "apps.strawberry": "Jonas Kvinge", "apps.substance-painter": "Adobe Inc.",
-		"apps.vmware-workstation": "VMware, Inc.", "apps.waveform": "Tracktion Software",
+		"apps.vmware-workstation": "VMware, Inc.", "apps.waveform": "Tracktion Software", "apps.zbrush": "Maxon",
 	}
 	var missed []string
 	for id, m := range modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows) {
@@ -231,6 +231,25 @@ func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
 		entry("Windows Driver Package - Example (usbser) Ports  (01/01/2020 1.0)", "123456789ABCDEF0123456789ABCDEF012345678", "Example"),
 		entry("Example Page", "0123456789abcdef0123456789abcdef", `Google\Chrome`),
 		entry("Python 3.13.9", "pymanager-PythonCore-3.13-64", "Python Software Foundation"),
+		entry("Capture One 16.1.0", "{X}", "Capture One A/S"),
+		entry("Catalyst Browse", "{U}", "Sony Corporation"),
+		entry("Fairlight Audio Accelerator Utility", "{G}", "Blackmagic Design"),
+		entry("Focusrite Audio Drivers 4.1.0.2", "{H}", "Focusrite Audio Engineering, Ltd."),
+		entry("Focusrite USB 2.0 Audio Driver 4.1.0.2", "{I}", "Focusrite Audio Engineering Limited."),
+		entry("GearUP", "{J}", "GearUP Portal Pte. Ltd."),
+		entry("GraphWorks EQ", "{K}", "Headphones.com"),
+		entry("HttpToUsbBridge", "{Q}", "Brother Industries Ltd."),
+		entry("Immerse Gamepack", "{V}", "Embody"),
+		entry("Nefarius VirtualPad Driver Runtime", "{R}", "Nefarius Software Solutions e.U."),
+		entry("NVIDIA FrameView SDK 2.0.1.1", "{S}", "NVIDIA Corporation"),
+		entry("PACE License Support Win64", "{P}", "PACE Anti-Piracy, Inc."),
+		entry("PlayStation(R) PC SDK Runtime", "{M}", "Sony Interactive Entertainment Inc."),
+		entry("PlayStation™ PC SDK Runtime 2.1", "{N}", "Sony Interactive Entertainment Inc."),
+		entry("Realtek USB Audio", "{O}", "Realtek Semiconductor Corp."),
+		entry("Tidewave", "{L}", "tidewave"),
+		entry("Virtuoso 2.0.1", "{T}", "Applied Psychoacoustics Laboratory, The University of Huddersfield"),
+		entry("Virtuoso", "{Y}", "Other Ltd"),
+		entry("ZBrush 2026", "{W}", "Maxon"),
 		entry("Example Unknown", "{F}", "Example"),
 	)
 	if row := one(t, rows, "FreeFileSync [Supporter Edition]"); row.Status != "to_install" || row.Driver != "flatpak" || row.Ref != "org.freefilesync.FreeFileSync" || row.Mapping.SourceID != "uninstall_list:FreeFileSync_is1" {
@@ -239,16 +258,34 @@ func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
 	for id, want := range map[string]struct {
 		key, outcome, offers, says string
 	}{
-		"DaVinci Resolve":          {"{A}", modules.OutcomeElsewhere, "", "Blackmagic"},
-		"DaVinci Resolve Renderer": {"{B}", modules.OutcomeNotNeeded, "", "comes with DaVinci Resolve"},
-		"FastRawViewer":            {"{C}", modules.OutcomeStandIn, "rapidraw darktable", "Windows and macOS"},
-		"Adobe Lightroom Classic":  {"LTRM_1", modules.OutcomeStandIn, "rapidraw darktable", "Adobe"},
-		"VMware Workstation":       {"{D}", modules.OutcomeElsewhere, "", "Broadcom"},
-		"Example Game":             {"Steam App 1234567", modules.OutcomeElsewhere, "", "Steam"},
-		"Example Quest":            {"1234567890_is1", modules.OutcomeElsewhere, "heroic", "GOG"},
-		"Samsung Magician":         {"{E}", modules.OutcomeStandIn, "smartmontools gsmartcontrol", "Samsung"},
-		"Example Page":             {"0123456789abcdef0123456789abcdef", modules.OutcomeElsewhere, "", "Chrome"},
-		"Python 3.13.9":            {"pymanager-PythonCore-3.13-64", modules.OutcomeNotNeeded, "", "package managers"},
+		"DaVinci Resolve":                        {"{A}", modules.OutcomeElsewhere, "", "Blackmagic"},
+		"DaVinci Resolve Renderer":               {"{B}", modules.OutcomeNotNeeded, "", "comes with DaVinci Resolve"},
+		"FastRawViewer":                          {"{C}", modules.OutcomeStandIn, "rapidraw darktable", "Windows and macOS"},
+		"Adobe Lightroom Classic":                {"LTRM_1", modules.OutcomeStandIn, "rapidraw darktable", "Adobe"},
+		"VMware Workstation":                     {"{D}", modules.OutcomeElsewhere, "", "Broadcom"},
+		"Example Game":                           {"Steam App 1234567", modules.OutcomeElsewhere, "", "Steam"},
+		"Example Quest":                          {"1234567890_is1", modules.OutcomeElsewhere, "heroic", "GOG"},
+		"Samsung Magician":                       {"{E}", modules.OutcomeStandIn, "smartmontools gsmartcontrol", "Samsung"},
+		"Example Page":                           {"0123456789abcdef0123456789abcdef", modules.OutcomeElsewhere, "", "Chrome"},
+		"Capture One 16.1.0":                     {"{X}", modules.OutcomeStandIn, "rapidraw darktable", ""},
+		"Catalyst Browse":                        {"{U}", modules.OutcomeNoMatch, "", "Catalyst Prepare"},
+		"Fairlight Audio Accelerator Utility":    {"{G}", modules.OutcomeNoMatch, "", "card for sound work in DaVinci Resolve"},
+		"Focusrite Audio Drivers 4.1.0.2":        {"{H}", modules.OutcomeNotNeeded, "", "Scarlett"},
+		"Focusrite USB 2.0 Audio Driver 4.1.0.2": {"{I}", modules.OutcomeNotNeeded, "", "Scarlett"},
+		"GearUP":                                 {"{J}", modules.OutcomeNoMatch, "", "Windows, phones and routers"},
+		"GraphWorks EQ":                          {"{K}", modules.OutcomeElsewhere, "", "Linux version"},
+		"HttpToUsbBridge":                        {"{Q}", modules.OutcomeNotNeeded, "", "iPrint&Scan"},
+		"Immerse Gamepack":                       {"{V}", modules.OutcomeNoMatch, "", "Embody"},
+		"Nefarius VirtualPad Driver Runtime":     {"{R}", modules.OutcomeNotNeeded, "", "game controller"},
+		"NVIDIA FrameView SDK 2.0.1.1":           {"{S}", modules.OutcomeNoMatch, "", "FrameView"},
+		"PACE License Support Win64":             {"{P}", modules.OutcomeNoMatch, "", "comes with iLok License Manager"},
+		"PlayStation(R) PC SDK Runtime":          {"{M}", modules.OutcomeNotNeeded, "", "PlayStation games"},
+		"PlayStation™ PC SDK Runtime 2.1":        {"{N}", modules.OutcomeNotNeeded, "", "PlayStation games"},
+		"Realtek USB Audio":                      {"{O}", modules.OutcomeNotNeeded, "", "USB sound devices"},
+		"Tidewave":                               {"{L}", modules.OutcomeElsewhere, "", "Linux version"},
+		"Virtuoso 2.0.1":                         {"{T}", modules.OutcomeNoMatch, "", "Windows and macOS"},
+		"ZBrush 2026":                            {"{W}", modules.OutcomeStandIn, "blender", "Maxon"},
+		"Python 3.13.9":                          {"pymanager-PythonCore-3.13-64", modules.OutcomeNotNeeded, "", "package managers"},
 		"Windows Driver Package - Example (WinUsb) USBDevice  (01/01/2020 1.0)": {"0123456789ABCDEF0123456789ABCDEF01234567", modules.OutcomeNotNeeded, "", "driver"},
 		"Windows Driver Package - Example (usbser) Ports  (01/01/2020 1.0)":     {"123456789ABCDEF0123456789ABCDEF012345678", modules.OutcomeNotNeeded, "", "driver"},
 	} {
@@ -264,7 +301,7 @@ func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
 			t.Errorf("%s offers %v: %+v %+v", id, offers, row, row.Mapping)
 		}
 	}
-	for _, id := range []string{"FreeFileSync", "Example Setup", "Example Unknown"} { // another maker, another installer, nobody knows it
+	for _, id := range []string{"FreeFileSync", "Example Setup", "Virtuoso", "Example Unknown"} { // another maker, another installer, nobody knows it
 		if row := one(t, rows, id); row.Status != driver.StatusSkipped || row.Mapping == nil || row.Mapping.Reason != modules.ReasonNoPackageIdentity || row.Mapping.Outcome != modules.OutcomeUnknown || len(row.Mapping.Suggestions) != 0 {
 			t.Errorf("%s: %+v %+v", id, row, row.Mapping)
 		}

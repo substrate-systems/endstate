@@ -131,6 +131,7 @@ var (
 	forWhomInName       = regexp.MustCompile(`(?i)\((?:(?:current |all )?users?|machine|system|installed for [^()]*)\)`)
 	beforeVersionInName = regexp.MustCompile(`(?i)\b(?:release|version) (v?[0-9])`)
 	editionInName       = regexp.MustCompile(`\s*\[[^\[\]]*\]\s*$`)
+	trademarkInName     = regexp.MustCompile(`(?i)[®™]|\((?:r|tm)\)`)
 )
 
 // withoutInstallerWords is name without whom the program is for and without the word before its version.
@@ -289,7 +290,7 @@ func (users moduleUsers) ownPackage(app manifest.App) string {
 	}
 	if users.crossing && app.StandsFor == "" {
 		if users.unpackaged {
-			app.DisplayName = editionInName.ReplaceAllString(app.DisplayName, "")
+			app.DisplayName = trademarkInName.ReplaceAllString(editionInName.ReplaceAllString(app.DisplayName, ""), "")
 		}
 		module := users.crossingModuleOf(app)
 		if module == "" || users.names[module].unpackaged() { // a store can have installed that very app

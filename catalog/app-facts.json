@@ -363,6 +363,14 @@
       "listed": {"publisher": "LibRaw.*"}
     },
     {
+      "moduleId": "apps.capture-one",
+      "listed": {"publisher": "(Capture One|Phase One).*"}
+    },
+    {
+      "moduleId": "apps.zbrush",
+      "listed": {"publisher": "(Maxon|Pixologic).*"}
+    },
+    {
       "moduleId": "apps.lightroom-classic",
       "listed": {"publisher": "Adobe.*"}
     },
@@ -491,6 +499,22 @@
       }}
     },
     {
+      "from": ["catalog:fairlight-accelerator"], "name": "Fairlight Audio Accelerator", "what": "Audio card driver",
+      "listed": {"names": ["Fairlight Audio Accelerator( Utility)?"], "publisher": "Blackmagic Design.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.blackmagicdesign.com/products/davinciresolve/techspecs/W-FAIR-05"}
+      }}
+    },
+    {
+      "from": ["catalog:immerse-gamepack"], "name": "Immerse Gamepack", "what": "3D sound for games",
+      "listed": {"names": ["Immerse Gamepack( .+)?"], "publisher": "Embody.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://store.steampowered.com/app/3138960/Immerse_Gamepack/"}
+      }}
+    },
+    {
       "from": ["catalog:steam-game"], "name": "Game from Steam", "what": "Game from Steam",
       "listed": {"key": "Steam App [0-9]+"},
       "on": {"linux": {
@@ -512,15 +536,15 @@
     },
     {
       "from": ["catalog:adobe-photoshop"], "name": "Adobe Photoshop", "what": "Image editor",
-      "listed": {"names": ["Adobe Photoshop( (CC|[0-9.]+))*"], "publisher": "Adobe.*"}
+      "listed": {"names": ["Adobe Photoshop( (CC|CS[0-9.]*|[0-9.]+|\\(Beta\\)))*"], "publisher": "Adobe.*"}
     },
     {
       "from": ["catalog:adobe-illustrator"], "name": "Adobe Illustrator", "what": "Vector graphics",
-      "listed": {"names": ["Adobe Illustrator( (CC|[0-9.]+))*"], "publisher": "Adobe.*"}
+      "listed": {"names": ["Adobe Illustrator( (CC|CS[0-9.]*|[0-9.]+|\\(Beta\\)))*"], "publisher": "Adobe.*"}
     },
     {
       "from": ["catalog:adobe-indesign"], "name": "Adobe InDesign", "what": "Page layout",
-      "listed": {"names": ["Adobe InDesign( (CC|[0-9.]+))*"], "publisher": "Adobe.*"}
+      "listed": {"names": ["Adobe InDesign( (CC|CS[0-9.]*|[0-9.]+|\\(Beta\\)))*"], "publisher": "Adobe.*"}
     },
     {
       "from": ["catalog:backblaze"], "name": "Backblaze", "what": "Online backup",
@@ -528,11 +552,11 @@
     },
     {
       "from": ["catalog:samsung-magician"], "name": "Samsung Magician", "what": "Drive health check",
-      "listed": {"names": ["Samsung Magician"], "publisher": "Samsung.*"}
+      "listed": {"names": ["Samsung Magician( Software)?( [0-9.]+)?"], "publisher": "Samsung.*"}
     },
     {
       "from": ["catalog:glorious-core"], "name": "Glorious CORE", "what": "Mouse settings",
-      "listed": {"names": ["Glorious CORE"], "publisher": "Glorious.*"},
+      "listed": {"names": ["Glorious CORE( [0-9.]+)?"], "publisher": "Glorious.*"},
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://www.gloriousgaming.com/pages/software"}
@@ -547,8 +571,16 @@
       }}
     },
     {
+      "from": ["catalog:nvidia-frameview-sdk"], "name": "NVIDIA FrameView SDK", "what": "Game speed meter",
+      "listed": {"names": ["NVIDIA FrameView SDK( [0-9.]+)?"], "publisher": "NVIDIA.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://images.nvidia.com/content/geforce/technologies/frameview/frameview-1-8-user-guide-web-version.pdf"}
+      }}
+    },
+    {
       "from": ["catalog:nvidia-driver"], "name": "NVIDIA graphics driver", "what": "Graphics driver",
-      "listed": {"names": ["NVIDIA (Graphics|HD Audio) Driver( [0-9.]+)?"], "publisher": "NVIDIA.*"},
+      "listed": {"names": ["NVIDIA (Graphics|HD Audio) Drivers?( [0-9.]+)?"], "publisher": "NVIDIA.*"},
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Install it the way your distribution describes.",
@@ -557,15 +589,23 @@
     },
     {
       "from": ["catalog:realtek-audio-driver"], "name": "Realtek audio driver", "what": "Sound driver",
-      "listed": {"names": ["Realtek (High Definition )?Audio( Driver)?( [0-9.]+)?"], "publisher": "Realtek.*"},
+      "listed": {"names": ["Realtek (High Definition |HD )?Audio( Drivers?)?( [0-9.]+)?"], "publisher": "Realtek.*"},
       "on": {"linux": {
         "outcome": "not_needed",
         "sources": {"outcome": "https://docs.kernel.org/sound/hd-audio/models.html"}
       }}
     },
     {
+      "from": ["catalog:realtek-usb-audio-driver"], "name": "Realtek USB audio driver", "what": "Sound driver",
+      "listed": {"names": ["Realtek USB Audio( Drivers?)?( [0-9.]+)?"], "publisher": "Realtek.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.kernel.org/sound/alsa-configuration.html"}
+      }}
+    },
+    {
       "from": ["catalog:focusrite-driver"], "name": "Focusrite audio driver", "what": "Sound driver",
-      "listed": {"names": ["Focusrite USB( 2\\.0)?( Audio)?( Driver)?( [0-9.]+)?"], "publisher": "Focusrite.*|https?://(www\\.)?focusrite\\.com/?"},
+      "listed": {"names": ["Focusrite( USB)?( 2\\.0)?( Audio)? Drivers?( [0-9.]+)?", "Focusrite USB( 2\\.0)?( Audio)?( [0-9.]+)?"], "publisher": "Focusrite.*|https?://(www\\.)?focusrite\\.com/?"},
       "on": {"linux": {
         "outcome": "not_needed",
         "sources": {"outcome": "https://raw.githubusercontent.com/torvalds/linux/master/sound/usb/mixer_scarlett2.c"}
@@ -573,10 +613,92 @@
     },
     {
       "from": ["catalog:amd-chipset-software"], "name": "AMD Chipset Software", "what": "Mainboard drivers",
-      "listed": {"names": ["AMD (Ryzen )?Chipset (Software|Drivers?)"], "publisher": "(Advanced Micro Devices|AMD).*"},
+      "listed": {"names": ["AMD (Ryzen )?Chipset (Software|Drivers?)( [0-9.]+)?"], "publisher": "(Advanced Micro Devices|AMD).*"},
       "on": {"linux": {
         "outcome": "not_needed",
         "sources": {"outcome": "https://docs.kernel.org/i2c/busses/i2c-piix4.html"}
+      }}
+    },
+    {
+      "from": ["catalog:playstation-pc-sdk"], "name": "PlayStation PC SDK", "what": "Part of games from Sony",
+      "listed": {"names": ["PlayStation PC ?SDK( Runtime)?( [0-9.]+)?"], "publisher": "Sony Interactive.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=2215430&count=60&feeds=steam_community_announcements"}
+      }}
+    },
+    {
+      "from": ["catalog:pace-license-support"], "name": "PACE License Support", "what": "Plugin licenses",
+      "listed": {"names": ["PACE License Support( Win ?(32|64))?"], "publisher": "PACE.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://help.ilok.com/faq_ilm.html"}
+      }}
+    },
+    {
+      "from": ["catalog:brother-usb-bridge"], "name": "Brother HTTP to USB Bridge", "what": "Printer tool",
+      "listed": {"names": ["(Brother )?HTTP ?to ?USB ?Bridge( [0-9.]+)?"], "publisher": "Brother.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://support.brother.com/g/b/downloadlist.aspx?c=us&lang=en&prod=hll5210dn_us_eu_as&os=10083&type2=2"}
+      }}
+    },
+    {
+      "from": ["catalog:nefarius-virtualpad"], "name": "Nefarius VirtualPad", "what": "Virtual controller",
+      "listed": {"names": ["Nefarius VirtualPad( (Framework|Driver|Runtime))*( [0-9.]+)?"], "publisher": "Nefarius.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.nefarius.at/projects/VirtualPad/"}
+      }}
+    },
+    {
+      "from": ["catalog:gearup"], "name": "GearUP", "what": "Faster game connection",
+      "listed": {"names": ["GearUP( Booster)?( [0-9.]+)?"], "publisher": "GearUP.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.gearupbooster.com/support"}
+      }}
+    },
+    {
+      "from": ["catalog:graphworks-eq"], "name": "GraphWorks EQ", "what": "Headphone equaliser",
+      "listed": {"names": ["GraphWorks EQ( [0-9.]+)?"], "publisher": "Headphones\\.com.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs a membership or a licence.",
+        "do": "Download it from the GraphWorks website.",
+        "sources": {
+          "outcome": "https://graph.headphones.com/eq",
+          "need": "https://graph.headphones.com/eq",
+          "do": "https://graph.headphones.com/eq"
+        }
+      }}
+    },
+    {
+      "from": ["catalog:tidewave"], "name": "Tidewave", "what": "Coding assistant",
+      "listed": {"names": ["Tidewave( [0-9.]+)?"], "publisher": "Tidewave.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from its page on GitHub.",
+        "sources": {
+          "outcome": "https://tidewave.hexdocs.pm/installation.html",
+          "do": "https://tidewave.hexdocs.pm/installation.html"
+        }
+      }}
+    },
+    {
+      "from": ["catalog:virtuoso"], "name": "Virtuoso", "what": "3D sound in headphones",
+      "listed": {"names": ["(APL )?Virtuoso( [0-9.]+)?"], "publisher": "(APL|Applied Psychoacoustics).*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://apl-hud.com/product/virtuoso/"}
+      }}
+    },
+    {
+      "from": ["catalog:catalyst-browse"], "name": "Catalyst Browse", "what": "Camera clip viewer",
+      "listed": {"names": ["Catalyst Browse( [0-9.]+)?"], "publisher": "Sony.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://di.update.sony.net/NEX/FNb2a773bc/Catalyst_Prepare_readme.pdf"}
       }}
     },
     {
@@ -589,7 +711,7 @@
     },
     {
       "from": ["catalog:playmemories-home"], "name": "PlayMemories Home", "what": "Photo library",
-      "listed": {"names": ["PlayMemories Home"], "publisher": "Sony.*"}
+      "listed": {"names": ["PlayMemories Home( [0-9.]+)?"], "publisher": "Sony.*"}
     },
     {
       "from": ["catalog:tiktok"], "name": "TikTok", "what": "Video app",
@@ -901,8 +1023,9 @@
     },
     {"platform": "linux", "id": "krita", "from": ["catalog:adobe-photoshop", "catalog:affinity-photo"], "what": "Painting program"},
     {"platform": "linux", "id": "gimp", "from": ["catalog:adobe-photoshop", "catalog:affinity-photo"], "what": "Image editor"},
-    {"platform": "linux", "id": "rapidraw", "from": ["catalog:fastrawviewer"], "what": "Raw photo editor"},
-    {"platform": "linux", "id": "darktable", "from": ["catalog:fastrawviewer"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "rapidraw", "from": ["catalog:fastrawviewer", "catalog:capture-one"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "darktable", "from": ["catalog:fastrawviewer", "catalog:capture-one"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "blender", "what": "3D creation suite"},
     {"platform": "linux", "id": "strawberry", "from": ["chocolatey:musicbee", "catalog:musicbee"], "what": "Music player"},
     {"platform": "linux", "id": "inkscape", "what": "Vector graphics"},
     {"platform": "linux", "id": "scribus", "what": "Page layout"},

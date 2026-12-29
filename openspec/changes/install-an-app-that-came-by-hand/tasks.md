@@ -19,6 +19,8 @@
 - [x] 2.6 Find a program that no package names, by its module or by the facts of the catalogue, and never one of another publisher
 - [x] 2.7 Explain widely used programs of this kind, each with a source
 - [x] 2.8 Offer the app of settings that no app of the save uses, on Linux
+- [x] 2.9 Count no trademark sign in the name of such a program, and explain more programs, parts and drivers, each with a source
+- [x] 2.10 Word an offer for settings alone as a choice, not as an app that nobody knows
 
 ## 3. Real Windows
 
