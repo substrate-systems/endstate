@@ -106,6 +106,7 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 	}
 	placed := func(from, goos, name string) manifest.App { return placedBy("", from, goos, name) }
 	publishers := map[string]string{ // the modules that only say something about an app that no package names, and only about the one of this publisher
+		"apps.3ds-max": "Autodesk", "apps.ableton-live": "Ableton", "apps.gpu-tweak-iii": "ASUSTeK COMPUTER INC.", "apps.maya": "Autodesk",
 		"apps.after-effects": "Adobe Inc.", "apps.capture-one": "Capture One A/S", "apps.davinci-resolve": "Blackmagic Design", "apps.fastrawviewer": "LibRaw LLC",
 		"apps.houdini": "Side Effects Software Inc.", "apps.lightroom-classic": "Adobe Inc.",
 		"apps.nuke": "The Foundry", "apps.premiere-pro": "Adobe Inc.", "apps.substance-painter": "Adobe Inc.",
@@ -258,6 +259,13 @@ func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
 		entry("Virtuoso 2.0.1", "{T}", "Applied Psychoacoustics Laboratory, The University of Huddersfield"),
 		entry("Virtuoso", "{Y}", "Other Ltd"),
 		entry("ZBrush 2026", "{W}", "Maxon"),
+		entry("Ableton Live 12 Suite", "{A1}", "Ableton"),
+		entry("Autodesk 3ds Max 2026", "{A2}", "Autodesk, Inc."),
+		entry("Autodesk Maya 2026", "{A3}", "Autodesk"),
+		entry("ASUS GPU Tweak III", "{A4}", "ASUSTeK COMPUTER INC."),
+		entry("DxO PhotoLab 9", "{A5}", "Example"),
+		entry("Modo 17.1", "{A6}", "Example"),
+		entry("Studio One 7", "{A7}", "Example"),
 		entry("Example Unknown", "{F}", "Example"),
 	)
 	if row := one(t, rows, "FreeFileSync [Supporter Edition]"); row.Status != "to_install" || row.Driver != "flatpak" || row.Ref != "org.freefilesync.FreeFileSync" || row.Mapping.SourceID != "uninstall_list:FreeFileSync_is1" {
@@ -293,9 +301,16 @@ func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
 		"Tidewave":                               {"{L}", modules.OutcomeElsewhere, "", "Linux version"},
 		"Virtuoso 2.0.1":                         {"{T}", modules.OutcomeNoMatch, "", "Windows and macOS"},
 		"ZBrush 2026":                            {"{W}", modules.OutcomeStandIn, "blender", "Maxon"},
+		"Ableton Live 12 Suite":                  {"{A1}", modules.OutcomeNoMatch, "", "Windows and macOS"},
+		"Autodesk 3ds Max 2026":                  {"{A2}", modules.OutcomeNoMatch, "", "Windows only"},
+		"Autodesk Maya 2026":                     {"{A3}", modules.OutcomeElsewhere, "", "Linux version"},
+		"ASUS GPU Tweak III":                     {"{A4}", "", "", "LACT"},
+		"DxO PhotoLab 9":                         {"{A5}", modules.OutcomeStandIn, "rapidraw darktable", "Windows and macOS"},
+		"Modo 17.1":                              {"{A6}", modules.OutcomeElsewhere, "", "Foundry has stopped Modo"},
+		"Studio One 7":                           {"{A7}", modules.OutcomeElsewhere, "", "Linux version"},
 		"Python 3.13.9":                          {"pymanager-PythonCore-3.13-64", modules.OutcomeNotNeeded, "", "package managers"},
-		"Windows Driver Package - Example (WinUsb) USBDevice  (01/01/2020 1.0)": {"0123456789ABCDEF0123456789ABCDEF01234567", modules.OutcomeNotNeeded, "", "driver"},
-		"Windows Driver Package - Example (usbser) Ports  (01/01/2020 1.0)":     {"123456789ABCDEF0123456789ABCDEF012345678", modules.OutcomeNotNeeded, "", "driver"},
+		"Windows Driver Package - Example (WinUsb) USBDevice  (01/01/2020 1.0)": {"0123456789ABCDEF0123456789ABCDEF01234567", "", "", "brings its own drivers for many devices"},
+		"Windows Driver Package - Example (usbser) Ports  (01/01/2020 1.0)":     {"123456789ABCDEF0123456789ABCDEF012345678", "", "", "brings its own drivers for many devices"},
 	} {
 		row := one(t, rows, id)
 		var offers []string
@@ -332,7 +347,7 @@ func TestANameAloneNeverInstalls(t *testing.T) {
 		noMaker   string // nobody knows the publisher, or the installer writes none: always a question
 		notByName string // no name of the module finds it, because its package is for one major version or its names differ
 	}{
-		"linux": {200, "ardour gradle maven vorta",
+		"linux": {200, "ardour ghidra gradle maven poetry vorta weechat",
 			"aws-cli moonlight npm pycharm python-3-14"},
 		"windows": {12, "antidupl equalizer-apo ghidra gradle maven staxrip", "fences gimp-3"},
 	} {

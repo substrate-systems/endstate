@@ -25,6 +25,25 @@
     { "type": "file-exists", "path": "~/.config/weechat" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      // https://repology.org/project/weechat/versions
+      "install": { "ref": "weechat" },
+      "equivalents": { "apt": ["weechat"], "dnf": ["weechat"], "pacman": ["weechat"], "zypper": ["weechat"] },
+      "matches": { "exe": ["weechat"] },
+      // WeeChat makes its settings folder at its first start, so an install alone has none to check.
+      "verify": [],
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/weechat/config/buflist.conf", "target": "~/.config/weechat/buflist.conf", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/weechat/config/trigger.conf", "target": "~/.config/weechat/trigger.conf", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/weechat/config/alias.conf", "target": "~/.config/weechat/alias.conf", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/weechat/config/logger.conf", "target": "~/.config/weechat/logger.conf", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/weechat/config/fset.conf", "target": "~/.config/weechat/fset.conf", "backup": true, "optional": true }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",

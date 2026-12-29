@@ -1,7 +1,9 @@
 {
   "version": 1,
   "publishers": {
+    "apps.3ds-max": ["Autodesk"],
     "apps.7zip": ["Igor Pavlov"],
+    "apps.ableton-live": ["Ableton"],
     "apps.after-effects": ["Adobe", "Adobe Systems"],
     "apps.alacritty": ["Alacritty"],
     "apps.android-studio": ["Google LLC"],
@@ -75,6 +77,7 @@
     "apps.goland": ["JetBrains s.r.o."],
     "apps.google-antigravity": ["Google"],
     "apps.google-chrome": ["Google LLC"],
+    "apps.gpu-tweak-iii": ["ASUS", "ASUSTeK COMPUTER INC."],
     "apps.handbrake": ["The HandBrake Team"],
     "apps.heidisql": ["Ansgar Becker", "HeidiSQL"],
     "apps.helix": ["Helix"],
@@ -111,6 +114,7 @@
     "apps.makemkv": ["GuinpinSoft inc"],
     "apps.mariadb-server": ["MariaDB Corporation Ab"],
     "apps.marktext": ["Jocs", "marktext"],
+    "apps.maya": ["Autodesk"],
     "apps.mediainfo": ["MediaArea.net", "MediaArea"],
     "apps.meshlab": ["Paolo Cignoni - VCG - ISTI - CNR"],
     "apps.mgba": ["Jeffrey Pfau"],
@@ -947,10 +951,91 @@
     },
     {
       "from": ["catalog:windows-driver-package"], "name": "Windows driver package", "what": "Device driver",
-      "listed": {"names": ["Windows Driver Package - .+"], "publisher": ".*"},
+      "listed": {"names": ["Windows Driver Package - .+"], "publisher": ".*"}
+    },
+    {
+      "moduleId": "apps.3ds-max",
       "on": {"linux": {
-        "outcome": "not_needed",
-        "sources": {"outcome": "https://learn.microsoft.com/en-us/previous-versions/windows/drivers/install/suppressaddremoveprograms-xml-element"}
+        "outcome": "no_match",
+        "sources": {"outcome": "https://help.autodesk.com/cloudhelp/2024/ENU/Max-Developer-Help/about_the_3ds_max_sdk/sdk_requirements.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.maya",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Red Hat Enterprise Linux or Rocky Linux.",
+        "do": "Get the Linux version from Autodesk.",
+        "sources": {"outcome": "https://help.autodesk.com/cloudhelp/2027/CHS/Maya-DEVHELP/files/Maya_DEVHELP_MinimumRequirementsAllPlatforms_html.html", "need": "https://help.autodesk.com/cloudhelp/2027/CHS/Maya-DEVHELP/files/Maya_DEVHELP_MinimumRequirementsAllPlatforms_html.html", "do": "https://help.autodesk.com/cloudhelp/2027/CHS/Maya-DEVHELP/files/Maya_DEVHELP_MinimumRequirementsAllPlatforms_html.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.modo",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Rocky Linux 9.",
+        "do": "Use a download that you kept, or ask Foundry.",
+        "risk": "Foundry has stopped Modo, so it gets no more updates.",
+        "sources": {"outcome": "https://learn.foundry.com/modo/content/release_notes/17/modo_17.1v1_releasenotes.html", "need": "https://learn.foundry.com/modo/content/release_notes/17/modo_17.1v1_releasenotes.html", "do": "https://www.foundry.com/news-and-awards/foundry-winds-down-modo-development", "risk": "https://www.foundry.com/news-and-awards/foundry-winds-down-modo-development"}
+      }}
+    },
+    {
+      "moduleId": "apps.marmoset-toolbag",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://docs.marmoset.co/docs/system-requirements/"}
+      }}
+    },
+    {
+      "moduleId": "apps.ableton-live",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.ableton.com/en/live/compare-editions/"}
+      }}
+    },
+    {
+      "moduleId": "apps.studio-one",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Get the Linux version from PreSonus.",
+        "sources": {"outcome": "https://presonus.software/", "do": "https://presonus.software/"}
+      }}
+    },
+    {
+      "moduleId": "apps.cobian-reflector",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.cobiansoft.com/cobianbackup.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.ryujinx",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from ryujinx.app.",
+        "sources": {"outcome": "https://ryujinx.app/download", "do": "https://ryujinx.app/download"}
+      }}
+    },
+    {
+      "moduleId": "apps.sigma-file-manager",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from its page on GitHub.",
+        "sources": {"outcome": "https://github.com/aleksey-hoffman/sigma-file-manager/releases/latest", "do": "https://github.com/aleksey-hoffman/sigma-file-manager/releases/latest"}
+      }}
+    },
+    {
+      "moduleId": "apps.fences",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.stardock.com/products/fences/"}
+      }}
+    },
+    {
+      "moduleId": "apps.keypirinha",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://keypirinha.com/"}
       }}
     }
   ],
@@ -1221,8 +1306,8 @@
     },
     {"platform": "linux", "id": "krita", "from": ["catalog:adobe-photoshop", "catalog:affinity-photo"], "what": "Painting program"},
     {"platform": "linux", "id": "gimp", "from": ["catalog:adobe-photoshop", "catalog:affinity-photo"], "what": "Image editor"},
-    {"platform": "linux", "id": "rapidraw", "from": ["catalog:fastrawviewer", "catalog:capture-one"], "what": "Raw photo editor"},
-    {"platform": "linux", "id": "darktable", "from": ["catalog:fastrawviewer", "catalog:capture-one"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "rapidraw", "from": ["catalog:fastrawviewer", "catalog:capture-one", "catalog:dxo-photolab"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "darktable", "from": ["catalog:fastrawviewer", "catalog:capture-one", "catalog:dxo-photolab"], "what": "Raw photo editor"},
     {"platform": "linux", "id": "blender", "what": "3D creation suite"},
     {"platform": "linux", "id": "strawberry", "from": ["chocolatey:musicbee", "catalog:musicbee"], "what": "Music player"},
     {"platform": "linux", "id": "inkscape", "what": "Vector graphics"},
@@ -1233,6 +1318,8 @@
       "platform": "linux", "id": "qpwgraph", "what": "Sound routing",
       "need": "It needs PipeWire for sound.",
       "sources": {"need": "https://flathub.org/api/v2/appstream/org.rncbc.qpwgraph"}
-    }
+    },
+    {"platform": "linux", "id": "handbrake", "what": "Video converter"},
+    {"platform": "linux", "id": "czkawka", "what": "Finds duplicate files"}
   ]
 }

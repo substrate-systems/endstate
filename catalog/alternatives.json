@@ -15,13 +15,13 @@
     },
     {
       "id": "rapidraw", "name": "RapidRAW", "platform": "linux",
-      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer", "catalog:capture-one"],
+      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer", "catalog:capture-one", "catalog:dxo-photolab"],
       "install": {"driver": "flatpak", "ref": "io.github.CyberTimon.RapidRAW"},
       "note": "Process raw photos. It opens Lightroom presets, but they usually need small changes."
     },
     {
       "id": "darktable", "name": "darktable", "platform": "linux",
-      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer", "catalog:capture-one"],
+      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer", "catalog:capture-one", "catalog:dxo-photolab"],
       "moduleId": "apps.darktable",
       "note": "Process raw photos. The source library and edits do not transfer."
     },
@@ -322,6 +322,18 @@
       "from": ["catalog:kleopatra"],
       "install": {"driver": "flatpak", "ref": "org.kde.kleopatra"},
       "note": "The Linux version. Your keys do not come along, so move them yourself."
+    },
+    {
+      "id": "handbrake", "name": "HandBrake", "platform": "linux",
+      "from": ["chocolatey:staxrip"],
+      "moduleId": "apps.handbrake",
+      "note": "Converts videos. Your StaxRip settings stay behind."
+    },
+    {
+      "id": "czkawka", "name": "Czkawka", "platform": "linux",
+      "from": ["chocolatey:antidupl"],
+      "install": {"driver": "flatpak", "ref": "com.github.qarmin.czkawka"},
+      "note": "Finds pictures that are the same or similar. Your AntiDupl.NET settings stay behind."
     }
   ],
   "leftBehind": [
@@ -478,7 +490,8 @@
     {
       "platform": "linux",
       "from": ["winget:Google.Chrome.EXE"],
-      "note": "Endstate has no Linux version of this package. It can install the Google Chrome of Flathub, which Google does not make. Google's own Chrome for Linux is a download from its website, for Debian, Ubuntu, Fedora and openSUSE."
+      "note": "Endstate has no Linux version of this package. It can install the Google Chrome of Flathub, which Google does not make. Google's own Chrome for Linux is a download from its website, for Debian, Ubuntu, Fedora and openSUSE.",
+      "source": "https://support.google.com/chrome/answer/95346"
     },
     {
       "platform": "linux",
@@ -493,12 +506,14 @@
     {
       "platform": "linux",
       "from": ["catalog:fastrawviewer"],
-      "note": "Stays on Windows. LibRaw publishes FastRawViewer for Windows and macOS only."
+      "note": "Stays on Windows. LibRaw publishes FastRawViewer for Windows and macOS only.",
+      "source": "https://www.fastrawviewer.com/download"
     },
     {
       "platform": "linux",
       "from": ["catalog:lightroom-classic"],
-      "note": "Stays on Windows. Adobe publishes Lightroom Classic for Windows and macOS only."
+      "note": "Stays on Windows. Adobe publishes Lightroom Classic for Windows and macOS only.",
+      "source": "https://helpx.adobe.com/lightroom-classic/desktop/system-requirements/2025.html"
     },
     {
       "platform": "linux",
@@ -513,7 +528,8 @@
     {
       "platform": "linux",
       "from": ["catalog:premiere-pro"],
-      "note": "Stays on Windows. Adobe publishes Premiere Pro for Windows and macOS only."
+      "note": "Stays on Windows. Adobe publishes Premiere Pro for Windows and macOS only.",
+      "source": "https://helpx.adobe.com/premiere/desktop/get-started/technical-requirements/adobe-premiere-pro-technical-requirements.html"
     },
     {
       "platform": "linux",
@@ -523,7 +539,8 @@
     {
       "platform": "linux",
       "from": ["catalog:affinity-photo"],
-      "note": "Stays on Windows. Affinity has no Linux version."
+      "note": "Stays on Windows. Affinity has no Linux version.",
+      "source": "https://www.affinity.studio/download"
     },
     {
       "platform": "linux",
@@ -563,7 +580,8 @@
     {
       "platform": "linux",
       "from": ["chocolatey:musicbee", "catalog:musicbee"],
-      "note": "Stays on Windows. MusicBee has no Linux version."
+      "note": "Stays on Windows. MusicBee has no Linux version.",
+      "source": "https://www.getmusicbee.com/downloads/"
     },
     {
       "platform": "linux",
@@ -588,7 +606,8 @@
     {
       "platform": "linux",
       "from": ["catalog:cmder"],
-      "note": "Stays on Windows. Cmder is a terminal for Windows only."
+      "note": "Stays on Windows. Cmder is a terminal for Windows only.",
+      "source": "https://cmder.app/"
     },
     {
       "platform": "linux",
@@ -658,7 +677,8 @@
     {
       "platform": "linux",
       "from": ["catalog:zbrush", "winget:Maxon.ZBrush.2024", "winget:Maxon.ZBrush.2025", "winget:Maxon.ZBrush.2026"],
-      "note": "Stays on Windows. Maxon publishes ZBrush for Windows and macOS only."
+      "note": "Stays on Windows. Maxon publishes ZBrush for Windows and macOS only.",
+      "source": "https://help.maxon.net/zbr/en-us/Content/html/getting-started/system-requirements/system-requirements.html"
     },
     {
       "platform": "linux",
@@ -673,27 +693,32 @@
     {
       "platform": "linux",
       "from": ["catalog:adobe-photoshop"],
-      "note": "Stays on Windows. Adobe publishes Photoshop for Windows and macOS only."
+      "note": "Stays on Windows. Adobe publishes Photoshop for Windows and macOS only.",
+      "source": "https://helpx.adobe.com/photoshop/desktop/get-started/technical-requirements-installation/adobe-photoshop-on-desktop-technical-requirements.html"
     },
     {
       "platform": "linux",
       "from": ["catalog:adobe-illustrator"],
-      "note": "Stays on Windows. Adobe publishes Illustrator for Windows and macOS only."
+      "note": "Stays on Windows. Adobe publishes Illustrator for Windows and macOS only.",
+      "source": "https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/technical-requirements.html"
     },
     {
       "platform": "linux",
       "from": ["catalog:adobe-indesign"],
-      "note": "Stays on Windows. Adobe publishes InDesign for Windows and macOS only."
+      "note": "Stays on Windows. Adobe publishes InDesign for Windows and macOS only.",
+      "source": "https://helpx.adobe.com/indesign/desktop/get-started/system-and-product-info/adobe-indesign-technical-requirements.html"
     },
     {
       "platform": "linux",
       "from": ["catalog:backblaze"],
-      "note": "Stays on Windows. Backblaze says that its backup app cannot run on Linux."
+      "note": "Stays on Windows. Backblaze says that its backup app does not support Linux.",
+      "source": "https://www.backblaze.com/computer-backup/docs/unsupported-operating-systems"
     },
     {
       "platform": "linux",
       "from": ["catalog:samsung-magician"],
-      "note": "Stays on Windows. Samsung says that Magician does not run on Linux."
+      "note": "Stays on Windows. Samsung says that Magician does not support Linux.",
+      "source": "https://www.samsung.com/us/memory-storage/magician-software/"
     },
     {
       "platform": "linux",
@@ -728,17 +753,20 @@
     {
       "platform": "linux",
       "from": ["catalog:peace"],
-      "note": "Stays on Windows. It is a control window for Equalizer APO, and both run on Windows only."
+      "note": "Stays on Windows. It is a control window for Equalizer APO, and both run on Windows only.",
+      "source": "https://sourceforge.net/projects/peace-equalizer-apo-extension/"
     },
     {
       "platform": "linux",
       "from": ["catalog:vb-cable"],
-      "note": "Stays on Windows. VB-Audio publishes it for Windows and macOS only. On Linux, PipeWire can connect the sound of one program to another without it."
+      "note": "Stays on Windows. VB-Audio publishes it for Windows and macOS only. On Linux, PipeWire can connect the sound of one program to another without it.",
+      "source": "https://vb-audio.com/Cable/"
     },
     {
       "platform": "linux",
       "from": ["catalog:playmemories-home"],
-      "note": "Stays on Windows. Sony publishes PlayMemories Home for Windows and macOS only."
+      "note": "Stays on Windows. Sony publishes PlayMemories Home for Windows and macOS only.",
+      "source": "https://support.d-imaging.sony.co.jp/www/disoft/int/playmemories-home/en/index.html"
     },
     {
       "platform": "linux",
@@ -763,7 +791,87 @@
     {
       "platform": "linux",
       "from": ["catalog:windows-driver-package"],
-      "note": "Stays on Windows. It is a Windows driver for one device. Linux uses drivers of its own, so nothing replaces it."
+      "note": "Stays on Windows. It is a Windows driver. Linux brings its own drivers for many devices. If a device does not work on the new system, look on the website of its maker for a Linux driver.",
+      "source": "https://learn.microsoft.com/en-us/previous-versions/windows/drivers/install/suppressaddremoveprograms-xml-element"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:3ds-max"],
+      "note": "Stays on Windows. Autodesk publishes 3ds Max for Windows only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:maya"],
+      "note": "Not installed. Maya has a Linux version, as a download of its own that Endstate does not install from. Get it from Autodesk. It is made for Red Hat Enterprise Linux and Rocky Linux."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:modo"],
+      "note": "Not installed. Foundry has stopped Modo. The last version, 17.1, also ran on Linux. Endstate does not install it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:marmoset-toolbag"],
+      "note": "Stays on Windows. Marmoset publishes Toolbag for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:ableton-live"],
+      "note": "Stays on Windows. Ableton publishes Live for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:studio-one"],
+      "note": "Not installed. Studio One has a Linux version, as a download of its own that Endstate does not install from. Get it from PreSonus."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:dxo-photolab"],
+      "note": "Stays on Windows. DxO publishes PhotoLab for Windows and macOS only.",
+      "source": "https://www.dxo.com/dxo-photolab/"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:cobian-reflector"],
+      "note": "Stays on Windows. Its maker publishes Cobian Reflector for Windows only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:evga-precision-x1"],
+      "note": "Stays on Windows. EVGA publishes Precision X1 for Windows only. On Linux, the app LACT sets the fans and the clock speeds of a graphics card.",
+      "source": "https://www.evga.com/precisionx1/"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:gpu-tweak-iii"],
+      "note": "Stays on Windows. ASUS says that GPU Tweak III does not support Linux. There, the app LACT sets the fans and the clock speeds of a graphics card.",
+      "source": "https://www.asus.com/campaign/GPU-Tweak-III/aa/faq.php"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:ryujinx"],
+      "note": "Not installed. Ryujinx has a Linux version, as a download of its own that Endstate does not install from. Get it from ryujinx.app."
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AlekseyHoffman.SigmaFileManager", "winget:AlekseyHoffman.Sigma-File-Manager"],
+      "note": "Not installed. Sigma File Manager has a Linux version, as a download of its own that Endstate does not install from. Get it from its page on GitHub."
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Stardock.Fences.5", "winget:Stardock.Fences.4"],
+      "note": "Stays on Windows. Stardock publishes Fences for Windows only."
+    },
+    {
+      "platform": "linux",
+      "from": ["chocolatey:keypirinha"],
+      "note": "Stays on Windows. Keypirinha starts programs on Windows only. On the Linux desktops GNOME and KDE Plasma, you can type the name of an app to start it."
+    },
+    {
+      "platform": "linux",
+      "from": ["chocolatey:staxrip"],
+      "note": "Stays on Windows. StaxRip is a program for Windows only.",
+      "source": "https://github.com/staxrip/staxrip"
     }
   ]
 }

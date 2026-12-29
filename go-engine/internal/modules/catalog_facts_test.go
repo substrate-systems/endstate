@@ -85,6 +85,7 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 
 	owners := indexInstallClaims(catalog)
 	explained := map[string]bool{} // the names of the catalogue that an entry of the facts or a module has
+	shown := map[string]bool{}     // a system and an identity for which a page shows the outcome
 	for i, raw := range shipped.Apps {
 		at = fmt.Sprintf("apps[%d]", i)
 		entry, err := parseAppFacts(raw)
@@ -123,6 +124,7 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 			}
 			rows := 0
 			for _, identity := range identities {
+				shown[goos+" "+identity] = true
 				if row, here := probe(catalog, prefs[goos], goos, identity); row != nil {
 					rows++
 					if got := row.Mapping().Outcome; got != facts.Outcome {
@@ -148,6 +150,26 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 		for _, identity := range slices.Sorted(maps.Keys(p.LeftBehind)) {
 			if strings.HasPrefix(identity, CatalogPrefix) && !explained[identity] && owners[identity] == nil {
 				bad("nothing finds %s in a save", identity)
+			}
+		}
+	}
+
+	var index struct {
+		Version      int
+		Alternatives []Alternative
+		LeftBehind   []LeftBehind
+	}
+	if err := readData(filepath.Join(root, "catalog", "alternatives.json"), &index); err != nil && !os.IsNotExist(err) {
+		return []string{err.Error()}
+	}
+	for _, l := range index.LeftBehind {
+		at = fmt.Sprintf("leftBehind %v", l.From)
+		if page, err := url.Parse(l.Source); l.Source != "" && (err != nil || page.Scheme != "https" || page.Host == "") {
+			bad("source names no https page")
+		}
+		for _, identity := range l.From {
+			if l.Source == "" && strings.HasPrefix(identity, CatalogPrefix) && !shown[l.Platform+" "+identity] {
+				bad("no page shows what the note says about %s", identity)
 			}
 		}
 	}
@@ -493,6 +515,19 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 	}
 	if want := []string{"publishers[apps.cutter]", "publishers[apps.editor]", "publishers[apps.other]", "apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
 		t.Errorf("the check names %v, want %v: %q", named, want, checkFacts(root, catalog))
+	}
+	// A sentence about a name of the catalogue needs a page, here or at the outcome.
+	write("app-facts.json", `{"version":1,"apps":[]}`)
+	write("alternatives.json", `{"version":1,"leftBehind":[
+  {"platform":"linux","from":["catalog:cutter"],"note":"Stays on Windows."},
+  {"platform":"windows","from":["catalog:cutter"],"note":"Not installed.","source":"http://maker.example"},
+  {"platform":"darwin","from":["catalog:cutter"],"note":"Not installed.","source":"https://maker.example"}]}`)
+	if got, want := checkFacts(root, catalog), []string{"leftBehind [catalog:cutter]: no page shows what the note says about catalog:cutter", "leftBehind [catalog:cutter]: source names no https page"}; !slices.Equal(got, want) {
+		t.Errorf("the check says %q, want %q", got, want)
+	}
+	write("app-facts.json", `{"version":1,"apps":[{"moduleId":"apps.cutter",`+stated("no_match")+`}]}`)
+	if got := checkFacts(root, catalog); len(got) != 1 {
+		t.Errorf("the page of the outcome is enough: %q", got)
 	}
 }
 

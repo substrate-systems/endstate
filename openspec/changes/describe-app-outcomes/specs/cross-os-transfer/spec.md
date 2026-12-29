@@ -76,6 +76,15 @@ The catalogue check SHALL refuse a `what` over 24 characters, a `name` over 60, 
 - **WHEN** the file holds one entry with each of these faults, and one without a fault
 - **THEN** the check fails and names every faulty entry, but not the good one
 
+### Requirement: The catalogue check refuses a sentence without a page
+
+The catalogue check SHALL refuse a publisher for an unknown module. It SHALL refuse a sentence of `leftBehind` for a name of the catalogue (`catalog:`) when neither its `source` nor the source of a stated outcome names a page.
+
+#### Scenario: A sentence that nothing shows
+
+- **WHEN** `leftBehind` has a note for `catalog:example` without a `source`, and the facts state no outcome for it
+- **THEN** the check fails and names the entry
+
 ### Requirement: Damaged facts never stop a plan
 
 The engine SHALL drop an entry that it cannot read, and keep the others. A missing or unreadable facts file SHALL NOT fail a plan. The file also says who publishes an app. So without it, or without an entry of it, an app that the save knows only by its uninstall entry SHALL wait for a choice instead of installing. It SHALL NOT make anything install that a complete file does not install. The warning SHALL say both.
