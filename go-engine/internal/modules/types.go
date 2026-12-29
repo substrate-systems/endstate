@@ -164,6 +164,12 @@ func (m *Module) CanonicalSnapshot() []byte {
 	return append([]byte(nil), m.canonicalSnapshot...)
 }
 
+// TakeLoaded gives m what the loading of the catalogue adds to from after its definition is parsed.
+func (m *Module) TakeLoaded(from *Module) {
+	m.FilePath, m.ModuleDir, m.Tier, m.Former = from.FilePath, from.ModuleDir, from.Tier, from.Former
+	m.makers = from.makers
+}
+
 // ConfigDef contains the optional generation-aware schema-v2 declarations.
 type ConfigDef struct {
 	InstanceDetectors []InstanceDetectorDef `json:"instanceDetectors,omitempty"`
