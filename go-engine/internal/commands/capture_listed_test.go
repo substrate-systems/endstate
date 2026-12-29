@@ -184,8 +184,9 @@ func TestAChosenAppWithoutAPackageBringsAllOfItsSettings(t *testing.T) {
 	if proID == "" {
 		t.Fatal("the save has no Example Tuner Pro")
 	}
-	const start = `Windows lists "Example Tuner Pro 2", which can be another program than Example Tuner, so this capture of chosen apps has no settings of Example Tuner.`
-	const share = `Windows lists "Example Tuner 4.6", but Endstate found no package of Example Tuner that it knows, so the file to share has no settings of Example Tuner.`
+	const start = `app_identity_unavailable: Windows lists "Example Tuner Pro 2", which can be another program than Example Tuner, so this capture of chosen apps has no settings of Example Tuner. To add them, add `
+	const share = `app_identity_unavailable: Windows lists "Example Tuner 4.6", but Endstate found no package of Example Tuner that it knows, so the file to share has no settings of Example Tuner. To add them, add `
+	const other = `setting_owner_unavailable: Example Tuner is not one of the chosen apps, so its preferences were not read. To add them, add `
 	for name, test := range map[string]struct {
 		only         string
 		share        bool
@@ -195,12 +196,12 @@ func TestAChosenAppWithoutAPackageBringsAllOfItsSettings(t *testing.T) {
 		"files and preferences":              {only: tuner, files: []string{"tuner"}, prefs: []string{"apps.tuner"}},
 		"two apps":                           {only: cursor + "," + obs, files: []string{"cursor"}, prefs: []string{"apps.cursor", "apps.obs-studio"}},
 		"an app with a package":              {only: "vendor-other", files: []string{"other"}, prefs: []string{"apps.other"}},
-		"a longer name":                      {only: proID, says: start},
-		"a longer name with the settings":    {only: proID + ",apps.tuner", files: []string{"tuner"}, prefs: []string{"apps.tuner"}},
-		"a file to share":                    {only: "vendor-other," + tuner, share: true, files: []string{"other"}, says: share},
+		"a longer name":                      {only: proID, says: start + tuner},
+		"a longer name with the settings":    {only: proID + ",apps.tuner", files: []string{"tuner"}, says: other + tuner},
+		"a file to share":                    {only: "vendor-other," + tuner, share: true, files: []string{"other"}, says: share + "apps.tuner"},
 		"a file to share with the settings":  {only: tuner + ",apps.tuner", share: true, files: []string{"tuner"}},
 		"a file to share, only preferences":  {only: "vendor-other," + obs, share: true, files: []string{"other"}},
-		"a file to share with a longer name": {only: "vendor-other," + proID, share: true, files: []string{"other"}, says: start},
+		"a file to share with a longer name": {only: "vendor-other," + proID, share: true, files: []string{"other"}, says: start + "apps.tuner"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := capture(CaptureFlags{Only: test.only, Share: test.share})
@@ -218,7 +219,7 @@ func TestAChosenAppWithoutAPackageBringsAllOfItsSettings(t *testing.T) {
 			}
 			for _, w := range got.Warnings {
 				if w.ModuleID != "" {
-					words = append(words, w.Code+" "+w.ModuleID+": "+w.Message+" "+w.TerminalHint)
+					words = append(words, w.Code+": "+w.Message+" "+w.TerminalHint)
 				}
 			}
 			if !slices.Equal(files, test.files) || !slices.Equal(prefs, test.prefs) {
@@ -226,7 +227,7 @@ func TestAChosenAppWithoutAPackageBringsAllOfItsSettings(t *testing.T) {
 			}
 			var want []string
 			if test.says != "" {
-				want = []string{"app_identity_unavailable apps.tuner: " + test.says + " To add them, add apps.tuner to --only."}
+				want = []string{test.says + " to --only."}
 			}
 			if !slices.Equal(words, want) {
 				t.Errorf("the capture says %q, want %q", words, want)
@@ -258,7 +259,7 @@ func TestAllOfANameOrOnlyItsStart(t *testing.T) {
 		{module("Example", `^Example\b`), "Example Pro 4.6 (x64)", false},
 		{module("Example", "^Other"), "Example", false},
 	} {
-		if got := expectsAllOf(test.module, test.name); got != test.want {
+		if got := test.module.IsNamed(test.name); got != test.want {
 			t.Errorf("%q of %v is all of the name: %v, want %v", test.name, test.module.Matches.UninstallDisplayName, got, test.want)
 		}
 	}

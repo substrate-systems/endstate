@@ -223,9 +223,7 @@ func readWindowsApps(flags *CaptureFlags, emitter *events.Emitter) (*installedRe
 	}
 	reading.leaveOutClosed(list.Closed, named)
 	if listCounts {
-		if flags.Only == "" {
-			reading.copies.listed = reading.withoutMaker()
-		}
+		reading.copies.listed = reading.withoutMaker()
 		if slices.ContainsFunc(open, func(item enumeratedCapturePackage) bool { return item.Driver == "winget" }) {
 			warnings = append(warnings, CommandWarning{Code: warningNoDetails, Driver: "winget", Message: "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."})
 		}
@@ -236,11 +234,7 @@ func readWindowsApps(flags *CaptureFlags, emitter *events.Emitter) (*installedRe
 		}
 		captured = append(captured, reading.appsOfNoPackage()...)
 	} else {
-		if flags.Only == "" {
-			for _, entry := range inventory {
-				reading.copies.listed = append(reading.copies.listed, entry.DisplayName)
-			}
-		}
+		reading.copies.listed = inventory
 		warnings = append(warnings, CommandWarning{Code: warningUnowned, Message: "The installed-software list was not added, because without an answer from Winget nobody can say which of its entries belong to a package."})
 	}
 	captured = collapseSharedInstallRows(captured)
@@ -385,15 +379,15 @@ func (r *installedReading) appsOfNoPackage() (apps []capturedApp) {
 	return apps
 }
 
-// withoutMaker gives the names of the entries that appsOfNoPackage leaves out: without a key and a maker,
+// withoutMaker gives the entries that appsOfNoPackage leaves out: without a key and a maker,
 // no run can tell such a program from another one, so a save has no row for it.
-func (r *installedReading) withoutMaker() (names []string) {
+func (r *installedReading) withoutMaker() (entries []arp.Entry) {
 	for i, entry := range r.listed {
 		if !r.ofPackages[i] && (strings.TrimSpace(entry.Key) == "" || strings.TrimSpace(entry.Publisher) == "") {
-			names = append(names, entry.DisplayName)
+			entries = append(entries, entry)
 		}
 	}
-	return names
+	return entries
 }
 
 // appOfEntry is the program that an uninstall entry names by itself.

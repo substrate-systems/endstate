@@ -50,19 +50,7 @@ func handInstalled(t *testing.T) (capture func(CaptureFlags) savedSetup) {
 			named: map[string][]string{"windows winget": {"Vendor.Tuner"}, "windows chocolatey": {"example-tuner"}, "linux flatpak": {"org.example.Tuner"}}},
 		{id: "other", name: "Other", named: map[string][]string{"windows winget": {"Vendor.Other"}}},
 	})
-	// The shipped modules, with paths that every system can read.
-	plain := strings.NewReplacer(`%APPDATA%\\`, "~/AppData/Roaming/", `%USERPROFILE%\\`, "~/", `\\`, "/")
-	for _, id := range []string{"cursor", "obs-studio"} {
-		file := filepath.Join("modules", "apps", id, "module.jsonc")
-		text, err := os.ReadFile(filepath.Join("..", "..", "..", file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeRepoFile(t, resolveRepoRootFn(), filepath.ToSlash(file), plain.Replace(string(text)))
-	}
-	if _, diagnostics, err := modules.GetCatalogWithDiagnostics(resolveRepoRootFn()); err != nil || len(diagnostics) != 0 {
-		t.Fatalf("the catalogue is not valid: %v %+v", err, diagnostics)
-	}
+	shipped(t, "cursor", "obs-studio")
 	putHome(t, os.Getenv("HOME"), map[string]string{cursorFile: savedCursor, obsPrefs: obsHidden})
 	put([]aCopy{{"winget", "Vendor.Other", "Other"}})
 	readARPInventoryFn = func() []arp.Entry {
@@ -75,6 +63,23 @@ func handInstalled(t *testing.T) (capture func(CaptureFlags) savedSetup) {
 			t.Fatalf("%+v", err)
 		}
 		return saved
+	}
+}
+
+// shipped adds shipped modules to the catalogue of the test, with paths that every system can read.
+func shipped(t *testing.T, ids ...string) {
+	t.Helper()
+	plain := strings.NewReplacer(`\\b"`, `\\b"`, `%APPDATA%\\`, "~/AppData/Roaming/", `%USERPROFILE%\\`, "~/", `%ProgramFiles(x86)%\\`, "~/Programs/", `\\`, "/")
+	for _, id := range ids {
+		file := filepath.Join("modules", "apps", id, "module.jsonc")
+		text, err := os.ReadFile(filepath.Join("..", "..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeRepoFile(t, resolveRepoRootFn(), filepath.ToSlash(file), plain.Replace(string(text)))
+	}
+	if _, diagnostics, err := modules.GetCatalogWithDiagnostics(resolveRepoRootFn()); err != nil || len(diagnostics) != 0 {
+		t.Fatalf("the catalogue is not valid: %v %+v", err, diagnostics)
 	}
 }
 

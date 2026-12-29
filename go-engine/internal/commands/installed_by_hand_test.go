@@ -451,7 +451,7 @@ func TestPlanForWindowsLooksAtNothingHere(t *testing.T) {
 func TestAnAppOfTheUninstallListIsHere(t *testing.T) {
 	catalog := readableCatalog(t)
 	here := listedAs("Equalizer APO")
-	here.Key, here.Publisher, here.DisplayVersion = "EqualizerAPO_x64", "Another", "2.0"
+	here.Key, here.Publisher, here.DisplayVersion = "EqualizerAPO_x64", "EXAMPLE Ltd.", "2.0"
 	for name, saved := range map[string]manifest.Manifest{
 		"saved with its uninstall entry": oldComputer(t, catalog, []arp.Entry{listedAs("Equalizer APO")}),
 		"saved with its settings only":   oldComputer(t, catalog, nil, "ProgramFiles/EqualizerAPO/config/config.txt"),

@@ -150,9 +150,8 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 func (m *Module) ListedAs(name string) bool { return m.listedAsAny([]string{name}) }
 
 func (m *Module) listedAsAny(names []string) bool {
-	return len(names) > 0 && slices.ContainsFunc(m.windowsMatches().UninstallDisplayName, func(pattern string) bool {
-		expected, err := regexp.Compile(pattern)
-		return err == nil && slices.ContainsFunc(names, expected.MatchString)
+	return len(names) > 0 && slices.ContainsFunc(m.listedNames(), func(expected *regexp.Regexp) bool {
+		return slices.ContainsFunc(names, expected.MatchString)
 	})
 }
 

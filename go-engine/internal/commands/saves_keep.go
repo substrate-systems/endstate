@@ -626,7 +626,7 @@ func (f *personFile) missingSettings(store *saves.Store, list saves.List, before
 	}
 	if waiting := waitingOf(saved); len(missing.Apps)+len(waiting) > 0 {
 		// The apps of a source that did not answer, and the apps that wait: nobody looked for their settings.
-		users := newModuleUsers(catalog, before.save.Settings)
+		users := newModuleUsers(catalog, before.save.Settings).among(ownersInSave(before.save))
 		earlier := slices.Clone(before.save.Apps)
 		for _, w := range waitingOf(before.save) {
 			earlier = append(earlier, w.entry)

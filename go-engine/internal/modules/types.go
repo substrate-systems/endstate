@@ -76,6 +76,7 @@ type Module struct {
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
 	canonicalSnapshot    []byte
 	linuxPackageIdentity string
+	makers               []string // the publishers that its app has in the list of installed software, if they are known
 }
 
 // KeptOnlyDef names files below a legacy directory capture that a user's save

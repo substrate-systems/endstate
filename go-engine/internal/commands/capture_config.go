@@ -25,7 +25,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
-	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -151,7 +150,7 @@ type captureConfigFinalizeRequest struct {
 
 // scopeCatalogToSelection narrows a catalog to the modules an explicit --only
 // selection permits: matched BY PACKAGE REF to a selected app, named outright, or
-// in byName, see chosenByName.
+// in byName, see settingsOwners.
 //
 // Narrowing the catalog rather than filtering each tier is deliberate. Planning
 // has two tiers with different discovery rules — legacy modules match against
@@ -164,7 +163,7 @@ func scopeCatalogToSelection(
 	catalog map[string]*modules.Module,
 	apps []manifest.App,
 	selection captureSelection,
-	byName map[string]string,
+	byName map[string]bool,
 ) (map[string]*modules.Module, error) {
 	scoped := make(map[string]*modules.Module)
 	for _, mod := range modules.MatchModulesForAppsSelective(catalog, apps) {
@@ -195,68 +194,6 @@ func scopeCatalogToSelection(
 			WithRemediation("Use the canonical module id, e.g. --only apps.vscode. Run capture without --only to see which modules attach.")}
 	}
 	return scoped, nil
-}
-
-// chosenByName sorts the modules that know one of apps, which only chose, by its name in the list of
-// installed software and by no package, and gives that name for each. Those in whole expect all of the
-// name, or only names them too. Those in start expect only its start, which can be the name of
-// another program that nobody chose. A save has the settings of whole alone.
-func chosenByName(catalog map[string]*modules.Module, apps []manifest.App, only string) (whole, start map[string]string) {
-	whole, start = map[string]string{}, map[string]string{}
-	if only == "" || captureGOOSFn() != modules.PlatformWindows {
-		return whole, start
-	}
-	named := map[string]bool{}
-	for _, token := range parseOnlyIDs(only) {
-		named[modules.CurrentID(token)] = true
-	}
-	for id, mod := range catalog {
-		if slices.ContainsFunc(apps, func(app manifest.App) bool { return portable.Packaged(mod, app, modules.PlatformWindows) }) {
-			continue
-		}
-		for _, app := range apps {
-			switch {
-			case !app.Installed || !portable.ListedAs(mod, app, modules.PlatformWindows):
-			case named[id] || expectsAllOf(mod, app.DisplayName):
-				whole[id] = app.DisplayName
-			default:
-				start[id] = app.DisplayName
-			}
-		}
-		if whole[id] != "" {
-			delete(start, id)
-		}
-	}
-	return whole, start
-}
-
-// warnChosenByName names the chosen apps whose settings this capture does not have, because only their
-// name in the list of installed software speaks for them. A file to share takes nothing by a name.
-func warnChosenByName(flags CaptureFlags, apps []capturedApp, selection captureSelection) (warnings []CommandWarning) {
-	if flags.Only == "" || flags.Sanitize || currentValidationMode != nil {
-		return nil
-	}
-	catalog := hostCatalog(nil, resolveRepoRootFn())
-	here := modules.FilterCatalogForPlatform(catalog, captureGOOSFn())
-	whole, start := chosenByName(catalog, buildModuleMatchApps(apps), flags.Only)
-	if flags.Share {
-		maps.Copy(start, whole)
-	}
-	for _, id := range slices.Sorted(maps.Keys(start)) {
-		mod, files := here[id], here[id].SavesSettings()
-		if slices.Contains(selection.moduleIDs, id) || flags.exclusion.modules[id] || mod.FoundByPackageOnly() ||
-			!files && (flags.Share || len(catalog[id].PortableSettings) == 0) {
-			continue
-		}
-		name := catalog[id].DisplayName
-		message := fmt.Sprintf("Windows lists %q, which can be another program than %s, so this capture of chosen apps has no settings of %[2]s.", start[id], name)
-		if whole[id] != "" {
-			message = fmt.Sprintf("Windows lists %q, but Endstate found no package of %s that it knows, so the file to share has no settings of %[2]s.", start[id], name)
-		}
-		warnings = append(warnings, CommandWarning{Code: portable.ReasonNoIdentity, ModuleID: id, Message: message,
-			TerminalHint: "To add them, add " + id + " to --only."})
-	}
-	return warnings
 }
 
 // captureSelectionError carries an envelope error through finalizeCaptureConfig's
@@ -400,7 +337,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 	catalog = modules.FilterCatalogForPlatform(catalog, platform)
 	// Selection names authored identities; ownership can withhold their execution.
 	if request.Selection.active() {
-		byName, _ := chosenByName(everything, request.Apps, request.Flags.Only)
+		byName := request.Flags.owners.byName(catalog)
 		if request.Flags.Share {
 			byName = nil
 		}
@@ -422,7 +359,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 			delete(catalog, authority.ModuleID)
 		}
 	}
-	catalog = request.Flags.exclusion.kept(catalog)
+	catalog = request.Flags.owners.files(request.Flags.exclusion.kept(catalog))
 	outputPath, err := captureBundleOutputPath(request.Flags, request.ManifestPath)
 	if err != nil {
 		return nil, err
@@ -771,7 +708,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		Name:                   request.Flags.Name,
 		LooksAtEnd:             request.Looks,
 		OnStage:                request.OnStage,
-		Keep:                   request.Keep.from(prepared, request.Flags.exclusion),
+		Keep:                   request.Keep.from(prepared, request.Flags.exclusion, request.Flags.owners),
 		ValidationContext:      validationContext,
 	})
 	if err != nil {
@@ -1154,6 +1091,12 @@ func captureSecretScopeWarnings(planning captureConfigPlanning, result *bundle.C
 	return warnings
 }
 
+// keptAsSaved says that this run got nothing of a module and that the earlier save has something of it.
+func keptAsSaved(module, name string) CommandWarning {
+	return CommandWarning{Code: "earlier_settings_not_found", ModuleID: module,
+		Message: fmt.Sprintf("This run got no settings of %s from this computer, so the save keeps the earlier ones.", name)}
+}
+
 // earlierSettingsWarnings names what an earlier save has and a capture of today does not take.
 // update says that this run updates a save: only then a file in the folder of the setup is saved too.
 func earlierSettingsWarnings(earlier []bundle.EarlierSettings, catalog map[string]*modules.Module, update bool) (warnings []CommandWarning) {
@@ -1186,8 +1129,7 @@ func earlierSettingsWarnings(earlier []bundle.EarlierSettings, catalog map[strin
 			w.Code = "earlier_settings_unchecked"
 			w.Message = fmt.Sprintf("The save still has files or values under entries that name no app, and they can hold a login: %s.", list)
 		case e.NotHere:
-			w.Code = "earlier_settings_not_found"
-			w.Message = fmt.Sprintf("This run got no settings of %s from this computer, so the save keeps the earlier ones.", label)
+			w = keptAsSaved(e.ModuleID, label)
 		case e.Replaced:
 			w.Code = "earlier_settings_left_out"
 			w.Message = fmt.Sprintf("The new save does not have these %s any more: %s. This run read the settings on this computer instead. An earlier save that you kept still has them.", what, list)

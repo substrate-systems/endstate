@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -26,6 +25,8 @@ type moduleUsers struct {
 	names    map[string]moduleNames
 	crossing bool              // the save is on its way to another system
 	named    map[string]string // the package of each app without a module, by nameKey of its name
+	windows  map[string]*modules.Module
+	owners   *settingsOwners // see among
 }
 
 // moduleNames is how a module of an app knows its program without a package.
@@ -41,25 +42,12 @@ type moduleNames struct {
 	noModule   bool   // an app of the facts file, which only its exact name finds
 }
 
-// installedNames holds the compiled patterns: one run asks for all of the catalogue
-// several times.
-var installedNames sync.Map
-
-// installedName compiles pattern, or gives nil when it is none.
-func installedName(pattern string) *regexp.Regexp {
-	if known, ok := installedNames.Load(pattern); ok {
-		return known.(*regexp.Regexp)
-	}
-	compiled, _ := regexp.Compile(pattern)
-	installedNames.Store(pattern, compiled)
-	return compiled
-}
-
 // newModuleUsers reads catalog. settings are saved preferences, and each of them says
 // itself which app and which module it is of.
 func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.PortableSetting) moduleUsers {
 	users := moduleUsers{settings: settings, packages: map[string][]string{}, names: map[string]moduleNames{}}
 	windows := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows) // the only list of installed software
+	users.windows = windows
 	for id, m := range catalog {
 		for _, identity := range m.SourceIdentities() {
 			users.packages[strings.ToLower(identity)] = append(users.packages[strings.ToLower(identity)], id)
@@ -71,7 +59,7 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 		if w := windows[id]; w != nil {
 			n.own = w.OwnWindowsPackage()
 			for _, pattern := range w.Matches.UninstallDisplayName {
-				if listed := installedName(pattern); listed != nil {
+				if listed := modules.ListedName(pattern); listed != nil {
 					n.listed = append(n.listed, listed)
 					if strings.HasPrefix(strings.TrimPrefix(pattern, "(?i)"), "^") && strings.HasSuffix(pattern, "$") {
 						n.whole = append(n.whole, listed)
@@ -107,23 +95,12 @@ func (users moduleUsers) onAnotherSystem(catalog map[string]*modules.Module, nam
 	return users
 }
 
-// An installer can put more into the name of its entry than the program and its version.
-var (
-	forWhomInName       = regexp.MustCompile(`(?i)\((?:(?:current |all )?users?|machine|system|installed for [^()]*)\)`)
-	beforeVersionInName = regexp.MustCompile(`(?i)\b(?:release|version) (v?[0-9])`)
-)
-
-// withoutInstallerWords is name without whom the program is for and without the word before its version.
-func withoutInstallerWords(name string) string {
-	return strings.TrimSpace(beforeVersionInName.ReplaceAllString(forWhomInName.ReplaceAllString(name, " "), "$1"))
-}
-
 // crossingModuleOf is the module whose Windows package names the uninstall entry app on another system, or "".
 // A module of the major version, as "Example 3" for "Example 3.0.4", comes before the one of the app. Several
 // modules may fit when all of them have the same package. An app without a module is itself its module.
 func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 	name, version := strings.TrimSpace(app.DisplayName), app.Fingerprint.Version
-	program := arp.ProgramName(withoutInstallerWords(name))
+	program := arp.ProgramName(arp.WithoutInstallerWords(name))
 	if identity := users.named[exactKey(name)]; identity != "" {
 		return identity
 	}
@@ -153,12 +130,31 @@ func (users moduleUsers) crossingModuleOf(app manifest.App) string {
 	return module
 }
 
-// of finds the modules of app by its package, else by its name. A package that no
+// among takes a module from each app that only fits it, when owners says that another one has its settings.
+func (users moduleUsers) among(owners *settingsOwners) moduleUsers {
+	users.owners = owners
+	return users
+}
+
+// of finds the modules that have settings of app. A saved preference says itself which app has it.
+func (users moduleUsers) of(app manifest.App, packages ...string) map[string]bool {
+	found := users.fitting(app, packages...)
+	if users.owners == nil || app.StandsFor != "" {
+		return found
+	}
+	maps.DeleteFunc(found, func(id string, _ bool) bool {
+		has := slices.ContainsFunc(users.settings, func(s manifest.PortableSetting) bool { return s.AppID == app.ID && s.ModuleID == id })
+		return !has && users.windows[id] != nil && !users.owners.uses(users.windows[id], app)
+	})
+	return found
+}
+
+// fitting finds the modules of app by its package, else by its name. A package that no
 // module names belongs to the modules that name the same package without its last
 // parts: a package manager puts the channel, the language or the edition after a dot.
 // packages are the identities of distribution packages that app stands for. A row that
 // Endstate made for a module without an app is of this module alone.
-func (users moduleUsers) of(app manifest.App, packages ...string) map[string]bool {
+func (users moduleUsers) fitting(app manifest.App, packages ...string) map[string]bool {
 	if app.StandsFor != "" {
 		return map[string]bool{app.StandsFor: true}
 	}
@@ -226,7 +222,7 @@ func (n moduleNames) isApp(name, version string) bool {
 	names := append([]string{nameKey(last)}, n.same...)
 	if n.crossing {
 		_, ref, _ := strings.Cut(n.own, ":")
-		name, names = withoutInstallerWords(name), append(names, nameKey(ref))
+		name, names = arp.WithoutInstallerWords(name), append(names, nameKey(ref))
 	}
 	program := arp.ProgramName(name)
 	return slices.Contains(names, nameKey(program)) ||
@@ -236,24 +232,12 @@ func (n moduleNames) isApp(name, version string) bool {
 // isMajor says whether the entry is the major version that the module is for, as "Example 3.0.4" for "example-3".
 func (n moduleNames) isMajor(name, version string) bool {
 	major := arp.MajorVersion(name, version)
-	return n.crossing && major != "" && major == n.major && slices.Contains(n.same, nameKey(arp.ProgramName(withoutInstallerWords(name))+major))
-}
-
-// expectsAllOf says whether name, from the list of installed software, is all of a name that m expects, and
-// not only its start. A version with a dot, an architecture and the words of an installer do not count.
-func expectsAllOf(m *modules.Module, name string) bool {
-	if !m.ListedAs(name) {
-		return false
-	}
-	n, program := newModuleUsers(map[string]*modules.Module{m.ID: m}, nil).names[m.ID], exactKey(name)
-	plain := strings.TrimSpace(arp.WithoutVersionNumber(arp.WithoutArchitecture(withoutInstallerWords(name))))
-	return slices.Contains(n.same, program) ||
-		slices.ContainsFunc(n.listed, func(own *regexp.Regexp) bool { return nameKey(own.FindString(plain)) == program })
+	return n.crossing && major != "" && major == n.major && slices.Contains(n.same, nameKey(arp.ProgramName(arp.WithoutInstallerWords(name))+major))
 }
 
 // exactKey is nameKey without a version that has a dot. A whole number stays: "Example 2" can be another app.
 func exactKey(name string) string {
-	return nameKey(arp.WithoutVersionNumber(arp.WithoutArchitecture(withoutInstallerWords(name))))
+	return nameKey(arp.WithoutVersionNumber(arp.WithoutArchitecture(arp.WithoutInstallerWords(name))))
 }
 
 // ownPackage is the module whose own package app can get, or "": app is the row for the settings of that

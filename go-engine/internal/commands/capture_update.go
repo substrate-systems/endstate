@@ -69,7 +69,7 @@ type asideApp struct {
 
 // inSave gives the app the ID of the entry that keeps its place.
 func (a asideApp) inSave() capturedApp {
-	a.ID = a.partners[0]
+	a.ID, a.ofSave = a.partners[0], a.certain
 	return a.capturedApp
 }
 
@@ -370,6 +370,7 @@ func (u *saveUpdate) join(selected []capturedApp) (saved []capturedApp) {
 		} else if u.picked == nil && isEntry(was) {
 			app = u.withEntryOfNow(app)
 		}
+		app.ofSave = true
 		saved = append(saved, app)
 	}
 	saved = u.settle(saved, nil)
@@ -768,17 +769,20 @@ func (u *saveUpdate) toRead(apps []capturedApp) (read []manifest.App, keep *sett
 // from says what the new save takes over. The modules of prepared.Catalog are those that this run looks
 // for: what it finds of them replaces what they have in the earlier save. A module that one of others uses
 // too is not in Read, because what the save has can be of that app.
-func (k *settingsToKeep) from(prepared *captureConfigPreparation, exclusion captureExclusion) *bundle.KeptSettings {
+func (k *settingsToKeep) from(prepared *captureConfigPreparation, exclusion captureExclusion, owners *settingsOwners) *bundle.KeptSettings {
 	if k == nil {
 		return nil
 	}
 	read, excluded := map[string]bool{}, map[string]bool{}
-	users, used := newModuleUsers(prepared.Everything, k.preferences), map[string]bool{}
+	users, used := newModuleUsers(prepared.Everything, k.preferences).among(owners), map[string]bool{}
 	for _, app := range k.others {
 		maps.Copy(used, users.of(app))
 	}
-	for id := range prepared.Catalog {
+	for id, m := range prepared.Catalog {
 		read[id] = !used[id]
+		if owners != nil && owners.of(m).found {
+			read[id] = true // see settingsOwners.files
+		}
 	}
 	maps.Copy(excluded, exclusion.modules)
 	for _, id := range k.modules { // without the module, only its name can say that the person left its app out

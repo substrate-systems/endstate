@@ -166,3 +166,55 @@ func TestProgramName(t *testing.T) {
 		}
 	}
 }
+
+func TestTheProgramOfAnEntry(t *testing.T) {
+	for _, same := range [][]string{
+		{"Example Tuner", "Example Tuner 4.6", "Example Tuner 4.6.6 Beta 5", "Example Tuner version 4.7 (x64)", "Example Tuner 4.6 (User)", "example-tuner 4.6.6 RC1"},
+		{"Example Tuner Beta", "Example Tuner Beta 4.6"},
+		{"Example Runtime 8", "Example Runtime 8 Update 381", "Example Runtime 8 Update 391"},
+		{"Example 2", "Example 2 (64-bit)"},
+		{"Example 3"},
+		{"Example Office", "Example Office 24.8.4.2 (en-US)"},
+		{"Example Office Help Pack", "Example Office 24.8 Help Pack"},
+	} {
+		for _, name := range same {
+			if !SameProgram(same[0], name) {
+				t.Errorf("%q is %q and %q is %q", same[0], Program(same[0]), name, Program(name))
+			}
+		}
+	}
+	programs := []string{"Example Tuner", "Example Tuner Beta 4.6", "Example Runtime 8 Update 381", "Example 2", "Example 3", "Example Office 24.8", "Example Office 24.8 Help Pack", "Example Tuner++"}
+	for i, one := range programs {
+		for _, other := range programs[:i] {
+			if SameProgram(one, other) {
+				t.Errorf("%q and %q are both %q", one, other, Program(one))
+			}
+		}
+	}
+	if NewerFirst("4.10", "4.9") >= 0 || NewerFirst("4.9", "4.9.1") <= 0 || NewerFirst("4.09", "4.9") != 0 {
+		t.Error("versions are not in the order of their numbers")
+	}
+}
+
+func TestWhatSpeaksAgainstAnEntry(t *testing.T) {
+	makers := []string{"Example Software Ltd."}
+	for _, tc := range []struct {
+		key, publisher string
+		makers         []string
+		want           Doubt
+	}{
+		{"Tuner", "EXAMPLE SOFTWARE", makers, NoDoubt},
+		{"Tuner", "", makers, NoDoubt},
+		{"Tuner", "Somebody", nil, NoDoubt},
+		{"Tuner", "Somebody", []string{""}, NoDoubt},
+		{"Tuner", "Somebody", makers, OtherMaker},
+		{"Tuner_is1", "Somebody", makers, OtherMaker},
+		{"Steam App 12", "Example Software Ltd.", makers, OtherProgram},
+		{"1207658930_is1", "", nil, OtherProgram},
+		{"0123456789abcdef0123456789abcdef", "Somebody", makers, OtherProgram},
+	} {
+		if got := DoubtOf(tc.key, tc.publisher, tc.makers); got != tc.want {
+			t.Errorf("%q of %q with the makers %q: %d, want %d", tc.key, tc.publisher, tc.makers, got, tc.want)
+		}
+	}
+}

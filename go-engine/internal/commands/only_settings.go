@@ -274,7 +274,7 @@ func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.Resto
 // the packages of its source inventory by the row that packages gives them, and each app
 // of which it has only a preference.
 func modulesOfRows(mf *manifest.Manifest, catalog map[string]*modules.Module, packages map[string]string) map[string][]string {
-	users, owned, rows := newModuleUsers(catalog, mf.Settings), map[string][]string{}, map[string]bool{}
+	users, owned, rows := newModuleUsers(catalog, mf.Settings).among(ownersInSave(mf)), map[string][]string{}, map[string]bool{}
 	listed := map[[2]string]bool{} // module and row
 	add := func(app manifest.App, identities ...string) {
 		rows[app.ID] = true

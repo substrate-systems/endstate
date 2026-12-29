@@ -338,13 +338,12 @@ func TestKeptOnlyUpdateKeepsTheFilesOfAModuleThatItDidNotRead(t *testing.T) {
 		name, only, module string
 		here               []aCopy
 		folderGone         bool
-		want               string
 	}{
-		{"only another app", "ex-other", keptFixtureDefinition, []aCopy{fixture, other}, false, "earlier"},
-		{"the app is not here", "", keptFixtureDefinition, []aCopy{other}, true, "earlier"},
-		// The app stays in the save, so the update reads the settings that are still here.
-		{"the app is not here, and its folder is", "", keptFixtureDefinition, []aCopy{other}, false, "now"},
-		{"the module is for another system", "", ofLinux, []aCopy{fixture, other}, false, "earlier"},
+		{"only another app", "ex-other", keptFixtureDefinition, []aCopy{fixture, other}, false},
+		{"the app is not here", "", keptFixtureDefinition, []aCopy{other}, true},
+		// Another program can have written what is still in the folder.
+		{"the app is not here, and its folder is", "", keptFixtureDefinition, []aCopy{other}, false},
+		{"the module is for another system", "", ofLinux, []aCopy{fixture, other}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, capture := keptFixtureComputer(t)
@@ -366,7 +365,7 @@ func TestKeptOnlyUpdateKeepsTheFilesOfAModuleThatItDidNotRead(t *testing.T) {
 			if updated.Path != earlier.Path {
 				t.Fatalf("the update went to %s", updated.Path)
 			}
-			if warnings := keptOnlyWarnings(updated); (len(warnings) != 0) != (tc.want == "now") {
+			if warnings := keptOnlyWarnings(updated); len(warnings) != 0 {
 				t.Errorf("warnings: %+v", warnings)
 			}
 			extracted, err := bundle.ExtractBundle(updated.Path)
@@ -374,8 +373,8 @@ func TestKeptOnlyUpdateKeepsTheFilesOfAModuleThatItDidNotRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(extracted)) })
-			if got := textsBelow(t, filepath.Dir(extracted))["configs/fixture/Profiles/card-example.cfg"]; got != tc.want {
-				t.Errorf("the updated save has %q, want %q", got, tc.want)
+			if got := textsBelow(t, filepath.Dir(extracted))["configs/fixture/Profiles/card-example.cfg"]; got != "earlier" {
+				t.Errorf("the updated save has %q, want the earlier one", got)
 			}
 			mf, err := manifest.LoadManifest(extracted)
 			if err != nil {

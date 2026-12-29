@@ -146,9 +146,9 @@ func ListedAs(m *modules.Module, app manifest.App, platform string) bool {
 // written to. It has no answer for a copy of the app that the module does not
 // name, because that can be another program with other files. On Windows an installed app
 // without a package counts by its name in the list of installed software: it came from its
-// maker's site, and it keeps its settings where the package does.
+// maker's site, and it keeps its settings where the package does. The key of a store says that it is another program.
 func place(m *modules.Module, app manifest.App, platform string, target modules.SettingTarget) (placement, bool) {
-	if platform == modules.PlatformWindows && app.Installed && ListedAs(m, app, platform) {
+	if platform == modules.PlatformWindows && app.Installed && ListedAs(m, app, platform) && !modules.OfStore(app.Fingerprint) {
 		return placements(m, platform, target)[0], true
 	}
 	if !Packaged(m, app, platform) {

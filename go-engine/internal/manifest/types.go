@@ -616,11 +616,13 @@ type App struct {
 	// NoPackage says for a person why the app does not get that package.
 	NoPackage string `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.
-	ChoiceKey        string        `json:"-"`
-	Copy             InstalledCopy `json:"-"`
-	Installed        bool          `json:"-"`
-	InstalledVersion string        `json:"-"`
-	Backend          string        `json:"-"`
+	ChoiceKey string        `json:"-"`
+	Copy      InstalledCopy `json:"-"`
+	Installed bool          `json:"-"`
+	// InSave says that the save which a capture updates has this app.
+	InSave           bool   `json:"-"`
+	InstalledVersion string `json:"-"`
+	Backend          string `json:"-"`
 }
 
 // InstalledCopy is which copy of an app this computer has. That copy alone

@@ -532,12 +532,11 @@ func TestAnUpdateKeepsSettingsWithTheirApp(t *testing.T) {
 		first, later aCopy
 		id           string // of the app in the save
 		unsure, out  bool   // the update warns about the saved app, and about the left-out one
-		more         string // a preference that only the package brings
 	}{
-		"another key":     {"windows", byName, aCopy{"listed", "{381}", "Example Runtime 8 Update 381"}, aCopy{"listed", "{391}", "Example Runtime 8 Update 391"}, "{381}", false, true, ""},
-		"no package":      {"windows", byPackage, aCopy{"winget", "Ex.Runtime", "Example Runtime"}, aCopy{"listed", "{391}", "Example Runtime"}, "ex-runtime", true, true, ""},
-		"a package now":   {"windows", byPackage, aCopy{"listed", "{381}", "Example Runtime"}, aCopy{"winget", "Ex.Runtime", "Example Runtime"}, "{381}", true, true, "{381}: apps.runtime/tabs"},
-		"another manager": {"linux", byPackage, aCopy{"dnf", "example-runtime-dnf", "Example Runtime"}, aCopy{"nix", "example-runtime", "Example Runtime"}, "example-runtime", false, false, ""},
+		"another key":     {"windows", byName, aCopy{"listed", "{381}", "Example Runtime 8 Update 381"}, aCopy{"listed", "{391}", "Example Runtime 8 Update 391"}, "{381}", false, true},
+		"no package":      {"windows", byPackage, aCopy{"winget", "Ex.Runtime", "Example Runtime"}, aCopy{"listed", "{391}", "Example Runtime"}, "ex-runtime", true, true},
+		"a package now":   {"windows", byPackage, aCopy{"listed", "{381}", "Example Runtime"}, aCopy{"winget", "Ex.Runtime", "Example Runtime"}, "{381}", true, true},
+		"another manager": {"linux", byPackage, aCopy{"dnf", "example-runtime-dnf", "Example Runtime"}, aCopy{"nix", "example-runtime", "Example Runtime"}, "example-runtime", false, false},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -578,13 +577,7 @@ func TestAnUpdateKeepsSettingsWithTheirApp(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%+v", err)
 			}
-			want := slices.Clone(all.Preferences)
-			if test.more != "" {
-				want = append(want, test.more)
-			}
-			slices.Sort(want)
-			slices.Sort(kept.Preferences)
-			if !slices.Equal(kept.Apps, all.Apps) || !slices.Equal(kept.Files, all.Files) || !slices.Equal(kept.Preferences, want) || kept.Additive != test.unsure {
+			if !slices.Equal(kept.Apps, all.Apps) || !slices.Equal(kept.Files, all.Files) || !slices.Equal(kept.Preferences, all.Preferences) || kept.Additive != test.unsure {
 				t.Errorf("the update of everything:\n got %+v\nwant %+v", kept, all)
 			}
 			out, err := capture(CaptureFlags{Update: true, Manifest: without.Path})
@@ -1106,7 +1099,7 @@ func TestWhatAnUpdateOfSomeAppsReadsAnew(t *testing.T) {
 		Everything: map[string]*modules.Module{own.ID: own, shared.ID: shared, others.ID: others},
 	}
 	k := &settingsToKeep{others: []manifest.App{{ID: "ex-other", Refs: map[string]string{"windows": "Ex.Other"}}}}
-	keep := k.from(prepared, captureExclusion{modules: map[string]bool{"apps.excluded": true}})
+	keep := k.from(prepared, captureExclusion{modules: map[string]bool{"apps.excluded": true}}, nil)
 	if !keep.Read[own.ID] || keep.Read[shared.ID] || keep.Read[others.ID] || !maps.Equal(keep.Excluded, map[string]bool{"apps.excluded": true}) {
 		t.Errorf("read anew: %v, left out: %v", keep.Read, keep.Excluded)
 	}

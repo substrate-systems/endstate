@@ -103,6 +103,16 @@ type Unread struct {
 // Endstate cannot carry, retires the earlier value, as does a catalogue that no
 // longer places it on this system.
 func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior []manifest.PortableSetting) ([]manifest.PortableSetting, []Unread) {
+	return catalog.CaptureOf(home, platform, func(m *modules.Module) []manifest.App {
+		if platform != modules.PlatformWindows {
+			return apps
+		}
+		return m.CopiesAmong(apps, false)
+	}, prior)
+}
+
+// CaptureOf is Capture for a caller that knows the copies of each module's app.
+func (catalog Catalog) CaptureOf(home, platform string, copies func(*modules.Module) []manifest.App, prior []manifest.PortableSetting) ([]manifest.PortableSetting, []Unread) {
 	type key struct{ module, id string }
 	var values []manifest.PortableSetting
 	reasons := map[key]string{} // empty: read
@@ -116,6 +126,10 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 		return unread[k]
 	}
 	for _, m := range catalog {
+		var apps []manifest.App
+		if len(m.PortableSettings) > 0 {
+			apps = copies(m)
+		}
 		for id, def := range m.PortableSettings {
 			target, ok := def.Targets[platform]
 			if !ok {

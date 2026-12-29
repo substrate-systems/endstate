@@ -252,6 +252,7 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** a Windows capture finds an installed app's name in the list of installed software, the name fits a module, and no package manager knows the app
 - **THEN** capture SHALL read the preferences of the app like those of a package, and SHALL NOT warn
 - **AND** apply on Windows SHALL write the preferences when the app is there, from its maker's site or as a package that the module names
+- **AND** when several apps fit the module, one of them SHALL have the preferences, by the requirement "One program has the settings of a module" of the change `save-settings-of-apps-without-a-package`
 - **AND** when no app of the save stands for that entry, capture SHALL read nothing, SHALL keep the values of an earlier save and SHALL warn `app_identity_unavailable` once for the module
 - **AND** a capture with `--only` SHALL NOT warn about apps that the person did not choose
 

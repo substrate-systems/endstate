@@ -589,7 +589,7 @@ func TestCaptureKnowsTheNameOfAnEarlierApp(t *testing.T) {
 // A save that never holds settings needs no word about them.
 func TestCaptureWithoutSettingsSaysNothingAboutThem(t *testing.T) {
 	exampleComputer(t, "windows")
-	install("windows", []aCopy{{"winget", "Example.Notes", "Example Notes"}, {"listed", "{Key-notes3}", "Example Notes 3"}})
+	install("windows", []aCopy{{"winget", "Example.Notes", "Example Notes"}, {"winget", "Example.Notes.Beta", "Example Notes Beta"}})
 	for _, flags := range []CaptureFlags{{}, {Sanitize: true}, {Portable: true}} {
 		flags.Exclude, flags.Drivers = "example-notes", []string{"winget", "chocolatey"}
 		flags.Out = filepath.Join(t.TempDir(), "setup.endstate")

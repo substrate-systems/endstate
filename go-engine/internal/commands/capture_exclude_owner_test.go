@@ -387,6 +387,10 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 			for _, c := range installed {
 				own, _ := c.owned(goos, programs)
 				for _, id := range own {
+					all := slices.ContainsFunc(programs, func(p aProgram) bool { return p.id == id && p.name == c.name })
+					if c.from == "listed" && !all && len(named[id]) > 0 && !slices.Contains(named[id], c) {
+						continue // it only starts as the name of the app, which is here too
+					}
 					owned[ids[c]] = append(owned[ids[c]], "apps."+id)
 				}
 			}

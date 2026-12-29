@@ -8,10 +8,12 @@
 - [x] 1.6 Test the whole way for Cursor, OBS Studio and an invented app: save, plan, apply, verify and undo; and that another program with a similar name gets nothing
 - [x] 1.7 Warn about an entry without a maker, and keep the earlier values of an app that has no row in this capture
 - [x] 1.8 Take all settings of an app that `--only` names, or say that they are missing
+- [x] 1.9 Decide in one place which program has the settings when several fit, and test each combination of programs on the old and the new computer in both orders
 
 ## 2. Texts
 
 - [x] 2.1 Change the CLI contract, the cross-system spec and the spec of a selection, which said that such an app is not read or owns no preference
+- [x] 2.2 Change the requirement of `show-programs-before-the-answer` that kept such an app away when another installer wrote its entry
 
 ## 3. Outcome
 

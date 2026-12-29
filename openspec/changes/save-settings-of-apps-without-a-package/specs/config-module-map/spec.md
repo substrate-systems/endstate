@@ -26,6 +26,47 @@ On Windows, a capture without a selection SHALL attach a config module to an ins
 - **THEN** the capture reads no preference of the app and warns `app_identity_unavailable` with the module
 - **AND** an update keeps every value that the save had
 
+### Requirement: One program has the settings of a module
+
+On Windows, when several installed programs fit a module, its files and preferences SHALL belong to one of them: a package that the module names, else a program with all of a name that the module expects, else the one with the fewest more words, then the first by name. Copies of one program SHALL count as one. Capture, plan, apply and verify SHALL use this rule. The order and the keys of the entries SHALL NOT change the result.
+
+#### Scenario: Two programs with similar names
+
+- **WHEN** the list of installed software has "Example Tuner 4.6" and "Example Tuner Beta 4.6", in any order, and the module expects `^Example Tuner`
+- **THEN** a capture saves both apps, and the settings of the module with "Example Tuner 4.6"
+- **AND** on a new computer with "Example Tuner 4.6" alone, apply writes them; on one with "Example Tuner Beta 4.6" alone, each preference is `skipped` with reason `setting_owner_unavailable`
+
+#### Scenario: Only a longer name fits
+
+- **WHEN** the list of installed software has "Example Tuner Beta 4.6" and no other program that fits the module
+- **THEN** a capture without an earlier save saves the settings of the module with it
+
+#### Scenario: The game store has a program with the same name
+
+- **WHEN** the entry "Example Tuner" has the key `Steam App 12`
+- **THEN** it never has settings of the module, in a capture, an update or a setup
+
+#### Scenario: Another publisher
+
+- **WHEN** the catalogue has a publisher for the app, and the entry "Example Tuner 4.6" shows another one
+- **THEN** a capture saves the settings with this entry only when no other entry fits
+- **AND** on a new computer an entry with the saved key is the app, and one with another key and another publisher is not
+
+### Requirement: An update keeps the settings with the program that has them
+
+On Windows, the program that has the settings of a module in a save SHALL be found by the same rule among the apps of the save. When it is not on this computer, `capture --update` SHALL read no file and no preference of the module, and the save SHALL keep what it had. When another program fits the module, a warning SHALL say so.
+
+#### Scenario: Another program stayed
+
+- **WHEN** a save has "Example Tuner 4.6" with its settings, that app was removed, "Example Tuner Pro 4.6" is here, and `capture --update` runs
+- **THEN** the save keeps the settings of "Example Tuner 4.6" as they were and says that it kept them
+- **AND** "Example Tuner Pro 4.6" gets an entry of its own and no settings
+
+#### Scenario: The other program is chosen
+
+- **WHEN** the save has the settings with "Example Tuner 4.6", and `capture --update --only` names "Example Tuner Pro 4.6"
+- **THEN** the settings stay as they were, and no warning says that the save has none
+
 ### Requirement: A selection takes the settings of an app without a package only by all of its name
 
 With `--only`, a config module SHALL attach to a chosen app without a package when the listed name is all of a name that the module expects, or when `--only` names the module too. The save SHALL then have the files and the preferences. Otherwise it SHALL have neither, and the warning `app_identity_unavailable` SHALL name the module and say how to add them.
@@ -34,13 +75,14 @@ With `--only`, a config module SHALL attach to a chosen app without a package wh
 
 - **WHEN** `capture --only` names the app "Example Tuner 4.6" and a module expects `^Example Tuner`
 - **THEN** the save has the files and the preferences of the module, and nothing of an app that was not chosen
-- **AND** a version with a dot, an architecture and the words of an installer in the name do not count
+- **AND** a version with a dot, words such as "Beta 5" after it, an architecture and the words of an installer in the name do not count
 
 #### Scenario: Only the start of the name fits
 
 - **WHEN** `capture --only` names the app "Example Tuner Pro 4.6" and the module expects `^Example Tuner`
 - **THEN** the save has neither the files nor the preferences of the module, and a warning names it
-- **AND** when `--only` names the module too, the save has both
+- **AND** when `--only` names the module too and "Example Tuner" is not installed, the save has both
+- **AND** when "Example Tuner" is installed, the save has the files, and a warning says to add that app for the preferences
 
 #### Scenario: A file to share
 
@@ -60,7 +102,7 @@ On Windows, plan, apply and verify SHALL treat the preferences of a saved app wi
 
 - **WHEN** a new Windows computer has the app from its maker's site or as a package that the module names
 - **THEN** apply writes the files and the preferences, and the row says that the app is there already
-- **AND** an entry with another key counts when it has the same name apart from a version with a dot, the architecture and the words of an installer
+- **AND** an entry with another key counts when it has the same name apart from a version with a dot, the architecture and the words of an installer, and no other publisher; the change `show-programs-before-the-answer` has the requirement for its row
 
 #### Scenario: A new computer does not have the app
 

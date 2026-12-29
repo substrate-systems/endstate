@@ -106,8 +106,8 @@ func (app appHere) verifyItem() VerifyItem {
 // takeHere moves the apps that this computer has out of the skipped ones and notes them in mf, so that they get
 // their preferences. The save knows such an app only by its uninstall entry, so the same key and publisher here
 // prove it. Another installer or a package manager writes other ones, so the app of a module is also here as a
-// program with the same name. An app with preferences is also here as a package that their module names, when
-// the module expects all of its name. A row with an offer or a note says more than that.
+// program with the same name, when nothing speaks against that. An app with preferences is also here as a package
+// that their module names, when the module expects all of its name. A row with an offer or a note says more than that.
 func (p *hostPlacement) takeHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	unknown := func(r modules.AppResolution) bool {
 		return r.Reason == modules.ReasonNoPackageIdentity && r.Note == "" && len(r.Suggestions) == 0 && !r.Held
@@ -130,9 +130,9 @@ func (p *hostPlacement) takeHere(mf *manifest.Manifest, catalog map[string]*modu
 			continue
 		}
 		entry, version := listedEntry(app, inventory), observeAppPresence(false, "", app, inventory).Version
-		if program := exactKey(app.DisplayName); entry == nil && program != "" && len(users.of(app)) > 0 {
-			if at := slices.IndexFunc(inventory, func(e arp.Entry) bool { return exactKey(e.DisplayName) == program }); at >= 0 {
-				entry, version = &inventory[at], inventory[at].DisplayVersion
+		if entry == nil {
+			if entry = users.otherEntry(app, inventory); entry != nil {
+				version = entry.DisplayVersion
 			}
 		}
 		if entry != nil {
@@ -144,7 +144,7 @@ func (p *hostPlacement) takeHere(mf *manifest.Manifest, catalog map[string]*modu
 			continue
 		}
 		mod := catalog[mf.Settings[at].ModuleID]
-		if mod == nil || !expectsAllOf(mod, app.DisplayName) {
+		if mod == nil || !mod.IsNamed(app.DisplayName) || modules.OfStore(app.Fingerprint) {
 			continue // another program can have a name with the same start
 		}
 		for _, identity := range mod.SourceIdentities() {
@@ -173,6 +173,26 @@ func (p *hostPlacement) takeHere(mf *manifest.Manifest, catalog map[string]*modu
 		mf.Here = append(mf.Here, app)
 		return true
 	})
+}
+
+// otherEntry finds app, which a module knows, among the entries that listedEntry does not take: the newest one with its
+// name that is this app by IsAgain.
+func (users moduleUsers) otherEntry(app manifest.App, inventory []arp.Entry) (found *arp.Entry) {
+	if modules.OfStore(app.Fingerprint) {
+		return nil
+	}
+	fits := users.of(app)
+	for i, e := range inventory {
+		if !arp.SameProgram(e.DisplayName, app.DisplayName) || found != nil && arp.NewerFirst(e.DisplayVersion, found.DisplayVersion) >= 0 {
+			continue
+		}
+		for id := range fits {
+			if m := users.windows[id]; m != nil && m.IsAgain(app.Fingerprint, &manifest.InstallFingerprint{Key: e.Key, Publisher: e.Publisher}) {
+				found = &inventory[i]
+			}
+		}
+	}
+	return found
 }
 
 // installedOf gives those of apps that their package managers have, with their versions. A manager
@@ -295,10 +315,12 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 		}
 		module := users.onlyModuleOf(*app)
 		seen := observeAppPresence(false, "", *app, inventory)
-		if at := slices.IndexFunc(inventory, func(e arp.Entry) bool {
-			return users.names[module].isApp(e.DisplayName, e.DisplayVersion) && users.onlyModuleOf(manifest.App{DisplayName: e.DisplayName}) == module
-		}); !seen.Present && at >= 0 {
-			seen = appPresence{Present: true, Version: inventory[at].DisplayVersion}
+		for proven, at := seen.Present, 0; !proven && at < len(inventory); at++ {
+			e := inventory[at]
+			if (!seen.Present || arp.NewerFirst(e.DisplayVersion, seen.Version) < 0) && users.names[module].isApp(e.DisplayName, e.DisplayVersion) && users.onlyModuleOf(manifest.App{DisplayName: e.DisplayName}) == module &&
+				catalog[module].IsAgain(app.Fingerprint, &manifest.InstallFingerprint{Key: e.Key, Publisher: e.Publisher}) {
+				seen = appPresence{Present: true, Version: e.DisplayVersion}
+			}
 		}
 		app.Installed, app.InstalledVersion = seen.Present, seen.Version
 		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && app.StandsFor != "" && p != nil && p.Install != nil {

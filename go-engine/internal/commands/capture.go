@@ -81,6 +81,7 @@ type CaptureFlags struct {
 	linuxUnreadSettings []string
 
 	exclusion        captureExclusion // what Exclude means for this run
+	owners           *settingsOwners  // who has the settings of a module, on Windows
 	linuxInventory   map[string][]string
 	linuxSections    map[string]map[string]string
 	linuxEquivalents map[string]map[string][]string
@@ -467,6 +468,7 @@ type capturedApp struct {
 	SeenVersion      string                       `json:"seenVersion,omitempty"` // see saw
 	SeenSource       string                       `json:"seenSource,omitempty"`
 	detectedID       string                       // see asDetected
+	ofSave           bool                         // the save that an update reads has it
 	entries          []arp.Entry                  // its entries in the uninstall list
 	byName           bool                         // entries only have the name of the package, and no record names them
 	namesakes        []arp.Entry                  // programs of the save that only have the name of the package, see besideSave
@@ -1030,6 +1032,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// After the merge, so --exclude also takes out what only the earlier capture
 	// has. The warnings and the item events below then skip an excluded app.
 	merged := captured
+	everything := slices.Concat(merged, update.beside())
+	_, absent := update.leftOut()
+	flags.owners = newSettingsOwners(flags, selection, everything, onComputer, absent, copies, earlier)
 	captured, excludeErr := leaveOut(&flags, onComputer, merged, nil, earlier, update)
 	if excludeErr != nil {
 		return nil, excludeErr
@@ -1039,7 +1044,6 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 			update.warn("matched_by_likeness", app, app.likeness)
 		}
 	}
-	everything := slices.Concat(merged, update.beside())
 	reported := reported(selectedApps, captured)
 	looks := startLooks(flags, captured)
 	defer looks.end()
@@ -1137,7 +1141,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	warnings = append(warnings, update.joined(captured, outManifest.LeftOut)...)
 
 	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
-	warnings = append(warnings, warnChosenByName(flags, everything, selection)...)
+	warnings = append(warnings, flags.owners.warnNotRead(flags, warnings)...)
 	homeFiles, logins := homeWithoutLogins(onlyHomeFiles(earlier.HomeManager)) // a save of Windows has no Home Manager
 	warnings = slices.Concat(warnings, logins, droppedHomeFiles(homeFiles, nil, nil))
 	flags.exclusion.settle(&outManifest)
@@ -1368,6 +1372,7 @@ func buildModuleMatchApps(apps []capturedApp) []manifest.App {
 			Backend:          app.Backend,
 			DisplayName:      app.Name,
 			Fingerprint:      app.Fingerprint,
+			InSave:           app.ofSave,
 		})
 	}
 	return result
