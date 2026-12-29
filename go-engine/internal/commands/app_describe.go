@@ -128,6 +128,10 @@ func saysHere(app capturedApp) func() string {
 	}
 }
 
+// emptyWords stand where a description should. scripts/app-descriptions.mjs has the same ones for the list that a
+// release makes.
+var emptyWords = []string{"", "none", "na", "null", "tbd", "todo", "nodescription"}
+
 // Package metadata that says nothing would otherwise hide a description from the next source.
 func saysNothing(text, name, ref string) bool {
 	key := func(text string) string {
@@ -139,11 +143,7 @@ func saysNothing(text, name, ref string) bool {
 		}, text)
 	}
 	said := key(text)
-	switch said {
-	case "", "none", "na", "null", "tbd", "todo", "nodescription":
-		return true
-	}
-	if said == key(name) {
+	if slices.Contains(emptyWords, said) || said == key(name) {
 		return true
 	}
 	for ref != "" {

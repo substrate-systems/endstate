@@ -216,8 +216,8 @@ func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 }
 
 // markAppsHere notes which apps with a package of their module this computer has. A folder is no
-// answer: a restore of the same save writes there. The uninstall list or the package manager
-// can prove the app is here, even when the latter knows it by another package of the module.
+// answer: a restore of the same save writes there. So it asks the uninstall list, and for an app
+// with only settings also the package manager.
 func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	if !slices.ContainsFunc(mf.Apps, func(app manifest.App) bool { return app.OwnPackage != "" }) {
 		return
@@ -238,26 +238,8 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 			seen = appPresence{Present: true, Version: inventory[at].DisplayVersion}
 		}
 		app.Installed, app.InstalledVersion = seen.Present, seen.Version
-		if seen.Present {
-			continue
-		}
-		p := catalog[module].PlatformFor(modules.PlatformWindows)
-		if p == nil || p.Install == nil {
-			continue
-		}
-		manager, preferred, _ := strings.Cut(app.OwnPackage, ":")
-		refs := []string{p.Install.Ref}
-		for _, identity := range catalog[module].SourceIdentities() {
-			source, ref, _ := strings.Cut(identity, ":")
-			if source == manager && ref != "" && !strings.EqualFold(ref, preferred) {
-				refs = append(refs, ref)
-			}
-		}
-		if app.StandsFor == "" && len(refs) == 1 {
-			continue // the normal install lane will check the only package
-		}
-		for _, ref := range refs {
-			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: ref}})
+		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && app.StandsFor != "" && p != nil && p.Install != nil {
+			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: p.Install.Ref}})
 		}
 	}
 	lanes, routed, err := resolvePackageDriverLanes(asked)
@@ -268,9 +250,7 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	for _, route := range routed {
 		if there := found[route.laneKey].results[route.ref]; there.Installed && there.Err == nil {
 			at, _ := strconv.Atoi(route.app.ID)
-			if app := &mf.Apps[at]; !app.Installed {
-				app.Installed, app.InstalledVersion = true, there.Version
-			}
+			mf.Apps[at].Installed, mf.Apps[at].InstalledVersion = true, there.Version
 		}
 	}
 }

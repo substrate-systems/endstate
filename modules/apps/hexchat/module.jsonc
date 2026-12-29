@@ -20,7 +20,8 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "io.github.Hexchat", "driver": "flatpak" },
-      "equivalents": { "apt": ["hexchat"] },
+      "equivalents": { "apt": ["hexchat"], "dnf": ["hexchat"], "pacman": ["hexchat"], "zypper": ["hexchat"] },
+      "note": "HexChat is no longer developed, so it gets no more fixes. Its settings come along.",
       "matches": { "exe": ["hexchat"] }
     }
   },

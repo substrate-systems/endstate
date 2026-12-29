@@ -156,12 +156,6 @@ For an app that this change places or offers, `plan`, `apply` and `verify` SHALL
 - **WHEN** the uninstall list has Example Notes, and Chocolatey is not on this computer
 - **THEN** the app counts as present, nothing installs, and no command asks for Chocolatey because of it
 
-#### Scenario: This computer has another named package
-
-- **WHEN** a module names an exact Windows install for Example Notes and matches a second package from the same package manager, and only the second package is installed
-- **THEN** a row that gets its package from the module SHALL be present and install nothing, and verify SHALL pass
-- **AND** on a computer without either package the module's install SHALL remain the choice for a new installation
-
 #### Scenario: This computer has only an add-on
 
 - **WHEN** the uninstall list has "Example Notes Printer Driver" and not Example Notes

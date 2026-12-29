@@ -187,3 +187,13 @@ func BenchmarkDescriptions(b *testing.B) {
 		words.describe(&modules.About{}, appOfRow("windows", "winget", "Example.App", ""), nil)
 	}
 }
+
+func TestTheReleaseScriptHasTheSameEmptyWords(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("..", "..", "..", "scripts", "app-descriptions.mjs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := "['" + strings.Join(emptyWords, "', '") + "'].includes(said)"; !strings.Contains(string(script), list) {
+		t.Errorf("scripts/app-descriptions.mjs does not have %s", list)
+	}
+}

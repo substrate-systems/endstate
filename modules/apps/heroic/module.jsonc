@@ -18,7 +18,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.heroicgameslauncher.hgl", "driver": "flatpak" },
-      "equivalents": { "pacman": ["heroic-games-launcher-bin"] },
+      "equivalents": { "pacman": ["heroic-games-launcher-bin", "heroic-games-launcher"], "zypper": ["heroic-games-launcher"] },
       "matches": { "exe": ["heroic"] }
     }
   },
