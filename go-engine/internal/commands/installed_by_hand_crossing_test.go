@@ -94,11 +94,18 @@ func TestTheWayToLinuxNeedsTheWholeCatalogue(t *testing.T) {
 func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 	catalog := readableCatalog(t)
 	catalog["apps.linux-only"] = &modules.Module{ID: "apps.linux-only", DisplayName: "Linux Only", SourceSchemaVersion: 3, Platform: "linux"}
-	placed := func(from, goos, name string) manifest.App {
-		mf := &manifest.Manifest{Version: 1, CaptureOS: from, Apps: []manifest.App{{ID: "example", DisplayName: name, Fingerprint: &manifest.InstallFingerprint{Key: "Example"}}}}
+	placedBy := func(publisher, from, goos, name string) manifest.App {
+		mf := &manifest.Manifest{Version: 1, CaptureOS: from, Apps: []manifest.App{{ID: "example", DisplayName: name, Fingerprint: &manifest.InstallFingerprint{Key: "Example", Publisher: publisher}}}}
 		projectTransfer(mf, goos)
 		addModuleRows(mf, catalog, nil, filepath.Join("..", "..", ".."), goos)
 		return mf.Apps[0]
+	}
+	placed := func(from, goos, name string) manifest.App { return placedBy("", from, goos, name) }
+	publishers := map[string]string{ // the modules whose app has a publisher in catalog/app-facts.json
+		"apps.after-effects": "Adobe Inc.", "apps.davinci-resolve": "Blackmagic Design", "apps.fastrawviewer": "LibRaw LLC",
+		"apps.freefilesync": "FreeFileSync.org", "apps.houdini": "Side Effects Software Inc.", "apps.lightroom-classic": "Adobe Inc.",
+		"apps.nuke": "The Foundry", "apps.premiere-pro": "Adobe Inc.", "apps.strawberry": "Jonas Kvinge", "apps.substance-painter": "Adobe Inc.",
+		"apps.vmware-workstation": "VMware, Inc.", "apps.waveform": "Tracktion Software",
 	}
 	var missed []string
 	for id, m := range modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows) {
@@ -107,7 +114,10 @@ func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {
 			!slices.ContainsFunc(listed, func(pattern string) bool { return installedName(pattern).MatchString(m.DisplayName) }) {
 			continue // nothing on Windows names the app, or a display name that no uninstall entry has
 		}
-		app := placed("windows", "linux", m.DisplayName)
+		app := placedBy(publishers[id], "windows", "linux", m.DisplayName)
+		if publishers[id] != "" && (placed("windows", "linux", m.DisplayName).OwnPackage != "" || placedBy("Other Ltd", "windows", "linux", m.DisplayName).OwnPackage != "") {
+			t.Errorf("%s of another maker is placed as the one of the module", m.DisplayName)
+		}
 		if app.OwnPackage == "" {
 			missed = append(missed, id)
 			continue
@@ -180,6 +190,102 @@ func TestOtherProgramsOfTheSameNameBringNothingOnLinux(t *testing.T) {
 			}
 		}
 	}
+}
+
+// planOfEntries gives the rows of plan --target linux for a save from Windows that has these uninstall
+// entries and nothing else. The ID of a row is the name of its entry.
+func planOfEntries(t *testing.T, root string, entries ...manifest.InstallFingerprint) map[string]handRow {
+	t.Helper()
+	save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows}
+	for _, entry := range entries {
+		name, key, _ := strings.Cut(entry.Key, "|")
+		save.Apps = append(save.Apps, manifest.App{ID: name, DisplayName: name, Fingerprint: &manifest.InstallFingerprint{Key: key, Publisher: entry.Publisher, Version: entry.Version}})
+	}
+	var rows map[string]handRow
+	onEmptyComputer(t, readableCatalog(t), func(pc *emptyComputer) {
+		resolveRepoRootFn = func() string { return root }
+		rows = pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: "linux"})
+	})
+	return rows
+}
+
+// Windows has programs that no package manager knows. The catalogue knows many of them by their
+// uninstall entry, so each one gets an install, a replacement or a sentence.
+func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
+	entry := func(name, key, publisher string) manifest.InstallFingerprint {
+		return manifest.InstallFingerprint{Key: name + "|" + key, Publisher: publisher}
+	}
+	rows := planOfEntries(t, filepath.Join("..", "..", ".."),
+		entry("FreeFileSync [Supporter Edition]", "FreeFileSync_is1", "FreeFileSync.org"),
+		entry("FreeFileSync", "Other", "Other Ltd"),
+		entry("DaVinci Resolve", "{A}", "Blackmagic Design"),
+		entry("DaVinci Resolve Renderer", "{B}", "Blackmagic Design"),
+		entry("FastRawViewer", "{C}", "LibRaw LLC"),
+		entry("Adobe Lightroom Classic", "LTRM_1", "Adobe Inc."),
+		entry("VMware Workstation", "{D}", "VMware, Inc."),
+		entry("Example Game", "Steam App 1234567", "Example Studio"),
+		entry("Example Quest", "1234567890_is1", "GOG.com"),
+		entry("Example Setup", "1234567890_is1", "Example Studio"),
+		entry("Samsung Magician", "{E}", "Samsung Electronics"),
+		entry("Windows Driver Package - Example (WinUsb) USBDevice  (01/01/2020 1.0)", "0123456789ABCDEF0123456789ABCDEF01234567", "Example"),
+		entry("Windows Driver Package - Example (usbser) Ports  (01/01/2020 1.0)", "123456789ABCDEF0123456789ABCDEF012345678", "Example"),
+		entry("Example Page", "0123456789abcdef0123456789abcdef", `Google\Chrome`),
+		entry("Python 3.13.9", "pymanager-PythonCore-3.13-64", "Python Software Foundation"),
+		entry("Example Unknown", "{F}", "Example"),
+	)
+	if row := one(t, rows, "FreeFileSync [Supporter Edition]"); row.Status != "to_install" || row.Driver != "flatpak" || row.Ref != "org.freefilesync.FreeFileSync" || row.Mapping.SourceID != "uninstall_list:FreeFileSync_is1" {
+		t.Errorf("FreeFileSync: %+v %+v", row, row.Mapping)
+	}
+	for id, want := range map[string]struct {
+		key, outcome, offers, says string
+	}{
+		"DaVinci Resolve":          {"{A}", modules.OutcomeElsewhere, "", "Blackmagic"},
+		"DaVinci Resolve Renderer": {"{B}", modules.OutcomeNotNeeded, "", "comes with DaVinci Resolve"},
+		"FastRawViewer":            {"{C}", modules.OutcomeStandIn, "rapidraw darktable", "Windows and macOS"},
+		"Adobe Lightroom Classic":  {"LTRM_1", modules.OutcomeStandIn, "rapidraw darktable", "Adobe"},
+		"VMware Workstation":       {"{D}", modules.OutcomeElsewhere, "", "Broadcom"},
+		"Example Game":             {"Steam App 1234567", modules.OutcomeElsewhere, "", "Steam"},
+		"Example Quest":            {"1234567890_is1", modules.OutcomeElsewhere, "heroic", "GOG"},
+		"Samsung Magician":         {"{E}", modules.OutcomeStandIn, "smartmontools gsmartcontrol", "Samsung"},
+		"Example Page":             {"0123456789abcdef0123456789abcdef", modules.OutcomeElsewhere, "", "Chrome"},
+		"Python 3.13.9":            {"pymanager-PythonCore-3.13-64", modules.OutcomeNotNeeded, "", "package managers"},
+		"Windows Driver Package - Example (WinUsb) USBDevice  (01/01/2020 1.0)": {"0123456789ABCDEF0123456789ABCDEF01234567", modules.OutcomeNotNeeded, "", "driver"},
+		"Windows Driver Package - Example (usbser) Ports  (01/01/2020 1.0)":     {"123456789ABCDEF0123456789ABCDEF012345678", modules.OutcomeNotNeeded, "", "driver"},
+	} {
+		row := one(t, rows, id)
+		var offers []string
+		if row.Mapping != nil {
+			for _, s := range row.Mapping.Suggestions {
+				offers = append(offers, s.ID)
+			}
+		}
+		if row.Status != driver.StatusSkipped || row.Mapping == nil || row.Mapping.Reason != modules.UnsupportedOnReason("linux") || row.Mapping.SourceID != "uninstall_list:"+want.key ||
+			row.Mapping.Outcome != want.outcome || !slices.Equal(offers, strings.Fields(want.offers)) || !strings.Contains(row.Mapping.Note, want.says) {
+			t.Errorf("%s offers %v: %+v %+v", id, offers, row, row.Mapping)
+		}
+	}
+	for _, id := range []string{"FreeFileSync", "Example Setup", "Example Unknown"} { // another maker, another installer, nobody knows it
+		if row := one(t, rows, id); row.Status != driver.StatusSkipped || row.Mapping == nil || row.Mapping.Reason != modules.ReasonNoPackageIdentity || row.Mapping.Outcome != modules.OutcomeUnknown || len(row.Mapping.Suggestions) != 0 {
+			t.Errorf("%s: %+v %+v", id, row, row.Mapping)
+		}
+	}
+}
+
+// Winget has a second package of Chrome, and its row must not look as if there were no Chrome for Linux.
+func TestTheSecondPackageOfChromeLeadsToTheFirstOnLinux(t *testing.T) {
+	save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, Apps: []manifest.App{{ID: "browser", DisplayName: "Google Chrome", Refs: map[string]string{"windows": "Google.Chrome.EXE"}}}}
+	onEmptyComputer(t, readableCatalog(t), func(pc *emptyComputer) {
+		resolveRepoRootFn = func() string { return filepath.Join("..", "..", "..") }
+		flags := PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: "linux"}
+		row := one(t, pc.plan(flags), "browser")
+		if row.Status != driver.StatusSkipped || row.Mapping == nil || row.Mapping.Outcome != modules.OutcomeSameApp || len(row.Mapping.Suggestions) != 1 || !strings.Contains(row.Mapping.Note, "download from its website") {
+			t.Fatalf("%+v %+v", row, row.Mapping)
+		}
+		flags.Choices = pc.write("choices.json", map[string]any{"version": 1, "target": "linux", "apps": map[string]any{"winget:Google.Chrome.EXE": map[string]any{"alternative": row.Mapping.Suggestions[0].ID}}})
+		if row = one(t, pc.plan(flags), "browser"); row.Status != "to_install" || row.Driver != "flatpak" || row.Ref != "com.google.Chrome" {
+			t.Errorf("after the choice: %+v %+v", row, row.Mapping)
+		}
+	})
 }
 
 // Settings can stay when somebody removes an app, so a save with only settings installs nothing by itself. The

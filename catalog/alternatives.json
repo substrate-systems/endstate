@@ -3,25 +3,25 @@
   "alternatives": [
     {
       "id": "krita", "name": "Krita", "platform": "linux",
-      "from": ["winget:Adobe.CreativeCloud"],
+      "from": ["winget:Adobe.CreativeCloud", "catalog:adobe-photoshop", "catalog:affinity-photo"],
       "moduleId": "apps.krita",
       "note": "Digital painting only. Suite apps, fonts and cloud projects stay behind."
     },
     {
       "id": "gimp", "name": "GIMP", "platform": "linux",
-      "from": ["winget:Adobe.CreativeCloud"],
+      "from": ["winget:Adobe.CreativeCloud", "catalog:adobe-photoshop", "catalog:affinity-photo"],
       "moduleId": "apps.gimp-3",
       "note": "Edit raster images. Projects may lose layers, effects or plugin data."
     },
     {
       "id": "rapidraw", "name": "RapidRAW", "platform": "linux",
-      "from": ["winget:Adobe.CreativeCloud"],
+      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer"],
       "install": {"driver": "flatpak", "ref": "io.github.CyberTimon.RapidRAW"},
       "note": "Process raw photos. It opens Lightroom presets, but they usually need small changes."
     },
     {
       "id": "darktable", "name": "darktable", "platform": "linux",
-      "from": ["winget:Adobe.CreativeCloud"],
+      "from": ["winget:Adobe.CreativeCloud", "catalog:lightroom-classic", "catalog:fastrawviewer"],
       "moduleId": "apps.darktable",
       "note": "Process raw photos. The source library and edits do not transfer."
     },
@@ -33,7 +33,7 @@
     },
     {
       "id": "easyeffects", "name": "Easy Effects", "platform": "linux",
-      "from": ["chocolatey:equalizerapo"],
+      "from": ["chocolatey:equalizerapo", "catalog:peace"],
       "install": {"driver": "flatpak", "ref": "com.github.wwmm.easyeffects"},
       "note": "Equaliser and other effects for all sound. Your Equalizer APO filters do not come along by themselves."
     },
@@ -81,7 +81,7 @@
     },
     {
       "id": "heroic", "name": "Heroic Games Launcher", "platform": "linux",
-      "from": ["winget:EpicGames.EpicGamesLauncher", "winget:GOG.Galaxy"],
+      "from": ["winget:EpicGames.EpicGamesLauncher", "winget:GOG.Galaxy", "catalog:gog-game"],
       "install": {"driver": "flatpak", "ref": "com.heroicgameslauncher.hgl"},
       "note": "Sign in again. Game compatibility varies."
     },
@@ -100,7 +100,7 @@
     },
     {
       "id": "konsole", "name": "Konsole", "platform": "linux",
-      "from": ["winget:Microsoft.WindowsTerminal"],
+      "from": ["winget:Microsoft.WindowsTerminal", "catalog:cmder"],
       "install": {"driver": "flatpak", "ref": "org.kde.konsole"},
       "equivalents": {"apt": ["konsole"], "dnf": ["konsole"], "pacman": ["konsole"], "zypper": ["konsole"]},
       "note": "Terminal profiles and key bindings need setup."
@@ -113,7 +113,7 @@
     },
     {
       "id": "kdenlive", "name": "Kdenlive", "platform": "linux",
-      "from": ["winget:ByteDance.CapCut"],
+      "from": ["winget:ByteDance.CapCut", "catalog:premiere-pro"],
       "install": {"driver": "flatpak", "ref": "org.kde.kdenlive"},
       "note": "Edit exported media. Project formats differ."
     },
@@ -145,13 +145,13 @@
     },
     {
       "id": "smartmontools", "name": "smartmontools", "platform": "linux",
-      "from": ["winget:CrystalDewWorld.CrystalDiskInfo", "winget:Seagate.SeaTools"],
+      "from": ["winget:CrystalDewWorld.CrystalDiskInfo", "winget:Seagate.SeaTools", "catalog:samsung-magician"],
       "moduleId": "apps.smartmontools",
       "note": "Command-line drive reporting may require device permissions."
     },
     {
       "id": "strawberry", "name": "Strawberry Music Player", "platform": "linux",
-      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz"],
+      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz", "chocolatey:musicbee", "catalog:musicbee"],
       "moduleId": "apps.strawberry",
       "note": "The library, plugins and playback settings stay behind. Streaming services require separate sign-in."
     },
@@ -235,7 +235,7 @@
     },
     {
       "id": "gsmartcontrol", "name": "GSmartControl", "platform": "linux",
-      "from": ["winget:CrystalDewWorld.CrystalDiskInfo", "winget:Seagate.SeaTools"],
+      "from": ["winget:CrystalDewWorld.CrystalDiskInfo", "winget:Seagate.SeaTools", "catalog:samsung-magician"],
       "install": {"driver": "packagekit", "ref": "gsmartcontrol"},
       "note": "Shows drive health through smartmontools. It needs permission to open drives, and the Windows app's history stays behind."
     },
@@ -250,6 +250,72 @@
       "from": ["winget:TechPowerUp.GPU-Z"],
       "install": {"driver": "packagekit", "ref": "nvtop"},
       "note": "Shows graphics card load and memory in a terminal. It does not read every value the Windows app does."
+    },
+    {
+      "id": "google-chrome", "name": "Google Chrome", "platform": "linux",
+      "from": ["winget:Google.Chrome.EXE"],
+      "moduleId": "apps.google-chrome",
+      "note": "The package on Flathub. Google does not make or support it."
+    },
+    {
+      "id": "inkscape", "name": "Inkscape", "platform": "linux",
+      "from": ["catalog:adobe-illustrator"],
+      "moduleId": "apps.inkscape",
+      "note": "Draw vector graphics. Your Illustrator settings stay behind."
+    },
+    {
+      "id": "scribus", "name": "Scribus", "platform": "linux",
+      "from": ["catalog:adobe-indesign"],
+      "moduleId": "apps.scribus",
+      "note": "Lay out pages. Your InDesign settings stay behind."
+    },
+    {
+      "id": "vorta", "name": "Vorta", "platform": "linux",
+      "from": ["catalog:backblaze"],
+      "moduleId": "apps.vorta",
+      "note": "Backs up your files to a drive or a server that you choose. It does not use your Backblaze backup."
+    },
+    {
+      "id": "digikam", "name": "digiKam", "platform": "linux",
+      "from": ["catalog:playmemories-home"],
+      "moduleId": "apps.digikam",
+      "note": "Import photos and videos from a camera and sort them. Your PlayMemories Home settings stay behind."
+    },
+    {
+      "id": "qpwgraph", "name": "qpwgraph", "platform": "linux",
+      "from": ["catalog:vb-cable"],
+      "install": {"driver": "flatpak", "ref": "org.rncbc.qpwgraph"},
+      "note": "Connects the sound of one program to another. Your Windows sound settings stay behind."
+    },
+    {
+      "id": "cemu", "name": "Cemu", "platform": "linux",
+      "from": ["catalog:cemu"],
+      "install": {"driver": "flatpak", "ref": "info.cemu.Cemu"},
+      "note": "The Linux version. Your settings and games stay behind."
+    },
+    {
+      "id": "flycast", "name": "Flycast", "platform": "linux",
+      "from": ["catalog:flycast"],
+      "install": {"driver": "flatpak", "ref": "org.flycast.Flycast"},
+      "note": "The Linux version. Your settings and games stay behind."
+    },
+    {
+      "id": "rpcs3", "name": "RPCS3", "platform": "linux",
+      "from": ["catalog:rpcs3"],
+      "install": {"driver": "flatpak", "ref": "net.rpcs3.RPCS3"},
+      "note": "The Linux version. Your settings and games stay behind."
+    },
+    {
+      "id": "claws-mail", "name": "Claws Mail", "platform": "linux",
+      "from": ["catalog:claws-mail"],
+      "install": {"driver": "flatpak", "ref": "org.claws_mail.Claws-Mail"},
+      "note": "The Linux version. Add your mail accounts again."
+    },
+    {
+      "id": "kleopatra", "name": "Kleopatra", "platform": "linux",
+      "from": ["catalog:kleopatra"],
+      "install": {"driver": "flatpak", "ref": "org.kde.kleopatra"},
+      "note": "The Linux version. Your keys do not come along, so move them yourself."
     }
   ],
   "leftBehind": [
@@ -402,6 +468,226 @@
       "platform": "linux",
       "from": ["apt:nvidia-container-toolkit", "dnf:nvidia-container-toolkit", "pacman:nvidia-container-toolkit", "zypper:nvidia-container-toolkit"],
       "note": "Not installed. It lets containers use the NVIDIA graphics card, and it changes the container setup for the whole machine, so Endstate leaves it to you. To run CUDA in containers, install nvidia-container-toolkit, on most distributions from NVIDIA's own repository, then run `nvidia-ctk runtime configure` for your container engine."
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Google.Chrome.EXE"],
+      "note": "Endstate has no Linux version of this package. It can install the Google Chrome of Flathub, which Google does not make. Google's own Chrome for Linux is a download from its website, for Debian, Ubuntu, Fedora and openSUSE."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:davinci-resolve"],
+      "note": "Not installed. Blackmagic Design has a Linux version, as a download of its own that Endstate does not install from. Get it from the Blackmagic Design website."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:davinci-resolve-part"],
+      "note": "Stays on Windows. It comes with DaVinci Resolve, so there is nothing to install for it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:fastrawviewer"],
+      "note": "Stays on Windows. LibRaw publishes FastRawViewer for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:lightroom-classic"],
+      "note": "Stays on Windows. Adobe publishes Lightroom Classic for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:vmware-workstation"],
+      "note": "Not installed. Broadcom has a Linux version of VMware Workstation, as a download of its own that Endstate does not install from. Get it from the Broadcom support website. It costs nothing, but you need an account there."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:after-effects"],
+      "note": "Stays on Windows. Adobe publishes After Effects for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:premiere-pro"],
+      "note": "Stays on Windows. Adobe publishes Premiere Pro for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:substance-painter"],
+      "note": "Not installed. Adobe has a Linux version of Substance 3D Painter, on Steam and for companies. Endstate installs from neither."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:affinity-photo"],
+      "note": "Stays on Windows. Affinity has no Linux version."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:aseprite"],
+      "note": "Not installed. Aseprite has a Linux version, as a download for people who bought it. Get it from the shop where you bought Aseprite."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:houdini"],
+      "note": "Not installed. Houdini has a Linux version, as a download of its own that Endstate does not install from. Get it from the SideFX website."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:renoise"],
+      "note": "Not installed. Renoise has a Linux version, as a download of its own that Endstate does not install from. Get it from the Renoise website."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:nuke"],
+      "note": "Not installed. Nuke has a Linux version, as a download of its own that Endstate does not install from. Get it from the Foundry website."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:waveform"],
+      "note": "Not installed. Waveform has a Linux version, as a download of its own that Endstate does not install from. Get it from the Tracktion website."
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Codeium.Windsurf", "catalog:windsurf"],
+      "note": "Not installed. Windsurf is now called Devin Desktop. Its Linux version is a download of its own that Endstate does not install from. Get it from the Devin website."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:fl-studio"],
+      "note": "Stays on Windows. Image-Line publishes FL Studio for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["chocolatey:musicbee", "catalog:musicbee"],
+      "note": "Stays on Windows. MusicBee has no Linux version."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:rhinoceros"],
+      "note": "Stays on Windows. Its maker publishes Rhino for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:virtualdj"],
+      "note": "Stays on Windows. Its maker publishes VirtualDJ for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:wave-link"],
+      "note": "Stays on Windows. Elgato publishes Wave Link for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:dbpoweramp"],
+      "note": "Stays on Windows. Its maker publishes dBpoweramp for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:cmder"],
+      "note": "Stays on Windows. Cmder is a terminal for Windows only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:steam-game"],
+      "note": "Steam installed this. Sign in to Steam on the new system and install it there. Some Windows games do not run on Linux. The website ProtonDB shows what other players report about a game."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:gog-game"],
+      "note": "This game comes from GOG. The Heroic Games Launcher can install it: sign in to GOG there. Some Windows games do not run on Linux. The website ProtonDB shows what other players report about a game."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:adobe-photoshop"],
+      "note": "Stays on Windows. Adobe publishes Photoshop for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:adobe-illustrator"],
+      "note": "Stays on Windows. Adobe publishes Illustrator for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:adobe-indesign"],
+      "note": "Stays on Windows. Adobe publishes InDesign for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:backblaze"],
+      "note": "Stays on Windows. Backblaze says that its backup app cannot run on Linux."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:samsung-magician"],
+      "note": "Stays on Windows. Samsung says that Magician does not run on Linux."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:glorious-core"],
+      "note": "Stays on Windows. Glorious publishes CORE for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:nvidia-app"],
+      "note": "Stays on Windows. NVIDIA publishes this app for Windows only. Linux gets the NVIDIA driver in another way, and your distribution describes how."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:nvidia-driver"],
+      "note": "Stays on Windows. It is the Windows driver for your graphics card. NVIDIA has another driver for Linux. Install that one the way your distribution describes."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:realtek-audio-driver"],
+      "note": "Stays on Windows. It is the Windows driver for the sound chip. Linux has a driver of its own for Realtek sound chips, so nothing replaces it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:focusrite-driver"],
+      "note": "Stays on Windows. It is the Windows driver for Focusrite devices. Linux has a driver of its own for Scarlett, Clarett and Vocaster devices, so nothing replaces it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:amd-chipset-software"],
+      "note": "Stays on Windows. It holds Windows drivers for AMD mainboards. Linux has drivers of its own for them, so nothing replaces it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:peace"],
+      "note": "Stays on Windows. It is a control window for Equalizer APO, and both run on Windows only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:vb-cable"],
+      "note": "Stays on Windows. VB-Audio publishes it for Windows and macOS only. On Linux, PipeWire can connect the sound of one program to another without it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:playmemories-home"],
+      "note": "Stays on Windows. Sony publishes PlayMemories Home for Windows and macOS only."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:tiktok"],
+      "note": "Not installed. TikTok also works in a browser. Open tiktok.com there."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:chrome-web-app"],
+      "note": "Not installed. It is a website that Chrome shows as an app. Open the website in Chrome on the new system and install it there again."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:python-runtime"],
+      "note": "Stays on Windows. Most Linux distributions come with Python, and their own package managers install it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:mozilla-maintenance-service"],
+      "note": "Stays on Windows. It comes with Firefox and helps to update it on Windows, so nothing replaces it."
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:windows-driver-package"],
+      "note": "Stays on Windows. It is a Windows driver for one device. Linux uses drivers of its own, so nothing replaces it."
     }
   ]
 }

@@ -336,7 +336,303 @@
     {"from": ["apt:containerd.io"], "name": "containerd", "what": "Container runtime"},
     {"from": ["apt:docker-compose-plugin"], "name": "Docker Compose", "what": "Docker add-on"},
     {"from": ["apt:docker-buildx-plugin"], "name": "Docker Buildx", "what": "Docker add-on"},
-    {"from": ["apt:openssh-server"], "name": "OpenSSH server", "what": "Remote login"}
+    {"from": ["apt:openssh-server"], "name": "OpenSSH server", "what": "Remote login"},
+    {
+      "moduleId": "apps.freefilesync",
+      "listed": {"publisher": "(https?://)?(www\\.)?FreeFileSync(\\.org)?/?"}
+    },
+    {
+      "moduleId": "apps.davinci-resolve",
+      "listed": {"publisher": "Blackmagic Design.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the Blackmagic Design website.",
+        "sources": {"outcome": "https://www.blackmagicdesign.com/products/davinciresolve/", "do": "https://www.blackmagicdesign.com/products/davinciresolve/"}
+      }}
+    },
+    {
+      "from": ["catalog:davinci-resolve-part"], "name": "Part of DaVinci Resolve", "what": "Part of a video editor",
+      "listed": {"names": ["DaVinci Resolve (Renderer|Control Panels?|Panels?|Keyboards?|Remote Monitor(ing)?)", "Blackmagic RAW (Player|Common Components)", "Blackmagic Proxy Generator( Lite)?"], "publisher": "Blackmagic Design.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.blackmagicdesign.com/support/content/readme/80ec658fb65a44f0b89513d6be9fd964"}
+      }}
+    },
+    {
+      "moduleId": "apps.fastrawviewer",
+      "listed": {"publisher": "LibRaw.*"}
+    },
+    {
+      "moduleId": "apps.lightroom-classic",
+      "listed": {"publisher": "Adobe.*"}
+    },
+    {
+      "moduleId": "apps.vmware-workstation",
+      "listed": {"publisher": "(VMware|Broadcom).*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs a Broadcom account.",
+        "do": "Download it from the Broadcom support website.",
+        "sources": {"outcome": "https://www.vmware.com/docs/desktop-hypervisor-faqs", "need": "https://www.vmware.com/docs/desktop-hypervisor-faqs", "do": "https://www.vmware.com/docs/desktop-hypervisor-faqs"}
+      }}
+    },
+    {
+      "moduleId": "apps.after-effects",
+      "listed": {"publisher": "Adobe.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://helpx.adobe.com/after-effects/system-requirements.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.premiere-pro",
+      "listed": {"publisher": "Adobe.*"}
+    },
+    {
+      "moduleId": "apps.substance-painter",
+      "listed": {"publisher": "Adobe.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "The version on Steam needs Ubuntu 22.04.",
+        "do": "Get the Linux version on Steam.",
+        "sources": {"outcome": "https://helpx.adobe.com/substance-3d-painter/getting-started/system-requirements.html", "need": "https://helpx.adobe.com/substance-3d-painter/getting-started/system-requirements.html", "do": "https://helpx.adobe.com/substance-3d-painter/getting-started/system-requirements.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.aseprite",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it again from the shop where you bought it.",
+        "risk": "Its makers do not officially support the Linux version.",
+        "sources": {"outcome": "https://www.aseprite.org/faq/", "do": "https://www.aseprite.org/faq/", "risk": "https://www.aseprite.org/faq/"}
+      }}
+    },
+    {
+      "moduleId": "apps.houdini",
+      "listed": {"publisher": "Side (Effects|FX).*|SideFX.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the SideFX website.",
+        "sources": {"outcome": "https://www.sidefx.com/Support/system-requirements/", "do": "https://www.sidefx.com/Support/system-requirements/"}
+      }}
+    },
+    {
+      "moduleId": "apps.renoise",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the Renoise website.",
+        "sources": {"outcome": "https://www.renoise.com/download", "do": "https://www.renoise.com/download"}
+      }}
+    },
+    {
+      "moduleId": "apps.nuke",
+      "listed": {"publisher": "(The )?Foundry.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Rocky Linux 9.",
+        "do": "Download it from the Foundry website.",
+        "sources": {"outcome": "https://www.foundry.com/products/nuke-family/requirements", "need": "https://www.foundry.com/products/nuke-family/requirements", "do": "https://www.foundry.com/products/nuke-family/requirements"}
+      }}
+    },
+    {
+      "moduleId": "apps.waveform",
+      "listed": {"publisher": "Tracktion.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the Tracktion website.",
+        "sources": {"outcome": "https://www.tracktion.com/products/waveform-free", "do": "https://www.tracktion.com/products/waveform-free"}
+      }}
+    },
+    {
+      "moduleId": "apps.windsurf",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download Devin Desktop from the Devin website.",
+        "sources": {"outcome": "https://devin.ai/download?os=linux", "do": "https://devin.ai/download?os=linux"}
+      }}
+    },
+    {
+      "moduleId": "apps.fl-studio",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.image-line.com/fl-studio-download/"}
+      }}
+    },
+    {
+      "moduleId": "apps.strawberry",
+      "listed": {"publisher": "Jonas Kvinge"}
+    },
+    {
+      "moduleId": "apps.rhinoceros",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.rhino3d.com/system-requirements/"}
+      }}
+    },
+    {
+      "moduleId": "apps.virtualdj",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.virtualdj.com/download/index.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.wave-link",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.elgato.com/us/en/s/downloads"}
+      }}
+    },
+    {
+      "moduleId": "apps.dbpoweramp",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.dbpoweramp.com/"}
+      }}
+    },
+    {
+      "from": ["catalog:steam-game"], "name": "Game from Steam", "what": "Game from Steam",
+      "listed": {"key": "Steam App [0-9]+"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Sign in to Steam and install it there.",
+        "risk": "Some Windows games do not run on Linux.",
+        "sources": {"outcome": "https://partner.steamgames.com/doc/steamhardware/proton", "do": "https://partner.steamgames.com/doc/steamhardware/proton", "risk": "https://partner.steamgames.com/doc/steamhardware/proton"}
+      }}
+    },
+    {
+      "from": ["catalog:gog-game"], "name": "Game from GOG", "what": "Game from GOG",
+      "listed": {"key": "[0-9]+_is1", "publisher": "GOG\\.com"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Sign in to GOG in the Heroic Games Launcher and install it there.",
+        "risk": "Some Windows games do not run on Linux.",
+        "sources": {"outcome": "https://raw.githubusercontent.com/Heroic-Games-Launcher/HeroicGamesLauncher/v2.22.4/README.md", "do": "https://raw.githubusercontent.com/Heroic-Games-Launcher/HeroicGamesLauncher/v2.22.4/README.md", "risk": "https://partner.steamgames.com/doc/steamhardware/proton"}
+      }}
+    },
+    {
+      "from": ["catalog:adobe-photoshop"], "name": "Adobe Photoshop", "what": "Image editor",
+      "listed": {"names": ["Adobe Photoshop( (CC|[0-9.]+))*"], "publisher": "Adobe.*"}
+    },
+    {
+      "from": ["catalog:adobe-illustrator"], "name": "Adobe Illustrator", "what": "Vector graphics",
+      "listed": {"names": ["Adobe Illustrator( (CC|[0-9.]+))*"], "publisher": "Adobe.*"}
+    },
+    {
+      "from": ["catalog:adobe-indesign"], "name": "Adobe InDesign", "what": "Page layout",
+      "listed": {"names": ["Adobe InDesign( (CC|[0-9.]+))*"], "publisher": "Adobe.*"}
+    },
+    {
+      "from": ["catalog:backblaze"], "name": "Backblaze", "what": "Online backup",
+      "listed": {"names": ["Backblaze"], "publisher": "Backblaze.*"}
+    },
+    {
+      "from": ["catalog:samsung-magician"], "name": "Samsung Magician", "what": "Drive health check",
+      "listed": {"names": ["Samsung Magician"], "publisher": "Samsung.*"}
+    },
+    {
+      "from": ["catalog:glorious-core"], "name": "Glorious CORE", "what": "Mouse settings",
+      "listed": {"names": ["Glorious CORE"], "publisher": "Glorious.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.gloriousgaming.com/pages/software"}
+      }}
+    },
+    {
+      "from": ["catalog:nvidia-app"], "name": "NVIDIA App", "what": "Graphics settings",
+      "listed": {"names": ["NVIDIA App( [0-9.]+)?"], "publisher": "NVIDIA.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.nvidia.com/en-us/software/nvidia-app/"}
+      }}
+    },
+    {
+      "from": ["catalog:nvidia-driver"], "name": "NVIDIA graphics driver", "what": "Graphics driver",
+      "listed": {"names": ["NVIDIA (Graphics|HD Audio) Driver( [0-9.]+)?"], "publisher": "NVIDIA.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Install it the way your distribution describes.",
+        "sources": {"outcome": "https://www.nvidia.com/en-us/drivers/unix/", "do": "https://ubuntu.com/server/docs/how-to/graphics/install-nvidia-drivers/"}
+      }}
+    },
+    {
+      "from": ["catalog:realtek-audio-driver"], "name": "Realtek audio driver", "what": "Sound driver",
+      "listed": {"names": ["Realtek (High Definition )?Audio( Driver)?( [0-9.]+)?"], "publisher": "Realtek.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.kernel.org/sound/hd-audio/models.html"}
+      }}
+    },
+    {
+      "from": ["catalog:focusrite-driver"], "name": "Focusrite audio driver", "what": "Sound driver",
+      "listed": {"names": ["Focusrite USB( 2\\.0)?( Audio)?( Driver)?( [0-9.]+)?"], "publisher": "Focusrite.*|https?://(www\\.)?focusrite\\.com/?"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://raw.githubusercontent.com/torvalds/linux/master/sound/usb/mixer_scarlett2.c"}
+      }}
+    },
+    {
+      "from": ["catalog:amd-chipset-software"], "name": "AMD Chipset Software", "what": "Mainboard drivers",
+      "listed": {"names": ["AMD (Ryzen )?Chipset (Software|Drivers?)"], "publisher": "(Advanced Micro Devices|AMD).*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.kernel.org/i2c/busses/i2c-piix4.html"}
+      }}
+    },
+    {
+      "from": ["catalog:peace"], "name": "Peace", "what": "Equaliser",
+      "listed": {"names": ["Peace", "Peace Equali[sz]er.*"], "publisher": "(.*Verbeek.*)?"}
+    },
+    {
+      "from": ["catalog:vb-cable"], "name": "VB-CABLE", "what": "Virtual sound cable",
+      "listed": {"names": ["VB-?CABLE.*"], "publisher": "(VB-Audio.*)?"}
+    },
+    {
+      "from": ["catalog:playmemories-home"], "name": "PlayMemories Home", "what": "Photo library",
+      "listed": {"names": ["PlayMemories Home"], "publisher": "Sony.*"}
+    },
+    {
+      "from": ["catalog:tiktok"], "name": "TikTok", "what": "Video app",
+      "listed": {"names": ["TikTok"], "publisher": "(TikTok|ByteDance).*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Open TikTok in your browser.",
+        "sources": {"outcome": "https://newsroom.tiktok.com/new-features-bring-tiktok-magic-to-desktop?lang=en", "do": "https://newsroom.tiktok.com/new-features-bring-tiktok-magic-to-desktop?lang=en"}
+      }}
+    },
+    {
+      "from": ["catalog:chrome-web-app"], "name": "Website installed by Chrome", "what": "Website as an app",
+      "listed": {"key": "[0-9a-f]{32}", "publisher": "Google\\\\Chrome.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Open the website in Chrome and install it there again.",
+        "sources": {"outcome": "https://support.google.com/chrome/answer/9658361", "do": "https://support.google.com/chrome/answer/9658361"}
+      }}
+    },
+    {
+      "from": ["catalog:python-runtime"], "name": "Python", "what": "Programming language",
+      "listed": {"key": "pymanager-.+"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.python.org/3/using/unix.html"}
+      }}
+    },
+    {
+      "from": ["catalog:mozilla-maintenance-service"], "name": "Mozilla Maintenance Service", "what": "Update tool",
+      "listed": {"names": ["Mozilla Maintenance Service"], "publisher": "Mozilla.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://source.firefox.dev/docs/browser/installer/windows/installer/FullConfig.html"}
+      }}
+    },
+    {
+      "from": ["catalog:windows-driver-package"], "name": "Windows driver package", "what": "Device driver",
+      "listed": {"names": ["Windows Driver Package - .+"], "publisher": ".*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://learn.microsoft.com/en-us/previous-versions/windows/drivers/install/suppressaddremoveprograms-xml-element"}
+      }}
+    }
   ],
   "suggestions": [
     {
@@ -571,6 +867,51 @@
     },
     {"platform": "linux", "id": "gsmartcontrol", "what": "Drive health check"},
     {"platform": "linux", "id": "hardinfo2", "what": "Hardware overview"},
-    {"platform": "linux", "id": "nvtop", "what": "Graphics card monitor"}
+    {"platform": "linux", "id": "nvtop", "what": "Graphics card monitor"},
+    {
+      "platform": "linux", "id": "google-chrome", "what": "Web browser",
+      "sameApp": true,
+      "risk": "Google does not make the package on Flathub.",
+      "sources": {"sameApp": "https://flathub.org/apps/com.google.Chrome", "risk": "https://flathub.org/apps/com.google.Chrome"}
+    },
+    {
+      "platform": "linux", "id": "cemu", "what": "Wii U emulator",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/info.cemu.Cemu"}
+    },
+    {
+      "platform": "linux", "id": "flycast", "what": "Dreamcast emulator",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.flycast.Flycast"}
+    },
+    {
+      "platform": "linux", "id": "rpcs3", "what": "PlayStation 3 emulator",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/net.rpcs3.RPCS3"}
+    },
+    {
+      "platform": "linux", "id": "claws-mail", "what": "E-mail",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.claws_mail.Claws-Mail"}
+    },
+    {
+      "platform": "linux", "id": "kleopatra", "what": "Encryption keys",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.kde.kleopatra"}
+    },
+    {"platform": "linux", "id": "krita", "from": ["catalog:adobe-photoshop", "catalog:affinity-photo"], "what": "Painting program"},
+    {"platform": "linux", "id": "gimp", "from": ["catalog:adobe-photoshop", "catalog:affinity-photo"], "what": "Image editor"},
+    {"platform": "linux", "id": "rapidraw", "from": ["catalog:fastrawviewer"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "darktable", "from": ["catalog:fastrawviewer"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "strawberry", "from": ["chocolatey:musicbee", "catalog:musicbee"], "what": "Music player"},
+    {"platform": "linux", "id": "inkscape", "what": "Vector graphics"},
+    {"platform": "linux", "id": "scribus", "what": "Page layout"},
+    {"platform": "linux", "id": "vorta", "what": "Backup"},
+    {"platform": "linux", "id": "digikam", "what": "Photo library"},
+    {
+      "platform": "linux", "id": "qpwgraph", "what": "Sound routing",
+      "need": "It needs PipeWire for sound.",
+      "sources": {"need": "https://flathub.org/api/v2/appstream/org.rncbc.qpwgraph"}
+    }
   ]
 }
