@@ -787,7 +787,7 @@ func (r *VerifyResult) String() string {
 	if failed > 0 {
 		p.command("To see what would change", f.plan().command(runtime.GOOS))
 	}
-	if differs > 0 { // only an installer that can change a version reports another one
+	if differs > 0 {
 		sentence := "To change the versions that differ"
 		if failed > 0 {
 			sentence = "To install what is missing and change the versions that differ"
@@ -798,8 +798,7 @@ func (r *VerifyResult) String() string {
 	return p.String()
 }
 
-// body is the text without the names of the setup, which a rebuild says itself. It returns
-// how many checks failed, and how many found only another version.
+// body is shared with rebuild. Its counts guide the commands Endstate can offer.
 func (r *VerifyResult) body(p *page) (failed, differs int) {
 	var pass []string
 	var fail, skip []textRow
@@ -820,7 +819,9 @@ func (r *VerifyResult) body(p *page) (failed, differs int) {
 		about := append(textRow{text}, mappingLines(item.Mapping, reason)...)
 		if item.Status == "fail" {
 			fail = append(fail, about)
-			if item.Reason == driver.ReasonVersionDrift {
+			if item.Reason != driver.ReasonVersionDrift {
+				failed++
+			} else if item.Driver != catalogDriverName {
 				differs++
 			}
 		} else {
@@ -832,5 +833,5 @@ func (r *VerifyResult) body(p *page) (failed, differs int) {
 	p.inline("As in the setup", pass)
 	p.warnings(r.Warnings)
 	p.section(fmt.Sprintf("Checks: %d ok, %d failed, %d not checked.", len(pass), len(fail), len(skip)))
-	return len(fail) - differs, differs
+	return failed, differs
 }

@@ -2,12 +2,22 @@
 
 ### Requirement: A program without a package is present when the uninstall list proves it
 
-On Windows, `plan`, `apply` and `verify` SHALL report an app that has no package as present, with its version, when the uninstall list has an entry with the saved key and publisher. Without such an entry the app SHALL stay skipped. A row with a note or a suggestion SHALL keep it. Nothing SHALL install for such an app. The counts and events SHALL agree with the rows.
+On Windows, when the uninstall list has an entry with the saved key and publisher, `plan` and `apply` SHALL report the app as present, with its version if known. `verify` SHALL check any declared version and pass when it matches or when the manifest declares no version. Without a matching entry the app SHALL stay skipped. A row with a note or a suggestion SHALL keep it. Nothing SHALL install for such an app. The counts and events SHALL agree with the rows.
 
 #### Scenario: A save is opened on the computer that it came from
 
 - **WHEN** a save has a program without a package, and the uninstall list has its key and publisher
 - **THEN** `apply --dry-run` reports it `present` with reason `already_installed` and the version that is here
+
+#### Scenario: The installed version differs from the pin
+
+- **WHEN** a program found by its uninstall entry has a known installed version different from its declared version
+- **THEN** `verify` SHALL report `version_drift` with the installed and expected versions
+
+#### Scenario: The installed version cannot be determined
+
+- **WHEN** a program found by its uninstall entry declares a version and its installed version cannot be determined
+- **THEN** `verify` SHALL report a skip with reason `version_unknown` and the expected version
 
 #### Scenario: Another program has the same name
 

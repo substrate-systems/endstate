@@ -91,7 +91,9 @@ func (d *describer) describe(about *modules.About, app manifest.App, here func()
 		}
 	}
 	if ref, ok := strings.CutPrefix(modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs["linux"]), "linux:flatpak:"); ok && text == "" && hostOSFn() == "linux" {
-		text, by = plainLine(flatpakSummariesFn()[ref]), modules.ByPackage
+		if summary := flatpakSummariesFn()[ref]; !saysNothing(summary, app.DisplayName, ref) {
+			text, by = plainLine(summary), modules.ByPackage
+		}
 	}
 	if text == "" { // the line of the Winget package of its module, which can fit by the name alone
 		text, by = plainLine(standIn), modules.ByPackage
@@ -108,18 +110,49 @@ func saysHere(app capturedApp) func() string {
 	}
 	return func() string {
 		ref := leftOutEntry(app).Ref
+		var text string
 		switch {
 		case app.SeenSource == "chocolatey":
-			return chocolateySummaryFn()(ref)
+			text = chocolateySummaryFn()(ref)
 		case app.SeenSource == "flatpak":
-			return flatpakCommentFn(ref)
+			text = flatpakCommentFn(ref)
 		case len(app.storePaths) > 0:
-			return nixCommentFn(app.storePaths)
+			text = nixCommentFn(app.storePaths)
 		case captureGOOSFn() == "linux" && ref != "":
-			return desktopCommentFn(nameOfRef(ref))
+			text = desktopCommentFn(nameOfRef(ref))
 		}
-		return ""
+		if saysNothing(text, app.Name, nameOfRef(ref)) {
+			return ""
+		}
+		return text
 	}
+}
+
+// emptyWords stand where a description should. scripts/app-descriptions.mjs has the same ones for the list that a
+// release makes.
+var emptyWords = []string{"", "none", "na", "null", "tbd", "todo", "nodescription"}
+
+// Package metadata that says nothing would otherwise hide a description from the next source.
+func saysNothing(text, name, ref string) bool {
+	key := func(text string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsNumber(r) {
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, text)
+	}
+	said := key(text)
+	if slices.Contains(emptyWords, said) || said == key(name) {
+		return true
+	}
+	for ref != "" {
+		if said == key(ref) {
+			return true
+		}
+		_, ref, _ = strings.Cut(ref, ".")
+	}
+	return false
 }
 
 // plainLine makes one line of a text that somebody else wrote. A text that a screen cannot show as it is

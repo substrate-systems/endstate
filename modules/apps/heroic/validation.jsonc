@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.heroic",
+  "moduleRevision": "7f88ae9d45e4dbd16a6bfa8238a66260aeaca4fdb76b6b667dd9a7269477572e",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

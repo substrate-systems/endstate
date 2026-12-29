@@ -126,15 +126,27 @@ type VerifyItem struct {
 	Status  string `json:"status"`
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
-	// Version is the backend-reported installed version (best-effort). Expected is the
-	// version declared by the manifest. Both are set when a version is declared,
-	// so a consumer can render a version_drift mismatch.
+	// Version is the observed installed version. Expected gives consumers the
+	// pin when an item reports drift or an unavailable version comparison.
 	Version  string `json:"version,omitempty"`
 	Expected string `json:"expected,omitempty"`
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
 	// Copy is manifest.App.Copy of the app that this item checked.
 	Copy manifest.InstalledCopy `json:"-"`
+}
+
+func (item *VerifyItem) reportVersionDrift(installed, expected string) bool {
+	expected = strings.TrimSpace(expected)
+	if expected == "" || installed == "" || installed == expected {
+		return false
+	}
+	item.Status = "fail"
+	item.Reason = driver.ReasonVersionDrift
+	item.Version = installed
+	item.Expected = expected
+	item.Message = fmt.Sprintf("installed %s, want %s", installed, expected)
+	return true
 }
 
 var runVerifierFn = verifier.RunVerifyWithValidation
@@ -388,16 +400,8 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 			item.Reason = driver.ReasonInstallFailed
 			item.Message = detectErr.Error()
 			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonInstallFailed, item.Message, itemName)
-		} else if got, want := presence.Version, strings.TrimSpace(app.Version); presence.Present && want != "" && got != "" && got != want {
-			// Installed, but at a version different from the one the manifest
-			// declares: version drift (a failure distinct from "missing"). Only
-			// evaluated when a version is declared and the backend exposed one.
-			item.Status = "fail"
-			item.Reason = driver.ReasonVersionDrift
-			item.Version = got
-			item.Expected = want
-			item.Message = fmt.Sprintf("installed %s, want %s", got, want)
-			emitter.EmitPackage(ref, route.driverName, "failed", driver.ReasonVersionDrift, item.Message, itemName)
+		} else if presence.Present && item.reportVersionDrift(presence.Version, app.Version) {
+			emitter.EmitPackage(ref, route.driverName, "failed", item.Reason, item.Message, itemName)
 		} else if presence.Present {
 			item.Status = "pass"
 			item.Version = presence.Version

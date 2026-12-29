@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -157,6 +158,72 @@ func TestAProgramWithoutAPackageIsHere(t *testing.T) {
 					if pack != "winget:Vendor.Player" {
 						t.Errorf("installed %s", pack)
 					}
+				}
+			})
+		})
+	}
+}
+
+func TestRunVerify_PinnedProgramWithoutAPackage(t *testing.T) {
+	const pin = "2.0"
+	entry := listedAs("Example Studio Suite")
+	saved := manifest.Manifest{Version: 1, CaptureOS: "windows", Apps: []manifest.App{{
+		ID: "studio", DisplayName: entry.DisplayName, Version: pin,
+		Fingerprint: &manifest.InstallFingerprint{Key: entry.Key, Publisher: entry.Publisher, Version: pin},
+	}}}
+	for _, tt := range []struct {
+		name, status, eventStatus, reason, version string
+		installed                                  []string
+		summary                                    VerifySummary
+	}{
+		{"drift", "fail", "failed", "version_drift", "1.0", []string{"1.0"}, VerifySummary{Total: 1, Fail: 1}},
+		{"missing version", "skipped", "skipped", "version_unknown", "", []string{""}, VerifySummary{Total: 1, Skipped: 1}},
+		{"ambiguous version", "skipped", "skipped", "version_unknown", "", []string{"1.0", "3.0"}, VerifySummary{Total: 1, Skipped: 1}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			onEmptyComputer(t, nil, func(pc *emptyComputer) {
+				for _, version := range tt.installed {
+					current := entry
+					current.DisplayVersion = version
+					pc.listed = append(pc.listed, current)
+				}
+				var stream bytes.Buffer
+				restore := events.ActivateDefaultWriter(&stream)
+				defer restore()
+				raw, failure := RunVerify(VerifyFlags{Manifest: pc.write("saved.jsonc", saved), Events: "jsonl"})
+				if failure != nil {
+					t.Fatalf("%+v", failure)
+				}
+				result := raw.(*VerifyResult)
+				item := verifyItemForID(t, result, "studio")
+				if item.Status != tt.status || item.Reason != tt.reason || item.Version != tt.version || item.Expected != pin ||
+					item.Driver != "catalog" || item.Ref != "" || item.Message == "" {
+					t.Errorf("verify item: %+v", item)
+				}
+				if result.Summary != tt.summary {
+					t.Errorf("summary = %+v, want %+v", result.Summary, tt.summary)
+				}
+				var items, summaries int
+				for _, event := range parseEvents(&stream) {
+					switch {
+					case event["event"] == "item" && event["id"] == item.ID:
+						items++
+						if event["status"] != tt.eventStatus || event["reason"] != tt.reason || event["message"] != item.Message {
+							t.Errorf("item event: %+v", event)
+						}
+					case event["event"] == "summary" && event["phase"] == "verify":
+						summaries++
+						if event["total"] != float64(tt.summary.Total) || event["success"] != float64(tt.summary.Pass) ||
+							event["failed"] != float64(tt.summary.Fail) || event["skipped"] != float64(tt.summary.Skipped) {
+							t.Errorf("summary event: %+v", event)
+						}
+					}
+				}
+				if items != 1 || summaries != 1 {
+					t.Errorf("got %d item and %d summary events, want one of each", items, summaries)
+				}
+				if output := result.String(); !strings.Contains(output, item.Message) || strings.Contains(output, "--repin") {
+					t.Errorf("verify text: %s", output)
 				}
 			})
 		})

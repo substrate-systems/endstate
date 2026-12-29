@@ -16,6 +16,19 @@
     ]
   },
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "io.github.Hexchat", "driver": "flatpak" },
+      "equivalents": { "apt": ["hexchat"], "dnf": ["hexchat"], "pacman": ["hexchat"], "zypper": ["hexchat"] },
+      "note": "HexChat is no longer developed, so it gets no more fixes. Its colours and event texts come along. Set up the networks and the options again.",
+      "matches": { "exe": ["hexchat"] }
+    }
+  },
+
+  // HexChat can save its in-memory text events when it exits.
+  "portableSettingsRequireAppClosed": true,
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\HexChat" }
   ],
@@ -113,8 +126,8 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\HexChat\\colors.conf", "dest": "apps/hexchat/colors.conf", "optional": true },
-      { "source": "%APPDATA%\\HexChat\\pevents.conf", "dest": "apps/hexchat/pevents.conf", "optional": true },
+      { "source": "%APPDATA%\\HexChat\\colors.conf", "dest": "apps/hexchat/colors.conf", "optional": true, "across": { "linux": "~/.var/app/io.github.Hexchat/config/hexchat/colors.conf" } },
+      { "source": "%APPDATA%\\HexChat\\pevents.conf", "dest": "apps/hexchat/pevents.conf", "optional": true, "across": { "linux": "~/.var/app/io.github.Hexchat/config/hexchat/pevents.conf" } },
       { "source": "%APPDATA%\\HexChat\\commands.conf", "dest": "apps/hexchat/commands.conf", "optional": true },
       { "source": "%APPDATA%\\HexChat\\popup.conf", "dest": "apps/hexchat/popup.conf", "optional": true },
       { "source": "%APPDATA%\\HexChat\\replace.conf", "dest": "apps/hexchat/replace.conf", "optional": true },
@@ -150,5 +163,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the colours (colors.conf), text events (pevents.conf), commands, popups, auto-replace, usermenu, CTCP replies, ignore list, buttons and custom sounds of HexChat from %APPDATA%\\HexChat. hexchat.conf can hold a proxy password, servlist.conf holds server passwords and certs holds private keys, so none of them is captured, and neither are the addons: set the options, the networks and the addons up again on a new PC. The command lists are text that a person writes. Logs, scrollback and downloads are not captured."
+  "notes": "Captures the colours (colors.conf), text events (pevents.conf), commands, popups, auto-replace, usermenu, CTCP replies, ignore list, buttons and custom sounds of HexChat from %APPDATA%\\HexChat. hexchat.conf can hold a proxy password, servlist.conf holds server passwords and certs holds private keys, so none of them is captured, and neither are the addons: set the options, the networks and the addons up again on a new PC. The command lists are text that a person writes. Logs, scrollback and downloads are not captured. From Windows to Linux, only the colour palette and text-event templates come along. The other files can contain commands, account names or machine-specific customizations. Close HexChat before applying the files."
 }

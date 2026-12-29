@@ -21,8 +21,13 @@ With `--json`, a row of `capture`, `scan`, `profile inspect`, `plan` and `apply 
 
 #### Scenario: A Flathub app that is not installed
 
-- **WHEN** a Linux computer has the list of its Flatpak remote, and the app is on it
+- **WHEN** a Linux computer has the list of its Flatpak remote, and the list has a summary that says what the app is
 - **THEN** the row has the summary from that list, with `descriptionBy` `package`
+
+#### Scenario: A local summary or comment says nothing about the app
+
+- **WHEN** a local summary or desktop comment has no letters or numbers, is only a placeholder, or repeats the app's display name, package ID, or a dotted suffix of that ID
+- **THEN** the engine skips that text and checks the next description source
 
 ### Requirement: A release has the descriptions of the public catalogues
 

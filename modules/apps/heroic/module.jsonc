@@ -1,0 +1,92 @@
+{
+  "id": "apps.heroic",
+  "displayName": "Heroic Games Launcher",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["HeroicGamesLauncher.HeroicGamesLauncher"],
+    "exe": ["Heroic.exe"],
+    "uninstallDisplayName": ["^Heroic(?: \\d| Games Launcher|$)"]
+  },
+
+  // The installer puts the program in the folder of the person or of the computer, so its settings file is the sign.
+  "verify": [
+    { "type": "file-exists", "path": "%APPDATA%\\heroic\\store\\config.json" }
+  ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.heroicgameslauncher.hgl", "driver": "flatpak" },
+      "equivalents": { "pacman": ["heroic-games-launcher-bin", "heroic-games-launcher"], "zypper": ["heroic-games-launcher"] },
+      "matches": { "exe": ["heroic"] }
+    }
+  },
+
+  "restore": [],
+  "capture": { "files": [], "excludeGlobs": [] },
+
+  "secrets": {
+    "files": [
+      "%APPDATA%\\heroic\\config.json",
+      "%APPDATA%\\heroic\\store\\config.json"
+    ],
+    "warning": "Heroic's settings files can hold account information and API keys. Only the listed appearance, language and accessibility preferences travel. Sign in again on the new computer.",
+    "restorer": "warn-only"
+  },
+
+  // Heroic keeps the interface preferences in memory and writes to the same store as account state.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "allTilesInColor": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/heroic/store/config.json", "key": "allTilesInColor" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json", "key": "allTilesInColor" }
+      }
+    },
+    "disableAnimations": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/heroic/store/config.json", "key": "disableAnimations" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json", "key": "disableAnimations" }
+      }
+    },
+    "disableDialogBackdropClose": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/heroic/store/config.json", "key": "disableDialogBackdropClose" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json", "key": "disableDialogBackdropClose" }
+      }
+    },
+    "language": {
+      "type": "choice", "values": ["ar", "az", "be", "bg", "bs", "ca", "cs", "de", "el", "en", "es", "et", "eu", "fa", "fi", "fr", "ga", "gl", "he", "hu", "hr", "ja", "ko", "id", "it", "lt", "ml", "nb_NO", "nl", "pl", "pt", "pt_BR", "ro", "ru", "sk", "sr", "sv", "ta", "tr", "uk", "vi", "zh_Hans", "zh_Hant"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/heroic/store/config.json", "key": "language" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json", "key": "language" }
+      }
+    },
+    "theme": {
+      "type": "choice", "values": ["midnightMirage", "cyberSpaceOasis", "cyberSpaceOasisAlt", "high-contrast", "old-school", "dracula", "marine", "marine-classic", "zombie", "zombie-classic", "nord-light", "nord-dark", "gruvbox_dark", "sweet"],
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/heroic/store/config.json", "key": "theme" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json", "key": "theme" }
+      }
+    },
+    "titlesAlwaysVisible": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/heroic/store/config.json", "key": "titlesAlwaysVisible" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json", "key": "titlesAlwaysVisible" }
+      }
+    },
+    "zoomPercent": {
+      "type": "integer", "minimum": 60, "maximum": 200,
+      "targets": {
+        "windows": { "format": "jsonc", "file": "AppData/Roaming/heroic/store/config.json", "key": "zoomPercent" },
+        "linux": { "format": "jsonc", "file": ".var/app/com.heroicgameslauncher.hgl/config/heroic/store/config.json", "key": "zoomPercent" }
+      }
+    }
+  },
+  "notes": "Moves built-in themes, interface language, UI zoom and accessibility preferences between Windows and Linux. Game libraries and history, window geometry, installation paths, custom themes, local fonts and account data stay on their original computer. Settings verified against Heroic 2.22.4 (src/frontend/helpers/electronStores.ts and src/frontend/state/GlobalState.tsx)."
+}
