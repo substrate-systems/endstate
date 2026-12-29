@@ -2,11 +2,11 @@
 
 ### Requirement: The uninstall entry of the app itself brings the app
 
-On Windows, a saved app without a package SHALL get the package that its module names for Windows with class `exact`, when its uninstall entry is the app itself. It SHALL then install as any other app of the save, whatever settings the save holds. It SHALL stay without a package unless exactly one module fits the entry by its ID, its display name or a pattern. A module with a definition for each system (`moduleSchemaVersion` 3) is outside this requirement.
+On Windows, a saved app without a package SHALL get the package that its module names for Windows with class `exact`, when its uninstall entry is the app itself and shows the maker of the app. It SHALL then install as any other app of the save, whatever settings the save holds. It SHALL stay without a package unless exactly one module fits the entry by its ID, its display name or a pattern. A module with a definition for each system (`moduleSchemaVersion` 3) is outside this requirement.
 
 #### Scenario: A new computer
 
-- **WHEN** the save holds the uninstall entry of Example Notes, and its module names a Chocolatey package
+- **WHEN** the save holds the uninstall entry of Example Notes with its maker, and its module names a Chocolatey package
 - **THEN** `plan` shows the app with that package, and `apply` installs it from Chocolatey
 
 #### Scenario: A save without any settings
@@ -18,6 +18,141 @@ On Windows, a saved app without a package SHALL get the package that its module 
 
 - **WHEN** a first `apply` with restore puts the settings there and does not install the app, and the person then allows Chocolatey
 - **THEN** the next `apply` installs the app
+
+### Requirement: A name alone never installs
+
+An uninstall entry SHALL install an app without a question only when its name is the one of the app, its key is not the one of a store or of a web page, and its publisher is one that the catalogue names for the module. An entry without a publisher SHALL install it only when the catalogue says that the installer of the app writes none. This SHALL hold on Windows and on another system, and for each module and each program of the facts. No other evidence in a save SHALL count as much.
+
+#### Scenario: The installer writes no publisher
+
+- **WHEN** the catalogue says that the installer of Example Notes writes no publisher, and the entry "Example Notes 3" has none
+- **THEN** the entry installs the app
+
+### Requirement: Two writings of a publisher are one publisher
+
+Publishers SHALL be compared without letter case, signs, spaces, the start of a web address (`http://`, `https://`, `www.`), a mail address in angle brackets and the legal form at the end, such as "Inc.", "GmbH" or "Ltd".
+
+#### Scenario: A legal form
+
+- **WHEN** the catalogue names "Example Org", and the entry has the publisher "EXAMPLE ORG, Inc."
+- **THEN** the entry installs the app
+
+#### Scenario: A web address
+
+- **WHEN** the catalogue names "Example community, https://www.example.org", and the entry has "Example community, www.example.org"
+- **THEN** the entry installs the app
+
+### Requirement: One judgement says whether an entry is a program
+
+When the name of an uninstall entry fits a program, one judgement SHALL say whether the entry is that program. The install, the check whether the app is here, the double, the left-out app, the explanation, the offer and the link of settings SHALL all use it. In `capture` and `scan`, only the key of a store or of a web page SHALL speak against an entry, so that a publisher costs no settings there.
+
+#### Scenario: Another program with the name is here
+
+- **WHEN** a save holds Example Notes, and this computer has only a web page, a Steam game or a program of "Other Ltd" with that name
+- **THEN** `plan`, `apply` and `verify` do not take the app for present, and give the answer that a computer without that program gets
+
+### Requirement: The judgement has four degrees
+
+An entry SHALL be *another program* with the key of a store or of a web page, and with a different publisher and more in its name than the program. It SHALL be *doubtful* when only its publisher is different. It SHALL be *named* when it shows no publisher or none is known, and *proven* with a known publisher. Known are the publishers in the catalogue and the one that the save holds for the app.
+
+#### Scenario: Another program of another maker
+
+- **WHEN** the entry is "Example Notes Printer Driver" of "Other Ltd"
+- **THEN** its row is the one of an unknown program, and it holds no settings of Example Notes
+
+#### Scenario: A copy without a publisher is here
+
+- **WHEN** a save holds Example Notes, and the uninstall list of this computer has "Example Notes 3" without a publisher
+- **THEN** the app counts as present, and nothing installs a second time
+
+### Requirement: The key of a store or of a web page comes first
+
+An entry with a key of Steam (`Steam App` and a number), of GOG (a number and `_is1`) or of a page that a browser shows as an app (32 hexadecimal digits) SHALL never install an app. A damaged or missing facts file SHALL NOT change that.
+
+#### Scenario: A game with the name of an app
+
+- **WHEN** the entry is "Example Notes" with the key "Steam App 1234567" and the publisher of the app
+- **THEN** on Linux the row says that Steam installed it, and on Windows the row offers the app; neither installs it
+
+### Requirement: The name without the maker is a question
+
+An entry with the right name and another publisher, with none, or for a module without a known publisher SHALL give an offer. Its row SHALL ask whether this is the app that the person had, and SHALL say that another app can have the same name. Nothing SHALL install before the person chooses. When the install needs a consent, that consent SHALL be the choice, with the same note.
+
+#### Scenario: Another maker
+
+- **WHEN** the catalogue says that "Example Org" publishes Example Notes, and the entry "Example Notes 3" is published by "Other Ltd"
+- **THEN** the row is skipped and offers Example Notes, with the question whether it is the app that the person had
+- **AND** `apply` installs it only after the person chooses it
+
+#### Scenario: No publisher
+
+- **WHEN** the entry "Example Notes 3" has no publisher, or the catalogue names none for its module
+- **THEN** the row gives the same offer
+
+### Requirement: A different publisher is a question
+
+A maker can change its name, and the catalogue can be wrong. So a doubtful entry SHALL be a question to the person and never a verdict, where the catalogue has an install for this system. Its row SHALL hold no description of the app before the answer.
+
+#### Scenario: A maker with a new name
+
+- **WHEN** the catalogue names "Example Org" for Example Notes, and the entry "Example Notes 3" has the publisher "Example Foundation"
+- **THEN** its row asks whether this is the app that the person had
+
+### Requirement: The answer to a question counts for everything
+
+A doubtful entry SHALL have one row, with the question. When the person chooses the app, that row SHALL be the app for the install, the settings, the check and the undo, as with a known publisher. The choice is the one that `--choices` holds: the offer, or the consent that the app needs. `--only` alone SHALL NOT be the choice, because a client names every chosen row there.
+
+#### Scenario: The person says yes
+
+- **WHEN** a save has "Example Notes 3" of "Example Foundation" with its settings, and the choices name the offer
+- **THEN** `apply` installs Example Notes and restores the settings, with or without `--only` and the row
+- **AND** the outcome is `complete`
+
+#### Scenario: A new maker for each module
+
+- **WHEN** a save has an entry of each module of the catalogue, all with a new publisher
+- **THEN** the plan has as many rows as with the known publishers, and with the answers it installs and restores the same
+
+### Requirement: Doubtful settings wait for the answer
+
+While nobody has chosen the app of a doubtful entry, neither the app nor the settings that only this entry can hold SHALL come, and the note of the row SHALL say so. With `--only` and that row, a warning SHALL say it too. An answer that leaves the app out, or that names an offer that does not exist, SHALL hold the settings back too, and the row SHALL say so. A module that `--only` names itself SHALL bring its settings without an answer, and so SHALL `restore`.
+
+#### Scenario: No answer
+
+- **WHEN** `apply --enable-restore` runs on that save without choices
+- **THEN** nothing installs, no settings file is written, and the outcome is `partial`
+
+#### Scenario: Only the row
+
+- **WHEN** the same run has `--only` with the row
+- **THEN** a warning `only_settings_left_out` names the module of the settings
+
+### Requirement: The best row holds the settings
+
+A package, and an entry that is named or proven, SHALL hold the settings of a module before a doubtful entry, and that one before an entry of a store that has a question. Settings that only the entry of a store can hold SHALL come without an answer, as settings without an app do.
+
+#### Scenario: Two entries with the name
+
+- **WHEN** a save has Example Notes of "Example Org" and Example Notes of "Other Ltd", with settings
+- **THEN** the settings belong to the first one and come with it
+
+### Requirement: The saved key shows the app again
+
+An entry with the key of the saved entry and with its publisher or its name without the version SHALL be that app: on this computer, in `scan` and in `capture --update`. The update SHALL take the new publisher. Another key and another publisher SHALL NOT be it.
+
+#### Scenario: The maker changed after the save
+
+- **WHEN** a save has Example Notes of "Example Org", and the uninstall list has the same key and name and the publisher "Example Foundation"
+- **THEN** `apply` installs nothing, `scan` gives one row with `same`, and `capture --update` writes "Example Foundation" without a warning
+
+### Requirement: Another program has a row of its own
+
+When something speaks against an entry with the name of an app, its row SHALL name no module and hold nothing that the catalogue says about the app. Where the module installs the app, the row SHALL hold the question, with a `mapping.sourceId` of its own. Elsewhere it SHALL be the row of an unknown program. It SHALL stay beside a package of the app, and when the save leaves that package out.
+
+#### Scenario: The app itself is in the save
+
+- **WHEN** a save has the package of Example Notes of "Example Org", and an entry "Example Notes" of "Other Ltd"
+- **THEN** the package installs, and the entry has a row of its own with the question
 
 ### Requirement: The name says whether an entry is the app itself
 
@@ -44,7 +179,7 @@ An old version, a whole number and a pre-release or nightly suffix that is joine
 
 ### Requirement: What a save leaves out stays out
 
-A row for an uninstall entry or for settings alone SHALL NOT install an app that `leftOut` of the save names, whoever gave the name and in any letter case. The row SHALL have no package and no offer, and SHALL say that the save leaves the app out. An earlier choice of the offer SHALL NOT change this. The settings SHALL arrive as before. A second uninstall entry that was left out alone, and another edition, SHALL NOT hold back the app that the save has.
+A row for an uninstall entry or for settings alone SHALL NOT install an app that `leftOut` of the save names, whoever gave the name and in any letter case. The row SHALL have no package and no offer, and SHALL say that the save leaves the app out. An earlier choice of the offer SHALL NOT change this. The settings SHALL arrive as before. A second uninstall entry that was left out alone, another edition, and another program with the name of the app SHALL NOT be the left-out app.
 
 #### Scenario: The package is left out and the entry stays
 
@@ -66,9 +201,14 @@ A row for an uninstall entry or for settings alone SHALL NOT install an app that
 - **WHEN** the save leaves out Example Notes Community Edition and has the uninstall entry of Example Notes
 - **THEN** Example Notes installs
 
+#### Scenario: Another program has the name of the left-out app
+
+- **WHEN** the save leaves out the package of Example Notes of "Example Org" and holds the entry "Example Notes" of "Other Ltd"
+- **THEN** the row does not say that the setup leaves it out, and asks whether it is Example Notes
+
 ### Requirement: An app comes once
 
-When the save has the app of an uninstall entry as another package of the same module, or that package waits in the save, the entry SHALL install nothing. Its row SHALL name that package. A package without a name SHALL NOT count, unless it is the package that the module names itself or its Chocolatey variant.
+When the save has the app of an uninstall entry as another package of the same module, or that package waits in the save, the entry SHALL install nothing. Its row SHALL name that package. A package without a name SHALL NOT count, unless it is the package that the module names itself or its Chocolatey variant. An entry that something speaks against SHALL have a row of its own beside that package.
 
 #### Scenario: Two rows of one app
 
@@ -86,7 +226,7 @@ On another system, an uninstall entry of a save from Windows that is the app its
 
 #### Scenario: The app has a version for the system
 
-- **WHEN** a save from Windows holds the uninstall entry "Example Notes", and the catalogue has the same app for Linux
+- **WHEN** a save from Windows holds the uninstall entry "Example Notes" with its maker, and the catalogue has the same app for Linux
 - **THEN** `plan` and `apply` on Linux install it
 
 #### Scenario: The module names its package only to recognise the app
@@ -144,7 +284,7 @@ On Windows, when a save holds the settings of an app and no app fits their modul
 
 ### Requirement: A settings folder does not show that an app is here
 
-For an app that this change places or offers, `plan`, `apply` and `verify` SHALL take only the uninstall list or a package manager as proof that this computer has it. They SHALL NOT take a path that a restore of the save can write. In the uninstall list, only the saved entry or an entry that is the app itself SHALL count. An app of the uninstall list SHALL NOT need Chocolatey to be seen. A plan for another computer SHALL read nothing of this one.
+For an app that this change places or offers, `plan`, `apply` and `verify` SHALL take only the uninstall list or a package manager as proof that this computer has it. They SHALL NOT take a path that a restore of the save can write. In the uninstall list, only the saved entry or an entry with the name of the app itself that nothing speaks against SHALL count. An app of the uninstall list SHALL NOT need Chocolatey to be seen. A plan for another computer SHALL read nothing of this one.
 
 #### Scenario: Settings without the app
 
@@ -210,12 +350,17 @@ A module of the major version in the entry SHALL come first. Otherwise every mod
 
 ### Requirement: More names count on another system
 
-On another system, the name of an uninstall entry SHALL also count without whom the program is for, such as "(User)", and without "release" or "version" before a number. The whole ID of the package of a module SHALL count as a name of its app. An app that the save leaves out SHALL stay out under each of these names. A name that a module lists without its end SHALL NOT be enough.
+On another system, the name of an uninstall entry SHALL also count without whom the program is for, such as "(User)", and without "release" or "version" before a number. Text in square brackets at the end of a name, such as "[Supporter Edition]", SHALL NOT count either. The whole ID of the package of a module SHALL count as a name of its app. An app that the save leaves out SHALL stay out under each of these names. A name that a module lists without its end SHALL NOT be enough.
 
 #### Scenario: The left-out app has such a name
 
 - **WHEN** the save leaves out "Example Notes (User)" and holds its uninstall entry
 - **THEN** the entry brings nothing and says why
+
+#### Scenario: The edition stands in brackets
+
+- **WHEN** the entry is "Example Notes [Supporter Edition]" and the catalogue has Example Notes for Linux
+- **THEN** the entry is Example Notes
 
 #### Scenario: Only the start of the name fits
 
@@ -235,3 +380,93 @@ On another system, an uninstall entry of a save from Windows whose name, without
 
 - **WHEN** the entry is "Example Launcher Prerequisites"
 - **THEN** the row brings nothing
+
+### Requirement: A program that no package names has a name of the catalogue
+
+On Linux, an uninstall entry of a save from Windows SHALL also find its program when no package installs it on Windows. When a module without such a package lists names of the uninstall list, the entry SHALL fit one of them and SHALL be the app itself.
+
+The row SHALL follow the rules of an app with a package.
+
+`mapping.sourceId` of such a row SHALL be `uninstall_list:` and the key of its entry, so that each row has its own.
+
+#### Scenario: The module has the app for Linux
+
+- **WHEN** the module of Example Sync names no Windows package and has an exact install for Linux, and the entry is "Example Sync 14.2" with its maker
+- **THEN** `plan` and `apply` on Linux install it, and on Windows the row stays as it was
+
+### Requirement: The facts of the catalogue describe a program without a module
+
+A program without a module SHALL be found by an entry of `catalog/app-facts.json` that says how the uninstall list shows it: its names, its key, or both. Each of them SHALL describe the whole text. A module whose name and maker the entry has SHALL come first, and after it an entry of the facts. A module of which the entry has only the name SHALL come last, with its offer.
+
+#### Scenario: The catalogue only explains the program
+
+- **WHEN** the facts of the catalogue list "Example Disk Tool" with its maker and a note for Linux
+- **THEN** the row is skipped with `unsupported_on_linux`, the outcome that the catalogue states and the note
+
+#### Scenario: A part of a program
+
+- **WHEN** the entry is "Example Studio Renderer", the module lists names that start with "Example Studio", and the facts list the renderer as a part
+- **THEN** the row says that the part comes with Example Studio, and offers no install of Example Studio
+
+#### Scenario: A game that a store installed
+
+- **WHEN** the key of the entry is "Steam App 1234567"
+- **THEN** the row says that the game comes back through Steam, whether or not the save has Steam
+
+#### Scenario: A trademark sign in the name
+
+- **WHEN** the facts list "Example Runtime", and the entry is "Example(R) Runtime 2.1" or "Example™ Runtime"
+- **THEN** the row is the one of Example Runtime
+
+#### Scenario: Two parts with one explanation
+
+- **WHEN** a save has two driver packages that one entry of the facts explains
+- **THEN** each of them has its own row and its own `mapping.sourceId`
+
+### Requirement: An explanation needs the name, and no store or web page against it
+
+What the catalogue says about a program, its replacement and its description SHALL go to an uninstall entry by name only when nothing speaks against that entry. Where Endstate installs no package of the program on this system, another publisher alone SHALL NOT speak against it, because a maker can change its name. A program in `listed` that names a publisher SHALL still need that publisher. The entry of a store or of a web page SHALL get nothing of a known program there.
+
+#### Scenario: The same name from another maker
+
+- **WHEN** the catalogue has only an explanation or a replacement for Example Studio of "Example Org", and an entry "Example Studio" is published by "Other Ltd"
+- **THEN** its row has the explanation or the replacement, and nothing installs without a choice
+
+#### Scenario: The entry of a web page
+
+- **WHEN** the catalogue only explains Example Studio, and a browser wrote the entry "Example Studio" for a web page
+- **THEN** its row says that Endstate does not know the program
+
+#### Scenario: The entry has no publisher
+
+- **WHEN** the entry "Example Studio" has no publisher
+- **THEN** its row says what the catalogue says about Example Studio, and nothing installs
+
+### Requirement: Settings alone bring an offer on Linux too
+
+When a save from Windows holds settings of a module and no app of the save uses them, and the catalogue has an install of that module for Linux, the save SHALL have a row for the app. The engine SHALL NOT install it before the person chooses it, and the row SHALL say that the save does not show the app. When the person takes the app, its settings SHALL come in the same run.
+
+#### Scenario: The settings of a command line tool
+
+- **WHEN** a save from Windows holds the settings of Example Prompt and no row for it, and the catalogue has it for Linux
+- **THEN** `plan --target linux` has a skipped row for Example Prompt with an offer, and the module of the settings names that row
+- **AND** the text of the plan says that the setup does not show that the person had it, and that it comes only by choice
+
+#### Scenario: The person takes the offer
+
+- **WHEN** the choices name that offer
+- **THEN** `plan --target linux` installs Example Prompt and restores its settings
+
+#### Scenario: A module without an install
+
+- **WHEN** the catalogue has no install of the module for this system
+- **THEN** the save has no row for it, as before
+
+### Requirement: An offer for settings asks at most one question
+
+An install that needs a question of its own, about its licence or about a missing part, SHALL ask that question, and the answer SHALL also be the choice. No row SHALL appear for settings when another row installs the same package. When this computer has the app already, `plan` and `apply` SHALL show it as present and ask nothing.
+
+#### Scenario: The app is not free software
+
+- **WHEN** the install of the app needs consent to its licence
+- **THEN** the row has the reason `unfree_consent_required`, and that consent installs the app

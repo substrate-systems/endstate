@@ -16,6 +16,22 @@
 - [x] 2.3 Describe the whole name that the installers of FileZilla and PowerToys write
 - [x] 2.4 Place the uninstall entry of a save from Windows on another system, also by the only package of a module without an own one, with tests over the catalogue for the version, the question, the replacement and what the save leaves out
 - [x] 2.5 Find an app without a module by its name in the facts of the catalogue, and count no word that an installer adds to a name
+- [x] 2.6 Find a program that no package names, by its module or by the facts of the catalogue, and never one of another publisher
+- [x] 2.7 Explain widely used programs of this kind, each with a source
+- [x] 2.8 Offer the app of settings that no app of the save uses, on Linux
+- [x] 2.9 Count no trademark sign in the name of such a program, and explain more programs, parts and drivers, each with a source
+- [x] 2.10 Word an offer for settings alone as a choice, not as an app that nobody knows
+- [x] 2.11 Install an app by its uninstall entry only with a publisher that the catalogue knows for it, on Windows and on Linux, and offer it otherwise, with a table test over each module that installs something
+- [x] 2.12 Keep the publishers in the facts file, so that damage makes an offer of an install and never an install of an offer
+- [x] 2.13 Give the modules without an answer on Linux an install, a replacement or a sentence, each with a source, and name those that stay open
+- [x] 2.14 Keep a source for each sentence about a program that no package names, and say of a Windows driver package only what is sure
+- [x] 2.15 Let one judgement say whether an uninstall entry is the program with its name, for every use of the name, with a table test of all of them
+- [x] 2.16 Check the publishers of 40 much used programs against the uninstall entry or the installer, and mark the installers that write none
+- [x] 2.17 Say of a driver for Realtek, Focusrite and AMD devices what Linux has and what to check
+- [x] 2.18 Make a different publisher a question and never a verdict: one row, whose answer counts for the app, its settings, the check and the undo, with a table test and a run over the catalogue with a new maker for each module
+- [x] 2.19 Hold the settings of a doubtful entry back until the answer, and say so on the row and with `--only`
+- [x] 2.20 Know the app again by the saved key and its name, on this computer, in `scan` and in `capture --update`
+- [x] 2.21 Answer on Linux for every module of the catalogue, with a test that finds one without
 
 ## 3. Real Windows
 

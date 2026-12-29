@@ -76,15 +76,30 @@ The catalogue check SHALL refuse a `what` over 24 characters, a `name` over 60, 
 - **WHEN** the file holds one entry with each of these faults, and one without a fault
 - **THEN** the check fails and names every faulty entry, but not the good one
 
+### Requirement: The catalogue check refuses a sentence without a page
+
+The catalogue check SHALL refuse a publisher for an unknown module. It SHALL refuse a sentence of `leftBehind` for a name of the catalogue (`catalog:`) when neither its `source` nor the source of a stated outcome names a page.
+
+#### Scenario: A sentence that nothing shows
+
+- **WHEN** `leftBehind` has a note for `catalog:example` without a `source`, and the facts state no outcome for it
+- **THEN** the check fails and names the entry
+
 ### Requirement: Damaged facts never stop a plan
 
-The engine SHALL drop an entry that it cannot read, and keep the others. A missing or unreadable facts file SHALL NOT fail a plan or change what installs.
+The engine SHALL drop an entry that it cannot read, and keep the others. A missing or unreadable facts file SHALL NOT fail a plan. The file also says who publishes an app. So without it, or without an entry of it, an app that the save knows only by its uninstall entry SHALL wait for a choice instead of installing. It SHALL NOT make anything install that a complete file does not install. The warning SHALL say both.
 
 #### Scenario: One damaged entry, then no file
 
 - **WHEN** the facts file holds a good entry, and one with a misspelt outcome for an unsupported app that has a note
 - **THEN** the good entry shows its facts, and the unsupported app has its note, but no outcome and no facts
-- **AND** without the file, or with one that is not JSON, the plan succeeds and installs the same apps
+- **AND** without the file, or with one that is not JSON, the plan succeeds and installs the same apps of a package manager
+
+#### Scenario: The publisher of an app is damaged
+
+- **WHEN** a save holds an app only by its uninstall entry with its maker, and the facts file has a misspelt entry for the publishers of its module
+- **THEN** the row offers the app and installs nothing, and one warning says that such an app can wait for a choice
+- **AND** an uninstall entry with the key of a store still installs nothing
 
 ### Requirement: A suggestion can be already here
 

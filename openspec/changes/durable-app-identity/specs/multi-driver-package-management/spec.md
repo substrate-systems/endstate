@@ -2,22 +2,17 @@
 
 ### Requirement: App presence survives loss of package-manager tracking
 
-An app that is installed on the target machine SHALL be reported `present` even when its
-recorded package id no longer appears in the driver's ledger, provided the manifest carries
-an install fingerprint that matches an entry in the host's installed-software inventory.
+An installed app SHALL be reported `present`, planned as `none` and not installed again, also
+when the driver's ledger no longer has its recorded package id and the manifest has a matching
+install fingerprint. Presence SHALL be evaluated in this order:
 
-Presence SHALL be evaluated in this order:
+1. the recorded package id against the driver's ledger;
+2. the install fingerprint of the manifest against the host's installed-software inventory: the
+   **uninstall key** SHALL match, and also the **publisher** or the display name without its
+   version.
 
-1. the recorded package id against the driver's ledger (existing behaviour);
-2. the recorded install fingerprint against the host inventory, requiring the **uninstall
-   key** AND the **publisher** to match.
-
-An app matched by (2) SHALL be planned as `none`, exactly as an app matched by (1), and the
-engine SHALL NOT attempt an install for it.
-
-No other evidence SHALL establish presence. In particular the engine SHALL NOT match on
-display name alone, SHALL NOT match by prefix or substring, and SHALL NOT consult the config
-module catalog's `uninstallDisplayName` patterns for this purpose.
+Nothing else SHALL establish presence: no display name alone, no prefix or substring, and no
+`uninstallDisplayName` pattern of a module.
 
 #### Scenario: A browser that self-updated out of winget tracking
 
@@ -52,12 +47,12 @@ module catalog's `uninstallDisplayName` patterns for this purpose.
 - **THEN** the app is reported `missing`
 - **AND** the engine does not infer an identity it never recorded
 
-### Requirement: Fingerprint matching requires key and publisher together
+### Requirement: Fingerprint matching requires the key and a second field
 
-A fingerprint match SHALL require the uninstall key and the publisher to be equal, compared
-case-insensitively after trimming surrounding whitespace. Equality SHALL be full-string;
-prefix, suffix and substring matches SHALL NOT satisfy it. A match on one field alone SHALL
-NOT establish presence.
+A fingerprint match SHALL require an equal uninstall key, and also an equal publisher or display
+name without its version. Equality SHALL be full-string, without letter case and surrounding
+whitespace; a prefix, suffix or substring SHALL NOT satisfy it. One field alone SHALL NOT
+establish presence.
 
 Version SHALL NOT participate in identity matching. It is recorded as a separate field and
 remains available to version-drift evaluation.
@@ -65,9 +60,19 @@ remains available to version-drift evaluation.
 #### Scenario: Same display name, different publisher
 
 - **GIVEN** a manifest fingerprint with key `Everything` and publisher `voidtools`
-- **AND** the host inventory contains key `Everything` with publisher `Valve Corporation`
+- **AND** the host inventory contains `Everything` with key `Steam App 1` and publisher
+  `Valve Corporation`
 - **WHEN** presence is evaluated
 - **THEN** the app is reported `missing`
+
+#### Scenario: Same key and name, and the maker has a new name
+
+- **GIVEN** a manifest fingerprint with key `Example Notes` and publisher `Example Org`, and the
+  display name `Example Notes 3.1`
+- **AND** the host inventory contains key `Example Notes`, publisher `Example Foundation` and
+  display name `Example Notes 3.2`
+- **WHEN** presence is evaluated
+- **THEN** the app is reported `present`
 
 #### Scenario: A version-bearing display name does not affect the match
 
