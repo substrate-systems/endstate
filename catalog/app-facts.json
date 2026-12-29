@@ -381,11 +381,6 @@
     "winget:WinFsp.WinFsp": ["Navimatics LLC"],
     "winget:namazso.PawnIO": ["namazso"]
   },
-  "noPublisher": {
-    "apps.anki": "https://raw.githubusercontent.com/ankitects/anki/25.09/qt/launcher/win/anki.template.nsi",
-    "apps.ardour": "https://raw.githubusercontent.com/Ardour/ardour/master/tools/x-win/package.sh",
-    "apps.handbrake": "https://raw.githubusercontent.com/HandBrake/HandBrake/master/win/CS/HandBrake.Nsis.Installer/Installer64.nsi"
-  },
   "apps": [
     {
       "from": ["winget:Chocolatey.Chocolatey", "chocolatey:chocolatey"], "name": "Chocolatey", "what": "Package manager",

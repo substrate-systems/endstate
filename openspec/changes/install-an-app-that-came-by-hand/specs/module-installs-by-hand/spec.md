@@ -21,12 +21,12 @@ On Windows, a saved app without a package SHALL get the package that its module 
 
 ### Requirement: A name alone never installs
 
-An uninstall entry SHALL install an app without a question only when its name is the one of the app, its key is not the one of a store or of a web page, and its publisher is one that the catalogue names for the module. An entry without a publisher SHALL install it only when the catalogue says that the installer of the app writes none. This SHALL hold on Windows and on another system, and for each module and each program of the facts. No other evidence in a save SHALL count as much.
+An uninstall entry SHALL install an app without a question only when its name is the one of the app, its key is not the one of a store or of a web page, and its publisher is one that the catalogue names for the module. An entry without a publisher SHALL NOT install it. This SHALL hold on Windows and on another system, and for each module and each program of the facts. No other evidence in a save SHALL count as much.
 
-#### Scenario: The installer writes no publisher
+#### Scenario: The entry has no publisher
 
-- **WHEN** the catalogue says that the installer of Example Notes writes no publisher, and the entry "Example Notes 3" has none
-- **THEN** the entry installs the app
+- **WHEN** a setup that a person wrote has the entry "Example Notes 3" without a publisher
+- **THEN** the row asks whether this is the app, and nothing installs without the answer
 
 ### Requirement: Two writings of a publisher are one publisher
 
@@ -44,7 +44,7 @@ Publishers SHALL be compared without letter case, signs, spaces, the start of a 
 
 ### Requirement: One judgement says whether an entry is a program
 
-When the name of an uninstall entry fits a program, one judgement SHALL say whether the entry is that program. The install, the check whether the app is here, the double, the left-out app, the explanation, the offer and the link of settings SHALL all use it. In `capture` and `scan`, only the key of a store or of a web page SHALL speak against an entry, so that a publisher costs no settings there.
+When the name of an uninstall entry fits a program, one judgement SHALL say whether the entry is that program. The install, the check whether the app is here, the double, the left-out app, the explanation, the offer and the link of settings SHALL all use it. In a new save and in `scan`, only the key of a store or of a web page SHALL speak against an entry, so that a publisher costs no settings there.
 
 #### Scenario: Another program with the name is here
 

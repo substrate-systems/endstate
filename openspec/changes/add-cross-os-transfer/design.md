@@ -76,9 +76,9 @@ only.**
   the app is skipped with reason `ambiguous_install`. A module without a winget
   package installs its one `matches.chocolatey` package.
 - On Linux and macOS, an app with no package identity (ARP-only Windows apps)
-  is skipped with reason `no_package_identity`. ARP display-name matching is out
-  of scope there. On Windows, `install-an-app-that-came-by-hand` says which
-  uninstall entries are the app itself and install it.
+  is skipped with reason `no_package_identity`, unless the change
+  `install-an-app-that-came-by-hand` finds the app by its uninstall entry. That
+  change says which entries are the app itself.
 - An app that matches no module with an install for X is skipped with reason
   `unsupported_on_<os>`. It is visible, never guessed.
 - Two modules that declare `install` and claim the same source identity with
@@ -91,7 +91,9 @@ only.**
   lossy app's item events carry the module's note. `apply --dry-run` on the
   target is the preview; there is no separate report file.
 - No name similarity is used: deciding by look-alike names is the word-list
-  mistake the project rules forbid.
+  mistake the project rules forbid. A name that a module lists installs
+  an app only together with a known publisher. What it does without one is in
+  `install-an-app-that-came-by-hand`.
 
 **D3. Desktop applications go through Flatpak; tools go through Nix.**
 - A desktop application built by Nix misses the host GL/Vulkan driver on a
@@ -200,7 +202,7 @@ When only `place` matches a file of the app, `XDG_CONFIG_HOME` is another direct
 When neither matches, the catalogue no longer names the place, so no later undo with it can succeed and the run closes. A record of v2.36.0 or earlier has no `place`, so its run closes in both cases.
 Undo also records each preference that it gave back, in `settings-undone.json` beside the backup. The value is the person's from then on, so a later undo of a run that stayed open leaves it alone.
 
-Windows can list an app whose package winget does not know. The name in that list proves nothing, because another program's name can start with the same words. Capture therefore uses the name for the warning only and never reads a file on the strength of it.
+Windows can list an app whose package winget does not know. The name in that list is weaker than a package, because another program's name can start with the same words. The change `save-settings-of-apps-without-a-package` says which entry is the app, which one has the settings when several fit, and when an update, `--only` or `--share` leaves them alone.
 
 `portableSettingsSince` names the first version of an app that reads the settings file. The host check and winget give the installed version.
 OBS Studio before 31 keeps these preferences in `global.ini` and never reads `user.ini`, and some distributions still ship such a version. A start of that version changes nothing, so the message names version 31 and the Flatpak and not another start.

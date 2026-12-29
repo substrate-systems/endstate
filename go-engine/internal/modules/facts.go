@@ -214,8 +214,7 @@ func loadFacts(file, goos string) (index factsIndex, problems []string) {
 // factsFile is catalog/app-facts.json before somebody reads its entries.
 type factsFile struct {
 	Version     int                        `json:"version"`
-	Publishers  map[string]json.RawMessage `json:"publishers"`  // by module ID, or by the package of an app without a module
-	NoPublisher map[string]string          `json:"noPublisher"` // the same IDs, with a page that shows that the installer writes none
+	Publishers  map[string]json.RawMessage `json:"publishers"` // by module ID, or by the package of an app without a module
 	Apps        []json.RawMessage          `json:"apps"`
 	Suggestions []json.RawMessage          `json:"suggestions"`
 }
@@ -243,9 +242,6 @@ func Publishers(root string) map[string][]string {
 		if keys, err := parsePublishers(raw); err == nil {
 			known[module] = keys
 		}
-	}
-	for id := range facts.NoPublisher {
-		known[id] = append(known[id], "")
 	}
 	return known
 }

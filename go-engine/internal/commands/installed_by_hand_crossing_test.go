@@ -336,8 +336,7 @@ func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {
 func TestANameAloneNeverInstalls(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	var facts struct {
-		Publishers  map[string][]string
-		NoPublisher map[string]string // the installer writes none, and that shows its maker
+		Publishers map[string][]string
 	}
 	data, err := os.ReadFile(filepath.Join(root, "catalog", "app-facts.json"))
 	if err != nil || json.Unmarshal(data, &facts) != nil {
@@ -349,7 +348,7 @@ func TestANameAloneNeverInstalls(t *testing.T) {
 		noMaker   string // nobody knows the publisher: always a question
 		notByName string // no name of the module finds it, because its package is for one major version, its names differ, two modules know it, or Windows never had it
 	}{
-		"linux": {200, "ghidra gradle maven poetry vorta weechat",
+		"linux": {200, "ardour ghidra gradle handbrake maven poetry vorta weechat",
 			"aws-cli ghostty gpg4win moonlight npm pycharm python-3-14 remmina tmux"},
 		"windows": {12, "antidupl equalizer-apo ghidra gradle maven staxrip", "fences gimp-3"},
 	} {
@@ -414,7 +413,7 @@ func TestANameAloneNeverInstalls(t *testing.T) {
 				if _, done := found[id]; done {
 					continue
 				}
-				if short := modules.InventoryAppID(id); questions[id] && len(facts.Publishers[id]) == 0 && facts.NoPublisher[id] == "" {
+				if short := modules.InventoryAppID(id); questions[id] && len(facts.Publishers[id]) == 0 {
 					noMaker = append(noMaker, short)
 				} else {
 					notByName = append(notByName, short)
@@ -441,12 +440,6 @@ func TestANameAloneNeverInstalls(t *testing.T) {
 				"a web page of the right browser": func(i int, maker string) (string, string) { return fmt.Sprintf("%032x", i), maker },
 			} {
 				for id, row := range planned(found, as) {
-					if wrong == "no publisher" && facts.NoPublisher[id] != "" {
-						if !installs(row) {
-							t.Errorf("%s, whose installer writes no publisher, is no install: %+v", id, row)
-						}
-						continue
-					}
 					if row.Status != driver.StatusSkipped || installs(row) {
 						t.Errorf("%s: %s installs: %+v", wrong, id, row)
 					}

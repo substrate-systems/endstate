@@ -287,8 +287,7 @@ const (
 // Judge says whether an uninstall entry that has the name of a program is that program. It is the one answer to that
 // question, so ask here and do not take the name for it. whole says that the name of the program is all of the name of
 // the entry, without the version. madeBy says whether the program has a publisher, and is nil when nobody knows one. An
-// entry without a publisher shows nothing, unless madeBy knows that the installer writes none. A maker can change its
-// name, and the list of makers can be wrong, so another publisher alone is a question for the person and no answer.
+// entry without a publisher shows nothing. A maker can change its name, and the list of makers can be wrong, so another publisher alone is a question for the person and no answer.
 func Judge(key, publisher string, whole bool, madeBy func(publisher string) bool) Judgement {
 	switch {
 	case ofStore.MatchString(strings.TrimSpace(key)):
@@ -303,8 +302,7 @@ func Judge(key, publisher string, whole bool, madeBy func(publisher string) bool
 	return Another
 }
 
-// AnyOf is the madeBy of a program with these publishers, as PublisherKey writes them. An empty one says that the
-// installer writes none.
+// AnyOf is the madeBy of a program with these publishers, as PublisherKey writes them.
 func AnyOf(publishers []string) func(string) bool {
 	if len(publishers) == 0 {
 		return nil

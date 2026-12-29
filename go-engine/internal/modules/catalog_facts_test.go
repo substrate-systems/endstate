@@ -36,13 +36,6 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 			bad("%s is no module, and not the package that names an app here", id)
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(shipped.NoPublisher)) {
-		at = "noPublisher[" + id + "]"
-		program(id)
-		if !strings.HasPrefix(shipped.NoPublisher[id], "https://") {
-			bad("no https page shows that the installer writes no publisher")
-		}
-	}
 	for _, id := range slices.Sorted(maps.Keys(shipped.Publishers)) {
 		at = "publishers[" + id + "]"
 		keys, err := parsePublishers(shipped.Publishers[id])
@@ -513,7 +506,6 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
   {"moduleId":"apps.suite","what":"Twice"},
   {"from":["winget:Example.Named"],"name":"Example Named"}],
  "publishers":{"apps.suite":["Example Inc."],"apps.editor":["Example Inc.","EXAMPLE, Ltd"],"apps.cutter":[],"apps.other":["Example"],"winget:Example.Named":["Example"],"winget:Example.Other":["Example"]},
- "noPublisher":{"apps.suite":"https://suite.example/setup.nsi","apps.other":"https://other.example","apps.editor":"I looked"},
  "suggestions":[
   `+sketch(`"what":"Drawing program"`)+`,`+sketch(`"what":"Twice"`)+`,
   `+sketch(`"from":["winget:Example.Photo"],"sameApp":true,"sources":{"sameApp":"https://sketch.example"}`)+`,
@@ -526,7 +518,7 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 			named = append(named, entry)
 		}
 	}
-	if want := []string{"noPublisher[apps.editor]", "noPublisher[apps.other]", "publishers[apps.cutter]", "publishers[apps.editor]", "publishers[apps.other]", "publishers[winget", "apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
+	if want := []string{"publishers[apps.cutter]", "publishers[apps.editor]", "publishers[apps.other]", "publishers[winget", "apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
 		t.Errorf("the check names %v, want %v: %q", named, want, checkFacts(root, catalog))
 	}
 	// A sentence about a name of the catalogue needs a page, here or at the outcome.
@@ -558,8 +550,7 @@ func TestAProgramIsFoundByItsUninstallEntry(t *testing.T) {
   {"from":["catalog:damaged"],"name":"Damaged","listed":{"key":"("}},
   {"from":["catalog:store-game"],"name":"Game","listed":{"key":"Store [0-9]+"}},
   {"moduleId":"apps.cutter","listed":{"publisher":"Example.*"}}],
- "publishers":{"apps.cutter":["Example Inc."],"apps.editor":"Example","apps.suite":[],"apps.viewer":["Inc."]},
- "noPublisher":{"apps.cutter":"https://cutter.example","apps.plain":"https://plain.example"}}`), 0o644); err != nil {
+ "publishers":{"apps.cutter":["Example Inc."],"apps.editor":"Example","apps.suite":[],"apps.viewer":["Inc."]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	programs := ListedPrograms(root)
@@ -591,7 +582,7 @@ func TestAProgramIsFoundByItsUninstallEntry(t *testing.T) {
 			}
 		}
 	}
-	if got := fmt.Sprint(Publishers(root)); got != "map[apps.cutter:[example ] apps.plain:[] apps.viewer:[inc]]" { // without what nobody can read
+	if got := fmt.Sprint(Publishers(root)); got != "map[apps.cutter:[example] apps.viewer:[inc]]" { // without what nobody can read
 		t.Errorf("the publishers are %s", got)
 	}
 }

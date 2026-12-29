@@ -146,10 +146,22 @@ An entry of the type `copy` SHALL write nothing when the rule, applied to the fi
 
 ### Requirement: An update keeps a file that a rule made
 
-In an update, a file of the earlier save for which today's module has a rule SHALL stay in the save when the rule changes nothing in it. Else it SHALL be judged as a withheld file.
+In an update, a file of the earlier save for which today's module has a rule SHALL stay in the save when the update does not read the module anew and the rule changes nothing in it. When the rule changes something in it, it SHALL be judged as a withheld file. When the update reads the module anew, the file of today SHALL replace it. When the rule keeps that file out, the save SHALL lose the earlier one too, and a warning SHALL name it.
 
 #### Scenario: The app is not on this computer
 
 - **GIVEN** an earlier save with the folder pairs of an app, made with the rule
 - **WHEN** the person updates the save on a computer without the app
 - **THEN** the save still has the folder pairs
+
+#### Scenario: The file of today stays out
+
+- **GIVEN** an earlier save with the folder pairs of an app, made with the rule
+- **WHEN** the person updates the save, the file of today has an option that the rule does not know, and the update takes another settings file of the app
+- **THEN** the save has no folder pairs, and a warning says that the earlier save had them
+
+#### Scenario: Nothing of the app is taken
+
+- **GIVEN** an earlier save with the only settings file of an app, made with the rule
+- **WHEN** the person updates the save, and the rule keeps the file of today out
+- **THEN** the save still has the earlier file, and a warning says so

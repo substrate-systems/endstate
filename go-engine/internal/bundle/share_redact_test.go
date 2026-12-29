@@ -126,6 +126,14 @@ func TestRedactText_DocumentedMisses(t *testing.T) {
 		}
 	})
 
+	t.Run("a login outside an address is not replaced", func(t *testing.T) {
+		for _, text := range []string{`{"proxyPassword":"kite7"}`, "HTTP_PROXY=ann:kite7@proxyhost:8080"} {
+			if got, _ := redactText(text, "", false); got != text {
+				t.Errorf("%s became %s: update the documented boundary", text, got)
+			}
+		}
+	})
+
 	t.Run("licence-key shapes are not replaced", func(t *testing.T) {
 		key := "XXXXX-YYYYY-ZZZZZ-11111"
 		got, _ := redactText("key="+key, "", false)
