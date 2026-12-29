@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.44.0](https://github.com/substrate-systems/endstate/compare/v2.43.0...v2.44.0) (2026-12-29)
+
+
+### Features
+
+* **engine:** carry the settings of HexChat and Heroic, and close two small gaps ([#327](https://github.com/substrate-systems/endstate/issues/327)) ([16d9db7](https://github.com/substrate-systems/endstate/commit/16d9db7b024f23a30471656023e6fb1daa5e42c8))
+* **engine:** describe every app of the Winget, Homebrew and Flathub catalogues ([#324](https://github.com/substrate-systems/endstate/issues/324)) ([d51cfa8](https://github.com/substrate-systems/endstate/commit/d51cfa860168fa5b86ca1e8d7eced09cca75f1d7))
+* **engine:** save faster, keep more settings, and answer for nearly every Windows program on Linux ([#329](https://github.com/substrate-systems/endstate/issues/329)) ([465b3ef](https://github.com/substrate-systems/endstate/commit/465b3ef090147ac19134729f163ea02bab7bdb27))
+
 ## [2.43.0](https://github.com/substrate-systems/endstate/compare/v2.42.0...v2.43.0) (2026-12-28)
 
 
