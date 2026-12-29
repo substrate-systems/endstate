@@ -58,8 +58,11 @@ func (c linuxHost) use(t *testing.T) (home string) {
 	writeRepoFile(t, root, "catalog/alternatives.json", `{"version":1,"leftBehind":[],"alternatives":[
 		{"id":"sketch","name":"Sketch","platform":"linux","from":["winget:Example.Paint"],"note":"Fixture.","install":{"driver":"flatpak","ref":"org.example.Sketch"}}]}`)
 	t.Setenv("ENDSTATE_ROOT", root)
-	load, observed, nix := loadPlacementCatalogFn, settingProcesses, newRealizerFn
-	t.Cleanup(func() { loadPlacementCatalogFn, settingProcesses, newRealizerFn = load, observed, nix })
+	load, observed, nix, goos := loadPlacementCatalogFn, settingProcesses, newRealizerFn, captureGOOSFn
+	t.Cleanup(func() {
+		loadPlacementCatalogFn, settingProcesses, newRealizerFn, captureGOOSFn = load, observed, nix, goos
+	})
+	captureGOOSFn = func() string { return "linux" }
 	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return c.catalog, nil }
 	settingProcesses = processes(c.running...)
 	if c.silent {
@@ -223,6 +226,52 @@ func TestFilesFromAnotherSystemFollowTheirApp(t *testing.T) {
 			}
 			if left := written(); len(left) != 0 {
 				t.Errorf("revert left %v", left)
+			}
+		})
+	}
+}
+
+// A save can hold the settings of an app without the app. An app that this computer has is there and nobody is
+// asked. Another one is an offer, and after the choice one run installs it and writes its files.
+func TestSettingsWithoutTheirAppOnThisComputer(t *testing.T) {
+	catalog := inventedCatalog(t)
+	const take = `{"version":1,"target":"linux","apps":{"winget:Example.Paint":{"alternative":"paint"}}}`
+	for name, state := range map[string]struct {
+		linuxHost
+		choices, status, files string
+	}{
+		"nobody chose it":         {status: "skipped", files: "target_not_detected"},
+		"chosen":                  {choices: take, status: "installed", files: "restored"},
+		"here as a Flatpak":       {linuxHost: linuxHost{flatpak: true}, status: "present", files: "restored"},
+		"here as a package":       {linuxHost: linuxHost{installed: map[string]bool{"paint": true}}, status: "present", files: "restored"},
+		"chosen and already here": {linuxHost: linuxHost{flatpak: true}, choices: take, status: "present", files: "restored"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state.catalog = catalog
+			state.use(t)
+			file, choices := saveFromWindows(t, "", savedKeys+","+savedBrushes, "", ""), ""
+			if state.choices != "" {
+				choices = writeTempManifest(t, state.choices)
+			}
+			raw, e := RunPlan(PlanFlags{Manifest: file, Choices: choices})
+			if e != nil {
+				t.Fatalf("plan: %+v", e)
+			}
+			if rows := raw.(*PlanResult).Actions; len(rows) != 1 || rows[0].ID != "paint" || rows[0].Mapping == nil || (rows[0].PlannedAction == "skip") != (state.status == "skipped") ||
+				rows[0].PlannedAction == "skip" && // Sketch, which stands in for it, and the app itself
+					(len(rows[0].Mapping.Suggestions) != 2 || rows[0].Mapping.SourceID != "winget:Example.Paint") {
+				t.Errorf("plan: %+v", rows)
+			}
+			applied, e := RunApply(ApplyFlags{Manifest: file, EnableRestore: true, Choices: choices})
+			if e != nil {
+				t.Fatalf("apply: %+v", e)
+			}
+			result := applied.(*ApplyResult)
+			if len(result.Actions) != 1 || result.Actions[0].Status != state.status {
+				t.Errorf("apply: %+v", result.Actions)
+			}
+			if got := resolutionOf(result, "apps.paint"); got != state.files {
+				t.Errorf("the files: %s, want %s", got, state.files)
 			}
 		})
 	}

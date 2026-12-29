@@ -195,6 +195,10 @@ func addModuleRows(mf *manifest.Manifest, placement, read map[string]*modules.Mo
 		root := cmp.Or(repoRoot, resolveRepoRootFn())
 		users := newModuleUsers(placement, mf.Settings).onAnotherSystem(goos, placement, modules.NamedPackages(root), modules.ListedPrograms(root))
 		mf.Apps = withOwnPackage(mf, users)
+		if goos == modules.PlatformLinux {
+			mf.Apps = withRowsOfSettings(mf, placement, users, goos)
+			mf.Apps = withOwnPackage(mf, users)
+		}
 	}
 	return catalog
 }
@@ -213,6 +217,38 @@ func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 			continue
 		}
 		apps[i].OwnPackage = users.names[module].own
+	}
+	return apps
+}
+
+// withRowsOfSettings gives mf, a save from another system, a row for each module whose settings it holds and that no
+// app of it uses, when the catalogue has an install of the module for goos. Resolution makes it an offer. A row that
+// installs the same package already is enough.
+func withRowsOfSettings(mf *manifest.Manifest, catalog map[string]*modules.Module, users moduleUsers, goos string) []manifest.App {
+	apps, taken := slices.Clone(mf.Apps), map[string]bool{} // rows, modules and packages
+	install := func(id string) string {
+		if p := catalog[id].PlatformFor(goos); p != nil && p.Install != nil && p.Class != modules.ClassUnsupported {
+			return modules.PackageIdentity(goos, p.Install.Driver, p.Install.Ref)
+		}
+		return ""
+	}
+	for _, app := range mf.Apps {
+		taken[app.ID] = true
+		for id := range users.of(app) {
+			taken[id], taken[install(id)] = true, true
+		}
+	}
+	rowOf, saved := map[string]string{}, slices.Concat(modulesWithFiles(mf), mf.DroppedModules)
+	for _, s := range mf.Settings {
+		rowOf[s.ModuleID], saved = s.AppID, append(saved, s.ModuleID)
+	}
+	for _, id := range saved {
+		row, pack := cmp.Or(rowOf[id], modules.InventoryAppID(id)), install(id)
+		if pack == "" || users.names[id].own == "" || taken[row] || taken[id] || taken[pack] {
+			continue
+		}
+		taken[row], taken[id], taken[pack] = true, true, true
+		apps = append(apps, manifest.App{ID: row, DisplayName: catalog[id].DisplayName, StandsFor: id})
 	}
 	return apps
 }
@@ -352,6 +388,8 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 	}
 	if ask && goos == modules.PlatformWindows {
 		markAppsHere(mf, catalog)
+	} else if ask && goos == modules.PlatformLinux {
+		markAppsOfSettings(mf, catalog)
 	}
 	resolved := modules.ResolveWithPreferences(catalog, mf.Apps, mf.SourceInventory, goos, prefs)
 	for _, note := range resolved.SkipNotices {

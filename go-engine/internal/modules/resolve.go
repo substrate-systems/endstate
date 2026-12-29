@@ -248,13 +248,20 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		prefs.fillResolution(&resolution, mod, target, goos)
 		if app.StandsFor != "" && !app.Installed { // settings alone
 			offer := prefs.offer(mod, ids, goos)
-			resolution.Suggestions = append(resolution.Suggestions, offer)
-			if wanted != offer.ID {
+			switch {
+			case resolution.Class == ClassLossy || resolution.RequiresUnfree:
+				// The app has a question of its own, and the answer to it is also the choice.
+				if resolution.Class == ClassLossy && !choice.AllowLossy || resolution.RequiresUnfree && !choice.AllowUnfree {
+					resolution.Note = offer.Note
+				}
+			case wanted != offer.ID:
+				resolution.Suggestions = append(resolution.Suggestions, offer)
 				resolution.Class, resolution.Reason, resolution.Note = "", ReasonNoPackageIdentity, offer.Note
 				wait(resolution, target)
 				continue
+			default:
+				resolution.Suggestions, resolution.Alternative = append(resolution.Suggestions, offer), offer.ID
 			}
-			resolution.Alternative = offer.ID
 		}
 		if resolution.Class == ClassLossy && !choice.AllowLossy {
 			resolution.Reason = ReasonNeedsConsent

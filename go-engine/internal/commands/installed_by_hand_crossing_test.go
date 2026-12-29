@@ -13,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 )
 
 // A save from Windows can name a program only by its uninstall entry. The package of its module
@@ -179,4 +180,100 @@ func TestOtherProgramsOfTheSameNameBringNothingOnLinux(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Settings can stay when somebody removes an app, so a save with only settings installs nothing by itself. The
+// person can take the app, and its settings then come in the same run.
+func TestSettingsWithoutTheirAppBringAnOfferOnLinux(t *testing.T) {
+	files := map[string][2]string{ // a file that Linux has a place for: in the save, and on Windows
+		"apps.starship":    {"./configs/starship/starship.toml", `%USERPROFILE%\.config\starship.toml`},
+		"apps.claude-code": {"./configs/claude-code/CLAUDE.md", `%USERPROFILE%\.claude\CLAUDE.md`},
+		"apps.mpv":         {"./configs/mpv/input.conf", `%APPDATA%\mpv\input.conf`},
+	}
+	save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, ConfigModules: []string{"apps.claude-code", "apps.mpv", "apps.starship", "apps.fastrawviewer", "apps.vlc"},
+		Apps: []manifest.App{{ID: "player", DisplayName: "VLC media player", Refs: map[string]string{"windows": "VideoLAN.VLC"}}}}
+	for id, file := range files {
+		save.Restore = append(save.Restore, manifest.RestoreEntry{Type: "copy", Source: file[0], Target: file[1], Optional: true, FromModule: id})
+	}
+	catalog, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	onEmptyComputer(t, catalog, func(pc *emptyComputer) {
+		resolveRepoRootFn = func() string { return filepath.Join("..", "..", "..") }
+		plan := func(choices map[string]any) *PlanResult {
+			flags := PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: "linux"}
+			for _, file := range files {
+				putFiles(t, filepath.Dir(flags.Manifest), file[0])
+			}
+			if choices != nil {
+				flags.Choices = pc.write("choices.json", map[string]any{"version": 1, "target": "linux", "apps": choices})
+			}
+			raw, failure := RunPlan(flags)
+			if failure != nil {
+				t.Fatalf("%+v", failure)
+			}
+			return raw.(*PlanResult)
+		}
+		row := func(p *PlanResult, id string) *planner.PlanAction {
+			for i := range p.Actions {
+				if p.Actions[i].ID == id {
+					return &p.Actions[i]
+				}
+			}
+			return &planner.PlanAction{}
+		}
+		filesOf := func(p *PlanResult, id string) (string, []string) {
+			for _, m := range p.Modules {
+				if m.ModuleID == id {
+					return m.Files, m.AppIDs
+				}
+			}
+			return "", nil
+		}
+
+		before := plan(nil)
+		if len(before.Actions) != 4 {
+			t.Errorf("want VLC and three offers: %+v", before.Actions)
+		}
+		for id, want := range map[string]struct{ source, reason, outcome string }{
+			"starship":    {"winget:Starship.Starship", modules.ReasonNoPackageIdentity, modules.OutcomeSameApp},
+			"claude-code": {"winget:Anthropic.ClaudeCode", modules.ReasonNeedsUnfree, modules.OutcomeSameApp},
+			"mpv":         {"winget:mpv-player.mpv-CI.MSVC", modules.ReasonNeedsConsent, modules.OutcomePartial},
+		} {
+			got := row(before, id)
+			if got.PlannedAction != "skip" || got.Mapping == nil || got.Mapping.SourceID != want.source || got.Reason != want.reason || got.Mapping.Outcome != want.outcome || !strings.HasPrefix(got.Mapping.Note, "The save does not show that this app was installed") {
+				t.Errorf("%s: %+v %+v", id, got, got.Mapping)
+			}
+			if state, apps := filesOf(before, "apps."+id); state != planFilesUnknown || !slices.Equal(apps, []string{id}) {
+				t.Errorf("the files of %s: %s %v", id, state, apps)
+			}
+		}
+
+		taken := plan(map[string]any{
+			"winget:Starship.Starship":      map[string]any{"alternative": "starship"},
+			"winget:Anthropic.ClaudeCode":   map[string]any{"allowUnfree": true},
+			"winget:mpv-player.mpv-CI.MSVC": map[string]any{"allowLossy": true},
+		})
+		for id := range files {
+			short := modules.InventoryAppID(id)
+			if got := row(taken, short); got.PlannedAction != "install" || strings.HasPrefix(got.Mapping.Note, "The save does not show") {
+				t.Errorf("%s after the choice: %+v %+v", id, got, got.Mapping)
+			}
+			if state, _ := filesOf(taken, id); state != planFilesRestored {
+				t.Errorf("the files of %s after the choice: %s", id, state)
+			}
+		}
+
+		// The app that the save leaves out gets no offer, and the row says so.
+		save.LeftOut = []manifest.LeftOutApp{{Source: "winget", Ref: "Starship.Starship", Name: "Starship"}}
+		if got := row(plan(nil), "starship"); got.PlannedAction != "skip" || got.Mapping == nil || len(got.Mapping.Suggestions) != 0 || !strings.Contains(got.Mapping.Note, "leaves out") {
+			t.Errorf("an app that the save leaves out: %+v %+v", got, got.Mapping)
+		}
+		// A save of this system is no save of another one.
+		save.CaptureOS, save.LeftOut = modules.PlatformLinux, nil
+		if got := row(plan(nil), "starship"); got.ID != "" {
+			t.Errorf("a save from Linux: %+v", got)
+		}
+	})
 }

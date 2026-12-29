@@ -564,9 +564,10 @@ func sameElsewhere(t *testing.T, all, got savedSetup, gone, out, held map[string
 			if held[id] && target != "windows" {
 				want = "catalog  skip"
 			}
-			if out[id] && there {
+			leaves := out[id] || gone[id] && !slices.Contains(all.Apps, id) // an offer leaves with the settings it is for
+			if leaves && there {
 				t.Errorf("on %s, %s arrives", target, id)
-			} else if !out[id] && now != want {
+			} else if !leaves && now != want {
 				t.Errorf("on %s, %s is %q, want %q", target, id, now, want)
 			}
 		}
