@@ -714,11 +714,13 @@ func TestNoLimitOfTimeTakesAnIconFromASave(t *testing.T) {
 	lookWindows(t)
 	first, _ := seenCapture(t, CaptureFlags{})
 	bundle.MaxIconTime = 0
-	readARPInventoryFn = func() []arp.Entry { // Studio is gone, and there is no time for the new icon of Player
+	withIcons(t, func(string) ([]byte, error) { return nil, errors.New("no time") }) // a busy save reads on after its time
+	readARPInventoryFn = func() []arp.Entry {                                        // Studio is gone, and the new icon of Player is not read
 		return []arp.Entry{{Key: "Player_is1", LocalIdentifier: "player", DisplayName: "Player", Publisher: "Vendor", DisplayVersion: "2.5", DisplayIcon: "new.exe"}}
 	}
 	again, result := seenCapture(t, CaptureFlags{Update: true, Manifest: captureOutputPathForTest(first)})
 	bundle.MaxIconTime = limit
+	withIcons(t, textIcon)
 	wantSaved(t, again, result, map[string]string{"vendor-player": "Vendor/player.exe", "studio_is1": "Example/studio.exe"})
 
 	paint, chess := winApp("winget", "Paint", "3.1"), winApp("chocolatey", "Chess", "7")

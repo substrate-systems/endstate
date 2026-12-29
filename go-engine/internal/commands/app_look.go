@@ -57,6 +57,8 @@ type lookReader struct {
 	// forOthers keeps to what a package manager or the uninstall list names. A desktop entry or a start menu entry
 	// can be one that the person wrote, with a picture of their own.
 	forOthers bool
+	// later is set while a save goes on beside the reading. The time ends only once the save waits for it.
+	later *laterLooks
 }
 
 func newLookReader(icons bool) *lookReader {
@@ -75,7 +77,9 @@ func (r *lookReader) goOnAfter(first *firstLook) {
 	}
 }
 
-func (r *lookReader) mayRead() bool { return r.left > 0 && time.Now().Before(r.end) }
+func (r *lookReader) mayRead() bool {
+	return r.left > 0 && (time.Now().Before(r.end) || r.later != nil && !r.later.awaited.Load())
+}
 
 func (r *lookReader) read(app capturedApp) (look bundle.Look) {
 	switch {
@@ -225,7 +229,7 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 	}
 	icons, forOthers := flags.Icons || !flags.Sanitize, flags.Share || flags.Sanitize
 	reader := newLookReader(icons)
-	reader.forOthers = forOthers
+	reader.forOthers, reader.later = forOthers, flags.later
 	reader.goOnAfter(flags.first)
 	for _, app := range apps {
 		if flags.later.isOver() {
@@ -266,8 +270,9 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 // laterLooks reads the looks of a capture while the capture goes on. The icon of a program can take long, and
 // only the end of a save and its answer need it.
 type laterLooks struct {
-	over atomic.Bool
-	work sync.WaitGroup
+	over    atomic.Bool
+	awaited atomic.Bool // the save has nothing else left to do
+	work    sync.WaitGroup
 	// Only for use after all.
 	show  func(id string) AppLook
 	saved map[string]bundle.Look
@@ -289,6 +294,7 @@ func (l *laterLooks) isOver() bool { return l != nil && l.over.Load() }
 
 // all waits for the looks and gives what the save holds.
 func (l *laterLooks) all() map[string]bundle.Look {
+	l.awaited.Store(true)
 	l.work.Wait()
 	return l.saved
 }

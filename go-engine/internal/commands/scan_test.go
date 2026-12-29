@@ -1104,6 +1104,25 @@ func TestScanLimitsTheTimeForIcons(t *testing.T) {
 	}
 }
 
+// While a save still copies settings, nobody waits for the icons, so their time goes on.
+func TestTheTimeForIconsEndsOnlyWhenTheSaveWaitsForThem(t *testing.T) {
+	limit := bundle.MaxIconTime
+	t.Cleanup(func() { bundle.MaxIconTime = limit })
+	bundle.MaxIconTime = 0
+	if newLookReader(true).mayRead() {
+		t.Error("an answer without a save reads on after its time")
+	}
+	reader := newLookReader(true)
+	reader.later = &laterLooks{}
+	if !reader.mayRead() {
+		t.Error("the time ended while the save was busy")
+	}
+	reader.later.all()
+	if reader.mayRead() {
+		t.Error("the save waits, and the reading goes on")
+	}
+}
+
 // What the early look read is still in the answer, and it costs the answer no time.
 func TestTheIconsOfTheEarlyLookNeedNoTime(t *testing.T) {
 	reader := newLookReader(true)

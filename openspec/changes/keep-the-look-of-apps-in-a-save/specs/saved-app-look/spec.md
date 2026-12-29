@@ -103,7 +103,7 @@ A look that is missing, damaged, too large, a link or there twice SHALL cause no
 
 ### Requirement: A plan and an inspection show the looks of a save
 
-The rows of `plan` and the apps of `profile inspect` SHALL have `maker` and `icon` when the save holds them for the app. `icon` SHALL be only in a JSON answer. The icons in all rows of an answer SHALL have at most 8 MiB together, and the makers at most 1 MiB. The reading of icons SHALL end after ten seconds.
+The rows of `plan` and the apps of `profile inspect` SHALL have `maker` and `icon` when the save holds them for the app. `icon` SHALL be only in a JSON answer. The icons in all rows of an answer SHALL have at most 8 MiB together, and the makers at most 1 MiB. The reading of icons SHALL end after ten seconds, or, while a save still collects settings beside it, once the save has nothing else left to do.
 
 #### Scenario: Set up on a new computer
 
