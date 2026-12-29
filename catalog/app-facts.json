@@ -132,6 +132,7 @@
     "apps.netbird": ["Netbird", "Wiretrustee UG (haftungsbeschreankt)"],
     "apps.nextcloud": ["Nextcloud GmbH"],
     "apps.nodejs": ["Node.js Foundation"],
+    "apps.nomachine": ["NoMachine S.a.r.l."],
     "apps.nomacs": ["TU Wien"],
     "apps.nuke": ["The Foundry", "The Foundry Visionmongers", "Foundry"],
     "apps.nushell": ["The Nushell Project Developers", "The Nu Project Contributors"],
@@ -199,6 +200,7 @@
     "apps.substance-painter": ["Adobe", "Adobe Systems"],
     "apps.sunshine": ["LizardByte", "SunshineStream"],
     "apps.syncthing": ["Syncthing", "The Syncthing Authors", "The Syncthing Foundation"],
+    "apps.tableplus": ["TablePlus, Inc"],
     "apps.tailscale": ["Tailscale Inc."],
     "apps.telegram": ["Telegram FZ-LLC"],
     "apps.temurin-8-jre": ["Eclipse Adoptium"],
@@ -1320,6 +1322,16 @@
       "sources": {"need": "https://flathub.org/api/v2/appstream/org.rncbc.qpwgraph"}
     },
     {"platform": "linux", "id": "handbrake", "what": "Video converter"},
-    {"platform": "linux", "id": "czkawka", "what": "Finds duplicate files"}
+    {"platform": "linux", "id": "czkawka", "what": "Finds duplicate files"},
+    {
+      "platform": "linux", "id": "lmms", "what": "Music studio",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/io.lmms.LMMS"}
+    },
+    {
+      "platform": "linux", "id": "wezterm", "what": "Terminal",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.wezfurlong.wezterm"}
+    }
   ]
 }

@@ -27,9 +27,9 @@
     },
     {
       "id": "blender", "name": "Blender", "platform": "linux",
-      "from": ["catalog:zbrush", "winget:Maxon.ZBrush.2024", "winget:Maxon.ZBrush.2025", "winget:Maxon.ZBrush.2026"],
+      "from": ["catalog:zbrush", "winget:Maxon.ZBrush.2024", "winget:Maxon.ZBrush.2025", "winget:Maxon.ZBrush.2026", "catalog:cinema-4d"],
       "moduleId": "apps.blender",
-      "note": "Make 3D models and render them. Your ZBrush settings stay behind."
+      "note": "Make 3D models and render them. Your settings stay behind."
     },
     {
       "id": "scarlett-controls", "name": "ALSA Scarlett GUI", "platform": "linux",
@@ -87,7 +87,7 @@
     },
     {
       "id": "heroic", "name": "Heroic Games Launcher", "platform": "linux",
-      "from": ["winget:EpicGames.EpicGamesLauncher", "winget:GOG.Galaxy", "catalog:gog-game"],
+      "from": ["winget:EpicGames.EpicGamesLauncher", "winget:GOG.Galaxy", "catalog:gog-game", "winget:Playnite.Playnite"],
       "install": {"driver": "flatpak", "ref": "com.heroicgameslauncher.hgl"},
       "note": "Sign in again. Game compatibility varies."
     },
@@ -106,14 +106,14 @@
     },
     {
       "id": "konsole", "name": "Konsole", "platform": "linux",
-      "from": ["winget:Microsoft.WindowsTerminal", "catalog:cmder"],
+      "from": ["winget:Microsoft.WindowsTerminal", "catalog:cmder", "winget:Maximus5.ConEmu"],
       "install": {"driver": "flatpak", "ref": "org.kde.konsole"},
       "equivalents": {"apt": ["konsole"], "dnf": ["konsole"], "pacman": ["konsole"], "zypper": ["konsole"]},
       "note": "Terminal profiles and key bindings need setup."
     },
     {
       "id": "flameshot", "name": "Flameshot", "platform": "linux",
-      "from": ["winget:ShareX.ShareX"],
+      "from": ["winget:ShareX.ShareX", "winget:Greenshot.Greenshot", "winget:NGWIN.PicPick", "winget:Learnpulse.Screenpresso"],
       "install": {"driver": "flatpak", "ref": "org.flameshot.Flameshot"},
       "note": "Captures screenshots. Upload workflows stay behind."
     },
@@ -132,14 +132,14 @@
     },
     {
       "id": "filelight", "name": "Filelight", "platform": "linux",
-      "from": ["winget:JAMSoftware.TreeSize.Free"],
+      "from": ["winget:JAMSoftware.TreeSize.Free", "winget:AntibodySoftware.WizTree"],
       "install": {"driver": "flatpak", "ref": "org.kde.filelight"},
       "equivalents": {"apt": ["filelight"], "dnf": ["filelight"], "pacman": ["filelight"], "zypper": ["filelight"]},
       "note": "As a Flatpak, it starts without access to your folders, so there you pick the folder to measure in the app."
     },
     {
       "id": "mission-center", "name": "Mission Center", "platform": "linux",
-      "from": ["winget:REALiX.HWiNFO", "winget:TechPowerUp.GPU-Z"],
+      "from": ["winget:REALiX.HWiNFO", "winget:TechPowerUp.GPU-Z", "winget:FinalWire.AIDA64.Extreme", "winget:ALCPU.CoreTemp", "winget:LibreHardwareMonitor.LibreHardwareMonitor"],
       "install": {"driver": "flatpak", "ref": "io.missioncenter.MissionCenter"},
       "note": "System monitoring covers a different set of sensors."
     },
@@ -157,13 +157,13 @@
     },
     {
       "id": "strawberry", "name": "Strawberry Music Player", "platform": "linux",
-      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz", "chocolatey:musicbee", "catalog:musicbee"],
+      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz", "chocolatey:musicbee", "catalog:musicbee", "winget:Apple.iTunes", "winget:VentisMedia.MediaMonkey.5"],
       "moduleId": "apps.strawberry",
       "note": "The library, plugins and playback settings stay behind. Streaming services require separate sign-in."
     },
     {
       "id": "thunderbird", "name": "Thunderbird", "platform": "linux",
-      "from": ["winget:Microsoft.Outlook"],
+      "from": ["winget:Microsoft.Outlook", "winget:eMClient.eMClient", "winget:Mailbird.Mailbird"],
       "moduleId": "apps.thunderbird",
       "note": "Add mail accounts separately."
     },
@@ -247,7 +247,7 @@
     },
     {
       "id": "hardinfo2", "name": "HardInfo2", "platform": "linux",
-      "from": ["winget:REALiX.HWiNFO"],
+      "from": ["winget:REALiX.HWiNFO", "winget:FinalWire.AIDA64.Extreme", "winget:ALCPU.CoreTemp", "winget:LibreHardwareMonitor.LibreHardwareMonitor"],
       "install": {"driver": "packagekit", "ref": "hardinfo2"},
       "note": "Lists hardware and sensors. It covers a different set of sensors than the Windows app."
     },
@@ -334,6 +334,212 @@
       "from": ["chocolatey:antidupl"],
       "install": {"driver": "flatpak", "ref": "com.github.qarmin.czkawka"},
       "note": "Finds pictures that are the same or similar. Your AntiDupl.NET settings stay behind."
+    },
+    {
+      "id": "okular", "name": "Okular", "platform": "linux",
+      "from": ["winget:Adobe.Acrobat.Reader.64-bit", "winget:TrackerSoftware.PDF-XChangeEditor", "winget:SumatraPDF.SumatraPDF"],
+      "moduleId": "apps.okular",
+      "note": "Read PDF files, mark text and add notes. Your settings stay behind."
+    },
+    {
+      "id": "vscode-mssql", "name": "Visual Studio Code", "platform": "linux",
+      "from": ["winget:Microsoft.Azure.DataStudio", "winget:Microsoft.SQLServerManagementStudio"],
+      "moduleId": "apps.vscode",
+      "note": "Works with SQL Server once you add the MSSQL extension of Microsoft in it. Your connections and settings stay behind."
+    },
+    {
+      "id": "ardour", "name": "Ardour", "platform": "linux",
+      "from": ["winget:BandLab.Cakewalk", "catalog:cubase"],
+      "moduleId": "apps.ardour",
+      "note": "Record, edit and mix sound. Your settings stay behind."
+    },
+    {
+      "id": "bleachbit", "name": "BleachBit", "platform": "linux",
+      "from": ["winget:Piriform.CCleaner"],
+      "install": {"driver": "flatpak", "ref": "org.bleachbit.BleachBit"},
+      "note": "Frees disk space by deleting caches, cookies, temporary files and logs."
+    },
+    {
+      "id": "doublecmd", "name": "Double Commander", "platform": "linux",
+      "from": ["winget:GPSoftware.DirectoryOpus", "winget:MarekJasinski.FreeCommanderXE", "winget:MilosParipovic.OneCommander", "winget:Ghisler.TotalCommander", "winget:CologneCodeCompany.XYplorer"],
+      "install": {"ref": "doublecmd"},
+      "note": "A file manager that shows two folders side by side. Your settings stay behind."
+    },
+    {
+      "id": "dolphin", "name": "Dolphin", "platform": "linux",
+      "from": ["winget:GPSoftware.DirectoryOpus", "winget:FilesCommunity.Files", "winget:MilosParipovic.OneCommander", "winget:CologneCodeCompany.XYplorer"],
+      "install": {"driver": "flatpak", "ref": "org.kde.dolphin"},
+      "equivalents": {"apt": ["dolphin"], "dnf": ["dolphin"], "pacman": ["dolphin"]},
+      "note": "The file manager of KDE. Its Split button shows two folders at once. Your settings stay behind."
+    },
+    {
+      "id": "copyq", "name": "CopyQ", "platform": "linux",
+      "from": ["winget:Ditto.Ditto"],
+      "install": {"driver": "flatpak", "ref": "com.github.hluk.copyq"},
+      "equivalents": {"apt": ["copyq"], "dnf": ["copyq"], "pacman": ["copyq"]},
+      "note": "Keeps a history of what you copy. On the Wayland desktops, some of its functions may not work. Your Ditto history stays behind."
+    },
+    {
+      "id": "fsearch", "name": "FSearch", "platform": "linux",
+      "from": ["winget:voidtools.Everything", "winget:Bopsoft.Listary"],
+      "install": {"driver": "flatpak", "ref": "io.github.cboxdoerfer.FSearch"},
+      "note": "Finds files and folders by name as you type. This Flatpak has fewer functions than the other packages of FSearch."
+    },
+    {
+      "id": "xnview-mp", "name": "XnView MP", "platform": "linux",
+      "from": ["winget:FastStone.Viewer", "winget:Bandisoft.Honeyview"],
+      "moduleId": "apps.xnviewmp",
+      "note": "View and sort pictures. Your settings stay behind."
+    },
+    {
+      "id": "nomacs", "name": "nomacs", "platform": "linux",
+      "from": ["winget:FastStone.Viewer", "winget:Bandisoft.Honeyview", "winget:DuongDieuPhap.ImageGlass", "winget:sylikc.JPEGView"],
+      "moduleId": "apps.nomacs",
+      "note": "View pictures. Your settings stay behind."
+    },
+    {
+      "id": "ksnip", "name": "ksnip", "platform": "linux",
+      "from": ["winget:Greenshot.Greenshot", "winget:NGWIN.PicPick", "winget:Learnpulse.Screenpresso"],
+      "moduleId": "apps.ksnip",
+      "note": "Takes screenshots and lets you draw on them. Your settings stay behind."
+    },
+    {
+      "id": "lmms", "name": "LMMS", "platform": "linux",
+      "from": ["winget:LMMS.LMMS"],
+      "install": {"driver": "flatpak", "ref": "io.lmms.LMMS"},
+      "note": "The Linux version. Your projects stay behind, so copy them yourself."
+    },
+    {
+      "id": "free-download-manager", "name": "Free Download Manager", "platform": "linux",
+      "from": ["winget:Tonec.InternetDownloadManager"],
+      "moduleId": "apps.free-download-manager",
+      "note": "Downloads files. Your list of downloads and your settings stay behind."
+    },
+    {
+      "id": "libreoffice", "name": "LibreOffice", "platform": "linux",
+      "from": ["winget:Microsoft.Office"],
+      "moduleId": "apps.libreoffice",
+      "note": "Text documents, spreadsheets and presentations. It opens files of Microsoft Office, but some need small corrections. Your Office settings stay behind."
+    },
+    {
+      "id": "onlyoffice", "name": "ONLYOFFICE Desktop Editors", "platform": "linux",
+      "from": ["winget:Microsoft.Office"],
+      "moduleId": "apps.onlyoffice-desktop",
+      "note": "Text documents, spreadsheets and presentations in the file formats of Microsoft Office. Your Office settings stay behind."
+    },
+    {
+      "id": "konversation", "name": "Konversation", "platform": "linux",
+      "from": ["winget:mIRC.mIRC"],
+      "install": {"driver": "flatpak", "ref": "org.kde.konversation"},
+      "note": "Chat on IRC. Add your servers again. Your mIRC scripts stay behind."
+    },
+    {
+      "id": "remmina", "name": "Remmina", "platform": "linux",
+      "from": ["winget:Mobatek.MobaXterm", "winget:mRemoteNG.mRemoteNG", "winget:RoyalApps.RoyalTS.7"],
+      "moduleId": "apps.remmina",
+      "note": "Connects to other computers over RDP, VNC and SSH. Add your connections again."
+    },
+    {
+      "id": "puddletag", "name": "puddletag", "platform": "linux",
+      "from": ["winget:FlorianHeidenreich.Mp3tag"],
+      "install": {"driver": "flatpak", "ref": "net.puddletag.puddletag"},
+      "note": "Edits the titles and other details in music files, in a table like that of Mp3tag. Your settings stay behind."
+    },
+    {
+      "id": "kid3", "name": "Kid3", "platform": "linux",
+      "from": ["winget:FlorianHeidenreich.Mp3tag"],
+      "install": {"driver": "flatpak", "ref": "org.kde.kid3"},
+      "note": "Edits the titles and other details in music files. Your settings stay behind."
+    },
+    {
+      "id": "mpc-qt", "name": "MPC-QT", "platform": "linux",
+      "from": ["winget:MPC-BE.MPC-BE", "winget:clsid2.mpc-hc"],
+      "install": {"driver": "flatpak", "ref": "io.github.mpc_qt.mpc-qt"},
+      "note": "A new player made after Media Player Classic. Your settings stay behind."
+    },
+    {
+      "id": "vlc", "name": "VLC", "platform": "linux",
+      "from": ["winget:Daum.PotPlayer"],
+      "moduleId": "apps.vlc",
+      "note": "Plays videos and music. Your PotPlayer settings stay behind."
+    },
+    {
+      "id": "pinta", "name": "Pinta", "platform": "linux",
+      "from": ["winget:dotPDN.PaintDotNet"],
+      "install": {"driver": "flatpak", "ref": "com.github.PintaProject.Pinta"},
+      "note": "Draw and edit pictures with layers and effects. Your Paint.NET plug-ins and settings stay behind."
+    },
+    {
+      "id": "lutris", "name": "Lutris", "platform": "linux",
+      "from": ["winget:Playnite.Playnite"],
+      "install": {"driver": "flatpak", "ref": "net.lutris.Lutris"},
+      "note": "Shows and starts your games from one place. Add your games again."
+    },
+    {
+      "id": "conky", "name": "Conky", "platform": "linux",
+      "from": ["winget:Rainmeter.Rainmeter"],
+      "install": {"ref": "conky"},
+      "note": "Shows details of the computer on the desktop. You set it up in a text file. On the Wayland desktops, it has limits. Your Rainmeter skins stay behind."
+    },
+    {
+      "id": "mixxx", "name": "Mixxx", "platform": "linux",
+      "from": ["winget:AlphaTheta.rekordbox", "catalog:serato-dj"],
+      "moduleId": "apps.mixxx",
+      "note": "Mix music as a DJ. Your music library and settings stay behind."
+    },
+    {
+      "id": "wezterm", "name": "WezTerm", "platform": "linux",
+      "from": ["winget:wez.wezterm"],
+      "install": {"driver": "flatpak", "ref": "org.wezfurlong.wezterm"},
+      "note": "The Linux version. This Flatpak runs apart from the rest of the system, so WezTerm cannot see in which folder a tab is."
+    },
+    {
+      "id": "impression", "name": "Impression", "platform": "linux",
+      "from": ["winget:Rufus.Rufus"],
+      "install": {"driver": "flatpak", "ref": "io.gitlab.adhami3310.Impression"},
+      "note": "Writes a disk image of Linux or Windows to a USB stick, to start a computer from it. Everything else on the stick is lost."
+    },
+    {
+      "id": "kooha", "name": "Kooha", "platform": "linux",
+      "from": ["winget:NickeManarin.ScreenToGif"],
+      "install": {"driver": "flatpak", "ref": "io.github.seadve.Kooha"},
+      "note": "Records the screen, also as a GIF picture. Your settings stay behind."
+    },
+    {
+      "id": "dbeaver", "name": "DBeaver Community", "platform": "linux",
+      "from": ["winget:Microsoft.SQLServerManagementStudio"],
+      "moduleId": "apps.dbeaver",
+      "note": "Works with many kinds of databases, also SQL Server. Your connections and settings stay behind."
+    },
+    {
+      "id": "streamcontroller", "name": "StreamController", "platform": "linux",
+      "from": ["winget:Elgato.StreamDeck"],
+      "install": {"driver": "flatpak", "ref": "com.core447.StreamController"},
+      "note": "Sets up the keys of a Stream Deck. Elgato does not make it. Set up your keys again."
+    },
+    {
+      "id": "freefilesync", "name": "FreeFileSync", "platform": "linux",
+      "from": ["winget:2BrightSparks.SyncBackFree"],
+      "moduleId": "apps.freefilesync",
+      "note": "Compares two folders and copies what changed. Set up your backups again."
+    },
+    {
+      "id": "audacious", "name": "Audacious", "platform": "linux",
+      "from": ["winget:Winamp.Winamp"],
+      "install": {"driver": "flatpak", "ref": "org.atheme.audacious"},
+      "note": "Plays music, and can use Winamp Classic skins. Your library and settings stay behind."
+    },
+    {
+      "id": "filezilla", "name": "FileZilla", "platform": "linux",
+      "from": ["winget:WinSCP.WinSCP"],
+      "moduleId": "apps.filezilla",
+      "note": "Copies files to and from a server over SFTP and FTP. Add your servers again."
+    },
+    {
+      "id": "yubico-authenticator", "name": "Yubico Authenticator", "platform": "linux",
+      "from": ["winget:Yubico.YubikeyManager"],
+      "install": {"driver": "flatpak", "ref": "com.yubico.yubioath"},
+      "note": "Shows the codes of a YubiKey and changes its settings. For some of that, the system needs the service pcscd."
     }
   ],
   "leftBehind": [
@@ -872,6 +1078,510 @@
       "from": ["chocolatey:staxrip"],
       "note": "Stays on Windows. StaxRip is a program for Windows only.",
       "source": "https://github.com/staxrip/staxrip"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Adobe.Acrobat.Reader.64-bit"],
+      "note": "Not installed. Adobe no longer looks after its Reader for Linux. The last version is from 2013 and can have security holes.",
+      "source": "https://flathub.org/en/apps/com.adobe.Reader"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:FinalWire.AIDA64.Extreme"],
+      "note": "Stays on Windows. Its maker publishes AIDA64 Extreme for Windows only.",
+      "source": "https://www.aida64.com/products/aida64-extreme"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AIMP.AIMP"],
+      "note": "Not installed. AIMP has a Linux version, as a download of its own that Endstate does not install from. Get it from the AIMP website.",
+      "source": "https://www.aimp.ru/?do=download"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AltSnap.AltSnap"],
+      "note": "Stays on Windows. It moves a window when you hold Alt and drag it. On the GNOME desktop, hold the Super key, which is the Windows key, and drag the window.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/shell-windows-states.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AutoHotkey.AutoHotkey"],
+      "note": "Stays on Windows. AutoHotkey is for Windows only.",
+      "source": "https://www.autohotkey.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.Azure.DataStudio"],
+      "note": "Not installed. Microsoft stopped Azure Data Studio in February 2026 and recommends Visual Studio Code instead.",
+      "source": "https://learn.microsoft.com/en-us/sql/tools/whats-happening-azure-data-studio"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:bash-profile"],
+      "note": "Not an app. These are settings files of Bash and Zsh, the programs that read what you type in a terminal. On Linux, Bash reads the file .bashrc in your home folder.",
+      "source": "https://man7.org/linux/man-pages/man1/bash.1.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:TASEmulators.BizHawk"],
+      "note": "Not installed. BizHawk has a Linux version, as a download of its own that Endstate does not install from. Get it from its page on GitHub. It also needs the program Mono.",
+      "source": "https://github.com/TASEmulators/BizHawk"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:BandLab.Cakewalk"],
+      "note": "Stays on Windows. Cakewalk makes this program for Windows only.",
+      "source": "https://www.cakewalk.com/sonar"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:chrisant996.Clink"],
+      "note": "Stays on Windows. It makes the Windows command prompt easier to type in, and Linux does not have that command prompt.",
+      "source": "https://github.com/chrisant996/clink"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Anaconda.Miniconda3"],
+      "note": "Not installed. Miniconda has a Linux version, as a download of its own that Endstate does not install from. Get it from the Anaconda website.",
+      "source": "https://www.anaconda.com/docs/getting-started/miniconda/install"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Maximus5.ConEmu"],
+      "note": "Stays on Windows. ConEmu is a terminal for Windows only.",
+      "source": "https://conemu.github.io/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:ALCPU.CoreTemp"],
+      "note": "Stays on Windows. Its maker publishes Core Temp for Windows only.",
+      "source": "https://www.alcpu.com/CoreTemp/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:GPSoftware.DirectoryOpus"],
+      "note": "Stays on Windows. Directory Opus is a file manager for Windows only.",
+      "source": "https://www.gpsoft.com.au/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:BinaryFortress.DisplayFusion"],
+      "note": "Stays on Windows. DisplayFusion is for Windows only. On the GNOME desktop, you arrange several screens in the settings, under Displays.",
+      "source": "https://www.displayfusion.com/Download/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Ditto.Ditto"],
+      "note": "Stays on Windows. Ditto adds a history to the clipboard of Windows.",
+      "source": "https://github.com/sabrogden/Ditto"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Docker.DockerDesktop"],
+      "note": "Not installed. Docker Desktop has a Linux version, as a download of its own that Endstate does not install from. Get it from the Docker website. It is made for Ubuntu, Debian, Fedora and Red Hat Enterprise Linux.",
+      "source": "https://docs.docker.com/desktop/setup/install/linux/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:eMClient.eMClient"],
+      "note": "Stays on Windows. On computers, eM Client is for Windows and macOS only.",
+      "source": "https://www.emclient.com/download"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:voidtools.Everything"],
+      "note": "Stays on Windows. Its maker publishes Everything for Windows only.",
+      "source": "https://www.voidtools.com/faq/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:FilesCommunity.Files"],
+      "note": "Stays on Windows. Files is a file manager for Windows only.",
+      "source": "https://github.com/files-community/Files"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Flow-Launcher.Flow-Launcher"],
+      "note": "Stays on Windows. Flow Launcher starts programs on Windows only. On the Linux desktops GNOME and KDE Plasma, you can type the name of an app to start it.",
+      "source": "https://github.com/Flow-Launcher/Flow.Launcher"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:flux.flux"],
+      "note": "Not installed. The Linux desktops GNOME and KDE Plasma can make the colours of the screen warmer by themselves. Look for Night Light or Night Color in the settings.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/display-night-light.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:MarekJasinski.FreeCommanderXE"],
+      "note": "Stays on Windows. FreeCommander is a file manager for Windows only.",
+      "source": "https://freecommander.com/en/summary/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:GlassWire.GlassWire"],
+      "note": "Stays on Windows. Its maker publishes GlassWire for Windows and Android only. On Linux, Portmaster shows and controls all network connections. Get it from safing.io.",
+      "source": "https://www.glasswire.com/download/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:glzr-io.glazewm"],
+      "note": "Stays on Windows. Its maker publishes GlazeWM for Windows and macOS only. On the GNOME desktop, drag a window to the left or right side of the screen to let it fill that half.",
+      "source": "https://github.com/glzr-io/glazewm"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:SiberSystems.GoodSync"],
+      "note": "Not installed. GoodSync has a Linux version, which you use in a browser. It is a download of its own that Endstate does not install from. Get it from the GoodSync website.",
+      "source": "https://www.goodsync.com/for-linux"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Greenshot.Greenshot"],
+      "note": "Stays on Windows. Its makers publish Greenshot for Windows and macOS only.",
+      "source": "https://getgreenshot.org/faq/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Bandisoft.Honeyview"],
+      "note": "Stays on Windows. Honeyview is for Windows only, and its maker no longer updates it.",
+      "source": "https://www.bandisoft.com/honeyview/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Vercel.Hyper"],
+      "note": "Not installed. Hyper has a Linux version, as a download of its own that Endstate does not install from. Get it from its website, hyper.is.",
+      "source": "https://hyper.is/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:DuongDieuPhap.ImageGlass"],
+      "note": "Not installed. ImageGlass has a Linux version, as a download of its own that Endstate does not install from. Get it from its website, imageglass.org.",
+      "source": "https://imageglass.org/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Tonec.InternetDownloadManager"],
+      "note": "Stays on Windows. Its maker publishes Internet Download Manager for Windows only.",
+      "source": "https://www.internetdownloadmanager.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Apple.iTunes"],
+      "note": "Not installed. Apple Music also works in a browser. Open music.apple.com there.",
+      "source": "https://support.apple.com/guide/music-web/welcome/web"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:sylikc.JPEGView"],
+      "note": "Stays on Windows. JPEGView is for Windows only.",
+      "source": "https://github.com/sylikc/jpegview"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:LGUG2Z.komorebi"],
+      "note": "Stays on Windows. Its maker publishes komorebi for Windows and macOS only. On the GNOME desktop, drag a window to the left or right side of the screen to let it fill that half.",
+      "source": "https://github.com/LGUG2Z/komorebi"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Bopsoft.Listary"],
+      "note": "Stays on Windows. Listary is a search tool for Windows only.",
+      "source": "https://www.listary.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["chocolatey:reflect-free", "catalog:macrium-reflect"],
+      "note": "Not installed. On Linux, the free program Rescuezilla can copy a whole drive into a backup. You start the computer with it from a USB stick. Get it from rescuezilla.com.",
+      "source": "https://rescuezilla.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Mailbird.Mailbird"],
+      "note": "Stays on Windows. Its maker publishes Mailbird for Windows and macOS only.",
+      "source": "https://www.getmailbird.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Malwarebytes.Malwarebytes"],
+      "note": "Stays on Windows. Malwarebytes publishes this app for Windows, macOS and phones only.",
+      "source": "https://www.malwarebytes.com/for-home"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:VentisMedia.MediaMonkey.5"],
+      "note": "Stays on Windows. Its maker publishes MediaMonkey for Windows and Android only.",
+      "source": "https://www.mediamonkey.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.Office"],
+      "note": "Not installed. Word, Excel and PowerPoint also work in a browser, free of charge. Microsoft calls that Microsoft 365 for the web.",
+      "source": "https://www.microsoft.com/en-us/microsoft-365/free-office-online-for-the-web"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:mIRC.mIRC"],
+      "note": "Stays on Windows. mIRC is for Windows only.",
+      "source": "https://www.mirc.com/get.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Mobatek.MobaXterm"],
+      "note": "Stays on Windows. MobaXterm is a terminal for Windows only.",
+      "source": "https://mobaxterm.mobatek.net/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:FlorianHeidenreich.Mp3tag"],
+      "note": "Stays on Windows. Its maker publishes Mp3tag for Windows and macOS only.",
+      "source": "https://www.mp3tag.de/en/download.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:MPC-BE.MPC-BE"],
+      "note": "Stays on Windows. MPC-BE is a player for Windows only.",
+      "source": "https://github.com/Aleksoid1978/MPC-BE"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:clsid2.mpc-hc"],
+      "note": "Stays on Windows. MPC-HC is a player for Windows only.",
+      "source": "https://github.com/clsid2/mpc-hc"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:mRemoteNG.mRemoteNG"],
+      "note": "Stays on Windows. mRemoteNG is for Windows only.",
+      "source": "https://mremoteng.org/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:MullvadVPN.MullvadVPN"],
+      "note": "Not installed. Mullvad VPN has a Linux version for Ubuntu, Debian and Fedora. It runs a service in the background, so Endstate leaves it to you. Get it from the Mullvad website.",
+      "source": "https://mullvad.net/en/help/install-mullvad-app-linux"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:MilosParipovic.OneCommander"],
+      "note": "Stays on Windows. OneCommander is a file manager for Windows only.",
+      "source": "https://www.onecommander.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:OpenVPNTechnologies.OpenVPNConnect"],
+      "note": "Not installed. OpenVPN has no app with a window for Linux. There, you type its commands in a terminal, and the OpenVPN website shows how.",
+      "source": "https://openvpn.net/community-docs/openvpn-client-for-linux.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:dotPDN.PaintDotNet"],
+      "note": "Stays on Windows. Paint.NET is for Windows only.",
+      "source": "https://paint.net/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:TrackerSoftware.PDF-XChangeEditor"],
+      "note": "Stays on Windows. Its maker publishes PDF-XChange Editor for Windows only.",
+      "source": "https://www.pdf-xchange.com/product/pdf-xchange-editor"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:NGWIN.PicPick"],
+      "note": "Stays on Windows. PicPick is for Windows only.",
+      "source": "https://picpick.app/en/"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:pip"],
+      "note": "Not an app of its own. It installs parts for Python. On Linux, get pip from the package manager of your distribution if Python does not bring it along.",
+      "source": "https://pip.pypa.io/en/stable/installation/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Playnite.Playnite"],
+      "note": "Stays on Windows. Playnite is for Windows only.",
+      "source": "https://github.com/JosefNemec/Playnite"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Safing.Portmaster"],
+      "note": "Not installed. Portmaster has a Linux version, as a download of its own that Endstate does not install from. Get it from the Safing website, safing.io.",
+      "source": "https://safing.io/download/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Daum.PotPlayer"],
+      "note": "Stays on Windows. PotPlayer is a player for Windows only.",
+      "source": "https://potplayer.tv/?lang=en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:BitSum.ProcessLasso"],
+      "note": "Stays on Windows. It decides which Windows programs get more of the processor, and it is for Windows only.",
+      "source": "https://bitsum.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:QL-Win.QuickLook"],
+      "note": "Stays on Windows. It shows a file when you press the space bar. On the GNOME desktop, the space bar does that without another program.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/files-preview.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Rainmeter.Rainmeter"],
+      "note": "Stays on Windows. Rainmeter is for Windows only.",
+      "source": "https://www.rainmeter.net/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:SUSE.RancherDesktop"],
+      "note": "Not installed. Rancher Desktop has a Linux version, as a download of its own that Endstate does not install from. Get it from its website, rancherdesktop.io.",
+      "source": "https://docs.rancherdesktop.io/getting-started/installation/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AlphaTheta.rekordbox"],
+      "note": "Stays on Windows. Its maker publishes rekordbox for Windows and macOS only.",
+      "source": "https://rekordbox.com/en/support/faq/v7/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Devolutions.RemoteDesktopManager"],
+      "note": "Not installed. Remote Desktop Manager has a Linux version, as a download of its own that Endstate does not install from. Get it from the Devolutions website.",
+      "source": "https://devolutions.net/remote-desktop-manager/home/download/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:RoyalApps.RoyalTS.7"],
+      "note": "Stays on Windows. Its maker publishes Royal TS for Windows and macOS only.",
+      "source": "https://www.royalapps.com/ts/win/download"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Rufus.Rufus"],
+      "note": "Stays on Windows. Rufus is for Windows only.",
+      "source": "https://rufus.ie/en/"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:scoop"],
+      "note": "Stays on Windows. It installs programs on Windows, and Linux uses its own package managers instead.",
+      "source": "https://github.com/ScoopInstaller/Scoop"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:serato-dj"],
+      "note": "Stays on Windows. Serato publishes Serato DJ for Windows and macOS only.",
+      "source": "https://serato.com/dj/pro/downloads"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Henry++.simplewall"],
+      "note": "Stays on Windows. It sets up a part of Windows that decides which programs may use the network. On Linux, Portmaster controls all network connections. Get it from safing.io.",
+      "source": "https://github.com/henrypp/simplewall"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:PawelSalawa.SQLiteStudio"],
+      "note": "Not installed. SQLiteStudio is now called Letos. Its Linux version is a download of its own that Endstate does not install from. Get it from letos.org.",
+      "source": "https://letos.org/"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:ssh-config"],
+      "note": "Not an app. It is the settings file for SSH, which connects you to other computers. On Linux, SSH reads it from the folder .ssh in your home folder.",
+      "source": "https://man.openbsd.org/ssh_config"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.SQLServerManagementStudio"],
+      "note": "Stays on Windows. Microsoft publishes SQL Server Management Studio for Windows only.",
+      "source": "https://learn.microsoft.com/en-us/ssms/system-requirements"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Elgato.StreamDeck"],
+      "note": "Stays on Windows. Elgato publishes the Stream Deck app for Windows and macOS only.",
+      "source": "https://www.elgato.com/us/en/s/downloads"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:SumatraPDF.SumatraPDF"],
+      "note": "Not installed. SumatraPDF has a Linux version, as a download of its own that Endstate does not install from. Get it from the SumatraPDF website.",
+      "source": "https://www.sumatrapdfreader.org/linux/download-free-pdf-viewer"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Eugeny.Tabby"],
+      "note": "Not installed. Tabby has a Linux version, as a download of its own that Endstate does not install from. Get it from its page on GitHub.",
+      "source": "https://github.com/Eugeny/tabby"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Ghisler.TotalCommander"],
+      "note": "Stays on Windows. On computers, Total Commander is for Windows only.",
+      "source": "https://www.ghisler.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:CharlesMilette.TranslucentTB"],
+      "note": "Stays on Windows. It makes the Windows taskbar see-through, and Linux does not have that taskbar.",
+      "source": "https://github.com/TranslucentTB/TranslucentTB"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Oracle.VirtualBox"],
+      "note": "Not installed. VirtualBox has a Linux version. It adds a part to the core of the system and needs administrator rights, so Endstate leaves it to you. Get it from virtualbox.org.",
+      "source": "https://www.virtualbox.org/manual/topics/installation.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Winamp.Winamp"],
+      "note": "Stays on Windows. Winamp publishes its player for Windows and phones only.",
+      "source": "https://winamp.com/player"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:WinSCP.WinSCP"],
+      "note": "Stays on Windows. WinSCP is for Windows only.",
+      "source": "https://winscp.net/eng/docs/faq"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AntibodySoftware.WizTree"],
+      "note": "Not installed. WizTree has a Linux version, as a download of its own that Endstate does not install from. Get it from the WizTree website. It is called WizTreeNix there.",
+      "source": "https://diskanalyzer.com/download"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:subhra74.XtremeDownloadManager"],
+      "note": "Not installed. Xtreme Download Manager has a Linux version, as a download of its own that Endstate does not install from. Get it from its website, xtremedownloadmanager.com.",
+      "source": "https://xtremedownloadmanager.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:CologneCodeCompany.XYplorer"],
+      "note": "Stays on Windows. XYplorer is a file manager for Windows only.",
+      "source": "https://www.xyplorer.com/faq.php"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:yarn"],
+      "note": "Not installed. Yarn has a Linux version, as a download of its own that Endstate does not install from. Get it from its website, yarnpkg.com.",
+      "source": "https://yarnpkg.com/getting-started/install"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AmN.yasb"],
+      "note": "Stays on Windows. It adds a status bar to the Windows desktop, and it is for Windows only.",
+      "source": "https://github.com/amnweb/yasb"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Yubico.YubikeyManager"],
+      "note": "Not installed. Yubico no longer supports YubiKey Manager and recommends its app Yubico Authenticator.",
+      "source": "https://www.yubico.com/support/download/yubikey-manager/"
     }
   ]
 }
