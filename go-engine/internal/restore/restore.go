@@ -53,8 +53,9 @@ type RestoreAction struct {
 	// LeaveOut are the keys that a registry-import does not write.
 	LeaveOut []manifest.RegistryKeyLeftOut `json:"-"`
 
-	// TargetExpanded is that of manifest.RestoreEntry.
-	TargetExpanded bool `json:"-"`
+	// TargetExpanded and AsSaved are those of manifest.RestoreEntry.
+	TargetExpanded bool                         `json:"-"`
+	AsSaved        func([]byte) ([]byte, error) `json:"-"`
 }
 
 // expandedTarget gives the target with its variables expanded.

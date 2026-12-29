@@ -97,7 +97,7 @@ func TestEveryLeftBehindNoteIsTheOneThePlanShows(t *testing.T) {
 			}
 			got = ResolveWithPreferences(catalog, []manifest.App{app}, nil, PlatformLinux, prefs)
 		}
-		if len(got.Skipped) != 1 || got.Skipped[0].Reason != UnsupportedOnReason(PlatformLinux) || got.Skipped[0].Note != note {
+		if len(got.Skipped) != 1 || got.Skipped[0].Reason != UnsupportedOnReason(PlatformLinux) || !strings.HasPrefix(got.Skipped[0].Note, note) { // a replacement of the system package manager adds a sentence
 			t.Errorf("%s: the plan shows %+v, not the catalogue note", identity, got.Skipped)
 		}
 	}

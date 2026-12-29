@@ -26,9 +26,33 @@ import (
 func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 	at := ""
 	bad := func(format string, args ...any) { problems = append(problems, at+": "+fmt.Sprintf(format, args...)) }
-	apps, suggestions, err := factsEntries(filepath.Join(root, "catalog", "app-facts.json"))
+	shipped, err := readFacts(filepath.Join(root, "catalog", "app-facts.json"))
 	if err != nil {
 		return []string{err.Error()}
+	}
+	named := slices.Collect(maps.Values(NamedPackages(root)))
+	program := func(id string) {
+		if catalog[id] == nil && !slices.Contains(named, id) {
+			bad("%s is no module, and not the package that names an app here", id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(shipped.NoPublisher)) {
+		at = "noPublisher[" + id + "]"
+		program(id)
+		if !strings.HasPrefix(shipped.NoPublisher[id], "https://") {
+			bad("no https page shows that the installer writes no publisher")
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(shipped.Publishers)) {
+		at = "publishers[" + id + "]"
+		keys, err := parsePublishers(shipped.Publishers[id])
+		if err != nil {
+			bad("%v", err)
+		}
+		program(id)
+		if slices.Sort(keys); len(slices.Compact(keys)) != len(keys) {
+			bad("a publisher is there twice")
+		}
 	}
 	prefs := map[string]Preferences{}
 	for _, goos := range PlatformOSes() {
@@ -71,7 +95,9 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 	}
 
 	owners := indexInstallClaims(catalog)
-	for i, raw := range apps {
+	explained := map[string]bool{} // the names of the catalogue that an entry of the facts or a module has
+	shown := map[string]bool{}     // a system and an identity for which a page shows the outcome
+	for i, raw := range shipped.Apps {
 		at = fmt.Sprintf("apps[%d]", i)
 		entry, err := parseAppFacts(raw)
 		if err != nil {
@@ -80,8 +106,11 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 		}
 		identities := entry.From
 		if entry.ModuleID != "" {
-			identities = catalog[entry.ModuleID].SourceIdentities()
+			identities = catalog[entry.ModuleID].KnownAs()
 			once(entry.ModuleID)
+		}
+		if entry.Listed != nil && len(entry.Listed.Names) > 0 && entry.Listed.Publisher == "" {
+			bad("a name in listed needs the publisher, because another program can have it")
 		}
 		switch {
 		case entry.ModuleID != "" && catalog[entry.ModuleID] == nil:
@@ -90,6 +119,7 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 			bad("an app has a name here, or a module that names it")
 		}
 		for _, identity := range entry.From {
+			explained[identity] = true
 			once(identity)
 			if mods := owners[identity]; len(mods) > 0 {
 				bad("%s belongs to %s: use moduleId", identity, mods[0].ID)
@@ -105,6 +135,7 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 			}
 			rows := 0
 			for _, identity := range identities {
+				shown[goos+" "+identity] = true
 				if row, here := probe(catalog, prefs[goos], goos, identity); row != nil {
 					rows++
 					if got := row.Mapping().Outcome; got != facts.Outcome {
@@ -120,7 +151,41 @@ func checkFacts(root string, catalog map[string]*Module) (problems []string) {
 		}
 	}
 
-	for i, raw := range suggestions {
+	for goos, p := range prefs {
+		at = "alternatives.json on " + goos
+		for _, identity := range slices.Sorted(maps.Keys(p.Alternatives)) {
+			if strings.HasPrefix(identity, CatalogPrefix) && !explained[identity] && owners[identity] == nil {
+				bad("nothing finds %s in a save", identity)
+			}
+		}
+		for _, identity := range slices.Sorted(maps.Keys(p.LeftBehind)) {
+			if strings.HasPrefix(identity, CatalogPrefix) && !explained[identity] && owners[identity] == nil {
+				bad("nothing finds %s in a save", identity)
+			}
+		}
+	}
+
+	var index struct {
+		Version      int
+		Alternatives []Alternative
+		LeftBehind   []LeftBehind
+	}
+	if err := readData(filepath.Join(root, "catalog", "alternatives.json"), &index); err != nil && !os.IsNotExist(err) {
+		return []string{err.Error()}
+	}
+	for _, l := range index.LeftBehind {
+		at = fmt.Sprintf("leftBehind %v", l.From)
+		if page, err := url.Parse(l.Source); l.Source != "" && (err != nil || page.Scheme != "https" || page.Host == "") {
+			bad("source names no https page")
+		}
+		for _, identity := range l.From {
+			if l.Source == "" && strings.HasPrefix(identity, CatalogPrefix) && !shown[l.Platform+" "+identity] {
+				bad("no page shows what the note says about %s", identity)
+			}
+		}
+	}
+
+	for i, raw := range shipped.Suggestions {
 		at = fmt.Sprintf("suggestions[%d]", i)
 		entry, err := parseSuggestionFacts(raw)
 		if err != nil {
@@ -162,6 +227,8 @@ func probe(catalog map[string]*Module, prefs Preferences, goos, identity string)
 		inventory = map[string][]string{manager: {name}}
 	case manager == "winget" || manager == "chocolatey":
 		apps, here = []manifest.App{{ID: "probe", Driver: manager, Refs: map[string]string{PlatformWindows: name}}}, goos == PlatformWindows
+	case identity == CatalogPrefix+name:
+		apps, here = []manifest.App{{ID: "probe", OwnPackage: identity}}, goos == PlatformWindows
 	default:
 		driver, ref, _ := strings.Cut(name, ":")
 		apps, here = []manifest.App{{ID: "probe", Driver: driver, Refs: map[string]string{manager: ref}}}, goos == manager
@@ -389,6 +456,7 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 	catalog := map[string]*Module{
 		"apps.editor": {ID: "apps.editor", DisplayName: "Editor", Matches: MatchCriteria{Winget: []string{"Example.Editor"}},
 			Platforms: map[string]PlatformVariant{PlatformLinux: {Class: ClassExact, Install: &PlatformInstall{Ref: "editor"}}}},
+		"apps.cutter": {ID: "apps.cutter", DisplayName: "Cutter", Matches: MatchCriteria{UninstallDisplayName: []string{"^Cutter"}}},
 		"apps.suite": {ID: "apps.suite", DisplayName: "Suite", Matches: MatchCriteria{Winget: []string{"Example.Suite"}},
 			Platforms: map[string]PlatformVariant{PlatformLinux: {Class: ClassUnsupported, Note: "No Linux version."}}},
 	}
@@ -418,6 +486,13 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 		"a statement for an app that installs": {`{"moduleId":"apps.editor",` + stated("elsewhere") + `}`, `the plan says "same_app"`},
 		"not needed beside a suggestion":       {`{"from":["winget:Example.Paint"],"name":"Example",` + stated("not_needed") + `}`, `the plan says "stand_in"`},
 		"no match beside a suggestion":         {`{"from":["winget:Example.Paint"],"name":"Example",` + stated("no_match") + `}`, `the plan says "stand_in"`},
+		"a program that nothing lists":         {`{"from":["catalog:tool"],"name":"Example"}`, "say in listed"},
+		"a list entry of a package":            {app(`"listed":{"names":["Example"],"publisher":"Example"}`), "listed is for one name of the catalogue"},
+		"a list entry without a name":          {`{"from":["catalog:tool"],"name":"Example","listed":{"publisher":"Example"}}`, "no name and no key"},
+		"a listed name without a publisher":    {`{"from":["catalog:tool"],"name":"Example","listed":{"names":["Example"]}}`, "needs the publisher"},
+		"a pattern that is none":               {`{"from":["catalog:tool"],"name":"Example","listed":{"key":"("}}`, "missing closing"},
+		"names beside a module":                {`{"moduleId":"apps.suite","listed":{"names":["Suite"],"publisher":"Example"}}`, "a module names its app itself"},
+		"the name of a module's app":           {`{"from":["catalog:cutter"],"name":"Example","listed":{"names":["Cutter"],"publisher":"Example"}}`, "use moduleId"},
 		"a distribution package without a row": {`{"from":["apt:unexplained"],"name":"Example",` + stated("not_needed") + `}`, "no row for apt:unexplained"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -435,7 +510,10 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
   {"from":["apt:explained"],"name":"Explained",`+stated("not_needed")+`},
   `+app(`"what":"`+long+`"`)+`,`+app(`"what":"Twice"`)+`,
   {"moduleId":"apps.suite","what":"Office program",`+stated("no_match")+`},
-  {"moduleId":"apps.suite","what":"Twice"}],
+  {"moduleId":"apps.suite","what":"Twice"},
+  {"from":["winget:Example.Named"],"name":"Example Named"}],
+ "publishers":{"apps.suite":["Example Inc."],"apps.editor":["Example Inc.","EXAMPLE, Ltd"],"apps.cutter":[],"apps.other":["Example"],"winget:Example.Named":["Example"],"winget:Example.Other":["Example"]},
+ "noPublisher":{"apps.suite":"https://suite.example/setup.nsi","apps.other":"https://other.example","apps.editor":"I looked"},
  "suggestions":[
   `+sketch(`"what":"Drawing program"`)+`,`+sketch(`"what":"Twice"`)+`,
   `+sketch(`"from":["winget:Example.Photo"],"sameApp":true,"sources":{"sameApp":"https://sketch.example"}`)+`,
@@ -448,7 +526,72 @@ func TestTheFactsCheckNamesEveryFaultyEntry(t *testing.T) {
 			named = append(named, entry)
 		}
 	}
-	if want := []string{"apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
+	if want := []string{"noPublisher[apps.editor]", "noPublisher[apps.other]", "publishers[apps.cutter]", "publishers[apps.editor]", "publishers[apps.other]", "publishers[winget", "apps[1]", "apps[2]", "apps[4]", "suggestions[1]", "suggestions[3]", "suggestions[4]", "suggestions[5]", "suggestions[6]"}; !slices.Equal(named, want) {
 		t.Errorf("the check names %v, want %v: %q", named, want, checkFacts(root, catalog))
+	}
+	// A sentence about a name of the catalogue needs a page, here or at the outcome.
+	write("app-facts.json", `{"version":1,"apps":[]}`)
+	write("alternatives.json", `{"version":1,"leftBehind":[
+  {"platform":"linux","from":["catalog:cutter"],"note":"Stays on Windows."},
+  {"platform":"windows","from":["catalog:cutter"],"note":"Not installed.","source":"http://maker.example"},
+  {"platform":"darwin","from":["catalog:cutter"],"note":"Not installed.","source":"https://maker.example"}]}`)
+	if got, want := checkFacts(root, catalog), []string{"leftBehind [catalog:cutter]: no page shows what the note says about catalog:cutter", "leftBehind [catalog:cutter]: source names no https page"}; !slices.Equal(got, want) {
+		t.Errorf("the check says %q, want %q", got, want)
+	}
+	write("app-facts.json", `{"version":1,"apps":[{"moduleId":"apps.cutter",`+stated("no_match")+`}]}`)
+	if got := checkFacts(root, catalog); len(got) != 1 {
+		t.Errorf("the page of the outcome is enough: %q", got)
+	}
+}
+
+// The catalogue knows a program that no package names by its uninstall entry. The whole name and the whole key
+// count, and an entry of another publisher is another program.
+func TestAProgramIsFoundByItsUninstallEntry(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "catalog"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "catalog", "app-facts.json"), []byte(`{"version":1,"apps":[
+  {"from":["winget:Example.Viewer"],"name":"Example Viewer"},
+  {"from":["catalog:disk-tool"],"name":"Disk Tool","listed":{"names":["Disk Tool","Disk Tool (Pro|Home)"],"publisher":"Example (Inc\\.|Ltd)"}},
+  {"from":["catalog:old-tool"],"name":"Old Tool","listed":{"names":["Old Tool"],"publisher":"(Example Inc\\.)?"}},
+  {"from":["catalog:damaged"],"name":"Damaged","listed":{"key":"("}},
+  {"from":["catalog:store-game"],"name":"Game","listed":{"key":"Store [0-9]+"}},
+  {"moduleId":"apps.cutter","listed":{"publisher":"Example.*"}}],
+ "publishers":{"apps.cutter":["Example Inc."],"apps.editor":"Example","apps.suite":[],"apps.viewer":["Inc."]},
+ "noPublisher":{"apps.cutter":"https://cutter.example","apps.plain":"https://plain.example"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	programs := ListedPrograms(root)
+	var ids []string
+	for _, program := range programs {
+		ids = append(ids, program.ID)
+	}
+	if want := []string{"catalog:disk-tool", "catalog:old-tool", "catalog:store-game"}; !slices.Equal(ids, want) {
+		t.Fatalf("%v, want %v", ids, want)
+	}
+	for _, c := range []struct {
+		key, publisher, name string
+		is                   string
+	}{
+		{"{A}", "Example Inc.", "disk tool", "catalog:disk-tool"},
+		{"{A}", " Example Ltd ", "Disk Tool Pro", "catalog:disk-tool"},
+		{"{A}", "", "Disk Tool", "catalog:disk-tool"},
+		{"Steam App 12", "Example Inc.", "Disk Tool", ""},
+		{"{A}", "Other Example Inc.", "Disk Tool", ""},
+		{"{A}", "Example Inc.", "Disk Tool Manual", ""},
+		{"{A}", "", "Old Tool", "catalog:old-tool"},
+		{"{A}", "Other", "Old Tool", ""},
+		{"Store 12", "Anybody", "Disk Tool", "catalog:store-game"},
+		{"Store 12 Helper", "Anybody", "Helper", ""},
+	} {
+		for _, program := range programs {
+			if got := program.Is(c.key, c.publisher, c.name); got != (program.ID == c.is) {
+				t.Errorf("%+v is %s: %v", c, program.ID, got)
+			}
+		}
+	}
+	if got := fmt.Sprint(Publishers(root)); got != "map[apps.cutter:[example ] apps.plain:[] apps.viewer:[inc]]" { // without what nobody can read
+		t.Errorf("the publishers are %s", got)
 	}
 }

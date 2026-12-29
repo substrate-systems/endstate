@@ -74,6 +74,8 @@ type LeftBehind struct {
 	Platform string   `json:"platform"`
 	From     []string `json:"from"`
 	Note     string   `json:"note"`
+	// Source is the page that shows it. A result never carries it, and only the test of the catalogue reads it.
+	Source string `json:"source,omitempty"`
 }
 
 func readData(file string, dest any) error {

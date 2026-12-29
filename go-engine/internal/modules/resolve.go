@@ -73,6 +73,8 @@ type AppResolution struct {
 	// CarriedBy is the ID of the app that installs the package of this one.
 	CarriedBy string
 	Held      bool // the choices hold this row, including a blocked replacement
+	// SettingsWait is that of the app while the person has not chosen it.
+	SettingsWait []string
 	// waitsFor is the package that r installs after consent.
 	waitsFor string
 	// about is what the catalogue says about the app itself, also after the
@@ -162,9 +164,11 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 	// another row installs it.
 	waiting := map[string]string{} // host package identity -> app ID
 	wait := func(row AppResolution, app manifest.App) {
-		row.waitsFor = packageOf(app)
-		if _, taken := waiting[row.waitsFor]; !taken {
-			waiting[row.waitsFor] = row.AppID
+		if !app.AnotherMaker { // its question stays also beside the app that it is not
+			row.waitsFor = packageOf(app)
+			if _, taken := waiting[row.waitsFor]; !taken {
+				waiting[row.waitsFor] = row.AppID
+			}
 		}
 		out.Skipped = append(out.Skipped, row)
 	}
@@ -182,7 +186,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		ids := AppIdentities(app)
 		choice, options := prefs.forApp(app)
 		resolution := AppResolution{AppID: app.ID, Name: app.DisplayName, Suggestions: prefs.suggest(options, ids, goos), about: prefs.factsOf(byIdentity, ids, goos)}
-		if len(ids) == 1 {
+		if len(ids) == 1 || app.OwnPackage != "" {
 			resolution.SourceID = ids[0]
 		}
 		switch {
@@ -195,6 +199,7 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 			mark(kept, ids)
 		}
 		if resolution.Reason != "" {
+			resolution.SettingsWait = app.SettingsWait // a no is no yes either
 			out.Skipped = append(out.Skipped, resolution)
 			continue
 		}
@@ -212,6 +217,9 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 
 		wanted := choice.Alternative
 		choice = dropPromotedAlternative(choice, options, byIdentity, ids, goos)
+		if app.AnotherMaker && wanted == InventoryAppID(app.NamedLike) {
+			choice.Alternative = ""
+		}
 		if choice.Alternative != "" {
 			selected := false
 			for _, option := range options {
@@ -224,12 +232,15 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 				break
 			}
 			if !selected {
-				resolution.Reason = ReasonUnknownChoice
+				resolution.Reason, resolution.SettingsWait = ReasonUnknownChoice, app.SettingsWait
 				out.Skipped = append(out.Skipped, resolution)
 			}
 			continue
 		}
 		mod, reason := pickInstaller(byIdentity, ids, goos)
+		if app.AnotherMaker {
+			mod = catalog[app.NamedLike]
+		}
 		if mod == nil {
 			resolution.Reason = reason
 			if reason == ReasonNoPackageIdentity {
@@ -246,15 +257,30 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		}
 		target := hostApp(app, mod, goos)
 		prefs.fillResolution(&resolution, mod, target, goos)
-		if app.StandsFor != "" && !app.Installed { // settings alone
-			offer := prefs.offer(mod, ids, goos)
-			resolution.Suggestions = append(resolution.Suggestions, offer)
-			if wanted != offer.ID {
-				resolution.Class, resolution.Reason, resolution.Note = "", ReasonNoPackageIdentity, offer.Note
+		if (app.StandsFor != "" || app.NamedLike != "") && !app.Installed {
+			offer := prefs.offer(mod, app, ids, goos)
+			ask := func() {
+				resolution.Note = offer.Note
+				if app.AnotherMaker { // until the person says that it is the app of the module
+					resolution.ModuleID = ""
+				}
+				resolution.SettingsWait = app.SettingsWait
+			}
+			chosen := resolution.chosenBy(choice, wanted, offer.ID)
+			switch {
+			case resolution.asksItself():
+				if !chosen {
+					ask()
+				}
+			case !chosen:
+				resolution.Suggestions = append(resolution.Suggestions, offer)
+				resolution.Class, resolution.Reason = "", ReasonNoPackageIdentity
+				ask()
 				wait(resolution, target)
 				continue
+			default:
+				resolution.Suggestions, resolution.Alternative = append(resolution.Suggestions, offer), offer.ID
 			}
-			resolution.Alternative = offer.ID
 		}
 		if resolution.Class == ClassLossy && !choice.AllowLossy {
 			resolution.Reason = ReasonNeedsConsent
@@ -698,7 +724,7 @@ func indexInstallClaims(catalog map[string]*Module) map[string][]*Module {
 	index := map[string][]*Module{}
 	for _, id := range ids {
 		mod := catalog[id]
-		for _, identity := range mod.SourceIdentities() {
+		for _, identity := range mod.KnownAs() {
 			index[identity] = append(index[identity], mod)
 		}
 	}
@@ -706,7 +732,9 @@ func indexInstallClaims(catalog map[string]*Module) map[string][]*Module {
 }
 
 // AppIdentities lists an app's package identities on every OS it names, or the
-// package of its module when it names none.
+// package of its module when it names none. An app that no package names has first
+// its entry in the uninstall list, because one name of the catalogue can cover several.
+// An app of another maker has only that entry.
 func AppIdentities(app manifest.App) []string {
 	var ids []string
 	for _, goos := range PlatformOSes() {
@@ -720,14 +748,29 @@ func AppIdentities(app manifest.App) []string {
 		}
 	}
 	if len(ids) == 0 && app.OwnPackage != "" {
-		ids = append(ids, app.OwnPackage)
+		if (app.AnotherMaker || strings.HasPrefix(app.OwnPackage, CatalogPrefix)) && app.Fingerprint != nil && app.Fingerprint.Key != "" {
+			ids = append(ids, "uninstall_list:"+app.Fingerprint.Key)
+		}
+		if !app.AnotherMaker || len(ids) == 0 {
+			ids = append(ids, app.OwnPackage)
+		}
 	}
 	return ids
 }
 
+// KnownAs lists the names that an app of m can have in a save: its packages, and the name of the
+// catalogue when no Windows package names it.
+func (m *Module) KnownAs() []string {
+	names := m.SourceIdentities()
+	if m != nil && strings.HasPrefix(m.WindowsPackage(), CatalogPrefix) {
+		names = append(names, m.WindowsPackage())
+	}
+	return names
+}
+
 // Owns reports whether m names a package of app on any system.
 func (m *Module) Owns(app manifest.App) bool {
-	names := m.SourceIdentities()
+	names := m.KnownAs()
 	return slices.ContainsFunc(AppIdentities(app), func(id string) bool { return slices.Contains(names, id) })
 }
 
@@ -756,6 +799,31 @@ func settleWaiting(skipped []AppResolution, installs, waiting map[string]string)
 		kept = append(kept, row)
 	}
 	return kept
+}
+
+// asksItself says that the package has a question of its own. The answer to it is also the choice of an offer.
+func (r AppResolution) asksItself() bool { return r.Class == ClassLossy || r.RequiresUnfree }
+
+// chosenBy says whether the person took the offer: by its name, or by the consent that its package needs.
+func (r AppResolution) chosenBy(choice Choice, wanted, offer string) bool {
+	if r.asksItself() {
+		return (r.Class != ClassLossy || choice.AllowLossy) && (!r.RequiresUnfree || choice.AllowUnfree)
+	}
+	return wanted == offer
+}
+
+// SaysYes says whether the choices take mod for app, which is only named like the app of mod.
+func (p Preferences) SaysYes(app manifest.App, mod *Module, goos string) bool {
+	if mod == nil {
+		return false
+	}
+	if platform := hostPlatform(mod, goos); platform == nil || platform.Install == nil {
+		return false
+	}
+	var r AppResolution
+	p.fillResolution(&r, mod, hostApp(app, mod, goos), goos)
+	choice, _ := p.forApp(app)
+	return !choice.conflicting && !choice.Skip && r.chosenBy(choice, choice.Alternative, InventoryAppID(mod.ID))
 }
 
 // share leaves the package of r to the row owner.

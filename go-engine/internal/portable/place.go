@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -130,8 +129,7 @@ func inFlatpak(target modules.SettingTarget) bool {
 	return strings.HasPrefix(target.File, ".var/app/")
 }
 
-// Packaged reports whether app is a package that the module names. Of such an app the
-// preferences can be read.
+// Packaged reports whether app is a package that the module names.
 func Packaged(m *modules.Module, app manifest.App, platform string) bool {
 	ref := modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
 	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
@@ -139,18 +137,20 @@ func Packaged(m *modules.Module, app manifest.App, platform string) bool {
 
 // ListedAs reports an app without a package whose name in the system's list of
 // installed software is one that the module expects. A name is no proof: another
-// program's can start with the same words.
+// program's can start with the same words. app.AnotherMaker says that it is one.
 func ListedAs(m *modules.Module, app manifest.App, platform string) bool {
-	return app.Refs[platform] == "" && slices.ContainsFunc(m.Matches.UninstallDisplayName, func(pattern string) bool {
-		found, err := regexp.MatchString(pattern, app.DisplayName)
-		return err == nil && found
-	})
+	return app.Refs[platform] == "" && !app.AnotherMaker && m.ListedAs(app.DisplayName)
 }
 
 // place is the one rule for which file a preference of app is read from and
 // written to. It has no answer for a copy of the app that the module does not
-// name, because that can be another program with other files.
+// name, because that can be another program with other files. On Windows an installed app
+// or another package also counts when it fits as an owner: it came from its maker's site, from
+// another source or as a channel, and it keeps its settings where the package does.
 func place(m *modules.Module, app manifest.App, platform string, target modules.SettingTarget) (placement, bool) {
+	if platform == modules.PlatformWindows && (app.Installed || app.Refs[platform] != "") && m.Fits(app) {
+		return placements(m, platform, target)[0], true
+	}
 	if !Packaged(m, app, platform) {
 		return placement{}, false
 	}

@@ -7,13 +7,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 )
 
 // RestoreMergeJson implements the merge-json restore strategy. It deep-merges
-// source JSON into target JSON, with sorted keys and 2-space indentation.
+// source JSON into target JSON, with sorted keys and 2-space indentation. A byte
+// order mark of the target stays.
 func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOptions) (*RestoreResult, error) {
 	result := &RestoreResult{
 		Source: source,
@@ -36,6 +38,7 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 		return result, nil
 	}
 
+	_, sourceData = configdoc.CutMark(sourceData)
 	var sourceObj interface{}
 	if err := json.Unmarshal(sourceData, &sourceObj); err != nil {
 		result.Status = "failed"
@@ -45,6 +48,7 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 
 	// Read target JSON (empty object if file doesn't exist).
 	var targetObj interface{} = map[string]interface{}{}
+	var mark []byte
 	if _, statErr := boundary.stat("target-snapshot-stat", target); statErr == nil {
 		targetData, readErr := boundary.readSettings("target-snapshot-read", target, configdoc.OwnJSON)
 		if readErr != nil {
@@ -52,6 +56,7 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 			result.Error = readFailure("cannot read target", readErr, target)
 			return result, nil
 		}
+		mark, targetData = configdoc.CutMark(targetData)
 		if len(targetData) > 0 {
 			if err := json.Unmarshal(targetData, &targetObj); err != nil {
 				// Target exists but isn't valid JSON — will be overwritten.
@@ -79,6 +84,7 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 	if _, statErr := boundary.stat("target-up-to-date-stat", target); statErr == nil {
 		existingData, readErr := boundary.readSettings("target-up-to-date-read", target, configdoc.OwnJSON)
 		if readErr == nil {
+			_, existingData = configdoc.CutMark(existingData)
 			var existingObj interface{}
 			if json.Unmarshal(existingData, &existingObj) == nil {
 				existingBytes, marshalErr := marshalSorted(existingObj)
@@ -104,7 +110,7 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 		return result, nil
 	}
 
-	if err := boundary.atomicWrite("target-atomic-write", target, append(mergedBytes, '\n'), boundary.mergeMode(target)); err != nil {
+	if err := boundary.atomicWrite("target-atomic-write", target, slices.Concat(mark, mergedBytes, []byte("\n")), boundary.mergeMode(target)); err != nil {
 		result.Status = "failed"
 		result.Error = writeFailure("write failed", err, target)
 		return result, nil

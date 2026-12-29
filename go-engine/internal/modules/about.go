@@ -35,8 +35,8 @@ type Descriptions struct {
 func LoadDescriptions(root string) Descriptions {
 	d := Descriptions{own: map[string]string{}, packages: map[string]string{}}
 	folder := filepath.Join(root, "catalog")
-	apps, _, _ := factsEntries(filepath.Join(folder, "app-facts.json"))
-	for _, raw := range apps {
+	facts, _ := readFacts(filepath.Join(folder, "app-facts.json"))
+	for _, raw := range facts.Apps {
 		if entry, err := parseAppFacts(raw); err == nil && entry.What != "" {
 			for _, key := range append(entry.From, entry.ModuleID) {
 				d.own[strings.ToLower(key)] = entry.What

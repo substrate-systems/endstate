@@ -5,14 +5,18 @@ package modules
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
@@ -70,10 +74,62 @@ type appFactsEntry struct {
 	ModuleID string   `json:"moduleId"`
 	Name     string   `json:"name"`
 	What     string   `json:"what"`
+	Listed   *listing `json:"listed"`
 	On       map[string]struct {
 		Outcome string `json:"outcome"`
 		factsClaims
 	} `json:"on"`
+}
+
+// listing is how the list of installed software of Windows shows a program that no package names. Each text is
+// a pattern for the whole name, key or publisher, and the letter case does not count.
+type listing struct {
+	Names     []string `json:"names"`
+	Key       string   `json:"key"`
+	Publisher string   `json:"publisher"`
+}
+
+// ListedProgram is a program without a module that the catalogue knows by its uninstall entry. ID is the
+// catalogue's own name for it.
+type ListedProgram struct {
+	ID             string
+	names          []*regexp.Regexp
+	key, publisher *regexp.Regexp
+}
+
+// Is says whether an uninstall entry is the program. names are the ways to write the name of the entry. A program with
+// a key is known by it, and by its publisher if it has one. For one with only a name, arp.Judge decides.
+func (p ListedProgram) Is(key, publisher string, names ...string) bool {
+	var madeBy func(string) bool
+	if p.publisher != nil {
+		madeBy = func(name string) bool { return p.publisher.MatchString(strings.TrimSpace(name)) }
+	}
+	switch {
+	case len(p.names) == 0 && p.key == nil,
+		p.key != nil && (!p.key.MatchString(key) || madeBy != nil && !madeBy(publisher)),
+		p.key == nil && arp.Judge(key, publisher, true, madeBy) < arp.Named:
+		return false
+	}
+	return len(p.names) == 0 || slices.ContainsFunc(names, func(name string) bool {
+		return slices.ContainsFunc(p.names, func(known *regexp.Regexp) bool { return known.MatchString(name) })
+	})
+}
+
+// program compiles the patterns of the entry.
+func (e appFactsEntry) program() (p ListedProgram, err error) {
+	whole := func(pattern string) *regexp.Regexp {
+		if pattern == "" {
+			return nil
+		}
+		compiled, failure := regexp.Compile(`^(?i:` + pattern + `)$`)
+		err = cmp.Or(err, failure)
+		return compiled
+	}
+	p = ListedProgram{ID: e.From[0], key: whole(e.Listed.Key), publisher: whole(e.Listed.Publisher)}
+	for _, name := range e.Listed.Names {
+		p.names = append(p.names, whole(name))
+	}
+	return p, err
 }
 
 // suggestionFactsEntry is one suggestion of catalog/app-facts.json. From limits
@@ -104,7 +160,7 @@ type factsIndex struct {
 // loadFacts reads the facts for goos. It leaves out an entry that it cannot
 // read and names it in problems, because a text must never stop a plan.
 func loadFacts(file, goos string) (index factsIndex, problems []string) {
-	apps, suggestions, err := factsEntries(file)
+	facts, err := readFacts(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return index, nil
 	}
@@ -112,7 +168,12 @@ func loadFacts(file, goos string) (index factsIndex, problems []string) {
 		return index, []string{err.Error()}
 	}
 	index = factsIndex{apps: map[string]appFacts{}, suggestions: map[[2]string]suggestionFactsEntry{}}
-	for i, raw := range apps {
+	for _, module := range slices.Sorted(maps.Keys(facts.Publishers)) {
+		if _, err := parsePublishers(facts.Publishers[module]); err != nil {
+			problems = append(problems, fmt.Sprintf("publishers[%s]: %v", module, err))
+		}
+	}
+	for i, raw := range facts.Apps {
 		entry, err := parseAppFacts(raw)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("apps[%d]: %v", i, err))
@@ -128,7 +189,7 @@ func loadFacts(file, goos string) (index factsIndex, problems []string) {
 			}
 		}
 	}
-	for i, raw := range suggestions {
+	for i, raw := range facts.Suggestions {
 		entry, err := parseSuggestionFacts(raw)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("suggestions[%d]: %v", i, err))
@@ -150,34 +211,87 @@ func loadFacts(file, goos string) (index factsIndex, problems []string) {
 	return index, problems
 }
 
-func factsEntries(file string) (apps, suggestions []json.RawMessage, err error) {
-	var index struct {
-		Version     int               `json:"version"`
-		Apps        []json.RawMessage `json:"apps"`
-		Suggestions []json.RawMessage `json:"suggestions"`
+// factsFile is catalog/app-facts.json before somebody reads its entries.
+type factsFile struct {
+	Version     int                        `json:"version"`
+	Publishers  map[string]json.RawMessage `json:"publishers"`  // by module ID, or by the package of an app without a module
+	NoPublisher map[string]string          `json:"noPublisher"` // the same IDs, with a page that shows that the installer writes none
+	Apps        []json.RawMessage          `json:"apps"`
+	Suggestions []json.RawMessage          `json:"suggestions"`
+}
+
+func readFacts(file string) (facts factsFile, err error) {
+	if err := readData(file, &facts); err != nil {
+		return factsFile{}, err
 	}
-	if err := readData(file, &index); err != nil {
-		return nil, nil, err
+	if facts.Version != 1 {
+		return factsFile{}, fmt.Errorf("unknown version %d", facts.Version)
 	}
-	if index.Version != 1 {
-		return nil, nil, fmt.Errorf("unknown version %d", index.Version)
+	return facts, nil
+}
+
+// Publishers gives the publishers that catalog/app-facts.json under root knows, as arp.AnyOf takes them, by the ID of a
+// module or by the package of an app that the file names without one. An app whose entry nobody can read has none, and
+// then waits for a choice instead of installing.
+func Publishers(root string) map[string][]string {
+	facts, err := readFacts(filepath.Join(root, "catalog", "app-facts.json"))
+	if err != nil {
+		return nil
 	}
-	return index.Apps, index.Suggestions, nil
+	known := map[string][]string{}
+	for module, raw := range facts.Publishers {
+		if keys, err := parsePublishers(raw); err == nil {
+			known[module] = keys
+		}
+	}
+	for id := range facts.NoPublisher {
+		known[id] = append(known[id], "")
+	}
+	return known
+}
+
+func parsePublishers(raw json.RawMessage) (keys []string, err error) {
+	var names []string
+	if err := json.Unmarshal(raw, &names); err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		keys = append(keys, arp.PublisherKey(name))
+	}
+	if len(keys) == 0 || slices.Contains(keys, "") {
+		return nil, errors.New("a publisher has a name")
+	}
+	return keys, nil
 }
 
 // NamedPackages gives the Windows package of each app that catalog/app-facts.json under root names, by that name.
 func NamedPackages(root string) map[string]string {
-	apps, _, err := factsEntries(filepath.Join(root, "catalog", "app-facts.json"))
+	facts, err := readFacts(filepath.Join(root, "catalog", "app-facts.json"))
 	if err != nil {
 		return nil
 	}
 	named := map[string]string{}
-	for _, raw := range apps {
+	for _, raw := range facts.Apps {
 		if entry, err := parseAppFacts(raw); err == nil && entry.Name != "" && len(entry.From) > 0 && strings.HasPrefix(entry.From[0], "winget:") {
 			named[entry.Name] = entry.From[0]
 		}
 	}
 	return named
+}
+
+// ListedPrograms gives the programs that catalog/app-facts.json under root describes by their uninstall entry.
+func ListedPrograms(root string) (programs []ListedProgram) {
+	facts, err := readFacts(filepath.Join(root, "catalog", "app-facts.json"))
+	if err != nil {
+		return nil
+	}
+	for _, raw := range facts.Apps {
+		if entry, err := parseAppFacts(raw); err == nil && entry.Listed != nil {
+			program, _ := entry.program()
+			programs = append(programs, program)
+		}
+	}
+	return programs
 }
 
 func parseAppFacts(raw json.RawMessage) (entry appFactsEntry, err error) {
@@ -186,6 +300,23 @@ func parseAppFacts(raw json.RawMessage) (entry appFactsEntry, err error) {
 	}
 	if (len(entry.From) == 0) == (entry.ModuleID == "") {
 		return entry, errors.New("name the packages in from, or a moduleId")
+	}
+	ofCatalog := func(source string) bool { return strings.HasPrefix(source, CatalogPrefix) }
+	switch listed := entry.Listed; {
+	case listed == nil:
+		if slices.ContainsFunc(entry.From, ofCatalog) {
+			return entry, errors.New("say in listed how Windows lists the program")
+		}
+	case entry.ModuleID != "":
+		return entry, errors.New("a module names its app itself, and publishers says who publishes it")
+	case len(entry.From) != 1 || !ofCatalog(entry.From[0]):
+		return entry, errors.New("listed is for one name of the catalogue")
+	case len(listed.Names) == 0 && listed.Key == "" || slices.Contains(listed.Names, ""):
+		return entry, errors.New("listed has no name and no key")
+	default:
+		if _, err := entry.program(); err != nil {
+			return entry, err
+		}
 	}
 	for goos, facts := range entry.On {
 		if !isPlatformOS(goos) {
@@ -256,10 +387,14 @@ func (p Preferences) suggest(options []Alternative, identities []string, goos st
 	return suggestions
 }
 
-// offer is the package of mod for the row of its settings. The person chooses it by the name of the module.
-func (p Preferences) offer(mod *Module, identities []string, goos string) Suggestion {
+// offer is the package of mod for the row of its settings, or of an uninstall entry that only has its name. The
+// person chooses it by the name of the module.
+func (p Preferences) offer(mod *Module, app manifest.App, identities []string, goos string) Suggestion {
 	platform := hostPlatform(mod, goos)
 	note := "The save does not show that this app was installed: settings stay when somebody removes an app. Endstate installs it only when you choose it. Do not choose it if you have the app here already, for example unpacked from a ZIP file."
+	if app.NamedLike != "" {
+		note = "Is this the app that you had? The save has an app with this name, but does not show that it is this one: another app can have the same name. Endstate installs it only when you choose it."
+	}
 	if platform.Note != "" {
 		note += " " + platform.Note
 	}

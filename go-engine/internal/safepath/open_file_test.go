@@ -6,7 +6,9 @@ package safepath
 import (
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // An open file keeps its identity, and says where it lies now.
@@ -77,4 +79,40 @@ func TestPlaceOfALink(t *testing.T) {
 	if _, err := PlaceOf(filepath.Join(link, "nothing")); err == nil {
 		t.Error("a name that leads to nothing has a place")
 	}
+}
+
+// However late a failure comes, all work before it in the order is done, so the first failure by index is
+// the one that a plain loop meets. After it the work ends soon, and never more than limit run at once.
+func TestSideBySideDoesAllBeforeTheFirstFailure(t *testing.T) {
+	for _, limit := range []int{0, 1, 3, 8, 500} {
+		const n, failing = 400, 20
+		var done [n]atomic.Bool
+		var running, most atomic.Int32
+		SideBySide(limit, n, func(i int) bool {
+			now := running.Add(1)
+			defer running.Add(-1)
+			for seen := most.Load(); now > seen && !most.CompareAndSwap(seen, now); seen = most.Load() {
+			}
+			if i < failing && i%7 == 0 {
+				time.Sleep(5 * time.Millisecond)
+			}
+			done[i].Store(true)
+			return i != failing && i != failing+1
+		})
+		if most.Load() > int32(max(limit, 1)) {
+			t.Errorf("limit %d: %d ran at once", limit, most.Load())
+		}
+		count := 0
+		for i := range done {
+			if done[i].Load() {
+				count++
+			} else if i <= failing {
+				t.Errorf("limit %d: %d was not done, and %d failed", limit, i, failing)
+			}
+		}
+		if limit <= 1 && count != failing+1 {
+			t.Errorf("limit %d: %d done, want %d", limit, count, failing+1)
+		}
+	}
+	SideBySide(8, 0, func(int) bool { t.Error("work without anything to do"); return true })
 }
