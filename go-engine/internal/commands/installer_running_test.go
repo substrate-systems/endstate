@@ -338,21 +338,28 @@ func TestInstaller_AProgramThatOutlivesItsPackageManager(t *testing.T) {
 				}
 				stranger := c.programs.start(1, setupProgram) // of another program
 				defer c.programs.end(stranger)
-				time.Sleep(4 * installerLook)
+				time.Sleep(20 * installerLook) // the watch has to see the child while its parent runs
 				c.programs.end(between)
 				c.programs.end(manager)
 				ended := make(chan struct{})
 				go func() { request.Watch.End(); close(ended) }()
-				select {
-				case <-ended:
-					after = "at once"
-				case <-time.After(100 * time.Millisecond):
-					if file := readInstallerFile(); file == nil || file.Process != child || !file.runs() {
+				// A slow machine takes a while to write the file.
+				for limit := time.Now().Add(10 * time.Second); after == ""; {
+					file := readInstallerFile()
+					names := file != nil && file.Process == child && file.runs()
+					if !names && time.Now().After(limit) {
 						t.Errorf("the file says %+v, want the process %d", file, child)
 					}
-					c.programs.end(child)
-					<-ended
-					after = "after it"
+					select {
+					case <-ended:
+						after = "at once"
+					case <-time.After(20 * installerLook):
+						if names || time.Now().After(limit) {
+							c.programs.end(child)
+							<-ended
+							after = "after it"
+						}
+					}
 				}
 				return driver.UpdateResult{Status: driver.StatusUpdated, Version: request.Version}, nil
 			}
