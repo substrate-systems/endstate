@@ -21,6 +21,10 @@
 - [x] 2.8 Offer the app of settings that no app of the save uses, on Linux
 - [x] 2.9 Count no trademark sign in the name of such a program, and explain more programs, parts and drivers, each with a source
 - [x] 2.10 Word an offer for settings alone as a choice, not as an app that nobody knows
+- [x] 2.11 Install an app by its uninstall entry only with a publisher that the catalogue knows for it, on Windows and on Linux, and offer it otherwise, with a table test over each module that installs something
+- [x] 2.12 Keep the publishers in the facts file, so that damage makes an offer of an install and never an install of an offer
+- [x] 2.13 Give the modules without an answer on Linux an install, a replacement or a sentence, each with a source, and name those that stay open
+- [x] 2.14 Keep a source for each sentence about a program that no package names, and say of a Windows driver package only what is sure
 
 ## 3. Real Windows
 
