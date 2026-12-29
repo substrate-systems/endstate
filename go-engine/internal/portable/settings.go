@@ -77,7 +77,8 @@ const (
 	ReasonNoCopy      = "copy_missing"
 	// The preference was read from the Flatpak, and another copy has its own file.
 	ReasonTwoCopies = "two_copies"
-	// The system lists an app under this one's name, but no package of it.
+	// The system lists an app under this one's name, but no package of it, and no app of
+	// the save stands for it.
 	ReasonNoIdentity = "app_identity_unavailable"
 	// The catalogue has no place on this system for an earlier value.
 	ReasonUnavailable = "setting_unavailable"

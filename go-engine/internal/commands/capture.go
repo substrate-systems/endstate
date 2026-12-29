@@ -437,7 +437,9 @@ var loadModuleCatalogFn = func(repoRoot string) (map[string]*modules.Module, err
 
 // matchModulesForAppsFn is the narrow matching boundary used after capture.
 // Tests replace it to inspect the runtime evidence supplied to module matching.
-var matchModulesForAppsFn = modules.MatchModulesForCapture
+var matchModulesForAppsFn = func(catalog map[string]*modules.Module, apps []manifest.App) []*modules.Module {
+	return modules.MatchModulesForCapture(catalog, apps, captureGOOSFn())
+}
 
 // capturedApp is an internal representation of a captured application entry
 // before it is written to the output manifest.

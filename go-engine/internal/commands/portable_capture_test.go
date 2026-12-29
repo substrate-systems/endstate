@@ -74,24 +74,25 @@ func captureWindows(t *testing.T, packages []driver.InstalledPackage, listed []s
 	return values, slices.DeleteFunc(slices.Clone(result.Warnings), func(w CommandWarning) bool { return w.ModuleID == "" })
 }
 
-// An app that was installed from its own download can be in Windows' list of
-// installed software without a package identity. Its preferences are not read,
-// and the capture says so once per app instead of leaving them out in silence.
-func TestWindowsCaptureNamesAnAppWithoutAPackage(t *testing.T) {
+// An app that was installed from its own download can be in Windows' list of installed software
+// without a package identity. Its preferences are read like those of a package. The rest of the list
+// says nothing.
+func TestWindowsCaptureReadsAnAppWithoutAPackage(t *testing.T) {
 	files := map[string]string{
 		"AppData/Roaming/Cursor/User/settings.json": `{"editor.tabSize": 3, "editor.wordWrap": "on"}`,
 		"AppData/Roaming/Code/User/settings.json":   `{"editor.tabSize": 3}`,
 	}
 	code := driver.InstalledPackage{Ref: "Microsoft.VisualStudioCode", DisplayName: "Microsoft Visual Studio Code (User)", Version: "1.99.0"}
 	listed := []string{"Cursor (User)", "Example Tool"}
+	of := []string{"apps.vscode/editor.tabSize=3", "apps.cursor/editor.tabSize=3", `apps.cursor/editor.wordWrap="on"`}
 	for label, state := range map[string]struct {
 		known bool
 		flags CaptureFlags
-		next  string
+		want  []string
 	}{
-		"winget says which entries are its packages": {known: true, next: "Install Cursor with winget, then capture again."},
-		"winget does not say it":                     {next: "Install Cursor with winget, then capture again."},
-		"chosen drivers":                             {known: true, flags: CaptureFlags{Drivers: []string{"winget"}}, next: "capture again without --drivers."},
+		"winget says which entries are its packages": {known: true, want: of},
+		"winget does not say it":                     {want: of},
+		"only another app":                           {flags: CaptureFlags{Only: "microsoft-visualstudiocode"}, want: of[:1]},
 	} {
 		t.Run(label, func(t *testing.T) {
 			names := listed
@@ -99,21 +100,15 @@ func TestWindowsCaptureNamesAnAppWithoutAPackage(t *testing.T) {
 				names = append(slices.Clone(listed), code.DisplayName) // the package's own entry
 			}
 			values, warnings := captureWindows(t, []driver.InstalledPackage{code}, names, state.known, files, state.flags)
-			if !slices.Equal(values, []string{"apps.vscode/editor.tabSize=3"}) {
-				t.Errorf("captured %v", values)
+			slices.Sort(values)
+			if want := slices.Sorted(slices.Values(state.want)); !slices.Equal(values, want) {
+				t.Errorf("captured %v, want %v", values, want)
 			}
-			if len(warnings) != 1 || warnings[0].ModuleID != "apps.cursor" || warnings[0].Code != "app_identity_unavailable" ||
-				!strings.Contains(warnings[0].Message, `Windows lists "Cursor (User)"`) || !strings.HasSuffix(warnings[0].Message, state.next) {
+			if len(warnings) != 0 {
 				t.Errorf("warnings %+v", warnings)
 			}
 		})
 	}
-	t.Run("only another app", func(t *testing.T) {
-		_, warnings := captureWindows(t, []driver.InstalledPackage{code}, listed, false, files, CaptureFlags{Only: "microsoft-visualstudiocode"})
-		if len(warnings) != 0 {
-			t.Errorf("warnings %+v", warnings)
-		}
-	})
 }
 
 // OBS reads its preferences from user.ini since version 31. An older one that a

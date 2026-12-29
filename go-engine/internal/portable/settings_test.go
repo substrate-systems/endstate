@@ -523,3 +523,41 @@ func TestSettingsWorkThroughLinkedHomeAncestryButNotLinksBelowIt(t *testing.T) {
 		t.Fatalf("a link below home was followed: %+v", result)
 	}
 }
+
+// An app from its maker's site keeps its settings where its package does. So an installed one owns
+// the preferences that a save has for it, and one that is not there owns none.
+func TestAnInstalledAppWithoutAPackageOwnsItsPreferences(t *testing.T) {
+	file := func(path string) modules.SettingTarget {
+		return modules.SettingTarget{Format: "jsonc", File: path, Key: "tabs"}
+	}
+	catalog := Catalog{"apps.tuner": {ID: "apps.tuner", Matches: modules.MatchCriteria{Winget: []string{"Vendor.Tuner"}, UninstallDisplayName: []string{"^Example Tuner"}},
+		PortableSettings: map[string]modules.PortableSettingDef{"tabs": {Type: "boolean", Targets: map[string]modules.SettingTarget{
+			"windows": file("AppData/Roaming/tuner/s.json"), "linux": file(".config/tuner/s.json"),
+		}}}}}
+	app := manifest.App{ID: "tuner", DisplayName: "Example Tuner 4.6", Installed: true}
+	saved := manifest.PortableSetting{AppID: "tuner", ModuleID: "apps.tuner", ID: "tabs", SourceOS: "windows", Value: []byte("true")}
+	for name, test := range map[string]struct {
+		platform string
+		change   func(*manifest.App)
+		owns     bool
+	}{
+		"installed":       {platform: "windows", owns: true},
+		"not installed":   {platform: "windows", change: func(app *manifest.App) { app.Installed = false }},
+		"another name":    {platform: "windows", change: func(app *manifest.App) { app.DisplayName = "My Example Tuner" }},
+		"another package": {platform: "windows", change: func(app *manifest.App) { app.Refs = map[string]string{"windows": "Other.Tuner"} }},
+		"on Linux":        {platform: "linux"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := app
+			if test.change != nil {
+				test.change(&app)
+			}
+			home := t.TempDir()
+			putSettings(t, home, catalog["apps.tuner"].PortableSettings["tabs"].Targets[test.platform].File, `{"tabs":false}`)
+			got, change := catalog.Inspect(home, test.platform, []manifest.App{app}, saved)
+			if (change != nil) != test.owns || !test.owns && got.Reason != "setting_owner_unavailable" {
+				t.Errorf("%+v, a change: %v", got, change != nil)
+			}
+		})
+	}
+}

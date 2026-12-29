@@ -23,7 +23,7 @@ import (
 //   - Whether an app's Windows ref matches the matcher for its selected driver
 //   - Whether any module's matches.pathExists paths exist on the filesystem
 //
-// MatchModulesForCapture also counts an app by its name in the list of installed software.
+// MatchModulesForCapture also counts an app without a package by its listed name.
 //
 // Only modules with capture sections are returned. Results are sorted by
 // module ID for deterministic output.
@@ -31,12 +31,12 @@ func MatchModulesForApps(catalog map[string]*Module, apps []manifest.App) []*Mod
 	return matchModulesForApps(catalog, apps, true, true, false)
 }
 
-// MatchModulesForCapture is MatchModulesForApps for the computer that a save is made of. There
-// an app without a package also counts by its name in the list of installed software: it came
-// from its maker's site, and its settings are the same. A name is no proof, but it only decides
-// whether a capture looks at the places that the module names.
-func MatchModulesForCapture(catalog map[string]*Module, apps []manifest.App) []*Module {
-	return matchModulesForApps(catalog, apps, true, true, true)
+// MatchModulesForCapture is MatchModulesForApps for the computer that a save is made of. On
+// Windows an installed app without a package also counts by its name in the list of installed
+// software: it came from its maker's site, and its settings are the same. A name is no proof,
+// but it only decides whether a capture looks at the places that the module names.
+func MatchModulesForCapture(catalog map[string]*Module, apps []manifest.App, platform string) []*Module {
+	return matchModulesForApps(catalog, apps, true, true, platform == PlatformWindows)
 }
 
 // MatchModulesForAppsIncludingInstall matches package-backed modules even when
@@ -72,7 +72,7 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 	chocolateyIDs := make(map[string]bool)
 	var listed []string // the names of the apps without any package
 	for _, app := range apps {
-		if includeListed && len(app.Refs) == 0 && app.DisplayName != "" {
+		if includeListed && app.Installed && len(app.Refs) == 0 && app.DisplayName != "" {
 			listed = append(listed, app.DisplayName)
 		}
 		ref := app.Refs["windows"]

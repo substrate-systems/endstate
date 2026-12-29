@@ -129,8 +129,7 @@ func inFlatpak(target modules.SettingTarget) bool {
 	return strings.HasPrefix(target.File, ".var/app/")
 }
 
-// Packaged reports whether app is a package that the module names. Of such an app the
-// preferences can be read.
+// Packaged reports whether app is a package that the module names.
 func Packaged(m *modules.Module, app manifest.App, platform string) bool {
 	ref := modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
 	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
@@ -145,11 +144,11 @@ func ListedAs(m *modules.Module, app manifest.App, platform string) bool {
 
 // place is the one rule for which file a preference of app is read from and
 // written to. It has no answer for a copy of the app that the module does not
-// name, because that can be another program with other files. The default app for a URL
-// is the exception on Windows: the system keeps that choice and names the program in it,
-// so it does not matter how the app was installed.
+// name, because that can be another program with other files. On Windows an installed app
+// without a package counts by its name in the list of installed software: it came from its
+// maker's site, and it keeps its settings where the package does.
 func place(m *modules.Module, app manifest.App, platform string, target modules.SettingTarget) (placement, bool) {
-	if target.Format == "url-choice" && ListedAs(m, app, platform) {
+	if platform == modules.PlatformWindows && app.Installed && ListedAs(m, app, platform) {
 		return placements(m, platform, target)[0], true
 	}
 	if !Packaged(m, app, platform) {

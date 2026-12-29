@@ -249,8 +249,10 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **AND** a dry run SHALL report the same
 
 #### Scenario: Windows lists an app without a package
-- **WHEN** a Windows capture finds an app's name in the list of installed software and no package identity that the module names
-- **THEN** capture SHALL read no preference of the app and SHALL warn `app_identity_unavailable` once for the app
+- **WHEN** a Windows capture finds an installed app's name in the list of installed software, the name fits a module, and no package manager knows the app
+- **THEN** capture SHALL read the preferences of the app like those of a package, and SHALL NOT warn
+- **AND** apply on Windows SHALL write the preferences to such an app when it is installed
+- **AND** when no app of the save stands for that entry, capture SHALL read nothing and SHALL warn `app_identity_unavailable` once for the module
 - **AND** a capture with `--only` SHALL NOT warn about apps that the person did not choose
 
 #### Scenario: Windows lists a browser without a package
