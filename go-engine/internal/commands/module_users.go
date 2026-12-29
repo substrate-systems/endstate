@@ -239,6 +239,18 @@ func (n moduleNames) isMajor(name, version string) bool {
 	return n.crossing && major != "" && major == n.major && slices.Contains(n.same, nameKey(arp.ProgramName(withoutInstallerWords(name))+major))
 }
 
+// expectsAllOf says whether name, from the list of installed software, is all of a name that m expects, and
+// not only its start. A version with a dot, an architecture and the words of an installer do not count.
+func expectsAllOf(m *modules.Module, name string) bool {
+	if !m.ListedAs(name) {
+		return false
+	}
+	n, program := newModuleUsers(map[string]*modules.Module{m.ID: m}, nil).names[m.ID], exactKey(name)
+	plain := strings.TrimSpace(arp.WithoutVersionNumber(arp.WithoutArchitecture(withoutInstallerWords(name))))
+	return slices.Contains(n.same, program) ||
+		slices.ContainsFunc(n.listed, func(own *regexp.Regexp) bool { return nameKey(own.FindString(plain)) == program })
+}
+
 // exactKey is nameKey without a version that has a dot. A whole number stays: "Example 2" can be another app.
 func exactKey(name string) string {
 	return nameKey(arp.WithoutVersionNumber(arp.WithoutArchitecture(withoutInstallerWords(name))))

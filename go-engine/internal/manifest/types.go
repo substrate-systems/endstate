@@ -52,7 +52,10 @@ type Manifest struct {
 	// ExcludedApps holds the root apps that Exclude removed from Apps. It is
 	// never serialized; profile inspection reads it so that a setting for an
 	// excluded app still names its package and reads as not in the profile.
-	ExcludedApps   []App           `json:"-"`
+	ExcludedApps []App `json:"-"`
+	// Here holds the apps that the save knows without a package and that this computer has.
+	// They install nothing, so a run takes them out of Apps, and they still own their preferences.
+	Here           []App           `json:"-"`
 	Includes       []string        `json:"includes,omitempty"`
 	Restore        []RestoreEntry  `json:"restore,omitempty"`
 	Verify         []VerifyEntry   `json:"verify,omitempty"`

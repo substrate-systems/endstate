@@ -4,11 +4,15 @@
 - [x] 1.2 Test the match, another package, another name, an app that is gone, a selection and a Linux capture
 - [x] 1.3 Read and write the preferences of such an app
 - [x] 1.4 Test a whole save: the files, the preferences, no warning, and an update after the app was removed
+- [x] 1.5 Give the preferences back on the same computer, and on a new one with the app by hand, as a package or on Linux; without the app each one says why it waits
+- [x] 1.6 Test the whole way for Cursor, OBS Studio and an invented app: save, plan, apply, verify and undo; and that another program with a similar name gets nothing
+- [x] 1.7 Warn about an entry without a maker, and keep the earlier values of an app that has no row in this capture
+- [x] 1.8 Take all settings of an app that `--only` names, or say that they are missing
 
 ## 2. Texts
 
-- [x] 2.1 Change the CLI contract and the cross-system spec, which said that such an app is not read
+- [x] 2.1 Change the CLI contract, the cross-system spec and the spec of a selection, which said that such an app is not read or owns no preference
 
 ## 3. Outcome
 
-- [ ] 3.1 See the settings of such an app in a save of a real Windows computer
+- [ ] 3.1 See the settings of such an app in a save of a real Windows computer, and see a restore of that save bring its files and its preferences back

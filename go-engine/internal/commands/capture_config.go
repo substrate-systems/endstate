@@ -25,6 +25,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -149,7 +150,8 @@ type captureConfigFinalizeRequest struct {
 }
 
 // scopeCatalogToSelection narrows a catalog to the modules an explicit --only
-// selection permits: matched BY PACKAGE REF to a selected app, or named outright.
+// selection permits: matched BY PACKAGE REF to a selected app, named outright, or
+// in byName, see chosenByName.
 //
 // Narrowing the catalog rather than filtering each tier is deliberate. Planning
 // has two tiers with different discovery rules — legacy modules match against
@@ -162,10 +164,16 @@ func scopeCatalogToSelection(
 	catalog map[string]*modules.Module,
 	apps []manifest.App,
 	selection captureSelection,
+	byName map[string]string,
 ) (map[string]*modules.Module, error) {
 	scoped := make(map[string]*modules.Module)
 	for _, mod := range modules.MatchModulesForAppsSelective(catalog, apps) {
 		scoped[mod.ID] = mod
+	}
+	for id := range byName {
+		if mod := catalog[id]; mod != nil {
+			scoped[id] = mod
+		}
 	}
 
 	var unknown []string
@@ -187,6 +195,68 @@ func scopeCatalogToSelection(
 			WithRemediation("Use the canonical module id, e.g. --only apps.vscode. Run capture without --only to see which modules attach.")}
 	}
 	return scoped, nil
+}
+
+// chosenByName sorts the modules that know one of apps, which only chose, by its name in the list of
+// installed software and by no package, and gives that name for each. Those in whole expect all of the
+// name, or only names them too. Those in start expect only its start, which can be the name of
+// another program that nobody chose. A save has the settings of whole alone.
+func chosenByName(catalog map[string]*modules.Module, apps []manifest.App, only string) (whole, start map[string]string) {
+	whole, start = map[string]string{}, map[string]string{}
+	if only == "" || captureGOOSFn() != modules.PlatformWindows {
+		return whole, start
+	}
+	named := map[string]bool{}
+	for _, token := range parseOnlyIDs(only) {
+		named[modules.CurrentID(token)] = true
+	}
+	for id, mod := range catalog {
+		if slices.ContainsFunc(apps, func(app manifest.App) bool { return portable.Packaged(mod, app, modules.PlatformWindows) }) {
+			continue
+		}
+		for _, app := range apps {
+			switch {
+			case !app.Installed || !portable.ListedAs(mod, app, modules.PlatformWindows):
+			case named[id] || expectsAllOf(mod, app.DisplayName):
+				whole[id] = app.DisplayName
+			default:
+				start[id] = app.DisplayName
+			}
+		}
+		if whole[id] != "" {
+			delete(start, id)
+		}
+	}
+	return whole, start
+}
+
+// warnChosenByName names the chosen apps whose settings this capture does not have, because only their
+// name in the list of installed software speaks for them. A file to share takes nothing by a name.
+func warnChosenByName(flags CaptureFlags, apps []capturedApp, selection captureSelection) (warnings []CommandWarning) {
+	if flags.Only == "" || flags.Sanitize || currentValidationMode != nil {
+		return nil
+	}
+	catalog := hostCatalog(nil, resolveRepoRootFn())
+	here := modules.FilterCatalogForPlatform(catalog, captureGOOSFn())
+	whole, start := chosenByName(catalog, buildModuleMatchApps(apps), flags.Only)
+	if flags.Share {
+		maps.Copy(start, whole)
+	}
+	for _, id := range slices.Sorted(maps.Keys(start)) {
+		mod, files := here[id], here[id].SavesSettings()
+		if slices.Contains(selection.moduleIDs, id) || flags.exclusion.modules[id] || mod.FoundByPackageOnly() ||
+			!files && (flags.Share || len(catalog[id].PortableSettings) == 0) {
+			continue
+		}
+		name := catalog[id].DisplayName
+		message := fmt.Sprintf("Windows lists %q, which can be another program than %s, so this capture of chosen apps has no settings of %[2]s.", start[id], name)
+		if whole[id] != "" {
+			message = fmt.Sprintf("Windows lists %q, but Endstate found no package of %s that it knows, so the file to share has no settings of %[2]s.", start[id], name)
+		}
+		warnings = append(warnings, CommandWarning{Code: portable.ReasonNoIdentity, ModuleID: id, Message: message,
+			TerminalHint: "To add them, add " + id + " to --only."})
+	}
+	return warnings
 }
 
 // captureSelectionError carries an envelope error through finalizeCaptureConfig's
@@ -330,7 +400,11 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 	catalog = modules.FilterCatalogForPlatform(catalog, platform)
 	// Selection names authored identities; ownership can withhold their execution.
 	if request.Selection.active() {
-		scoped, scopeErr := scopeCatalogToSelection(catalog, request.Apps, request.Selection)
+		byName, _ := chosenByName(everything, request.Apps, request.Flags.Only)
+		if request.Flags.Share {
+			byName = nil
+		}
+		scoped, scopeErr := scopeCatalogToSelection(catalog, request.Apps, request.Selection, byName)
 		if scopeErr != nil {
 			return nil, scopeErr
 		}

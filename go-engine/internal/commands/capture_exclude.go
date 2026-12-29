@@ -121,7 +121,8 @@ func (e captureExclusion) settle(out *captureManifestOutput) {
 // keepsPreferences says that a preference of m stays in the save with a when the app that
 // it was read from leaves: a restore can bring it back for a.
 func (a placedApp) keepsPreferences(m *modules.Module) bool {
-	return m != nil && (portable.Packaged(m, a.app, captureGOOSFn()) || slices.ContainsFunc(a.packages, func(id string) bool { return slices.Contains(m.SourceIdentities(), id) }))
+	return m != nil && (portable.Packaged(m, a.app, captureGOOSFn()) ||
+		captureGOOSFn() == modules.PlatformWindows && portable.ListedAs(m, a.app, modules.PlatformWindows) && expectsAllOf(m, a.app.DisplayName) || slices.ContainsFunc(a.packages, func(id string) bool { return slices.Contains(m.SourceIdentities(), id) }))
 }
 
 // asDetected notes the ID that this computer gives each app, which the merge of

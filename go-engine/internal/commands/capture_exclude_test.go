@@ -548,7 +548,7 @@ func TestCaptureExcludesFromASelection(t *testing.T) {
 }
 
 // An earlier value that this computer cannot read again goes to an app that stays and
-// has a package of the module. A restore gives it to no other app, so else it leaves.
+// has a package of the module. An app with another package gets it by no name, so else it leaves.
 func TestCaptureHandsAnEarlierValueToTheAppThatStays(t *testing.T) {
 	capture := exampleComputer(t, "windows")
 	const byName = `{"id":"a-copy","displayName":"Example Gone","refs":{"windows":"Other.Copy"}}`

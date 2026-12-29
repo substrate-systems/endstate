@@ -46,7 +46,7 @@ An app SHALL own the settings of each module that names its package. A package t
 
 ### Requirement: The result says when settings do not follow the left-out app
 
-When a module of a left-out app stays because another app owns it too, the result SHALL have a warning that names the module and that app. A preference of a left-out app SHALL go to an owner that stays and whose package the module names. Without one it SHALL leave the save, and a warning SHALL name the module. Other exclusions SHALL have no warning.
+When a module of a left-out app stays because another app owns it too, the result SHALL have a warning that names the module and that app. A preference of a left-out app SHALL go to an owner that stays and whose package the module names. On Windows it SHALL also go to an app without a package that has all of a name that the module expects. Without such an owner it SHALL leave the save, and a warning SHALL name the module. Other exclusions SHALL have no warning.
 
 #### Scenario: Another app uses the settings too
 
@@ -55,8 +55,13 @@ When a module of a left-out app stays because another app owns it too, the resul
 
 #### Scenario: A preference that a restore cannot give back
 
-- **WHEN** `capture --exclude` names the copy whose package the module names, and the copy that stays has only the name of the module
+- **WHEN** `capture --exclude` names the copy whose package the module names, and the copy that stays has another package and only the name of the module
 - **THEN** the files of the module stay, its preferences leave the save, and a warning names the module
+
+#### Scenario: The app that stays came from its maker's site
+
+- **WHEN** `capture --exclude` on Windows names the copy whose package the module names, and the copy that stays has no package and all of the name of the module
+- **THEN** the files and the preferences of the module stay, and the preferences belong to that copy
 
 ### Requirement: An exclusion is checked and combines with the other options
 

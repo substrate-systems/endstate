@@ -1137,6 +1137,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	warnings = append(warnings, update.joined(captured, outManifest.LeftOut)...)
 
 	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
+	warnings = append(warnings, warnChosenByName(flags, everything, selection)...)
 	homeFiles, logins := homeWithoutLogins(onlyHomeFiles(earlier.HomeManager)) // a save of Windows has no Home Manager
 	warnings = slices.Concat(warnings, logins, droppedHomeFiles(homeFiles, nil, nil))
 	flags.exclusion.settle(&outManifest)

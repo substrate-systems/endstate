@@ -326,7 +326,8 @@ func (c aCopy) idIn(all savedSetup, named []string) string {
 // A save without some apps is the save of the whole computer without these apps, and
 // without the settings of which they were the only owners. Nothing else differs, and a
 // restore on any system brings the same as before for the rest. A preference goes with
-// its app to the next owner that can get it back. Everything that is different from this
+// its app to the next owner that can get it back: one with a package that the module names
+// or, on Windows, one that is only in the uninstall list and has all of a name of the app. Everything that is different from this
 // is in a warning, and nothing else is.
 func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 	programs := shippedPrograms(t)
@@ -369,6 +370,14 @@ func TestAnExclusionTakesTheAppsAndWhatOnlyTheyOwn(t *testing.T) {
 				}
 				for _, id := range exact {
 					named[id] = append(named[id], c)
+				}
+				for _, p := range programs {
+					if c.from == "listed" && slices.ContainsFunc(p.listed, func(pattern string) bool {
+						found := regexp.MustCompile(pattern).FindString(c.name)
+						return found == c.name || found != "" && c.name == p.name
+					}) {
+						named[p.id] = append(named[p.id], c)
+					}
 				}
 				if ids[c] = c.idIn(all, exact); ids[c] == "" {
 					t.Fatalf("the save has no %+v", c)
@@ -539,6 +548,7 @@ func sameElsewhere(t *testing.T, all, got savedSetup, gone, out, held map[string
 	t.Helper()
 	noQueries(t)
 	for _, target := range []string{"windows", "linux", "darwin"} {
+		owner := map[string]string{} // of the preference of each module, in the setup that was read last
 		rows := func(s savedSetup) (apps, preferences map[string]string) {
 			apps, preferences = map[string]string{}, map[string]string{}
 			plan := runTargetPlan(t, PlanFlags{Manifest: s.Path, Target: target})
@@ -546,13 +556,16 @@ func sameElsewhere(t *testing.T, all, got savedSetup, gone, out, held map[string
 				apps[a.ID] = strings.Join([]string{a.Driver, a.Ref, a.PlannedAction}, " ")
 			}
 			for _, r := range plan.Settings {
-				preferences[r.ModuleID] = r.Status + " " + r.Reason
+				preferences[r.ModuleID], owner[r.ModuleID] = r.Status+" "+r.Reason, r.AppID
 			}
 			return apps, preferences
 		}
 		allApps, allPreferences := rows(all)
 		apps, preferences := rows(got)
 		for module, want := range allPreferences {
+			if held[owner[module]] {
+				want = "skipped setting_owner_unavailable" // its app has no package, so the setup brings it to no new computer
+			}
 			if now, there := preferences[module]; there && now != want {
 				t.Errorf("on %s, the preference of %s is %q, want %q", target, module, now, want)
 			} else if gone[strings.TrimPrefix(module, "apps.")] && there {

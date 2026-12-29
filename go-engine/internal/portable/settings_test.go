@@ -199,6 +199,7 @@ func TestADefaultBrowserNeedsNoPackage(t *testing.T) {
 		app    manifest.App
 		choice string
 		err    error
+		prior  bool // an earlier save has both preferences
 		want   string
 		unread string
 	}{
@@ -207,13 +208,21 @@ func TestADefaultBrowserNeedsNoPackage(t *testing.T) {
 		"the choice cannot be read":            {app: listed, err: errors.New("access is denied"), want: "null", unread: ReasonUnreadable},
 		"the default, and no row for the app":  {app: unnamed, choice: "ExampleHTML", want: "null", unread: ReasonNoIdentity},
 		"not the default, no row for the app":  {app: unnamed, choice: "OtherHTML", want: "null"},
+		"an update that has no row for it":     {app: unnamed, choice: "OtherHTML", prior: true, want: both, unread: ReasonNoCopy},
+		"an update with another default":       {app: listed, choice: "OtherHTML", prior: true, want: "null"},
 		"another program with a similar title": {app: manifest.App{ID: "other", DisplayName: "An Example Browser", Installed: true}, choice: "ExampleHTML", want: "null"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			readRegistry = func(string, string) (registryvalue.Value, bool, bool, error) {
 				return registryvalue.Value{Type: "REG_SZ", Data: test.choice}, true, true, test.err
 			}
-			values, unread := catalog.Capture(t.TempDir(), "windows", []manifest.App{test.app}, nil)
+			var prior []manifest.PortableSetting
+			if test.prior {
+				if err := json.Unmarshal([]byte(both), &prior); err != nil {
+					t.Fatal(err)
+				}
+			}
+			values, unread := catalog.Capture(t.TempDir(), "windows", []manifest.App{test.app}, prior)
 			if got, err := json.Marshal(values); err != nil || string(got) != test.want {
 				t.Errorf("captured %s (%v), want %s", got, err, test.want)
 			}
@@ -221,7 +230,7 @@ func TestADefaultBrowserNeedsNoPackage(t *testing.T) {
 				t.Errorf("not read: %+v, want %q", unread, test.unread)
 			}
 			// The same app on this computer still owns the choice when the save comes back.
-			if len(values) > 0 {
+			if len(values) > 0 && !test.prior {
 				value := values[0]
 				if got, change := catalog.Inspect(t.TempDir(), "windows", []manifest.App{test.app}, value); got.Status != "present" || change != nil {
 					t.Errorf("a run says %+v", got)

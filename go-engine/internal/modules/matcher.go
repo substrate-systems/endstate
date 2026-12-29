@@ -5,6 +5,7 @@ package modules
 
 import (
 	"cmp"
+	"maps"
 	"os"
 	slashpath "path"
 	"path/filepath"
@@ -34,7 +35,7 @@ func MatchModulesForApps(catalog map[string]*Module, apps []manifest.App) []*Mod
 // MatchModulesForCapture is MatchModulesForApps for the computer that a save is made of. On
 // Windows an installed app without a package also counts by its name in the list of installed
 // software: it came from its maker's site, and its settings are the same. A name is no proof,
-// but it only decides whether a capture looks at the places that the module names.
+// so a capture reads and a restore writes only the places that the module names.
 func MatchModulesForCapture(catalog map[string]*Module, apps []manifest.App, platform string) []*Module {
 	return matchModulesForApps(catalog, apps, true, true, platform == PlatformWindows)
 }
@@ -149,10 +150,22 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 func (m *Module) ListedAs(name string) bool { return m.listedAsAny([]string{name}) }
 
 func (m *Module) listedAsAny(names []string) bool {
-	return len(names) > 0 && slices.ContainsFunc(m.Matches.UninstallDisplayName, func(pattern string) bool {
+	return len(names) > 0 && slices.ContainsFunc(m.windowsMatches().UninstallDisplayName, func(pattern string) bool {
 		expected, err := regexp.Compile(pattern)
 		return err == nil && slices.ContainsFunc(names, expected.MatchString)
 	})
+}
+
+// WithoutListedNames is m as a module that knows its app only by a package.
+func (m *Module) WithoutListedNames() *Module {
+	without := *m
+	without.Matches.UninstallDisplayName = nil
+	if windows, ok := m.Platforms[PlatformWindows]; ok {
+		windows.Matches.UninstallDisplayName = nil
+		without.Platforms = maps.Clone(m.Platforms)
+		without.Platforms[PlatformWindows] = windows
+	}
+	return &without
 }
 
 func moduleHasCaptureDeclarations(mod *Module) bool {

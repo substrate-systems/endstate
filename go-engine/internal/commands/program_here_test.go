@@ -265,7 +265,7 @@ func TestTwoAppsWithOneIDDoNotSpeakForEachOther(t *testing.T) {
 		return modules.AppResolution{AppID: id, Reason: modules.ReasonNoPackageIdentity}
 	}
 	p := &hostPlacement{skipped: []modules.AppResolution{row("same"), row("same"), row("alone")}}
-	p.takeHere([]manifest.App{app("same", "gone"), app("same", entry.Key), app("alone", entry.Key)})
+	p.takeHere(&manifest.Manifest{Apps: []manifest.App{app("same", "gone"), app("same", entry.Key), app("alone", entry.Key)}}, nil)
 	if len(p.here) != 1 || p.here[0].id != "alone" || len(p.skipped) != 2 {
 		t.Errorf("here %+v, skipped %+v", p.here, p.skipped)
 	}

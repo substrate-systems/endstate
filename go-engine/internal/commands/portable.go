@@ -79,8 +79,9 @@ func withSettingIDs(apps []CaptureApp, settings []manifest.PortableSetting) []Ca
 // the packages that it captured. A preference is captured only from the copy of
 // its app that is installed.
 type installedCopies struct {
-	// listed are the names in the installed-software list of Windows, when that
-	// capture could not tell which of them belong to a package.
+	// listed are the names in the installed-software list of Windows that this capture
+	// has no row for: those without a maker, or all of them when it could not tell which
+	// belong to a package.
 	listed   []string
 	flatpaks map[string]string // versions of the installed Flatpak apps, by ref
 	// listing is SourceSucceeded when the Flatpak apps are known, SourceFailed
@@ -187,6 +188,11 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 	for _, name := range copies.listed {
 		rows = append(rows, manifest.App{DisplayName: name, Installed: true})
 	}
+	_, start := chosenByName(catalog, rows, flags.Only)
+	for id := range start {
+		catalog = maps.Clone(catalog)
+		catalog[id] = catalog[id].WithoutListedNames()
+	}
 	values, unread := catalog.Capture(home, platform, rows, prior)
 	out.Settings = values
 	for _, note := range unread {
@@ -277,7 +283,7 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 	case note.Reason == portable.ReasonNoIdentity:
 		warning.Code = note.Reason
 		next := "Install " + name + " with winget, then capture again."
-		if len(flags.Drivers) > 0 {
+		if !includesCaptureDriver(flags, "winget") {
 			next = "To look for every package, capture again without --drivers."
 		}
 		warning.Message = fmt.Sprintf("Windows lists %q, but Endstate found no package of %s that it knows, so the preferences of %[2]s were not read.%s %s", note.Listed, name, kept, next)
@@ -394,7 +400,7 @@ func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.
 	}
 	platform := hostOSFn()
 	var owners []manifest.App
-	for _, app := range mf.Apps {
+	for _, app := range slices.Concat(mf.Apps, mf.Here) {
 		by, present := packages[app.ID]
 		if !present {
 			continue

@@ -4,33 +4,36 @@
 
 On Windows, an app that a person installed from its maker's site can be in the list of installed software and in no package manager. A save lists such an app, but it does not have all of its settings:
 
-- The files of its module come only when the module also names a path of the program. Most modules do not, and then the save lacks the files and says nothing about it.
+- The files of its module come only when the module also names a path of the program. About half of the modules do not, and then the save lacks the files and says nothing about it.
 - Its preferences (`portableSettings`) are never read. For these the save gives the warning `app_identity_unavailable`, because a name is no proof of the app.
 
 The people who need Endstate most install apps this way, and they do not know which package an app has.
 
 ## What Changes
 
-An installed app without a package counts by its name in the list of installed software (`matches.uninstallDisplayName`). A capture on Windows then takes the files and the preferences of its module as for a package. Apply writes the preferences back when such an app is installed.
+An installed app without a package counts by its name in the list of installed software (`matches.uninstallDisplayName`). A capture on Windows then takes the files and the preferences of its module as for a package. Plan, apply and verify treat the preferences as those of a package when the app is on the computer. It is there when the list of installed software has it, also from another installer, or when a package manager has a package that the module names. Without the app, each preference waits with the reason `setting_owner_unavailable`, and the files come as before.
 
-This replaces the earlier decision that a name is no proof, for this one use. A name decides only whether the module's own places are read, and never what is installed or removed. The contract and the cross-system spec change with it.
+This replaces the earlier decision that a name is no proof, for this one use. A name decides whether the module's own places are read, and whether a preference is written to its own place there. It never decides what is installed or removed. The contract and the cross-system spec change with it.
 
-- **What stays as it is:** an app with a package goes by the package. A name attaches no module to a selection with `--only`. The rule for which app the saved settings belong to does not change.
+- **What stays as it is:** an app with a package goes by the package.
+- **A selection with `--only`** takes the settings of such an app when its name is all of a name that the module expects. When only the start fits, the name can be that of another program, so the save has no settings of it and the warning `app_identity_unavailable` says how to add them. `--share` takes nothing by a name and says so too.
+- **An exclusion** leaves a preference in the save when the app that stays has all of a name of the module.
 - **An app that is gone** does not count. A save that is updated keeps the settings that it had, and not what the app left on the computer.
-- **`app_identity_unavailable`** stays for an entry that the save has no row for, for example one that names no maker.
+- **`app_identity_unavailable`** stays for an entry that the save has no row for, for example one that names no maker. The save then reads no preference of it and keeps the values that it had.
 
 ## Risks
 
-- **A wrong match.** The start of a name can fit another program: "Dolphin Anty" fits the module of the Dolphin emulator. The save can then hold what the emulator left on this computer, and show it with the other program. It holds nothing outside the places of the module.
+- **A wrong match.** The start of a name can fit another program: "Dolphin Anty" fits the module of the Dolphin emulator. The save can then hold what the emulator left on this computer, and show it with the other program. It holds nothing outside the places of the module. A restore writes them only to the same places, and a package of the emulator does not count as the other program.
 - **Logins.** The module's own rules hold as for a package: its `secrets.files` and `secrets.registry` stay out. A file that is saved whole can hold a login that the person typed into it, such as the address of a proxy in the `settings.json` of an editor. `docs/what-a-save-holds.md` names these files, and the save itself does not warn. This is the same for an app with a package, and more people now have such files in a save.
 
 ## Not in this change
 
 - Modules that find their app with a `package` detector (`moduleSchemaVersion` 2) still need the package, for example ownCloud. The save says nothing about it.
-- `--only` with an app without a package brings no settings, and the save says nothing about it.
+- An entry without a maker whose module has files and no preferences. The save has no row for it and does not name it.
+- An app that has another name on the new computer, apart from its version, its architecture and the words of its installer. It counts only as a package that the module names.
 - A warning when a file that is saved whole holds a login.
 
 ## Impact
 
-- Engine: `internal/modules/matcher.go`, `internal/portable/place.go`, `internal/portable/settings.go`, `internal/commands/capture.go`
+- Engine: `internal/modules/matcher.go`, `internal/portable/place.go`, `internal/portable/settings.go`, `internal/manifest/types.go`; in `internal/commands` the capture (`capture.go`, `capture_config.go`, `capture_exclude.go`, `installed_apps.go`, `module_users.go`, `portable.go`) and the apps that a computer has (`platform_resolution.go`)
 - No new field, flag or code. Saves get settings that were missing before.

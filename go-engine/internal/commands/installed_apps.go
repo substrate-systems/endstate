@@ -223,6 +223,9 @@ func readWindowsApps(flags *CaptureFlags, emitter *events.Emitter) (*installedRe
 	}
 	reading.leaveOutClosed(list.Closed, named)
 	if listCounts {
+		if flags.Only == "" {
+			reading.copies.listed = reading.withoutMaker()
+		}
 		if slices.ContainsFunc(open, func(item enumeratedCapturePackage) bool { return item.Driver == "winget" }) {
 			warnings = append(warnings, CommandWarning{Code: warningNoDetails, Driver: "winget", Message: "Winget gave its list of apps, and not the details of each one. Without them, nobody can say which entries of the installed-software list belong to its packages."})
 		}
@@ -380,6 +383,17 @@ func (r *installedReading) appsOfNoPackage() (apps []capturedApp) {
 		apps = append(apps, appOfEntry(entry))
 	}
 	return apps
+}
+
+// withoutMaker gives the names of the entries that appsOfNoPackage leaves out: without a key and a maker,
+// no run can tell such a program from another one, so a save has no row for it.
+func (r *installedReading) withoutMaker() (names []string) {
+	for i, entry := range r.listed {
+		if !r.ofPackages[i] && (strings.TrimSpace(entry.Key) == "" || strings.TrimSpace(entry.Publisher) == "") {
+			names = append(names, entry.DisplayName)
+		}
+	}
+	return names
 }
 
 // appOfEntry is the program that an uninstall entry names by itself.

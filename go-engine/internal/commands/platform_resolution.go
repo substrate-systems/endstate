@@ -81,16 +81,17 @@ type hostPlacement struct {
 	unmapped, dependencies []string
 }
 
-// appHere is an app without a package that the uninstall list of this computer has.
+// appHere is an app that the save knows without a package and that this computer has.
 type appHere struct {
 	id, name, version, expected string
-	entry                       *arp.Entry
+	driver, ref                 string     // the package that it is here, or catalogDriverName and ""
+	entry                       *arp.Entry // in the uninstall list, or nil
 }
 
 const messageHere = "It is on this computer already"
 
 func (app appHere) verifyItem() VerifyItem {
-	item := VerifyItem{Type: "app", ID: app.id, Driver: catalogDriverName, Name: app.name, Status: "pass", Version: app.version}
+	item := VerifyItem{Type: "app", ID: app.id, Driver: app.driver, Ref: app.ref, Name: app.name, Status: "pass", Version: app.version}
 	if app.expected != "" && app.version == "" {
 		item.Status = driver.StatusSkipped
 		item.Reason = "version_unknown"
@@ -102,9 +103,12 @@ func (app appHere) verifyItem() VerifyItem {
 	return item
 }
 
-// takeHere moves the apps that this computer has out of the skipped ones. The save knows such an app only by its
-// uninstall entry, so the same key and publisher here prove it. A row with an offer or a note says more than that.
-func (p *hostPlacement) takeHere(apps []manifest.App) {
+// takeHere moves the apps that this computer has out of the skipped ones and notes them in mf, so that they get
+// their preferences. The save knows such an app only by its uninstall entry, so the same key and publisher here
+// prove it. Another installer or a package manager writes other ones, so the app of a module is also here as a
+// program with the same name. An app with preferences is also here as a package that their module names, when
+// the module expects all of its name. A row with an offer or a note says more than that.
+func (p *hostPlacement) takeHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 	unknown := func(r modules.AppResolution) bool {
 		return r.Reason == modules.ReasonNoPackageIdentity && r.Note == "" && len(r.Suggestions) == 0 && !r.Held
 	}
@@ -112,22 +116,81 @@ func (p *hostPlacement) takeHere(apps []manifest.App) {
 		return
 	}
 	inventory, saved := readARPInventoryFn(), map[string]manifest.App{}
-	for _, app := range apps {
+	for _, app := range mf.Apps {
 		if _, twice := saved[app.ID]; twice {
 			app = manifest.App{} // a row names its app only by the ID, so nobody knows which of the two it is
 		}
 		saved[app.ID] = app
 	}
-	p.skipped = slices.DeleteFunc(slices.Clone(p.skipped), func(r modules.AppResolution) bool {
+	users, found := newModuleUsers(catalog, mf.Settings), map[string]appHere{}
+	var asked []manifest.App // the packages of the apps that the uninstall list does not have
+	for _, r := range p.skipped {
 		app := saved[r.AppID]
-		entry := listedEntry(app, inventory)
-		if !unknown(r) || entry == nil {
+		if !unknown(r) || app.ID == "" {
+			continue
+		}
+		entry, version := listedEntry(app, inventory), observeAppPresence(false, "", app, inventory).Version
+		if program := exactKey(app.DisplayName); entry == nil && program != "" && len(users.of(app)) > 0 {
+			if at := slices.IndexFunc(inventory, func(e arp.Entry) bool { return exactKey(e.DisplayName) == program }); at >= 0 {
+				entry, version = &inventory[at], inventory[at].DisplayVersion
+			}
+		}
+		if entry != nil {
+			found[app.ID] = appHere{version: version, driver: catalogDriverName, entry: entry}
+			continue
+		}
+		at := slices.IndexFunc(mf.Settings, func(s manifest.PortableSetting) bool { return s.AppID == app.ID })
+		if at < 0 {
+			continue
+		}
+		mod := catalog[mf.Settings[at].ModuleID]
+		if mod == nil || !expectsAllOf(mod, app.DisplayName) {
+			continue // another program can have a name with the same start
+		}
+		for _, identity := range mod.SourceIdentities() {
+			if manager, ref, _ := strings.Cut(identity, ":"); manager == "winget" || manager == "chocolatey" {
+				asked = append(asked, manifest.App{ID: app.ID, Driver: manager, Refs: map[string]string{modules.PlatformWindows: ref}})
+			}
+		}
+	}
+	for _, is := range installedOf(asked) {
+		if _, twice := found[is.ID]; !twice {
+			found[is.ID] = appHere{version: is.InstalledVersion, driver: is.Driver, ref: is.Refs[modules.PlatformWindows]}
+		}
+	}
+	p.skipped = slices.DeleteFunc(slices.Clone(p.skipped), func(r modules.AppResolution) bool {
+		here, there := found[r.AppID]
+		if !there || !unknown(r) {
 			return false
 		}
-		p.here = append(p.here, appHere{id: r.AppID, name: r.Name, version: observeAppPresence(false, "", app, inventory).Version,
-			expected: strings.TrimSpace(app.Version), entry: entry})
+		app := saved[r.AppID]
+		here.id, here.name, here.expected = r.AppID, r.Name, strings.TrimSpace(app.Version)
+		p.here = append(p.here, here)
+		app.Installed, app.InstalledVersion = true, here.version
+		if here.ref != "" {
+			app.Driver, app.Refs = here.driver, map[string]string{modules.PlatformWindows: here.ref}
+		}
+		mf.Here = append(mf.Here, app)
 		return true
 	})
+}
+
+// installedOf gives those of apps that their package managers have, with their versions. A manager
+// that does not answer has none.
+func installedOf(apps []manifest.App) (there []manifest.App) {
+	lanes, routed, err := resolvePackageDriverLanes(apps)
+	if err != nil {
+		return nil
+	}
+	found := detectPackageDriverLanes(lanes)
+	for _, route := range routed {
+		if is := found[route.laneKey].results[route.ref]; is.Installed && is.Err == nil {
+			app := route.app
+			app.Installed, app.InstalledVersion = true, is.Version
+			there = append(there, app)
+		}
+	}
+	return there
 }
 
 func (p *hostPlacement) leftOutModules() map[string]bool {
@@ -242,16 +305,9 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: p.Install.Ref}})
 		}
 	}
-	lanes, routed, err := resolvePackageDriverLanes(asked)
-	if err != nil {
-		return
-	}
-	found := detectPackageDriverLanes(lanes)
-	for _, route := range routed {
-		if there := found[route.laneKey].results[route.ref]; there.Installed && there.Err == nil {
-			at, _ := strconv.Atoi(route.app.ID)
-			mf.Apps[at].Installed, mf.Apps[at].InstalledVersion = true, there.Version
-		}
+	for _, is := range installedOf(asked) {
+		at, _ := strconv.Atoi(is.ID)
+		mf.Apps[at].Installed, mf.Apps[at].InstalledVersion = true, is.InstalledVersion
 	}
 }
 
@@ -364,7 +420,7 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 	}
 	placement.skipped, placement.leftOut = resolved.Skipped, resolved.LeftOut
 	if ask && goos == modules.PlatformWindows {
-		placement.takeHere(mf.Apps)
+		placement.takeHere(mf, catalog)
 	}
 	placement.unmapped, placement.dependencies = resolved.UnmappedInventory, resolved.Dependencies
 	// An app the person excluded takes its preferences with it; they are not a gap.
@@ -547,7 +603,11 @@ func (p *hostPlacement) decorate(result interface{}) {
 			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
 		}
 		for _, app := range p.here {
-			r.Actions = append(r.Actions, ApplyAction{ID: app.id, Driver: catalogDriverName, Name: app.name, Listed: app.entry,
+			var ref *string
+			if app.ref != "" {
+				ref = &app.ref
+			}
+			r.Actions = append(r.Actions, ApplyAction{ID: app.id, Driver: app.driver, Ref: ref, Name: app.name, Listed: app.entry,
 				Status: driver.StatusPresent, Reason: driver.ReasonAlreadyInstalled, Message: messageHere, Version: app.version})
 		}
 		for _, s := range p.skipped {
@@ -582,8 +642,8 @@ func (p *hostPlacement) decorate(result interface{}) {
 			r.Actions[i].Mapping = mapping(r.Actions[i].ID)
 		}
 		for _, app := range p.here {
-			r.Actions = append(r.Actions, planner.PlanAction{Type: "app", ID: app.id, Driver: catalogDriverName, DisplayName: app.name,
-				Version: app.version, CurrentStatus: driver.StatusPresent, PlannedAction: "none", Message: messageHere})
+			r.Actions = append(r.Actions, planner.PlanAction{Type: "app", ID: app.id, Driver: app.driver, Ref: app.ref, DisplayName: app.name,
+				Version: app.version, Copy: manifest.InstalledCopy{Version: app.version}, CurrentStatus: driver.StatusPresent, PlannedAction: "none", Message: messageHere})
 		}
 		for _, s := range p.skipped {
 			r.Actions = append(r.Actions, planner.PlanAction{

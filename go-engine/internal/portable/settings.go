@@ -177,10 +177,11 @@ func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior
 
 // capturePreference reads one preference and names the app that it belongs to,
 // or says why it was not read. A preference that the file does not set has
-// neither a value nor a reason. Several copies of the app can be installed: the
-// one that says most counts, and the Flatpak before another one that says as
-// much, here as on apply. beside is the copy that has a settings file of its own
-// next to the Flatpak's.
+// neither a value nor a reason. An app without an ID has no row in the save, so
+// nothing is read for it. Several copies of the app can be installed: the one
+// that says most counts, and the Flatpak before another one that says as much,
+// here as on apply. beside is the copy that has a settings file of its own next
+// to the Flatpak's.
 func capturePreference(home, platform string, m *modules.Module, apps []manifest.App, def modules.PortableSettingDef, target modules.SettingTarget) (value json.RawMessage, from manifest.App, beside *manifest.App, reason string) {
 	reason, most := ReasonNoCopy, 0
 	for i, app := range apps {
@@ -192,9 +193,13 @@ func capturePreference(home, platform string, m *modules.Module, apps []manifest
 				continue
 			}
 			from, reason, most = app, ReasonNoIdentity, 1
-			if p, ok := place(m, app, platform, target); ok {
-				if value, reason = p.capture(home, versionOf(app), def); value != nil && app.ID == "" {
-					value, reason = nil, ReasonNoIdentity // no app of the save can own it
+			switch p, ok := place(m, app, platform, target); {
+			case ok && app.ID != "":
+				value, reason = p.capture(home, versionOf(app), def)
+			case ok && target.Format == "url-choice":
+				// No app of the save can own the choice. One that names another app is none of this one.
+				if chosen, why := p.capture(home, "", def); chosen == nil && why == "" {
+					reason = ReasonNoCopy
 				}
 			}
 			continue
