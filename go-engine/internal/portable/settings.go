@@ -187,8 +187,14 @@ func capturePreference(home, platform string, m *modules.Module, apps []manifest
 			continue
 		}
 		if !Packaged(m, app, platform) {
-			if most == 0 && ListedAs(m, app, platform) {
-				from, reason, most = app, ReasonNoIdentity, 1
+			if most > 0 || !ListedAs(m, app, platform) {
+				continue
+			}
+			from, reason, most = app, ReasonNoIdentity, 1
+			if p, ok := place(m, app, platform, target); ok {
+				if value, reason = p.capture(home, versionOf(app), def); value != nil && app.ID == "" {
+					value, reason = nil, ReasonNoIdentity // no app of the save can own it
+				}
 			}
 			continue
 		}

@@ -145,8 +145,13 @@ func ListedAs(m *modules.Module, app manifest.App, platform string) bool {
 
 // place is the one rule for which file a preference of app is read from and
 // written to. It has no answer for a copy of the app that the module does not
-// name, because that can be another program with other files.
+// name, because that can be another program with other files. The default app for a URL
+// is the exception on Windows: the system keeps that choice and names the program in it,
+// so it does not matter how the app was installed.
 func place(m *modules.Module, app manifest.App, platform string, target modules.SettingTarget) (placement, bool) {
+	if target.Format == "url-choice" && ListedAs(m, app, platform) {
+		return placements(m, platform, target)[0], true
+	}
 	if !Packaged(m, app, platform) {
 		return placement{}, false
 	}

@@ -12,10 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 )
 
 func TestTransferCapturesOnlyDeclaredValuesAndUndoesOneKey(t *testing.T) {
@@ -173,6 +175,68 @@ func TestExclusiveHandlersRespectMissingAppsCompetingClaimsAndScopedUpdates(t *t
 	updated, issues := catalog.Capture(home, "linux", apps[:1], settings)
 	if len(issues) != 1 || issues[0].Reason != ReasonNoCopy || len(updated) != 1 || updated[0].AppID != "second" {
 		t.Fatalf("update retained a cleared default or lost an unselected app: %+v %+v", updated, issues)
+	}
+}
+
+// Windows keeps the choice of the default browser itself. The uninstall entry that the module
+// recognises is enough to say which app it is, and a browser that is not the default has nothing to
+// report.
+func TestADefaultBrowserNeedsNoPackage(t *testing.T) {
+	saved := readRegistry
+	t.Cleanup(func() { readRegistry = saved })
+	const module = "apps.browser"
+	web := func(scheme string) modules.PortableSettingDef {
+		return modules.PortableSettingDef{Type: "default-handler", Targets: map[string]modules.SettingTarget{"windows": {Format: "url-choice", Key: scheme, Handler: "ExampleHTML"}}}
+	}
+	catalog := Catalog{module: {ID: module, Matches: modules.MatchCriteria{Winget: []string{"Example.Browser"}, UninstallDisplayName: []string{"^Example Browser"}},
+		PortableSettings: map[string]modules.PortableSettingDef{"default.http": web("http"), "default.https": web("https")}}}
+	listed := manifest.App{ID: "example-browser", DisplayName: "Example Browser", Installed: true}
+	unnamed := listed
+	unnamed.ID = "" // of an uninstall list that the save does not have
+	both := `[{"appId":"example-browser","moduleId":"apps.browser","id":"default.http","sourceOs":"windows","value":true},{"appId":"example-browser","moduleId":"apps.browser","id":"default.https","sourceOs":"windows","value":true}]`
+	ids := []string{"default.http", "default.https"}
+	for name, test := range map[string]struct {
+		app    manifest.App
+		choice string
+		err    error
+		want   string
+		unread string
+	}{
+		"the default":                          {app: listed, choice: "ExampleHTML", want: both},
+		"another browser is the default":       {app: listed, choice: "OtherHTML", want: "null"},
+		"the choice cannot be read":            {app: listed, err: errors.New("access is denied"), want: "null", unread: ReasonUnreadable},
+		"the default, and no row for the app":  {app: unnamed, choice: "ExampleHTML", want: "null", unread: ReasonNoIdentity},
+		"not the default, no row for the app":  {app: unnamed, choice: "OtherHTML", want: "null"},
+		"another program with a similar title": {app: manifest.App{ID: "other", DisplayName: "An Example Browser", Installed: true}, choice: "ExampleHTML", want: "null"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			readRegistry = func(string, string) (registryvalue.Value, bool, bool, error) {
+				return registryvalue.Value{Type: "REG_SZ", Data: test.choice}, true, true, test.err
+			}
+			values, unread := catalog.Capture(t.TempDir(), "windows", []manifest.App{test.app}, nil)
+			if got, err := json.Marshal(values); err != nil || string(got) != test.want {
+				t.Errorf("captured %s (%v), want %s", got, err, test.want)
+			}
+			if test.unread == "" && len(unread) != 0 || test.unread != "" && (len(unread) != 1 || unread[0].Reason != test.unread || !slices.Equal(unread[0].IDs, ids)) {
+				t.Errorf("not read: %+v, want %q", unread, test.unread)
+			}
+			// The same app on this computer still owns the choice when the save comes back.
+			if len(values) > 0 {
+				value := values[0]
+				if got, change := catalog.Inspect(t.TempDir(), "windows", []manifest.App{test.app}, value); got.Status != "present" || change != nil {
+					t.Errorf("a run says %+v", got)
+				}
+				readRegistry = func(string, string) (registryvalue.Value, bool, bool, error) {
+					return registryvalue.Value{Type: "REG_SZ", Data: "OtherHTML"}, true, true, nil
+				}
+				if got, change := catalog.Inspect(t.TempDir(), "windows", []manifest.App{test.app}, value); got.Reason != "choose_in_system_settings" || change != nil {
+					t.Errorf("with another default a run says %+v", got)
+				}
+				if got := catalog.InspectNew("windows", []manifest.App{test.app}, []manifest.PortableSetting{value}); got[0].Reason != "choose_in_system_settings" {
+					t.Errorf("a plan for another computer says %+v", got[0])
+				}
+			}
+		})
 	}
 }
 

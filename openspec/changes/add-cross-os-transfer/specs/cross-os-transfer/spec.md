@@ -253,6 +253,12 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **THEN** capture SHALL read no preference of the app and SHALL warn `app_identity_unavailable` once for the app
 - **AND** a capture with `--only` SHALL NOT warn about apps that the person did not choose
 
+#### Scenario: Windows lists a browser without a package
+- **WHEN** a Windows capture finds the uninstall entry of a browser that the module recognises, no package identity, and the save has the app
+- **THEN** capture SHALL read whether it is the default browser, and plan and apply SHALL treat the value as that of a packaged app
+- **AND** a browser that is not the default SHALL give neither a value nor a warning
+- **AND** when the save does not have the app, a browser that is the default SHALL give the warning `app_identity_unavailable`
+
 #### Scenario: The installed app is older than its settings file
 - **WHEN** a module names the first version that reads the settings file and the installed version is older
 - **THEN** capture, plan and apply SHALL leave the preferences of the app alone with reason `app_version_unsupported`
