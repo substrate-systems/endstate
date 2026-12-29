@@ -29,7 +29,15 @@
   "secrets": {
     "files": [
       "%APPDATA%\\heroic\\config.json",
-      "%APPDATA%\\heroic\\store\\config.json"
+      "%APPDATA%\\heroic\\store\\config.json",
+      // the logins of the stores
+      "%APPDATA%\\heroic\\gog_store\\auth.json",
+      "%APPDATA%\\heroic\\gog_store\\config.json",
+      "%APPDATA%\\heroic\\legendaryConfig\\legendary\\user.json",
+      "%APPDATA%\\heroic\\nile_config\\nile\\**",
+      "%APPDATA%\\heroic\\nile_store\\config.json",
+      "%APPDATA%\\heroic\\zoom_store\\.zoom.token",
+      "%APPDATA%\\heroic\\zoom_store\\config.json"
     ],
     "warning": "Heroic's settings files can hold account information and API keys. Only the listed appearance, language and accessibility preferences travel. Sign in again on the new computer.",
     "restorer": "warn-only"

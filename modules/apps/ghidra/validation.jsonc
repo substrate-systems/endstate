@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ghidra",
-  "moduleRevision": "9b52b05930a53140bcf4faebe8bdc8d1de3ae2347a7db837d613b8649d8cdfb2",
+  "moduleRevision": "fdb7cd985f4af91a50a96ae29b3dbc4c948d0ae7bec3f5bf4da9874228fe3365",
   "synthetic": {
     "scenarios": [
       {

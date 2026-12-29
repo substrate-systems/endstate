@@ -21,6 +21,21 @@
     { "type": "command-exists", "command": "tmux" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "tmux" },
+      "equivalents": { "apt": ["tmux"], "dnf": ["tmux"], "pacman": ["tmux"], "zypper": ["tmux"] },
+      "verify": [
+        { "type": "command-exists", "command": "tmux" }
+      ],
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/tmux/.tmux.conf", "target": "~/.tmux.conf", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/tmux/tmux.conf", "target": "~/.config/tmux/tmux.conf", "backup": true, "optional": true }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Legacy single-file config: prefix, keybinds, status line, plugin declarations

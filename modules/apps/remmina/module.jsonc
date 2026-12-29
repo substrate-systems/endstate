@@ -21,6 +21,14 @@
     { "type": "command-exists", "command": "remmina" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.remmina.Remmina", "driver": "flatpak" },
+      "equivalents": { "apt": ["remmina"], "dnf": ["remmina"], "pacman": ["remmina"], "zypper": ["remmina"] }
+    }
+  },
+
   "restore": [],
 
   "capture": {

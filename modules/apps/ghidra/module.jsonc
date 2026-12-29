@@ -25,6 +25,12 @@
       "class": "exact",
       "note": "Volunteers maintain the Chocolatey package, not the maker. Ghidra needs a 64-bit JDK, which the package does not bring. Ghidra 12.2 needs version 25.",
       "install": { "ref": "ghidra", "driver": "chocolatey" }
+    },
+    "linux": {
+      "class": "exact",
+      // https://flathub.org/apps/org.ghidra_sre.Ghidra
+      "install": { "ref": "org.ghidra_sre.Ghidra", "driver": "flatpak" },
+      "note": "The package on Flathub. The maker of Ghidra does not make or support it."
     }
   },
 
