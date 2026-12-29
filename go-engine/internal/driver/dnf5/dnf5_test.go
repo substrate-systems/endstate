@@ -87,6 +87,7 @@ func TestStoredPlansRejectEffectsOutsideTheirRequest(t *testing.T) {
 		{"user-selected extra", strings.Replace(storedInstall, `"Dependency"`, `"User"`, 1), "editor", false},
 		{"ambiguous architecture", strings.Replace(storedInstall, "editor-lib-2.1-3.noarch", "editor-2.1-3.noarch", 1), "editor", false},
 		{"local origin", strings.Replace(storedInstall, "@stored_transaction(main)", "@stored_transaction(@commandline)", 1), "editor", false},
+		{"requested package left out", strings.NewReplacer("editor-1:2.1", "editor-gtk-1:2.1", `"User"`, `"Dependency"`).Replace(storedInstall), "editor", false},
 		{"external payload", strings.Replace(storedInstall, "./packages/editor.rpm", "/outside/editor.rpm", 1), "editor", false},
 		{"unknown effect collection", strings.Replace(storedInstall, `"rpms"`, `"groups":[],"rpms"`, 1), "editor", false},
 		{"wrong installed architecture", storedRemove, "editor-1:2.1-3.arch32", true},
@@ -102,6 +103,38 @@ func TestStoredPlansRejectEffectsOutsideTheirRequest(t *testing.T) {
 			}
 			if len(run.storeArgs) == 0 {
 				t.Fatalf("rejected before validating the stored transaction: %v", err)
+			}
+		})
+	}
+}
+
+// The replay runs with administrator rights some time after the person approved the plan. A plan that
+// another user could have changed since then, or that has a file more, must not start.
+func TestCommitRefusesAPlanThatOthersCanReach(t *testing.T) {
+	open := func(mode os.FileMode, path ...string) func(string) error {
+		return func(dir string) error { return os.Chmod(filepath.Join(append([]string{dir}, path...)...), mode) }
+	}
+	for name, change := range map[string]func(dir string) error{
+		"private folder": open(0o755),
+		"plan folder":    open(0o770, "stored"),
+		"package folder": open(0o777, "stored", "packages"),
+		"package":        open(0o666, "stored", "packages", "editor.rpm"),
+		"additional file": func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, "stored", "packages", "other.rpm"), nil, 0o600)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := &fixtureRunner{store: storedInstall}
+			tx, err := prepare(t.Context(), []string{"editor"}, false, run.command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = tx.Close() })
+			if err := change(tx.state.dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(t.Context(), tx.Digest); err == nil || run.replays != 0 {
+				t.Errorf("Commit() = %v after %d replays", err, run.replays)
 			}
 		})
 	}

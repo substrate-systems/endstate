@@ -299,6 +299,28 @@ func TestBackupDeleteVersion_HappyPath(t *testing.T) {
 	}
 }
 
+// A deleted version cannot come back. So nothing goes to the server before the person confirms, and
+// then only that version of that backup goes.
+func TestBackupDeleteVersion_DeletesOnlyTheConfirmedVersion(t *testing.T) {
+	sb := newStorageBackend(t)
+	var deleted []string
+	sb.deleteVersionFn = func(w http.ResponseWriter, r *http.Request) {
+		deleted = append(deleted, r.URL.Path)
+		w.WriteHeader(http.StatusNoContent)
+	}
+	st := stackForStorageBackend(sb)
+	defer commands.ReplaceBackupStackFactoryForTest(func() *backup.Stack { return st })()
+
+	flags := commands.BackupFlags{Subcommand: "delete-version", BackupID: "b-1", VersionID: "v-1"}
+	if _, err := commands.RunBackup(flags); err == nil || !strings.Contains(err.Message, "--confirm") || len(deleted) != 0 {
+		t.Errorf("without --confirm: %+v, deleted %q", err, deleted)
+	}
+	flags.Confirm = true
+	if _, err := commands.RunBackup(flags); err != nil || len(deleted) != 1 || deleted[0] != "/api/backups/b-1/versions/v-1" {
+		t.Errorf("with --confirm: %+v, deleted %q", err, deleted)
+	}
+}
+
 func TestBackupPush_RequiresProfile(t *testing.T) {
 	_, err := commands.RunBackup(commands.BackupFlags{Subcommand: "push"})
 	if err == nil || err.Code != envelope.ErrInternalError {
@@ -327,6 +349,22 @@ func TestAccountDelete_HappyPath(t *testing.T) {
 	// Local session should be wiped.
 	if st.Auth.Session().SignedIn() {
 		t.Error("expected session cleared after account delete")
+	}
+}
+
+// A person who reads "deleted" believes that their data is gone. When the server refuses, the command
+// says so and keeps the session, because the next attempt needs it.
+func TestAccountDelete_ReportsARefusalAndKeepsTheSession(t *testing.T) {
+	sb := newStorageBackend(t)
+	sb.deleteAccountFn = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "{}", http.StatusForbidden) }
+	st := stackForStorageBackend(sb)
+	defer commands.ReplaceBackupStackFactoryForTest(func() *backup.Stack { return st })()
+
+	if data, err := commands.RunAccount(commands.AccountFlags{Subcommand: "delete", Confirm: true}); err == nil {
+		t.Errorf("the refused deletion answers %+v", data)
+	}
+	if !st.Auth.Session().SignedIn() {
+		t.Error("the session is gone")
 	}
 }
 

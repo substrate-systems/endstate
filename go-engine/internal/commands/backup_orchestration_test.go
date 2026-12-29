@@ -475,16 +475,20 @@ func newPushPullBackend(t *testing.T) *pushPullBackend {
 				ChunkIndices []int `json:"chunkIndices"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
+			prefix := ""
+			if generation, later := strings.CutPrefix(segments[2], "v-pushed-"); later {
+				prefix = "v" + generation + "/"
+			}
 			urls := make([]map[string]interface{}, 0, len(body.ChunkIndices))
 			for _, idx := range body.ChunkIndices {
 				if idx == storage.ManifestChunkIndex {
 					urls = append(urls, map[string]interface{}{
-						"chunkIndex": -1, "presignedUrl": pp.r2.URL + "/r2/manifest", "expiresAt": "2026-05-02T01:00:00Z",
+						"chunkIndex": -1, "presignedUrl": pp.r2.URL + "/r2/" + prefix + "manifest", "expiresAt": "2026-05-02T01:00:00Z",
 					})
 					continue
 				}
 				urls = append(urls, map[string]interface{}{
-					"chunkIndex": idx, "presignedUrl": fmt.Sprintf("%s/r2/%d", pp.r2.URL, idx), "expiresAt": "2026-05-02T01:00:00Z",
+					"chunkIndex": idx, "presignedUrl": fmt.Sprintf("%s/r2/%s%d", pp.r2.URL, prefix, idx), "expiresAt": "2026-05-02T01:00:00Z",
 				})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"urls": urls})
@@ -900,6 +904,38 @@ func TestBackupPull_HappyRoundtrip(t *testing.T) {
 	gotBlob, _ := os.ReadFile(filepath.Join(target, "configs", "blob.bin"))
 	if !bytes.Equal(gotBlob, body) {
 		t.Errorf("restored blob.bin bytes mismatch")
+	}
+}
+
+// A person goes back to an older version because the newest one is bad. Getting the newest without a word
+// would overwrite the good files that they still have.
+func TestBackupPull_BringsBackTheVersionThatWasAskedFor(t *testing.T) {
+	pp := newPushPullBackend(t)
+	pp.versionsFn = func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"versions": []map[string]interface{}{
+			{"versionId": "v-pushed", "createdAt": "2026-05-02T00:00:00Z"},
+			{"versionId": "v-pushed-2", "createdAt": "2026-05-03T00:00:00Z"},
+		}})
+	}
+	st, _ := stackForPushPull(pp)
+	defer commands.ReplaceBackupStackFactoryForTest(func() *backup.Stack { return st })()
+
+	tmp := t.TempDir()
+	profile := filepath.Join(tmp, "profile")
+	for _, content := range []string{"older", "newest"} {
+		ifcWriteProfile(t, profile, content)
+		if _, err := commands.RunBackup(commands.BackupFlags{Subcommand: "push", Profile: profile, BackupID: "b-1"}); err != nil {
+			t.Fatalf("push: %+v", err)
+		}
+	}
+	for version, want := range map[string]string{"v-pushed": "older", "": "newest"} {
+		target := filepath.Join(tmp, "restored-"+want)
+		if _, err := commands.RunBackup(commands.BackupFlags{Subcommand: "pull", BackupID: "b-1", VersionID: version, To: target}); err != nil {
+			t.Fatalf("pull of version %q: %+v", version, err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(target, "manifest.jsonc")); string(got) != want {
+			t.Errorf("pull of version %q brings back %q, want %q", version, got, want)
+		}
 	}
 }
 
