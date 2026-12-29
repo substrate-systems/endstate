@@ -131,3 +131,92 @@ Bundle metadata SHALL report per-rule replacement counts and SHALL name every pa
 
 - **WHEN** already-redacted text is redacted again
 - **THEN** it is unchanged and no further replacements are counted
+
+### Requirement: A share cuts an address with a sign of a login
+
+In payload text, an address (`scheme://`) SHALL be cut behind its `://` when an at-sign, or a query value that the name says is a password, a token, a key or a signature, stands behind it. The cut SHALL end with the JSON string, the XML text or attribute or the text of a registry value, and elsewhere with the line. These signs SHALL also count when they are escaped. This rule SHALL come before every other one. The page for users SHALL say which logins stay.
+
+#### Scenario: A password with signs of an address
+
+- **GIVEN** a payload with `proxy=http://ann:ki@te/7@nas:8080`
+- **WHEN** a share bundle is produced from it
+- **THEN** the bundled payload has `proxy=http://redacted`
+- **AND** the metadata counts it under `login`
+
+#### Scenario: The file can still be read
+
+- **GIVEN** a JSON payload `{"proxy":"http://ann:ki\"te\u0040nas","size":2}`
+- **WHEN** a share bundle is produced from it
+- **THEN** the bundled payload is `{"proxy":"http://redacted","size":2}`
+
+#### Scenario: The end of a line behind the address
+
+- **GIVEN** a payload that is no JSON, XML or registry export, with `proxy = "http://ann:kite7@nas" # office` and no other at-sign in the line
+- **WHEN** a share bundle is produced from it
+- **THEN** the closing quote and what follows it stay
+
+#### Scenario: Another at-sign later in the line
+
+- **GIVEN** a payload that is no JSON, XML or registry export, with `proxy = "http://ann:kite7@nas" # ask ann@kites.test`
+- **WHEN** a share bundle is produced from it
+- **THEN** the bundled payload has `proxy = "http://redacted"`, and the rest of the line is gone
+
+#### Scenario: A snippet in one string
+
+- **GIVEN** a JSON payload `{"text":"curl http://ann:kite7@nas\necho done","size":2}`
+- **WHEN** a share bundle is produced from it
+- **THEN** the bundled payload is `{"text":"curl http://redacted","size":2}`
+
+#### Scenario: A login without such a sign
+
+- **GIVEN** a payload with `https://hooks.kites.test/services/T0/B0/kite7` and `https://kites.test/a?code=kite7&sid=kite8&p=kite9`
+- **WHEN** a share bundle is produced from it
+- **THEN** both addresses stay as they are, and nothing is counted under `login`
+
+#### Scenario: A harmless address with an at-sign
+
+- **GIVEN** a payload with `https://files.test/kites@1.2` and `ssh://git@code.test/kites.git`
+- **WHEN** a share bundle is produced from it
+- **THEN** both addresses are cut too
+
+#### Scenario: An e-mail address
+
+- **GIVEN** a payload whose only at-sign is in an e-mail address, with no `://` before it in the line
+- **WHEN** a share bundle is produced from it
+- **THEN** it is replaced as an e-mail address, and nothing is counted under `login`
+
+### Requirement: The ends of what a cut address stands in stay
+
+When a share cuts up to the end of a line, what closes the string, the comment, the brackets and the element that the address stands in SHALL stay, so that a program can still read the file. Nothing else SHALL stay of what stands before the last at-sign of the line, or behind the name of such a query value.
+
+#### Scenario: An at-sign behind an address without a login
+
+- **GIVEN** a payload that is no JSON, XML or registry export, with the lines `export DOCS="https://docs.kites.test" # thanks @ann` and `irm "https://api.kites.test" -Headers @{ Accept = "text/plain" }`
+- **WHEN** a share bundle is produced from it
+- **THEN** the bundled payload has `export DOCS="https://redacted"` and `irm "https://redacted"`
+
+### Requirement: A share says which settings lost such an address
+
+When a share cuts such an address out of the settings of an app, the capture SHALL give one sentence for the app in `configModules[].warnings` and in `captureWarnings`. The sentence SHALL say in how many files of the app it was and give the place that the module has for the first one. It SHALL have nothing of the address and no name of a file or a folder that comes from the computer. An app that lost no such address SHALL NOT have the sentence.
+
+#### Scenario: Two files of one app
+
+- **GIVEN** two settings files of one app with an address that a share cuts, and a third one with an e-mail address
+- **WHEN** a share bundle is produced from them
+- **THEN** the app has one sentence, which says that 2 files lost one and gives the place of the first
+
+#### Scenario: A save for the own computer
+
+- **GIVEN** the same settings files
+- **WHEN** the person saves the computer without `--share`
+- **THEN** the files are unchanged, and no app has the sentence
+
+### Requirement: A share leaves out registry bytes with such an address
+
+A value that a registry export writes as bytes (`hex:`, `hex(2):`, `hex(7):` and the like) SHALL be left out of a share bundle with its name when its text, with one byte or two for each sign, has an address that the share cuts. The metadata SHALL count it under `login`. Every other value of the export SHALL stay.
+
+#### Scenario: A list of environment lines
+
+- **GIVEN** a registry export with a `hex(7):` value whose text has the line `http_proxy=http://ann:kite7@nas`
+- **WHEN** a share bundle is produced from it
+- **THEN** the bundled export does not have the value, and has the values before and behind it

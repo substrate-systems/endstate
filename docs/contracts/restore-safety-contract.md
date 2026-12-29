@@ -83,6 +83,7 @@ With restore turned on, a selected entry brings its target to the saved state, a
 |--------|----------------------|----------|
 | Does not exist | Writes it | `restored` |
 | Exists with the saved content | Writes nothing and makes no backup | `skipped_up_to_date` |
+| A file for which its module has a rule in `secrets.withoutLogin`, and a save made from it now would hold the saved content. It differs only in what the rule leaves out of a save, such as a password | Writes nothing and makes no backup, so the file keeps its login | `skipped_up_to_date` |
 | Exists with other content | Copies it to `state/backups/<runID>/`, then writes it | `restored`, with `targetExistedBefore`, `backupCreated` and `backupPath` |
 
 `copy` replaces the content of a file. In a folder it writes the files that the setup has and leaves the others there. A merge or an append changes the existing file and keeps the rest of it. No entry can ask for another rule, and no mode overwrites without a backup. A person who wants to keep the file of this computer leaves the settings out with `--restore-filter` or `--only`, or takes the run back with `revert`.
@@ -92,6 +93,8 @@ With restore turned on, a selected entry brings its target to the saved state, a
 **No name of a stream.** A target that is spelled as a stream, such as `settings.json::$DATA`, is refused on every system, because it is another spelling of a file that no comparison of targets sees. On Windows this counts for each `:` behind a name. The entry is `failed`, a config set gets the reason `staging_validation_failed`, and nothing is written.
 
 **The rights of a file (Linux and macOS).** These are the rights that `chmod` sets; an access list of a file does not come back with them. A file that is there never allows other people more after a restore than before. After `append`, `merge-json` and `merge-ini` it has the rights that it had. After `copy` other people have only the rights that both the file and the saved one give them, and the owner also keeps the rights that they had. A new file has the rights of the saved one after `copy`, and `0644` after the other three. Config sets keep the rights of an existing file.
+
+**A byte order mark.** Some editors of Windows begin a file in UTF-8 with this mark. `merge-json`, `merge-ini` and `append` read the file behind it. When the file of this computer has the mark, it keeps it, and the mark of the saved file is never added to a file that exists.
 
 **`merge-ini`** changes only the keys that the setup has:
 

@@ -249,9 +249,18 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **AND** a dry run SHALL report the same
 
 #### Scenario: Windows lists an app without a package
-- **WHEN** a Windows capture finds an app's name in the list of installed software and no package identity that the module names
-- **THEN** capture SHALL read no preference of the app and SHALL warn `app_identity_unavailable` once for the app
+- **WHEN** a Windows capture finds an installed app's name in the list of installed software, the name fits a module, and no package manager knows the app
+- **THEN** capture SHALL read the preferences of the app like those of a package, and SHALL NOT warn
+- **AND** apply on Windows SHALL write the preferences when the app is there, from its maker's site, as its package in the save or as a package that the module names
+- **AND** when several apps fit the module, one of them SHALL have the preferences, by the requirement "One program has the settings of a module" of the change `save-settings-of-apps-without-a-package`
+- **AND** when the save has no row for the app, capture SHALL read nothing, SHALL keep the values of an earlier save and SHALL warn `app_identity_unavailable` once for the module
 - **AND** a capture with `--only` SHALL NOT warn about apps that the person did not choose
+
+#### Scenario: Windows lists a browser without a package
+- **WHEN** a Windows capture finds the uninstall entry of a browser that the module recognises, no package identity, and the save has the app
+- **THEN** capture SHALL read whether it is the default browser, and plan and apply SHALL treat the value as that of a packaged app
+- **AND** a browser that is not the default SHALL give neither a value nor a warning
+- **AND** when the save does not have the app, a browser that is the default SHALL give the warning `app_identity_unavailable`
 
 #### Scenario: The installed app is older than its settings file
 - **WHEN** a module names the first version that reads the settings file and the installed version is older

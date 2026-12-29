@@ -188,6 +188,49 @@ A place that starts with `~/.config` or `~/.local/share` needs a reason in `lite
 in `go-engine/internal/modules/across_test.go`. After an edit, run
 `endstate-validation sync-revisions` and `endstate-former-targets`.
 
+## Settings of a file that can hold a login
+
+A file that can hold a login goes into `secrets.files` and stays out of a save whole. When
+the rest of the file is worth saving, add a rule for it in `secrets.withoutLogin`. The
+capture then writes a new file from what the rule lets through. The design of the OpenSpec
+change `save-settings-without-their-login` describes each field, and
+`modules/apps/freefilesync` and `modules/apps/scoop` are examples.
+
+- The file is XML or JSON in UTF-8, and `capture.files` names it with the same text.
+- Take the `names` from the source or the documentation of the app. A name that you do not
+  know is not in the list.
+- A field for a command, a note or other free text goes into `empty`, and so does the label
+  of an entry. When the app takes only certain words there, name them in `unless`.
+- Give each entry of `empty` its `words`. Leave them out only for something that the app
+  writes itself, such as the time of its last update.
+- Set `complete` when an option that is missing can do harm, for example a filter that
+  protects files.
+- Give `forms` for each kind of address that the app writes. Take them from the code that
+  reads the address, not from an example. A value that still has the form
+  `name:something@place` keeps the file out in every case.
+- Give the rule a sentence in `setup` when the settings can do harm on another computer, for
+  example folder pairs that a sync can delete files in. It says what the person has to look
+  at in the app, and a setup shows it before the run and after it.
+- When the restore replaces the whole file, name in `setup` what the app loses with the
+  earlier file, for example its passwords. A file that differs from the saved one only in
+  what the rule takes out stays as it is.
+- Write in a test each form of a login that the app knows, with invented values, and show
+  that the save does not have it.
+- Restore the file with a merge when the new computer can have its own values for what
+  stays out.
+
+A file that a save holds as it is can still have a login that a person typed. When a capture
+finds an address with a login in such a file, it says so at the app and leaves nothing out.
+The module needs nothing for this. The place in the sentence is the `target` of a `restore`
+entry of the module, or a `dest` of a config set. The sentence never has the name of a file
+below a captured folder. So capture a file that every computer has by its own name, and a
+folder only when a person or a program chooses the names in it.
+
+- This does not replace `secrets.files`. A file with a field that is made for a key or a
+  password stays out, because the capture finds a login only in an address, and not each one.
+- Name in the `notes` each field into which a person can type a login, and add the file to
+  "What can still hold a login" in `docs/what-a-save-holds.md`.
+
 ## Instance detectors
 
 Package detection is right when one installed package corresponds to one config root:

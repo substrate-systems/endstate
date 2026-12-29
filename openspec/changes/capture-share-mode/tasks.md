@@ -49,6 +49,11 @@
       not be decoded. Known limits are documented in the contract and asserted in tests:
       bare usernames outside a path context, licence-key shapes, non-`Users` drive paths,
       and undecodable payloads.
+- [x] 6.1.1 **Addresses with a sign of a login.** `share_cut.go` cuts them before the other layers. A test
+      with random passwords before the host in each kind of file shows that nothing of them stays. A
+      login in the path has no such sign and stays; the page for users says so. In a line of any kind of
+      text the ends of the string, the comment and the brackets stay, and each app that lost an address
+      says so.
 - [ ] 6.2 Recipient-side backup directory: when no repo root resolves, restorers fall back to a
       CWD-relative `state/backups/<runID>`, so a recipient's pre-overwrite backups land wherever
       they happened to run from. Share mode forces backup on, which makes this more visible.
