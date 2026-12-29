@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
@@ -282,10 +284,62 @@ func GetCatalog(repoRoot string) (map[string]*Module, error) {
 	return catalog, err
 }
 
+// keptCatalogs has the catalog of each root that a run keeps now.
+var keptCatalogs = struct {
+	sync.Mutex
+	byRoot map[string]*keptCatalog
+}{byRoot: map[string]*keptCatalog{}}
+
+type keptCatalog struct {
+	runs int
+	read func() loadedCatalog
+}
+
+type loadedCatalog struct {
+	modules     map[string]*Module
+	diagnostics []CatalogDiagnostic
+	err         error
+}
+
+// KeepCatalog makes everything that loads the catalog under repoRoot until release share one reading. A
+// capture needs the catalog in several places, and a reading opens each module. Nobody may change a module
+// of it. The next run reads again, so it sees a new catalog.
+func KeepCatalog(repoRoot string) (release func()) {
+	keptCatalogs.Lock()
+	defer keptCatalogs.Unlock()
+	kept := keptCatalogs.byRoot[repoRoot]
+	if kept == nil {
+		kept = &keptCatalog{read: sync.OnceValue(func() (loaded loadedCatalog) {
+			loaded.modules, loaded.diagnostics, loaded.err = readCatalog(repoRoot)
+			return loaded
+		})}
+		keptCatalogs.byRoot[repoRoot] = kept
+	}
+	kept.runs++
+	return sync.OnceFunc(func() {
+		keptCatalogs.Lock()
+		defer keptCatalogs.Unlock()
+		if kept.runs--; kept.runs == 0 {
+			delete(keptCatalogs.byRoot, repoRoot)
+		}
+	})
+}
+
 // GetCatalogWithDiagnostics loads every catalog tier under repoRoot/modules
 // into one catalog and returns structured skip diagnostics. A module ID that
 // an earlier tier already loaded is skipped with a duplicate diagnostic.
 func GetCatalogWithDiagnostics(repoRoot string) (map[string]*Module, []CatalogDiagnostic, error) {
+	keptCatalogs.Lock()
+	kept := keptCatalogs.byRoot[repoRoot]
+	keptCatalogs.Unlock()
+	if kept == nil {
+		return readCatalog(repoRoot)
+	}
+	loaded := kept.read()
+	return maps.Clone(loaded.modules), slices.Clone(loaded.diagnostics), loaded.err
+}
+
+func readCatalog(repoRoot string) (map[string]*Module, []CatalogDiagnostic, error) {
 	catalog := make(map[string]*Module)
 	var diagnostics []CatalogDiagnostic
 	tiers, err := CatalogTierDirs(repoRoot)

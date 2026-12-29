@@ -113,6 +113,8 @@ type CaptureFlags struct {
 	savedFromStore bool
 	// first is what was read while the package managers worked.
 	first *firstLook
+	// later reads the looks of the apps while the capture goes on.
+	later *laterLooks
 	// linuxFlatpakListing is how discovery's listing of Flatpak apps ended.
 	linuxFlatpakListing discovery.SourceState
 	// linuxSettingsApps/linuxSettingsModules allow a Linux --only selection to
@@ -894,6 +896,23 @@ func (out captureManifestOutput) MarshalJSON() ([]byte, error) {
 	return jsontext.Marshal(text)
 }
 
+// loadCatalogBeside loads the module catalog while the package managers work, and the whole capture uses this
+// one. The caller calls done at the end. A validation does one thing after the other, and a list for others
+// holds no settings.
+func loadCatalogBeside(flags CaptureFlags) (done func()) {
+	root := resolveRepoRootFn()
+	if currentValidationMode != nil || flags.Sanitize || root == "" {
+		return func() {}
+	}
+	forget, load := modules.KeepCatalog(root), loadCaptureModuleCatalogFn
+	var loading sync.WaitGroup
+	loading.Go(func() { _, _, _ = load(root) }) // who needs it gets the error too
+	return func() {
+		loading.Wait()
+		forget()
+	}
+}
+
 // RunCapture executes the capture command with the provided flags.
 //
 // The algorithm:
@@ -948,6 +967,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		return nil, busy
 	}
 	defer release()
+	defer loadCatalogBeside(flags)()
 
 	// --- 2 and 3. Read what is installed ---
 	if flags.updates() {
@@ -1019,7 +1039,8 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	}
 	everything := slices.Concat(merged, update.beside())
 	reported := reported(selectedApps, captured)
-	show, looks := captureLooks(flags, captured)
+	looks := startLooks(flags, captured)
+	defer looks.end()
 	skipped += len(selectedApps) - len(reported)
 
 	warnings = append(warnings, possibleDuplicateWarnings(reported)...)
@@ -1206,15 +1227,12 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 
 	// --- 9. Build appsIncluded with package-manager provenance ---
 	appsIncluded := buildAppsIncluded(captured, nil)
-	for i := range appsIncluded {
-		appsIncluded[i].AppLook = show(appsIncluded[i].ManifestID)
-	}
 
 	// --- 10. Plan config capture and publish one canonical artifact ---
 	finalization, finalizeErr := finalizeCaptureConfig(captureConfigFinalizeRequest{
 		Flags: flags, ManifestPath: absPath,
 		Apps:              read,
-		Looks:             looks,
+		Looks:             looks.all,
 		Keep:              keep,
 		Platform:          captureGOOSFn(),
 		Selection:         selection,
@@ -1236,6 +1254,11 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 			envelope.ErrCaptureFailed,
 			fmt.Sprintf("Failed to create capture bundle: %v", finalizeErr),
 		)
+	}
+
+	looks.all()
+	for i := range appsIncluded {
+		appsIncluded[i].AppLook = looks.show(appsIncluded[i].ManifestID)
 	}
 
 	if finalization.CatalogUnavailable {

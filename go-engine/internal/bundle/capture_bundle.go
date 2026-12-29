@@ -81,6 +81,8 @@ type CaptureBundleRequest struct {
 	Name string
 	// Looks holds, by app ID, what the screens show of the apps.
 	Looks map[string]Look
+	// LooksAtEnd, when set, gives Looks once everything else is staged. The caller can still read them until then.
+	LooksAtEnd func() map[string]Look
 	// ValidationContext virtualizes capture-side host I/O only. Nil preserves
 	// production collection and publication behavior.
 	ValidationContext *validationmode.Context
@@ -570,6 +572,9 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 			return nil, captureIsolation(captureRequestModuleID(request), "metadata.publish", "portable", "metadata.json", validationmode.ErrUnsafePath)
 		}
 		return nil, fmt.Errorf("capture bundle: write metadata: %w", err)
+	}
+	if request.LooksAtEnd != nil {
+		request.Looks = request.LooksAtEnd()
 	}
 	if err := writeLooks(stagingRoot, request.Looks); err != nil {
 		return nil, fmt.Errorf("capture bundle: write looks: %w", err)

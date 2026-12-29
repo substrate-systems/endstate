@@ -23,6 +23,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/appicon"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 // lookIcon gives a square PNG of one colour, so that each icon of a test is another one.
@@ -524,5 +525,47 @@ func TestTheLimitCountsTheFilesThatAreRefused(t *testing.T) {
 	save := strangerSave(t, append(entries, [2]string{"app-looks/index.json", `{"apps":{` + strings.Join(rows, ",") + `}}`})...)
 	if got, want := shades(t, ReadLooks(save, ids, true)), map[string]string{"last": "Vendor/-"}; !maps.Equal(got, want) {
 		t.Errorf("looks = %q, want %q", got, want)
+	}
+}
+
+// The caller can read the looks until everything else of the save is staged.
+func TestASaveAsksForTheLooksAtItsEnd(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manifest.jsonc")
+	if err := os.WriteFile(path, []byte(`{"version":1,"name":"saved","apps":[{"id":"studio","refs":{"windows":"Example.Studio"}}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"size":12}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	studio := &modules.Module{ID: "apps.studio", DisplayName: "Studio", Capture: &modules.CaptureDef{Files: []modules.CaptureFile{{Source: settings, Dest: "apps/studio/settings.json"}}}}
+	var steps []string
+	out := filepath.Join(t.TempDir(), "saved.endstate")
+	if _, err := CreateCaptureBundle(CaptureBundleRequest{
+		ManifestPath: path, OutputPath: out, Modules: []*modules.Module{studio},
+		OnStage: func(stage Stage) { steps = append(steps, string(stage)) },
+		LooksAtEnd: func() map[string]Look {
+			steps = append(steps, "looks")
+			_ = os.Remove(settings) // the save has them by now
+			return map[string]Look{"studio": {Maker: "Example Studio"}}
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{string(StageSettings), "looks", string(StagePackaging)}; !slices.Equal(steps, want) {
+		t.Errorf("steps = %q, want %q", steps, want)
+	}
+	if got := ReadLooks(out, []string{"studio"}, true)["studio"].Maker; got != "Example Studio" {
+		t.Errorf("the save holds the maker %q", got)
+	}
+	if names := rawNames(t, out); !slices.Contains(names, "configs/studio/settings.json") {
+		t.Errorf("the save holds %q", names)
+	}
+	_ = os.Remove(path)
+	if _, err := CreateCaptureBundle(CaptureBundleRequest{ManifestPath: path, OutputPath: out, LooksAtEnd: func() map[string]Look {
+		t.Error("a save that failed asks for the looks")
+		return nil
+	}}); err == nil {
+		t.Error("a save without a manifest")
 	}
 }

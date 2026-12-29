@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/addresses"
@@ -107,6 +109,27 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 	// --- 2. Read the installed set ---
 	emitter.EmitProgress("capture", "inventory")
 	var sourceWarnings []CommandWarning
+	// Homebrew answers while Nix works. What its answer means is decided below, after the one of Nix.
+	all, stop := context.WithCancel(flags.run())
+	var beside sync.WaitGroup
+	defer beside.Wait()
+	defer stop()
+	var brewErr error
+	var listBrew func() ([]driver.InstalledPackage, error) // nil when brew cannot list its packages
+	if selection.brew && captureGOOSFn() == "darwin" {
+		var d driver.Driver
+		d, brewErr = newBrewDriverFn()
+		if be, ok := d.(brewEnumerator); ok && brewErr == nil {
+			listBrew = sync.OnceValues(func() ([]driver.InstalledPackage, error) {
+				ctx, cancel := context.WithTimeout(all, sourceTimeout)
+				defer cancel()
+				return driver.EnumerateInstalled(ctx, be)
+			})
+			if currentValidationMode == nil {
+				beside.Go(func() { _, _ = listBrew() })
+			}
+		}
+	}
 	cur := realizer.Set{Elements: map[string]realizer.Element{}}
 	if selection.nix {
 		if r == nil {
@@ -206,11 +229,9 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 	// enumerating brew yields no brew apps (the realizer set stands unchanged).
 	var dependencies []driver.InstalledPackage
 	if selection.brew && captureGOOSFn() == "darwin" {
-		if d, berr := newBrewDriverFn(); berr == nil {
-			if be, ok := d.(brewEnumerator); ok {
-				ctx, cancel := flags.sourceContext()
-				brewApps, eerr := driver.EnumerateInstalled(ctx, be)
-				cancel()
+		if brewErr == nil {
+			if listBrew != nil {
+				brewApps, eerr := listBrew()
 				flags.answered("brew", eerr)
 				if errors.Is(eerr, brew.ErrListIncomplete) {
 					eerr = nil // the save takes the packages that brew did name
@@ -257,7 +278,7 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 		} else if selection.explicit {
 			return nil, envelope.NewError(
 				envelope.ErrCaptureFailed,
-				fmt.Sprintf("Explicit capture driver brew is unavailable: %v", berr),
+				fmt.Sprintf("Explicit capture driver brew is unavailable: %v", brewErr),
 			)
 		}
 	}
@@ -388,7 +409,8 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		sourceWarnings = append(sourceWarnings, unsure...)
 	}
 	included := len(captured)
-	show, looks := captureLooks(flags, captured)
+	looks := startLooks(flags, captured)
+	defer looks.end()
 
 	// --- 5. Sanitize / sort by id ---
 	var outputApps interface{}
@@ -579,14 +601,14 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		}
 		// The realizer path's ref and manifest id coincide, but both are emitted so
 		// clients can read manifestId uniformly across capture paths.
-		appsIncluded = append(appsIncluded, CaptureApp{Source: source, ID: ca.ID, ManifestID: ca.ID, Name: ca.Name, AppLook: show(ca.ID)})
+		appsIncluded = append(appsIncluded, CaptureApp{Source: source, ID: ca.ID, ManifestID: ca.ID, Name: ca.Name})
 	}
 
 	// --- 10. Plan config capture and publish one canonical artifact ---
 	finalization, finalizeErr := finalizeCaptureConfig(captureConfigFinalizeRequest{
 		Flags: flags, ManifestPath: absPath, Prepared: preparedCapture,
 		Apps:              read,
-		Looks:             looks,
+		Looks:             looks.all,
 		Keep:              keep,
 		Platform:          captureGOOSFn(),
 		Selection:         appSelection,
@@ -605,6 +627,11 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 			envelope.ErrCaptureFailed,
 			fmt.Sprintf("Failed to create capture bundle: %v", finalizeErr),
 		)
+	}
+
+	looks.all()
+	for i := range appsIncluded {
+		appsIncluded[i].AppLook = looks.show(appsIncluded[i].ManifestID)
 	}
 
 	warnings := append(sourceWarnings, provenanceWarnings...)

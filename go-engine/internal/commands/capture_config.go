@@ -121,8 +121,8 @@ type captureConfigFinalizeRequest struct {
 	Flags        CaptureFlags
 	ManifestPath string
 	Apps         []manifest.App
-	// Looks holds, by app ID, what the save shows of its apps.
-	Looks map[string]bundle.Look
+	// Looks gives, by app ID, what the save shows of its apps. The end of the save calls it.
+	Looks func() map[string]bundle.Look
 	// Platform selects the executable module variant. Empty retains the legacy
 	// Windows interpretation for direct unit/integration callers.
 	Platform string
@@ -695,7 +695,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		WithoutKept:            withoutKept,
 		OmitMachineName:        request.Flags.Portable,
 		Name:                   request.Flags.Name,
-		Looks:                  request.Looks,
+		LooksAtEnd:             request.Looks,
 		OnStage:                request.OnStage,
 		Keep:                   request.Keep.from(prepared, request.Flags.exclusion),
 		ValidationContext:      validationContext,

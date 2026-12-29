@@ -6,6 +6,7 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1102,5 +1103,45 @@ func TestCatalog_AWarningIsOneLine(t *testing.T) {
 	text, _ := os.ReadFile(log.Name())
 	if said := string(text); first != nil || second != nil || strings.Count(said, "x "+own) < 2 || strings.Contains(said, "\n"+own) {
 		t.Errorf("%v, %v, the terminal shows\n%s", first, second, said)
+	}
+}
+
+// Everything in one run works with one reading of the catalog. What one part takes out of its copy stays in the
+// others, and the next run sees what changed on the disk.
+func TestARunReadsTheCatalogOnce(t *testing.T) {
+	root := t.TempDir()
+	put := func(name string) {
+		dir := filepath.Join(root, "modules", "apps", name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		content := fmt.Sprintf(`{"id":"apps.%s","displayName":"One","sensitivity":"low","matches":{"winget":["X.%s"]}}`, name, name)
+		if err := os.WriteFile(filepath.Join(dir, "module.jsonc"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func() string {
+		catalog, _, err := GetCatalogWithDiagnostics(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(slices.Sorted(maps.Keys(catalog)), " ")
+	}
+	put("one")
+	first, second := KeepCatalog(root), KeepCatalog(root)
+	catalog, _, _ := GetCatalogWithDiagnostics(root)
+	delete(catalog, "apps.one")
+	put("two")
+	if got := names(); got != "apps.one" {
+		t.Errorf("a run reads %q, and the disk had apps.one when it began", got)
+	}
+	first()
+	first() // a second call of one run may not end the other run
+	if got := names(); got != "apps.one" {
+		t.Errorf("the run that goes on reads %q", got)
+	}
+	second()
+	if got := names(); got != "apps.one apps.two" {
+		t.Errorf("the next run reads %q", got)
 	}
 }

@@ -20,7 +20,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/appicon"
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -31,6 +34,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -818,5 +822,96 @@ func TestAPreviewShowsTheLookOfAnInstalledApp(t *testing.T) {
 	}
 	if row := r.Actions[1]; row.Maker != "" || row.Icon != "" {
 		t.Errorf("an app without an entry shows %+v", row)
+	}
+}
+
+// besideTheSettings runs a function when a capture begins to stage the settings.
+func besideTheSettings(t *testing.T, staging func(*bundle.CaptureBundleRequest) error) {
+	t.Helper()
+	create := createCaptureBundleFn
+	t.Cleanup(func() { createCaptureBundleFn = create })
+	createCaptureBundleFn = func(request bundle.CaptureBundleRequest) (*bundle.CaptureBundleResult, error) {
+		if err := staging(&request); err != nil {
+			return nil, err
+		}
+		return create(request)
+	}
+}
+
+// Only the end of a save needs the looks, so the settings do not wait for a slow icon. The save and the answer
+// have it all the same.
+func TestTheSettingsAreSavedWhileTheIconsAreRead(t *testing.T) {
+	for system, put := range map[string]func(*testing.T){
+		"windows": func(t *testing.T) {
+			lookWindows(t)
+			answer := enumerateWingetSourceFn
+			enumerateWingetSourceFn = func(winget snapshot.Reader, source string) ([]driver.InstalledPackage, error) {
+				packages, err := answer(winget, source)
+				if source == "msstore" {
+					packages[0].StorePackage = "Example.Notes_1"
+				}
+				return packages, err
+			}
+		},
+		"linux": lookLinux,
+	} {
+		t.Run(system, func(t *testing.T) {
+			put(t)
+			staging := make(chan struct{})
+			besideTheSettings(t, func(*bundle.CaptureBundleRequest) error { close(staging); return nil })
+			slow := func(name string) ([]byte, error) {
+				waitFor(t, "the settings", staging)
+				return textIcon(name)
+			}
+			store := storeIconFn
+			t.Cleanup(func() { storeIconFn = store })
+			storeIconFn = slow
+			id, want := "9nblggh4nns1", "/Example.Notes_1"
+			if system == "linux" {
+				withIcons(t, slow)
+				id, want = "firefox", "Maker of org.mozilla.firefox/org.mozilla.firefox"
+			}
+			path, result := seenCapture(t, CaptureFlags{Icons: true})
+			if got := saved(t, path, result)[id]; got != want {
+				t.Errorf("the save holds %q, want %q", got, want)
+			}
+			if got := looks(t, result)[id]; !strings.HasSuffix(got, "/"+want) {
+				t.Errorf("the answer has %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// What still runs after a failed save can write into the next one.
+func TestAFailedSaveReadsNoMoreIcons(t *testing.T) {
+	lookLinux(t)
+	var asked atomic.Int32
+	reads, failed := make(chan struct{}), make(chan struct{})
+	first := sync.OnceFunc(func() { close(reads) })
+	withIcons(t, func(name string) ([]byte, error) {
+		asked.Add(1)
+		first()
+		waitFor(t, "the error", failed)
+		time.Sleep(100 * time.Millisecond)
+		return textIcon(name)
+	})
+	besideTheSettings(t, func(*bundle.CaptureBundleRequest) error {
+		waitFor(t, "an icon", reads)
+		close(failed)
+		return errors.New("the disk is full")
+	})
+	out := filepath.Join(t.TempDir(), "saved.jsonc")
+	emptyCatalog(func() {
+		if _, failure := RunCapture(CaptureFlags{Out: out}); failure == nil {
+			t.Error("the capture did not fail")
+		}
+	})
+	atEnd := asked.Load()
+	time.Sleep(300 * time.Millisecond)
+	if got := asked.Load(); got != atEnd || got == 3 {
+		t.Errorf("%d icons were read until the error and %d in all", atEnd, got)
+	}
+	if left, _ := os.ReadDir(filepath.Dir(out)); len(left) != 0 {
+		t.Errorf("the failed save left %v", left)
 	}
 }

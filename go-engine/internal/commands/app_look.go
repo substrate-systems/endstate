@@ -9,6 +9,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/appicon"
@@ -226,6 +228,9 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 	reader.forOthers = forOthers
 	reader.goOnAfter(flags.first)
 	for _, app := range apps {
+		if flags.later.isOver() {
+			return show, saved
+		}
 		if forOthers && (app.SeenSource == "" || !isPackageManager(app.SeenSource)) {
 			continue
 		}
@@ -256,6 +261,42 @@ func captureLooks(flags CaptureFlags, apps []capturedApp) (show func(id string) 
 		}
 	}
 	return show, saved
+}
+
+// laterLooks reads the looks of a capture while the capture goes on. The icon of a program can take long, and
+// only the end of a save and its answer need it.
+type laterLooks struct {
+	over atomic.Bool
+	work sync.WaitGroup
+	// Only for use after all.
+	show  func(id string) AppLook
+	saved map[string]bundle.Look
+}
+
+func startLooks(flags CaptureFlags, apps []capturedApp) *laterLooks {
+	looks := &laterLooks{}
+	flags.later, apps = looks, slices.Clone(apps) // the capture sorts its apps and changes what they say
+	read := func() { looks.show, looks.saved = captureLooks(flags, apps) }
+	if currentValidationMode != nil { // it does one thing after the other
+		read()
+	} else {
+		looks.work.Go(read)
+	}
+	return looks
+}
+
+func (l *laterLooks) isOver() bool { return l != nil && l.over.Load() }
+
+// all waits for the looks and gives what the save holds.
+func (l *laterLooks) all() map[string]bundle.Look {
+	l.work.Wait()
+	return l.saved
+}
+
+// end stops the reading and waits for the icon that it reads now. A capture that failed needs no more of them.
+func (l *laterLooks) end() {
+	l.over.Store(true)
+	l.work.Wait()
 }
 
 // wordsFor gives the describer of an answer about a save, and none when nobody sends the answer.
