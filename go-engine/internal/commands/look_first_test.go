@@ -5,14 +5,18 @@ package commands
 
 import (
 	"cmp"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
@@ -189,6 +193,70 @@ func TestASetupWithoutTheFileSaysNothingAboutIt(t *testing.T) {
 	}
 	if found := append(lookWarnings(planned.(*PlanResult).Warnings), lookWarnings(applied.(*ApplyResult).Warnings)...); len(found) != 0 {
 		t.Errorf("%+v", found)
+	}
+}
+
+// The settings of one app can wait for an answer. The sentence of another app still stands in the plan, as it
+// does in the preview and in the run, and an app whose own settings wait has none.
+func TestAnAppThatWaitsDoesNotHideWhatToLookAtFirst(t *testing.T) {
+	const waits, pairs = "apps.keypirinha", "apps.freefilesync"
+	catalog, folder := readableCatalog(t), `%APPDATA%\`
+	if runtime.GOOS != "windows" {
+		folder = "$APPDATA/"
+		for _, id := range []string{waits, pairs} {
+			catalog[id].Restore = slices.Clone(catalog[id].Restore)
+			for i, entry := range catalog[id].Restore {
+				catalog[id].Restore[i].Target = strings.NewReplacer("%APPDATA%", "$APPDATA", `\`, "/").Replace(entry.Target)
+			}
+		}
+	}
+	entry := arp.Entry{LocalIdentifier: `ARP\Machine\X64\Keypirinha_is1`, Key: "Keypirinha_is1", DisplayName: "Keypirinha 2.27", DisplayVersion: "2.27", Publisher: "Example"}
+	saved := oldComputer(t, catalog, []arp.Entry{entry}, "APPDATA/Keypirinha/User/Keypirinha.ini")
+	saved.Apps = slices.DeleteFunc(saved.Apps, func(a manifest.App) bool { return a.DisplayName == "Player" })
+	saved.Restore = []manifest.RestoreEntry{
+		{Type: "copy", Source: "./configs/keypirinha/Keypirinha.ini", Target: folder + "Keypirinha/User/Keypirinha.ini", Backup: true, Optional: true, FromModule: waits},
+		{Type: "copy", Source: "./configs/freefilesync/LastRun.ffs_gui", Target: folder + "FreeFileSync/LastRun.ffs_gui", Backup: true, Optional: true, FromModule: pairs},
+	}
+	for name, c := range map[string]struct {
+		publisher, only string
+		says            bool
+	}{
+		"nothing waits":                    {publisher: "Example", says: true},
+		"the other app waits":              {publisher: "New Name", says: true},
+		"the other app waits, only both":   {publisher: "New Name", only: "row," + pairs, says: true},
+		"the other app waits, only itself": {publisher: "New Name", only: "row"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			onEmptyComputer(t, catalog, func(pc *emptyComputer) {
+				save := saved
+				save.Apps = slices.Clone(saved.Apps)
+				save.Apps[0].Fingerprint = &manifest.InstallFingerprint{Key: entry.Key, Publisher: c.publisher, Version: "2.27"}
+				path := pc.write("saved.jsonc", save)
+				putFiles(t, filepath.Dir(path), "configs/keypirinha/Keypirinha.ini", "configs/freefilesync/LastRun.ffs_gui")
+				only := strings.Replace(c.only, "row", save.Apps[0].ID, 1)
+				check := func(where string, warnings []CommandWarning) {
+					t.Helper()
+					found := lookWarnings(warnings)
+					if want := map[bool]int{true: 1}[c.says]; len(found) != want || want == 1 && found[0].ModuleID != pairs {
+						t.Errorf("%s: %+v", where, found)
+					}
+				}
+				for _, target := range []string{"", "windows"} {
+					planned, err := RunPlan(PlanFlags{Manifest: path, Only: only, Target: target})
+					if err != nil {
+						t.Fatalf("%+v", err)
+					}
+					check("plan for "+target, planned.(*PlanResult).Warnings)
+				}
+				for _, preview := range []bool{true, false} {
+					applied, err := RunApply(ApplyFlags{Manifest: path, Only: only, EnableRestore: true, DryRun: preview})
+					if err != nil {
+						t.Fatalf("%+v", err)
+					}
+					check(fmt.Sprintf("apply, preview %v", preview), applied.(*ApplyResult).Warnings)
+				}
+			})
+		})
 	}
 }
 

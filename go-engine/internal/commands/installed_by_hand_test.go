@@ -61,6 +61,10 @@ func readableCatalog(t *testing.T) map[string]*modules.Module {
 			for i, path := range secrets.Files {
 				secrets.Files[i] = readable.Replace(path)
 			}
+			secrets.WithoutLogin = modules.CloneFilesWithoutLogin(secrets.WithoutLogin)
+			for i, rule := range secrets.WithoutLogin {
+				secrets.WithoutLogin[i].File = readable.Replace(rule.File)
+			}
 			module.Secrets = &secrets
 		}
 		catalog[id] = &module

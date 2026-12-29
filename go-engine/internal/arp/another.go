@@ -14,8 +14,10 @@ import (
 var (
 	forWhomInName       = regexp.MustCompile(`(?i)\((?:(?:current |all )?users?|machine|system|installed for [^()]*)\)`)
 	beforeVersionInName = regexp.MustCompile(`(?i)\b(?:release|version) (v?[0-9])`)
-	releaseInName       = regexp.MustCompile(`(?i)(\d\S*)\s+(?:(?:alpha|beta|preview|rc)[ .]?\d+|\(?(?:build|hotfix|patch|rev|revision|sp|update)[ .]?\d+\)?)(\s|$)`)
-	stageInName         = regexp.MustCompile(`(?i)(\d+(?:\.\d+)+\S*)\s+(?:alpha|beta|preview|rc)(\s|$)`)
+	// nosemgrep: ep-word-search-go -- what installers write around a version, not free text; a wrong guess costs a question
+	releaseInName = regexp.MustCompile(`(?i)(\d\S*)\s+(?:(?:alpha|beta|preview|rc)[ .]?\d+|\(?(?:build|hotfix|patch|rev|revision|sp|update)[ .]?\d+\)?)(\s|$)`)
+	// nosemgrep: ep-word-search-go -- what installers write around a version, not free text; a wrong guess costs a question
+	stageInName = regexp.MustCompile(`(?i)(\d+(?:\.\d+)+\S*)\s+(?:alpha|beta|preview|rc)(\s|$)`)
 )
 
 // WithoutInstallerWords is name without whom the program is for and without the word before its version.

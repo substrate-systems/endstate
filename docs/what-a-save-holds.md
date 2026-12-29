@@ -350,6 +350,7 @@ These files and options can hold a login:
 - The macros, the scripts, the AutoText and the templates of LibreOffice: a login, a command or a text that you typed.
 - The texts of Espanso: a password, an address or a command that you let it type for you.
 - The saved queries and pipelines of MongoDB Compass: what you searched for, such as the data of a person, and the name of the server. Compass keeps the login of the server in another file, which Endstate does not save.
+- The aliases and triggers of WeeChat, and the commands and menus of HexChat: a command that you typed.
 - The aliases of GitHub CLI, the language servers of Helix, and the options of Starship and Sublime Text: a command or a setting that you typed.
 - The options of Alacritty, fastfetch, lazydocker, lazygit, RStudio, Typora, Yazi and Zellij: a command or an address that you typed.
 - The scripts of darktable, Emacs, Ghidra (`.java` and `.py`), Mixxx, OpenSCAD and Yazi, and the script templates of Godot.

@@ -12,15 +12,17 @@ import "regexp"
 //   - HoldsLogin leaves an address out of a save, and says so. A name too many does little harm there.
 //   - SettingsHoldLogin warns a person, so it takes no name with several meanings.
 //   - MayNameLogin is for the settings that a person gives to others.
-//
-// nosemgrep: ep-word-search-go -- names of query parameters in a parsed address, not free text
 var (
+	// nosemgrep: ep-word-search-go -- names of query parameters in a parsed address, not free text
 	passwordNames = regexp.MustCompile(`(?:password|passwd|passphrase|passcode)$|^(?:pass|pwd|pw)$`)
-	keyNames      = regexp.MustCompile(`^(?:x|xamz|xgoog|xms)?(?:access|api|auth|bearer|bot|client|deploy|id|oauth|personalaccess|private|refresh|sas|secret|security|session)?token$|` +
+	// nosemgrep: ep-word-search-go -- names of query parameters in a parsed address, not free text
+	keyNames = regexp.MustCompile(`^(?:x|xamz|xgoog|xms)?(?:access|api|auth|bearer|bot|client|deploy|id|oauth|personalaccess|private|refresh|sas|secret|security|session)?token$|` +
 		`(?:api|access|secret|private|shared|auth|subscription)key$|(?:secret|signature|credentials?|authorization)$|^(?:sig|jwt|creds?|bearer)$`)
 	// severalMeanings are names such as nextPageToken. The value of one can be a login.
+	// nosemgrep: ep-word-search-go -- names of query parameters in a parsed address, not free text
 	severalMeanings = regexp.MustCompile(`token$|^(?:auth|key|pat|session|sessionid|sid|sas|code|otp|oauth|login)$`)
 	// loginWords are in a name such as tokenValue or sortKey.
+	// nosemgrep: ep-word-search-go -- names of query parameters in a parsed address, not free text
 	loginWords = regexp.MustCompile(`pass|pwd|token|secret|credential|signature|jwt|(?:key|auth|sig)$`)
 )
 

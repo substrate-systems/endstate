@@ -47,7 +47,7 @@ func addLook(all []CommandWarning, entry manifest.RestoreEntry, moduleID string)
 func (o *restoreEntryOwners) looksBefore(entries []manifest.RestoreEntry, filter string, only *onlySettings) (out []CommandWarning) {
 	scope := parseConfigRestoreFilter(filter)
 	for _, entry := range entries {
-		if entry.LookFirst == "" || !configRestoreFilterIncludes(scope, entry.FromModule) || only != nil && !only.modules[entry.FromModule] {
+		if entry.LookFirst == "" || !configRestoreFilterIncludes(scope, entry.FromModule) || only != nil && !only.owns(entry) {
 			continue
 		}
 		o.filesOf(bundle.PortableSource(entry.Source), func(string, int64) bool {
