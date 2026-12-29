@@ -1,5 +1,391 @@
 {
   "version": 1,
+  "publishers": {
+    "apps.3ds-max": ["Autodesk"],
+    "apps.7zip": ["Igor Pavlov"],
+    "apps.ableton-live": ["Ableton"],
+    "apps.acrobat-reader": ["Adobe"],
+    "apps.after-effects": ["Adobe", "Adobe Systems"],
+    "apps.aida64": ["FinalWire Ltd."],
+    "apps.aimp": ["Artem Izmaylov"],
+    "apps.alacritty": ["Alacritty"],
+    "apps.altsnap": ["Raymond Gillibert"],
+    "apps.android-studio": ["Google LLC"],
+    "apps.anki": ["Anki", "Damien Elmes"],
+    "apps.antigravity-ide": ["Google"],
+    "apps.anydesk": ["AnyDesk Software GmbH"],
+    "apps.arduino-ide": ["Arduino SA"],
+    "apps.aria2": ["aria2"],
+    "apps.audacity": ["Audacity Team", "Audacity"],
+    "apps.autohotkey": ["AutoHotkey Foundation LLC", "Lexikos"],
+    "apps.avidemux": ["Avidemux"],
+    "apps.aws-cli": ["Amazon Web Services"],
+    "apps.azure-data-studio": ["Microsoft Corporation"],
+    "apps.bat": ["David Peter"],
+    "apps.beekeeper-studio": ["Beekeeper Studio Team"],
+    "apps.betterbird": ["Betterbird Project"],
+    "apps.biglybt": ["Bigly Software"],
+    "apps.bitwarden": ["Bitwarden Inc."],
+    "apps.bitwarden-cli": ["Bitwarden Inc."],
+    "apps.bitwig-studio": ["Bitwig GmbH"],
+    "apps.bizhawk": ["TASEmulators"],
+    "apps.blender": ["Blender Foundation", "The Blender Foundation"],
+    "apps.brave": ["Brave Software Inc"],
+    "apps.bruno": ["Anoop M D"],
+    "apps.btop": ["aristocratos"],
+    "apps.cakewalk-sonar": ["BandLab Singapore Pte Ltd."],
+    "apps.calibre": ["Kovid Goyal", "calibre"],
+    "apps.capture-one": ["Capture One", "Phase One"],
+    "apps.ccleaner": ["Piriform", "Piriform Software Ltd"],
+    "apps.cherrytree": ["Giuseppe Penone"],
+    "apps.claude-code": ["Anthropic PBC"],
+    "apps.claude-desktop": ["Anthropic PBC"],
+    "apps.clementine": ["Clementine"],
+    "apps.clink": ["Christopher Antos"],
+    "apps.clion": ["JetBrains s.r.o."],
+    "apps.cloudflared": ["cloudflare"],
+    "apps.code-blocks": ["The Code::Blocks Team"],
+    "apps.conda": ["Anaconda, Inc."],
+    "apps.conemu": ["ConEmu-Maximus5"],
+    "apps.copyq": ["Lukas Holecek"],
+    "apps.core-temp": ["ALCPU"],
+    "apps.cryptomator": ["Skymatic GmbH", "Cryptomator.org"],
+    "apps.crystaldiskinfo": ["Crystal Dew World"],
+    "apps.cursor": ["Anysphere", "Cursor AI, Inc."],
+    "apps.darktable": ["the darktable project", "darktable", "darktable team"],
+    "apps.datagrip": ["JetBrains s.r.o."],
+    "apps.davinci-resolve": ["Blackmagic Design"],
+    "apps.dbeaver": ["DBeaver Corp"],
+    "apps.dbgate": ["Jan Prochazka"],
+    "apps.deluge": ["Deluge Team"],
+    "apps.deno": ["denoland"],
+    "apps.devin-desktop": ["Codeium"],
+    "apps.digikam": ["The digiKam team", "KDE"],
+    "apps.directory-opus": ["GPSoftware"],
+    "apps.discord": ["Discord Inc."],
+    "apps.displayfusion": ["Binary Fortress Software"],
+    "apps.ditto": ["Scott Brogden", "Ditto"],
+    "apps.docker-desktop": ["Docker Inc."],
+    "apps.dolphin-emulator": ["Dolphin Team"],
+    "apps.drawio-desktop": ["JGraph"],
+    "apps.duckstation": ["stenzek"],
+    "apps.duplicati": ["Duplicati Team"],
+    "apps.electronic-id": ["RIA"],
+    "apps.em-client": ["eM Client"],
+    "apps.emacs": ["GNU Project"],
+    "apps.espanso": ["Federico Terzi"],
+    "apps.everything": ["voidtools"],
+    "apps.eza": ["eza community"],
+    "apps.fancontrol": ["Remi Mercier Software"],
+    "apps.fastfetch": ["fastfetch-cli"],
+    "apps.fastrawviewer": ["LibRaw"],
+    "apps.faststone-image-viewer": ["FastStone Corporation", "FastStone Soft"],
+    "apps.fences": ["Stardock Software, Inc."],
+    "apps.ferdium": ["Ferdium Contributors"],
+    "apps.ffmpeg": ["Gyan", "yt-dlp"],
+    "apps.filebot": ["Point Planck"],
+    "apps.files": ["Yair A", "Files Community"],
+    "apps.filezilla": ["Tim Kosse"],
+    "apps.firefox": ["Mozilla"],
+    "apps.flameshot": ["flameshot-org", "Flameshot"],
+    "apps.flow-launcher": ["Flow-Launcher Team"],
+    "apps.flux": ["f.lux Software LLC"],
+    "apps.foobar2000": ["Peter Pawlowski"],
+    "apps.free-download-manager": ["Softdeluxe"],
+    "apps.freecad": ["FreeCAD Team", "FreeCAD"],
+    "apps.freecommander": ["Marek Jasinski"],
+    "apps.freefilesync": ["FreeFileSync.org", "FreeFileSync"],
+    "apps.freeplane": ["Open source"],
+    "apps.frostwire": ["FrostWire LLC"],
+    "apps.gajim": ["The Gajim Team"],
+    "apps.gimp": ["The GIMP Team"],
+    "apps.gimp-3": ["The GIMP Team"],
+    "apps.git": ["The Git Development Community", "Johannes Schindelin"],
+    "apps.git-bash": ["The Git Development Community", "Johannes Schindelin"],
+    "apps.github-cli": ["GitHub, Inc."],
+    "apps.glasswire": ["GlassWire", "SecureMix LLC"],
+    "apps.glazewm": ["Glzr Software Pte. Ltd.", "Glzr", "Glazer Desktop", "lars-berger"],
+    "apps.go": ["https://go.dev", "https://golang.org"],
+    "apps.godot": ["Godot Engine"],
+    "apps.goland": ["JetBrains s.r.o."],
+    "apps.goodsync": ["Siber Systems"],
+    "apps.google-antigravity": ["Google"],
+    "apps.google-chrome": ["Google LLC"],
+    "apps.gpg4win": ["The Gpg4win Project"],
+    "apps.gpu-tweak-iii": ["ASUS", "ASUSTeK COMPUTER INC."],
+    "apps.gpu-z": ["TechPowerUp"],
+    "apps.greenshot": ["Greenshot"],
+    "apps.heidisql": ["Ansgar Becker", "HeidiSQL"],
+    "apps.helix": ["Helix"],
+    "apps.helm": ["Helm"],
+    "apps.heroic": ["Heroic Games Launcher", "Heroic", "Flavio F"],
+    "apps.hexchat": ["HexChat"],
+    "apps.honeyview": ["Bandisoft.com", "반디소프트"],
+    "apps.houdini": ["Side Effects Software", "SideFX"],
+    "apps.hwinfo": ["Martin Malik, REALiX s.r.o."],
+    "apps.hyper": ["ZEIT, Inc."],
+    "apps.imageglass": ["Duong Dieu Phap", "Dương Diệu Pháp"],
+    "apps.inkscape": ["Inkscape"],
+    "apps.insomnia": ["Kong"],
+    "apps.intellij-idea": ["JetBrains s.r.o."],
+    "apps.irfanview": ["Irfan Skiljan"],
+    "apps.itunes": ["Apple Inc."],
+    "apps.jdownloader": ["AppWork GmbH"],
+    "apps.jellyfin-server": ["The Jellyfin Project"],
+    "apps.joplin": ["Laurent Cozic", "Joplin"],
+    "apps.jpegview": ["Kevin M"],
+    "apps.k9s": ["Derailed"],
+    "apps.kdenlive": ["KDE e.V."],
+    "apps.keepass": ["Dominik Reichl"],
+    "apps.keepassxc": ["KeePassXC Team"],
+    "apps.keypirinha": ["Jean-Charles Lefebvre"],
+    "apps.kicad": ["KiCad"],
+    "apps.kodi": ["Kodi Foundation", "XBMC Foundation"],
+    "apps.komorebi": ["LGUG2Z"],
+    "apps.kopia": ["Kopia Authors"],
+    "apps.krita": ["Krita Foundation"],
+    "apps.ksnip": ["ksnip"],
+    "apps.kubectl": ["Kubernetes", "The Kubernetes Authors"],
+    "apps.kvirc": ["The KVIrc Development Team", "Szymon Stefanek and The KVIrc Development Team"],
+    "apps.lapce": ["Lapce"],
+    "apps.lazydocker": ["JesseDuffield"],
+    "apps.lazygit": ["Jesse Duffield"],
+    "apps.libre-hardware-monitor": ["LibreHardwareMonitor"],
+    "apps.libreoffice": ["The Document Foundation"],
+    "apps.lightroom-classic": ["Adobe", "Adobe Systems"],
+    "apps.listary": ["Bopsoft"],
+    "apps.lmms": ["LMMS Developers", "LMMS"],
+    "apps.logseq": ["Logseq"],
+    "apps.losslesscut": ["Chris Huang"],
+    "apps.mailbird": ["Mailbird"],
+    "apps.mailspring": ["Foundry 376, LLC"],
+    "apps.makemkv": ["GuinpinSoft inc"],
+    "apps.malwarebytes": ["Malwarebytes"],
+    "apps.mariadb-server": ["MariaDB Corporation Ab"],
+    "apps.marktext": ["Jocs", "marktext"],
+    "apps.maya": ["Autodesk"],
+    "apps.mediainfo": ["MediaArea.net", "MediaArea"],
+    "apps.mediamonkey": ["Ventis Media Inc."],
+    "apps.meshlab": ["Paolo Cignoni - VCG - ISTI - CNR"],
+    "apps.mgba": ["Jeffrey Pfau"],
+    "apps.microsoft-edge": ["Microsoft Corporation"],
+    "apps.microsoft-office": ["Microsoft Corporation"],
+    "apps.mirc": ["mIRC Co. Ltd."],
+    "apps.mixxx": ["Mixxx Project"],
+    "apps.mkvtoolnix": ["Moritz Bunkus"],
+    "apps.mobaxterm": ["Mobatek"],
+    "apps.mongodb-compass": ["MongoDB Inc"],
+    "apps.moonlight": ["Moonlight Game Streaming Project"],
+    "apps.motrix": ["AGALWOOD"],
+    "apps.mp3tag": ["Florian Heidenreich"],
+    "apps.mpc-be": ["MPC-BE Team"],
+    "apps.mpc-hc": ["MPC-HC Team"],
+    "apps.mpv": ["MPV", "Frank Skare (stax76)", "shinchiro"],
+    "apps.mremoteng": ["Next Generation Software"],
+    "apps.msi-afterburner": ["MSI Co., LTD"],
+    "apps.mullvad-browser": ["Mullvad VPN"],
+    "apps.mullvad-vpn": ["Mullvad VPN"],
+    "apps.mysql-workbench": ["Oracle Corporation"],
+    "apps.neovim": ["neovim.io"],
+    "apps.netbeans": ["Apache NetBeans", "Apache Software Foundation"],
+    "apps.netbird": ["Netbird", "Wiretrustee UG (haftungsbeschreankt)"],
+    "apps.nextcloud": ["Nextcloud GmbH"],
+    "apps.nodejs": ["Node.js Foundation"],
+    "apps.nomachine": ["NoMachine S.a.r.l."],
+    "apps.nomacs": ["TU Wien"],
+    "apps.nordvpn": ["Nord Security"],
+    "apps.notepad-plus-plus": ["Notepad++ Team"],
+    "apps.nuke": ["The Foundry", "The Foundry Visionmongers", "Foundry"],
+    "apps.nushell": ["The Nushell Project Developers", "The Nu Project Contributors"],
+    "apps.obs-studio": ["OBS Project"],
+    "apps.obsidian": ["Obsidian"],
+    "apps.ocenaudio": ["Ocenaudio Team"],
+    "apps.oh-my-posh": ["Jan De Dobbeleer", "Jan Joris De Dobbeleer"],
+    "apps.okular": ["KDE e.V."],
+    "apps.ollama": ["Ollama"],
+    "apps.onecommander": ["Milos Paripovic"],
+    "apps.onlyoffice-desktop": ["Ascensio System SIA", "ONLYOFFICE"],
+    "apps.opencode-desktop": ["OpenCode"],
+    "apps.openrgb": ["OpenRGB"],
+    "apps.openscad": ["OpenSCAD", "The OpenSCAD Developers"],
+    "apps.openshot": ["OpenShot Studios, LLC"],
+    "apps.openvpn-connect": ["OpenVPN Inc.", "OpenVPN Technologies"],
+    "apps.owncloud": ["ownCloud GmbH"],
+    "apps.paint-net": ["dotPDN LLC"],
+    "apps.parsec": ["Parsec Cloud Inc."],
+    "apps.pcsx2": ["PCSX2 Team"],
+    "apps.pdf-xchange-editor": ["PDF-XChange Co Ltd."],
+    "apps.peazip": ["Giorgio Tani"],
+    "apps.pgadmin": ["The pgAdmin Development Team", "The PostgreSQL Global Development Group"],
+    "apps.phpstorm": ["JetBrains s.r.o."],
+    "apps.picgo": ["Molunerfinn", "PicGo"],
+    "apps.picpick": ["NGWIN"],
+    "apps.pidgin": ["pidgin.im"],
+    "apps.playnite": ["Josef Nemec"],
+    "apps.plex": ["Plex, Inc."],
+    "apps.pnpm": ["pnpm"],
+    "apps.podman-desktop": ["Red Hat"],
+    "apps.portmaster": ["Safing", "Safing ICS Technologies GmbH"],
+    "apps.postgresql-18": ["PostgreSQL Global Development Group"],
+    "apps.potplayer": ["Kakao Corp."],
+    "apps.powershell-profile": ["Microsoft Corporation"],
+    "apps.powertoys": ["Microsoft Corporation"],
+    "apps.ppsspp": ["PPSSPP Project", "PPSSPP Team"],
+    "apps.premiere-pro": ["Adobe", "Adobe Systems"],
+    "apps.process-lasso": ["Bitsum"],
+    "apps.proton-vpn": ["Proton AG"],
+    "apps.putty": ["Simon Tatham"],
+    "apps.pycharm": ["JetBrains s.r.o."],
+    "apps.pycharm-professional": ["JetBrains s.r.o."],
+    "apps.python-3-14": ["Python Software Foundation"],
+    "apps.qbittorrent": ["The qBittorrent project", "qBittorrent"],
+    "apps.qownnotes": ["Patrizio Bekerle", "pbek"],
+    "apps.quicklook": ["Paddy Xu", "QL-Win"],
+    "apps.rainmeter": ["Rainmeter"],
+    "apps.rambox": ["Rambox"],
+    "apps.rancher-desktop": ["SUSE"],
+    "apps.rawtherapee": ["rawtherapee.com"],
+    "apps.rclone": ["Rclone"],
+    "apps.realvnc-viewer": ["RealVNC"],
+    "apps.reaper": ["Cockos Incorporated"],
+    "apps.redisinsight": ["Redis"],
+    "apps.rekordbox": ["AlphaTheta"],
+    "apps.remote-desktop-manager": ["Devolutions inc."],
+    "apps.resilio-sync": ["Resilio, Inc."],
+    "apps.retroarch": ["Libretro"],
+    "apps.revo-uninstaller": ["VS Revo Group, Ltd."],
+    "apps.rider": ["JetBrains s.r.o."],
+    "apps.ripgrep": ["BurntSushi"],
+    "apps.rivatuner-statistics-server": ["Unwinder"],
+    "apps.royal-ts": ["Royal Apps GmbH"],
+    "apps.rstudio": ["Posit Software", "RStudio"],
+    "apps.rubymine": ["JetBrains s.r.o."],
+    "apps.rufus": ["Akeo Consulting", "pbatard", "Rufus"],
+    "apps.rustdesk": ["RustDesk", "Purslane Tech Pte. Ltd."],
+    "apps.rustrover": ["JetBrains s.r.o."],
+    "apps.rustup-cargo": ["Rustlang", "The Rust Programming Language"],
+    "apps.screenpresso": ["Learnpulse"],
+    "apps.screentogif": ["Nicke Manarin"],
+    "apps.scribus": ["The Scribus Team"],
+    "apps.sharex": ["ShareX Team", "ShareX"],
+    "apps.shotcut": ["Meltytech"],
+    "apps.shutter-encoder": ["Paul Pacifico"],
+    "apps.sigma-file-manager": ["Aleksey Hoffman", "sigma-file-manager"],
+    "apps.signal": ["Signal Messenger, LLC", "Open Whisper Systems"],
+    "apps.simplewall": ["Henry++"],
+    "apps.slack": ["Slack Technologies"],
+    "apps.smartmontools": ["smartmontools.org"],
+    "apps.smplayer": ["Ricardo Villalba"],
+    "apps.snipaste": ["Le Liu"],
+    "apps.special-k": ["The Special K Group"],
+    "apps.spotify": ["Spotify AB"],
+    "apps.spyder": ["Spyder IDE", "Spyder Project Contributors and others"],
+    "apps.sqlitestudio": ["sqlitestudio.pl"],
+    "apps.ssms": ["Microsoft Corporation"],
+    "apps.starship": ["Starship Contributors"],
+    "apps.steam": ["Valve Corporation"],
+    "apps.strawberry": ["Jonas Kvinge"],
+    "apps.stream-deck": ["Corsair Memory, Inc.", "Elgato Systems GmbH"],
+    "apps.sublime-text": ["Sublime HQ Pty Ltd"],
+    "apps.substance-painter": ["Adobe", "Adobe Systems"],
+    "apps.sumatra-pdf": ["Krzysztof Kowalczyk"],
+    "apps.sunshine": ["LizardByte", "SunshineStream"],
+    "apps.syncbackfree": ["2BrightSparks"],
+    "apps.syncthing": ["Syncthing", "The Syncthing Authors", "The Syncthing Foundation"],
+    "apps.tabby": ["Tabby Developers", "Eugene Pankov", "Eugeny"],
+    "apps.tableplus": ["TablePlus, Inc"],
+    "apps.tailscale": ["Tailscale Inc."],
+    "apps.telegram": ["Telegram FZ-LLC"],
+    "apps.temurin-8-jre": ["Eclipse Adoptium"],
+    "apps.terraform": ["HashiCorp"],
+    "apps.tesseract": ["Tesseract-OCR community"],
+    "apps.thunderbird": ["Mozilla", "Mozilla Foundation"],
+    "apps.tigervnc": ["TigerVNC project"],
+    "apps.tixati": ["Tixati"],
+    "apps.totalcommander": ["Ghisler Software GmbH"],
+    "apps.translucenttb": ["Charles Milette"],
+    "apps.transmission": ["Transmission Project"],
+    "apps.treesize-free": ["JAM Software"],
+    "apps.typora": ["typora.io"],
+    "apps.ultimate-vocal-remover": ["Ultimate Vocal Remover, Inc."],
+    "apps.unity-hub": ["Unity Technologies Inc."],
+    "apps.vagrant": ["HashiCorp"],
+    "apps.veracrypt": ["IDRIX", "AM Crypto"],
+    "apps.virtualbox": ["Oracle Corporation", "Oracle and/or its affiliates"],
+    "apps.vlc": ["VideoLAN"],
+    "apps.vmware-workstation": ["VMware", "Broadcom"],
+    "apps.vscode": ["Microsoft Corporation"],
+    "apps.vscodium": ["VSCodium", "Microsoft Corporation"],
+    "apps.warp-terminal": ["Denver Technologies, Inc"],
+    "apps.waveform": ["Tracktion", "Tracktion Software"],
+    "apps.webstorm": ["JetBrains s.r.o."],
+    "apps.wezterm": ["Wez Furlong"],
+    "apps.winamp": ["Winamp SA"],
+    "apps.winbox": ["MikroTik"],
+    "apps.windows-terminal": ["Microsoft Corporation"],
+    "apps.winrar": ["win.rar GmbH", "RARLab"],
+    "apps.winscp": ["Martin Prikryl"],
+    "apps.wireguard": ["WireGuard LLC"],
+    "apps.wireshark": ["The Wireshark developer community, https://www.wireshark.org", "The Wireshark Foundation", "Wireshark Development Team", "Wireshark Foundation"],
+    "apps.wiztree": ["Antibody Software"],
+    "apps.wps-office": ["Kingsoft Corp."],
+    "apps.wsl": ["Microsoft Corp."],
+    "apps.xnconvert": ["Pierre-e Gougelet", "Gougelet Pierre-e"],
+    "apps.xnviewmp": ["Pierre-e Gougelet"],
+    "apps.xtreme-download-manager": ["Subhra Das Gupta"],
+    "apps.xyplorer": ["Donald Lessau, Cologne Code Company", "Cologne Code Company"],
+    "apps.yasb": ["AmN"],
+    "apps.yazi": ["sxyazi"],
+    "apps.yt-dlp": ["yt-dlp"],
+    "apps.yubikey-manager": ["Yubico AB"],
+    "apps.yubikey-manager-cli": ["Yubico AB"],
+    "apps.zbrush": ["Maxon", "Maxon Computer", "Pixologic"],
+    "apps.zed": ["Zed Industries"],
+    "apps.zellij": ["Zellij Contributors"],
+    "apps.zettlr": ["Hendrik Erz"],
+    "apps.zoom": ["Zoom", "Zoom Video Communications, Inc."],
+    "apps.zotero": ["Corporation for Digital Scholarship"],
+    "apps.zoxide": ["Ajeet D'Souza"],
+    "winget:Adobe.CreativeCloud": ["Adobe Inc."],
+    "winget:Apple.AppleMobileDeviceSupport": ["Apple Inc."],
+    "winget:Apple.AppleSoftwareUpdate": ["Apple Inc."],
+    "winget:BrechtSanders.WinLibs.POSIX.MSVCRT": ["Brecht Sanders"],
+    "winget:Brother.iPrintScan": ["Brother Industries, Ltd."],
+    "winget:ByteDance.CapCut": ["Bytedance Pte. Ltd."],
+    "winget:Chocolatey.Chocolatey": ["Chocolatey Software, Inc."],
+    "winget:CrystalDewWorld.CrystalDiskMark": ["Crystal Dew World"],
+    "winget:EpicGames.EpicGamesLauncher": ["Epic Games, Inc."],
+    "winget:EpicGames.EpicOnlineServices": ["Epic Games"],
+    "winget:FocusriteAudioEngineeringLtd.FocusriteControl": ["Focusrite Audio Engineering Ltd."],
+    "winget:GOG.Galaxy": ["GOG.com", "GOG"],
+    "winget:GermanCoding.SyncTrayzor": ["SyncTrayzor"],
+    "winget:Google.GoogleDrive": ["Google LLC"],
+    "winget:Kopia.KopiaCLI": ["Kopia Authors"],
+    "winget:LIGHTNINGUK.ImgBurn": ["LIGHTNING UK!"],
+    "winget:Microsoft.AppInstaller": ["Microsoft Corporation"],
+    "winget:Microsoft.GameInput": ["Microsoft Corporation"],
+    "winget:Microsoft.Outlook": ["Microsoft Corporation"],
+    "winget:Microsoft.WinAppCli": ["Microsoft Corporation"],
+    "winget:Microsoft.WingetCreate": ["Microsoft Corporation"],
+    "winget:Microsoft.XNARedist": ["Microsoft Corporation"],
+    "winget:NSSM.NSSM": ["NSSM"],
+    "winget:Nvidia.PhysX": ["NVIDIA Corporation"],
+    "winget:OpenAI.ChatGPT": ["OpenAI"],
+    "winget:PACE.iLokLicenseManager": ["PACE Anti-Piracy, Inc."],
+    "winget:PlayStation.PlayStationAccessories": ["Sony Interactive Entertainment Inc."],
+    "winget:Python.PythonInstallManager": ["Python Software Foundation"],
+    "winget:Qobuz.Qobuz": ["Qobuz"],
+    "winget:RODE.RODECentral": ["RØDE Microphones"],
+    "winget:RamenSoftware.Windhawk": ["Ramen Software"],
+    "winget:Seagate.SeaTools": ["Seagate"],
+    "winget:WinFsp.WinFsp": ["Navimatics LLC"],
+    "winget:namazso.PawnIO": ["namazso"]
+  },
+  "noPublisher": {
+    "apps.anki": "https://raw.githubusercontent.com/ankitects/anki/25.09/qt/launcher/win/anki.template.nsi",
+    "apps.ardour": "https://raw.githubusercontent.com/Ardour/ardour/master/tools/x-win/package.sh",
+    "apps.handbrake": "https://raw.githubusercontent.com/HandBrake/HandBrake/master/win/CS/HandBrake.Nsis.Installer/Installer64.nsi"
+  },
   "apps": [
     {
       "from": ["winget:Chocolatey.Chocolatey", "chocolatey:chocolatey"], "name": "Chocolatey", "what": "Package manager",
@@ -336,7 +722,455 @@
     {"from": ["apt:containerd.io"], "name": "containerd", "what": "Container runtime"},
     {"from": ["apt:docker-compose-plugin"], "name": "Docker Compose", "what": "Docker add-on"},
     {"from": ["apt:docker-buildx-plugin"], "name": "Docker Buildx", "what": "Docker add-on"},
-    {"from": ["apt:openssh-server"], "name": "OpenSSH server", "what": "Remote login"}
+    {"from": ["apt:openssh-server"], "name": "OpenSSH server", "what": "Remote login"},
+    {
+      "moduleId": "apps.davinci-resolve",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the Blackmagic Design website.",
+        "sources": {"outcome": "https://www.blackmagicdesign.com/products/davinciresolve/", "do": "https://www.blackmagicdesign.com/products/davinciresolve/"}
+      }}
+    },
+    {
+      "from": ["catalog:davinci-resolve-part"], "name": "Part of DaVinci Resolve", "what": "Part of a video editor",
+      "listed": {"names": ["DaVinci Resolve (Renderer|Control Panels?|Panels?|Keyboards?|Remote Monitor(ing)?)", "Blackmagic RAW (Player|Common Components)", "Blackmagic Proxy Generator( Lite)?"], "publisher": "Blackmagic Design.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.blackmagicdesign.com/support/content/readme/80ec658fb65a44f0b89513d6be9fd964"}
+      }}
+    },
+    {
+      "moduleId": "apps.vmware-workstation",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs a Broadcom account.",
+        "do": "Download it from the Broadcom support website.",
+        "sources": {"outcome": "https://www.vmware.com/docs/desktop-hypervisor-faqs", "need": "https://www.vmware.com/docs/desktop-hypervisor-faqs", "do": "https://www.vmware.com/docs/desktop-hypervisor-faqs"}
+      }}
+    },
+    {
+      "moduleId": "apps.after-effects",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://helpx.adobe.com/after-effects/system-requirements.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.substance-painter",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "The version on Steam needs Ubuntu 22.04.",
+        "do": "Get the Linux version on Steam.",
+        "sources": {"outcome": "https://helpx.adobe.com/substance-3d-painter/getting-started/system-requirements.html", "need": "https://helpx.adobe.com/substance-3d-painter/getting-started/system-requirements.html", "do": "https://helpx.adobe.com/substance-3d-painter/getting-started/system-requirements.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.aseprite",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it again from the shop where you bought it.",
+        "risk": "Its makers do not officially support the Linux version.",
+        "sources": {"outcome": "https://www.aseprite.org/faq/", "do": "https://www.aseprite.org/faq/", "risk": "https://www.aseprite.org/faq/"}
+      }}
+    },
+    {
+      "moduleId": "apps.houdini",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the SideFX website.",
+        "sources": {"outcome": "https://www.sidefx.com/Support/system-requirements/", "do": "https://www.sidefx.com/Support/system-requirements/"}
+      }}
+    },
+    {
+      "moduleId": "apps.renoise",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the Renoise website.",
+        "sources": {"outcome": "https://www.renoise.com/download", "do": "https://www.renoise.com/download"}
+      }}
+    },
+    {
+      "moduleId": "apps.nuke",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Rocky Linux 9.",
+        "do": "Download it from the Foundry website.",
+        "sources": {"outcome": "https://www.foundry.com/products/nuke-family/requirements", "need": "https://www.foundry.com/products/nuke-family/requirements", "do": "https://www.foundry.com/products/nuke-family/requirements"}
+      }}
+    },
+    {
+      "moduleId": "apps.waveform",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the Tracktion website.",
+        "sources": {"outcome": "https://www.tracktion.com/products/waveform-free", "do": "https://www.tracktion.com/products/waveform-free"}
+      }}
+    },
+    {
+      "moduleId": "apps.windsurf",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download Devin Desktop from the Devin website.",
+        "sources": {"outcome": "https://devin.ai/download?os=linux", "do": "https://devin.ai/download?os=linux"}
+      }}
+    },
+    {
+      "moduleId": "apps.fl-studio",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.image-line.com/fl-studio-download/"}
+      }}
+    },
+    {
+      "moduleId": "apps.rhinoceros",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.rhino3d.com/system-requirements/"}
+      }}
+    },
+    {
+      "moduleId": "apps.virtualdj",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.virtualdj.com/download/index.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.wave-link",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.elgato.com/us/en/s/downloads"}
+      }}
+    },
+    {
+      "moduleId": "apps.dbpoweramp",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.dbpoweramp.com/"}
+      }}
+    },
+    {
+      "from": ["catalog:fairlight-accelerator"], "name": "Fairlight Audio Accelerator", "what": "Audio card driver",
+      "listed": {"names": ["Fairlight Audio Accelerator( Utility)?"], "publisher": "Blackmagic Design.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.blackmagicdesign.com/products/davinciresolve/techspecs/W-FAIR-05"}
+      }}
+    },
+    {
+      "from": ["catalog:immerse-gamepack"], "name": "Immerse Gamepack", "what": "3D sound for games",
+      "listed": {"names": ["Immerse Gamepack( .+)?"], "publisher": "Embody.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://store.steampowered.com/app/3138960/Immerse_Gamepack/"}
+      }}
+    },
+    {
+      "from": ["catalog:steam-game"], "name": "Game from Steam", "what": "Game from Steam",
+      "listed": {"key": "Steam App [0-9]+"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Sign in to Steam and install it there.",
+        "risk": "Some Windows games do not run on Linux.",
+        "sources": {"outcome": "https://partner.steamgames.com/doc/steamhardware/proton", "do": "https://partner.steamgames.com/doc/steamhardware/proton", "risk": "https://partner.steamgames.com/doc/steamhardware/proton"}
+      }}
+    },
+    {
+      "from": ["catalog:gog-game"], "name": "Game from GOG", "what": "Game from GOG",
+      "listed": {"key": "[0-9]+_is1", "publisher": "GOG\\.com"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Sign in to GOG in the Heroic Games Launcher and install it there.",
+        "risk": "Some Windows games do not run on Linux.",
+        "sources": {"outcome": "https://raw.githubusercontent.com/Heroic-Games-Launcher/HeroicGamesLauncher/v2.22.4/README.md", "do": "https://raw.githubusercontent.com/Heroic-Games-Launcher/HeroicGamesLauncher/v2.22.4/README.md", "risk": "https://partner.steamgames.com/doc/steamhardware/proton"}
+      }}
+    },
+    {
+      "from": ["catalog:adobe-photoshop"], "name": "Adobe Photoshop", "what": "Image editor",
+      "listed": {"names": ["Adobe Photoshop( (CC|CS[0-9.]*|[0-9.]+|\\(Beta\\)))*"], "publisher": "Adobe.*"}
+    },
+    {
+      "from": ["catalog:adobe-illustrator"], "name": "Adobe Illustrator", "what": "Vector graphics",
+      "listed": {"names": ["Adobe Illustrator( (CC|CS[0-9.]*|[0-9.]+|\\(Beta\\)))*"], "publisher": "Adobe.*"}
+    },
+    {
+      "from": ["catalog:adobe-indesign"], "name": "Adobe InDesign", "what": "Page layout",
+      "listed": {"names": ["Adobe InDesign( (CC|CS[0-9.]*|[0-9.]+|\\(Beta\\)))*"], "publisher": "Adobe.*"}
+    },
+    {
+      "from": ["catalog:backblaze"], "name": "Backblaze", "what": "Online backup",
+      "listed": {"names": ["Backblaze"], "publisher": "Backblaze.*"}
+    },
+    {
+      "from": ["catalog:samsung-magician"], "name": "Samsung Magician", "what": "Drive health check",
+      "listed": {"names": ["Samsung Magician( Software)?( [0-9.]+)?"], "publisher": "Samsung.*"}
+    },
+    {
+      "from": ["catalog:glorious-core"], "name": "Glorious CORE", "what": "Mouse settings",
+      "listed": {"names": ["Glorious CORE( [0-9.]+)?"], "publisher": "Glorious.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.gloriousgaming.com/pages/software"}
+      }}
+    },
+    {
+      "from": ["catalog:nvidia-app"], "name": "NVIDIA App", "what": "Graphics settings",
+      "listed": {"names": ["NVIDIA App( [0-9.]+)?"], "publisher": "NVIDIA.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.nvidia.com/en-us/software/nvidia-app/"}
+      }}
+    },
+    {
+      "from": ["catalog:nvidia-frameview-sdk"], "name": "NVIDIA FrameView SDK", "what": "Game speed meter",
+      "listed": {"names": ["NVIDIA FrameView SDK( [0-9.]+)?"], "publisher": "NVIDIA.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://images.nvidia.com/content/geforce/technologies/frameview/frameview-1-8-user-guide-web-version.pdf"}
+      }}
+    },
+    {
+      "from": ["catalog:nvidia-driver"], "name": "NVIDIA graphics driver", "what": "Graphics driver",
+      "listed": {"names": ["NVIDIA (Graphics|HD Audio) Drivers?( [0-9.]+)?"], "publisher": "NVIDIA.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Install it the way your distribution describes.",
+        "sources": {"outcome": "https://www.nvidia.com/en-us/drivers/unix/", "do": "https://ubuntu.com/server/docs/how-to/graphics/install-nvidia-drivers/"}
+      }}
+    },
+    {
+      "from": ["catalog:realtek-audio-driver"], "name": "Realtek audio driver", "what": "Sound driver",
+      "listed": {"names": ["Realtek (High Definition |HD )?Audio( Drivers?)?( [0-9.]+)?"], "publisher": "Realtek.*"}
+    },
+    {
+      "from": ["catalog:realtek-usb-audio-driver"], "name": "Realtek USB audio driver", "what": "Sound driver",
+      "listed": {"names": ["Realtek USB Audio( Drivers?)?( [0-9.]+)?"], "publisher": "Realtek.*"}
+    },
+    {
+      "from": ["catalog:focusrite-driver"], "name": "Focusrite audio driver", "what": "Sound driver",
+      "listed": {"names": ["Focusrite( USB)?( 2\\.0)?( Audio)? Drivers?( [0-9.]+)?", "Focusrite USB( 2\\.0)?( Audio)?( [0-9.]+)?"], "publisher": "Focusrite.*|https?://(www\\.)?focusrite\\.com/?"}
+    },
+    {
+      "from": ["catalog:amd-chipset-software"], "name": "AMD Chipset Software", "what": "Mainboard drivers",
+      "listed": {"names": ["AMD (Ryzen )?Chipset (Software|Drivers?)( [0-9.]+)?"], "publisher": "(Advanced Micro Devices|AMD).*"}
+    },
+    {
+      "from": ["catalog:playstation-pc-sdk"], "name": "PlayStation PC SDK", "what": "Part of games from Sony",
+      "listed": {"names": ["PlayStation PC ?SDK( Runtime)?( [0-9.]+)?"], "publisher": "Sony Interactive.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=2215430&count=60&feeds=steam_community_announcements"}
+      }}
+    },
+    {
+      "from": ["catalog:pace-license-support"], "name": "PACE License Support", "what": "Plugin licenses",
+      "listed": {"names": ["PACE License Support( Win ?(32|64))?"], "publisher": "PACE.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://help.ilok.com/faq_ilm.html"}
+      }}
+    },
+    {
+      "from": ["catalog:brother-usb-bridge"], "name": "Brother HTTP to USB Bridge", "what": "Printer tool",
+      "listed": {"names": ["(Brother )?HTTP ?to ?USB ?Bridge( [0-9.]+)?"], "publisher": "Brother.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://support.brother.com/g/b/downloadlist.aspx?c=us&lang=en&prod=hll5210dn_us_eu_as&os=10083&type2=2"}
+      }}
+    },
+    {
+      "from": ["catalog:nefarius-virtualpad"], "name": "Nefarius VirtualPad", "what": "Virtual controller",
+      "listed": {"names": ["Nefarius VirtualPad( (Framework|Driver|Runtime))*( [0-9.]+)?"], "publisher": "Nefarius.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.nefarius.at/projects/VirtualPad/"}
+      }}
+    },
+    {
+      "from": ["catalog:gearup"], "name": "GearUP", "what": "Faster game connection",
+      "listed": {"names": ["GearUP( Booster)?( [0-9.]+)?"], "publisher": "GearUP.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.gearupbooster.com/support"}
+      }}
+    },
+    {
+      "from": ["catalog:graphworks-eq"], "name": "GraphWorks EQ", "what": "Headphone equaliser",
+      "listed": {"names": ["GraphWorks EQ( [0-9.]+)?"], "publisher": "Headphones\\.com.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs a membership or a licence.",
+        "do": "Download it from the GraphWorks website.",
+        "sources": {
+          "outcome": "https://graph.headphones.com/eq",
+          "need": "https://graph.headphones.com/eq",
+          "do": "https://graph.headphones.com/eq"
+        }
+      }}
+    },
+    {
+      "from": ["catalog:tidewave"], "name": "Tidewave", "what": "Coding assistant",
+      "listed": {"names": ["Tidewave( [0-9.]+)?"], "publisher": "Tidewave.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from its page on GitHub.",
+        "sources": {
+          "outcome": "https://tidewave.hexdocs.pm/installation.html",
+          "do": "https://tidewave.hexdocs.pm/installation.html"
+        }
+      }}
+    },
+    {
+      "from": ["catalog:virtuoso"], "name": "Virtuoso", "what": "3D sound in headphones",
+      "listed": {"names": ["(APL )?Virtuoso( [0-9.]+)?"], "publisher": "(APL|Applied Psychoacoustics).*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://apl-hud.com/product/virtuoso/"}
+      }}
+    },
+    {
+      "from": ["catalog:catalyst-browse"], "name": "Catalyst Browse", "what": "Camera clip viewer",
+      "listed": {"names": ["Catalyst Browse( [0-9.]+)?"], "publisher": "Sony.*"},
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://di.update.sony.net/NEX/FNb2a773bc/Catalyst_Prepare_readme.pdf"}
+      }}
+    },
+    {
+      "from": ["catalog:peace"], "name": "Peace", "what": "Equaliser",
+      "listed": {"names": ["Peace", "Peace Equali[sz]er.*"], "publisher": "(.*Verbeek.*)?"}
+    },
+    {
+      "from": ["catalog:vb-cable"], "name": "VB-CABLE", "what": "Virtual sound cable",
+      "listed": {"names": ["VB-?CABLE.*"], "publisher": "(VB-Audio.*)?"}
+    },
+    {
+      "from": ["catalog:playmemories-home"], "name": "PlayMemories Home", "what": "Photo library",
+      "listed": {"names": ["PlayMemories Home( [0-9.]+)?"], "publisher": "Sony.*"}
+    },
+    {
+      "from": ["catalog:tiktok"], "name": "TikTok", "what": "Video app",
+      "listed": {"names": ["TikTok"], "publisher": "(TikTok|ByteDance).*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Open TikTok in your browser.",
+        "sources": {"outcome": "https://newsroom.tiktok.com/new-features-bring-tiktok-magic-to-desktop?lang=en", "do": "https://newsroom.tiktok.com/new-features-bring-tiktok-magic-to-desktop?lang=en"}
+      }}
+    },
+    {
+      "from": ["catalog:chrome-web-app"], "name": "Website installed by Chrome", "what": "Website as an app",
+      "listed": {"key": "[0-9a-f]{32}", "publisher": "Google\\\\Chrome.*"},
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Open the website in Chrome and install it there again.",
+        "sources": {"outcome": "https://support.google.com/chrome/answer/9658361", "do": "https://support.google.com/chrome/answer/9658361"}
+      }}
+    },
+    {
+      "from": ["catalog:python-runtime"], "name": "Python", "what": "Programming language",
+      "listed": {"key": "pymanager-.+"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://docs.python.org/3/using/unix.html"}
+      }}
+    },
+    {
+      "from": ["catalog:mozilla-maintenance-service"], "name": "Mozilla Maintenance Service", "what": "Update tool",
+      "listed": {"names": ["Mozilla Maintenance Service"], "publisher": "Mozilla.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://source.firefox.dev/docs/browser/installer/windows/installer/FullConfig.html"}
+      }}
+    },
+    {
+      "from": ["catalog:windows-driver-package"], "name": "Windows driver package", "what": "Device driver",
+      "listed": {"names": ["Windows Driver Package - .+"], "publisher": ".*"}
+    },
+    {
+      "moduleId": "apps.3ds-max",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://help.autodesk.com/cloudhelp/2024/ENU/Max-Developer-Help/about_the_3ds_max_sdk/sdk_requirements.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.maya",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Red Hat Enterprise Linux or Rocky Linux.",
+        "do": "Get the Linux version from Autodesk.",
+        "sources": {"outcome": "https://help.autodesk.com/cloudhelp/2027/CHS/Maya-DEVHELP/files/Maya_DEVHELP_MinimumRequirementsAllPlatforms_html.html", "need": "https://help.autodesk.com/cloudhelp/2027/CHS/Maya-DEVHELP/files/Maya_DEVHELP_MinimumRequirementsAllPlatforms_html.html", "do": "https://help.autodesk.com/cloudhelp/2027/CHS/Maya-DEVHELP/files/Maya_DEVHELP_MinimumRequirementsAllPlatforms_html.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.modo",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Rocky Linux 9.",
+        "do": "Use a download that you kept, or ask Foundry.",
+        "risk": "Foundry has stopped Modo, so it gets no more updates.",
+        "sources": {"outcome": "https://learn.foundry.com/modo/content/release_notes/17/modo_17.1v1_releasenotes.html", "need": "https://learn.foundry.com/modo/content/release_notes/17/modo_17.1v1_releasenotes.html", "do": "https://www.foundry.com/news-and-awards/foundry-winds-down-modo-development", "risk": "https://www.foundry.com/news-and-awards/foundry-winds-down-modo-development"}
+      }}
+    },
+    {
+      "moduleId": "apps.marmoset-toolbag",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://docs.marmoset.co/docs/system-requirements/"}
+      }}
+    },
+    {
+      "moduleId": "apps.ableton-live",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.ableton.com/en/live/compare-editions/"}
+      }}
+    },
+    {
+      "moduleId": "apps.studio-one",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Get the Linux version from PreSonus.",
+        "sources": {"outcome": "https://presonus.software/", "do": "https://presonus.software/"}
+      }}
+    },
+    {
+      "moduleId": "apps.cobian-reflector",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.cobiansoft.com/cobianbackup.html"}
+      }}
+    },
+    {
+      "moduleId": "apps.ryujinx",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from ryujinx.app.",
+        "sources": {"outcome": "https://ryujinx.app/download", "do": "https://ryujinx.app/download"}
+      }}
+    },
+    {
+      "moduleId": "apps.sigma-file-manager",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from its page on GitHub.",
+        "sources": {"outcome": "https://github.com/aleksey-hoffman/sigma-file-manager/releases/latest", "do": "https://github.com/aleksey-hoffman/sigma-file-manager/releases/latest"}
+      }}
+    },
+    {
+      "moduleId": "apps.fences",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.stardock.com/products/fences/"}
+      }}
+    },
+    {
+      "moduleId": "apps.keypirinha",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://keypirinha.com/"}
+      }}
+    }
   ],
   "suggestions": [
     {
@@ -571,6 +1405,64 @@
     },
     {"platform": "linux", "id": "gsmartcontrol", "what": "Drive health check"},
     {"platform": "linux", "id": "hardinfo2", "what": "Hardware overview"},
-    {"platform": "linux", "id": "nvtop", "what": "Graphics card monitor"}
+    {"platform": "linux", "id": "nvtop", "what": "Graphics card monitor"},
+    {
+      "platform": "linux", "id": "google-chrome", "what": "Web browser",
+      "sameApp": true,
+      "risk": "Google does not make the package on Flathub.",
+      "sources": {"sameApp": "https://flathub.org/apps/com.google.Chrome", "risk": "https://flathub.org/apps/com.google.Chrome"}
+    },
+    {
+      "platform": "linux", "id": "cemu", "what": "Wii U emulator",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/info.cemu.Cemu"}
+    },
+    {
+      "platform": "linux", "id": "flycast", "what": "Dreamcast emulator",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.flycast.Flycast"}
+    },
+    {
+      "platform": "linux", "id": "rpcs3", "what": "PlayStation 3 emulator",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/net.rpcs3.RPCS3"}
+    },
+    {
+      "platform": "linux", "id": "claws-mail", "what": "E-mail",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.claws_mail.Claws-Mail"}
+    },
+    {
+      "platform": "linux", "id": "kleopatra", "what": "Encryption keys",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.kde.kleopatra"}
+    },
+    {"platform": "linux", "id": "krita", "from": ["catalog:adobe-photoshop", "catalog:affinity-photo"], "what": "Painting program"},
+    {"platform": "linux", "id": "gimp", "from": ["catalog:adobe-photoshop", "catalog:affinity-photo"], "what": "Image editor"},
+    {"platform": "linux", "id": "rapidraw", "from": ["catalog:fastrawviewer", "catalog:capture-one", "catalog:dxo-photolab"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "darktable", "from": ["catalog:fastrawviewer", "catalog:capture-one", "catalog:dxo-photolab"], "what": "Raw photo editor"},
+    {"platform": "linux", "id": "blender", "what": "3D creation suite"},
+    {"platform": "linux", "id": "strawberry", "from": ["chocolatey:musicbee", "catalog:musicbee"], "what": "Music player"},
+    {"platform": "linux", "id": "inkscape", "what": "Vector graphics"},
+    {"platform": "linux", "id": "scribus", "what": "Page layout"},
+    {"platform": "linux", "id": "vorta", "what": "Backup"},
+    {"platform": "linux", "id": "digikam", "what": "Photo library"},
+    {
+      "platform": "linux", "id": "qpwgraph", "what": "Sound routing",
+      "need": "It needs PipeWire for sound.",
+      "sources": {"need": "https://flathub.org/api/v2/appstream/org.rncbc.qpwgraph"}
+    },
+    {"platform": "linux", "id": "handbrake", "what": "Video converter"},
+    {"platform": "linux", "id": "czkawka", "what": "Finds duplicate files"},
+    {
+      "platform": "linux", "id": "lmms", "what": "Music studio",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/io.lmms.LMMS"}
+    },
+    {
+      "platform": "linux", "id": "wezterm", "what": "Terminal",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.wezfurlong.wezterm"}
+    }
   ]
 }
