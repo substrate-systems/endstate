@@ -54,7 +54,6 @@ var (
 // holdsNoSettings reports a JSONC file that was emptied: zero bytes, comments,
 // null or an empty list.
 func holdsNoSettings(data []byte) bool {
-	data = bytes.TrimPrefix(data, byteOrderMark)
 	tree, err := hujson.Parse(data)
 	if err != nil {
 		// White space and comments alone parse once a value follows them.
@@ -76,7 +75,7 @@ type document struct {
 	route        *playbackRoute
 	ini          *configdoc.INIEntry
 	xcu          *configdoc.XCU
-	marked       bool // the INI file starts with a byte order mark
+	marked       bool // the file starts with a byte order mark
 	registryType string
 	data         []byte
 	mode         os.FileMode
@@ -180,7 +179,7 @@ func (p placement) read(home string, def modules.PortableSettingDef) (*document,
 				d.value, _ = json.Marshal(entry.Value)
 				return d, nil
 			}
-			d.value = json.RawMessage(entry.Value)
+			d.value = json.RawMessage(strings.Trim(entry.Value, " \t"))
 			if def.Type == "choice" {
 				// The file holds the bare word.
 				d.value = json.RawMessage(`"` + entry.Value + `"`)
@@ -194,10 +193,10 @@ func (p placement) read(home string, def modules.PortableSettingDef) (*document,
 	if target.Format != "jsonc" {
 		return nil, fmt.Errorf("unsupported document format")
 	}
-	input := data
+	input, marked := bytes.CutPrefix(data, byteOrderMark)
 	if data == nil {
 		input = []byte("{\n}\n")
-	} else if holdsNoSettings(data) {
+	} else if holdsNoSettings(input) {
 		return nil, errNoSettings
 	}
 	tree, err := hujson.Parse(input)
@@ -208,7 +207,7 @@ func (p placement) read(home string, def modules.PortableSettingDef) (*document,
 	if !ok {
 		return nil, fmt.Errorf("expected a settings object")
 	}
-	d := &document{data: data, mode: mode, tree: tree, object: obj, index: -1}
+	d := &document{data: data, mode: mode, marked: marked, tree: tree, object: obj, index: -1}
 	for i, m := range obj.Members {
 		if m.Name.Value.(hujson.Literal).String() != target.Key {
 			continue
@@ -404,12 +403,13 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 		if err != nil {
 			return err
 		}
+		if text != nil && target.Format == "ini" && d.ini.Found {
+			// JSON strips padding from the undo record, so keep it on the line.
+			*text = strings.Replace(d.ini.Value, strings.Trim(d.ini.Value, " \t"), *text, 1)
+		}
 		edited, err := d.ini.Replace(text, dropSection, openEnd)
 		if err != nil {
 			return err
-		}
-		if d.marked && edited != nil {
-			edited = append(bytes.Clone(byteOrderMark), edited...)
 		}
 		data = edited
 	} else if value == nil {
@@ -439,6 +439,9 @@ func (d *document) update(home string, target modules.SettingTarget, value json.
 	}
 	if d.ini == nil && d.route == nil && d.xcu == nil {
 		data = d.tree.Pack()
+	}
+	if d.marked && data != nil {
+		data = append(bytes.Clone(byteOrderMark), data...)
 	}
 	// A file that apply created goes once nothing is left in it: blank lines in
 	// an INI file, no item in LibreOffice's, or an empty object in this layout or
