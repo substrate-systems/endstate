@@ -80,6 +80,24 @@ func TestDetectBatch_AsksWhereTheListIsNotClear(t *testing.T) {
 	var _ driver.BatchDetector = New()
 }
 
+func TestDetectBatch_UncertainVersions(t *testing.T) {
+	list := wingetTable(english, []string{"Orb", "Orb.Studio", "Unknown", "", ""}, []string{"Flare", "Orb.Fl…", "1.0", "", ""})
+	alone := wingetTable(english, []string{"Flare", "Orb.Flare", "< 1.2", "", ""})
+	d := &WingetDriver{ExecCommand: fakeCommand(0, alone, "")}
+	refs := []string{"Orb.Studio", "Orb.Flare"}
+	got, err := d.detectBatch(refs, "winget", func() ([]snapshot.SnapshotApp, error) {
+		return snapshot.InstalledIn(list, nil, "winget")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range refs {
+		if app := got[ref]; !app.Installed || app.Err != nil || app.Version != "" {
+			t.Errorf("%s: %+v, want installed without a version", ref, app)
+		}
+	}
+}
+
 // The list of the Store names only the apps that Winget itself installed. So Winget is asked once about each
 // other one, and an app without an answer costs only its own row.
 func TestDetectBatchSource_AsksAboutEachAppOfTheStore(t *testing.T) {
