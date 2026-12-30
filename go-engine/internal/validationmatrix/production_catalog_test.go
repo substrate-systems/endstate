@@ -70,7 +70,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		docker-desktop duplicati dxo-photolab electronic-id endstate fancontrol fastrawviewer faststone-image-viewer
 		ferdium ffmpeg files firefox flycast free-download-manager freecommander git glasswire go
 		google-chrome gpu-z greenshot helm heroic insomnia internet-download-manager irfanview
-		itunes keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
+		itunes kate keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
 		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng netbird nodejs
 		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
 		openvpn-connect pdf-xchange-editor peazip picgo plex pnpm portmaster postgresql-18 potplayer premiere-pro

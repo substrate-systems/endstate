@@ -1,0 +1,117 @@
+{
+  "id": "apps.kate",
+  "displayName": "Kate",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["KDE.Kate"],
+    "exe": ["kate.exe"],
+    "uninstallDisplayName": ["^Kate$"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\katerc" }
+  ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.kde.kate", "driver": "flatpak" },
+      "equivalents": { "apt": ["kate"], "dnf": ["kate"], "pacman": ["kate"], "zypper": ["kate"] },
+      "matches": { "exe": ["kate"] }
+    }
+  },
+
+  "portableSettingsRequireAppClosed": true,
+  "portableSettingsOlderFiles": {
+    ".var/app/org.kde.kate/config/katerc": { "file": ".var/app/org.kde.kate/config/katepartrc" },
+    "AppData/Local/katerc": { "file": "AppData/Local/katepartrc" }
+  },
+  // katerc also stores machine-specific state. Carry only the named editor preferences.
+  "portableSettings": {
+    "document.tabWidth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor Document", "key": "Tab Width" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Document", "key": "Tab Width" }
+      }
+    },
+    "document.indentationWidth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor Document", "key": "Indentation Width" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Document", "key": "Indentation Width" }
+      }
+    },
+    "document.replaceTabs": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor Document", "key": "ReplaceTabsDyn" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Document", "key": "ReplaceTabsDyn" }
+      }
+    },
+    "document.autoDetectIndent": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor Document", "key": "Auto Detect Indent" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Document", "key": "Auto Detect Indent" }
+      }
+    },
+    "view.autoBrackets": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor View", "key": "Auto Brackets" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor View", "key": "Auto Brackets" }
+      }
+    },
+    "view.lineNumbers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor View", "key": "Line Numbers" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor View", "key": "Line Numbers" }
+      }
+    },
+    "view.dynamicWordWrap": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor View", "key": "Dynamic Word Wrap" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor View", "key": "Dynamic Word Wrap" }
+      }
+    },
+    "view.minimap": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor View", "key": "Scroll Bar MiniMap" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor View", "key": "Scroll Bar MiniMap" }
+      }
+    },
+    "appearance.indentationGuides": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor Renderer", "key": "Show Indentation Lines" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Renderer", "key": "Show Indentation Lines" }
+      }
+    },
+    "appearance.autoColorTheme": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor Renderer", "key": "Auto Color Theme Selection" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Renderer", "key": "Auto Color Theme Selection" }
+      }
+    },
+    "appearance.colorTheme": {
+      "type": "choice",
+      "values": ["Dracula", "Monokai", "Nord"],
+      "targets": {
+        "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor Renderer", "key": "Color Theme" },
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Renderer", "key": "Color Theme" }
+      }
+    }
+  },
+
+  "notes": "Transfers selected indentation, wrapping, editor appearance and editing preferences between Windows and Linux. The color theme is limited to Dracula, Monokai and Nord. Start Kate and close it once before applying on Windows or Flatpak. Close Kate before applying."
+}
