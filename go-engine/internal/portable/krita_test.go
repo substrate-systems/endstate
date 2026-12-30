@@ -60,14 +60,14 @@ func TestKritaCarriesPreferencesFromWindowsToLinux(t *testing.T) {
 	for _, v := range values {
 		def := m.PortableSettings[v.ID]
 		got[def.Targets["windows"].Key] = string(v.Value)
-		if len(def.Targets) != 2 || def.Targets["linux"].Key != def.Targets["windows"].Key {
-			t.Errorf("%s has other keys on Linux: %+v", v.ID, def.Targets)
+		if len(def.Targets) != 3 || def.Targets["linux"].Key != def.Targets["windows"].Key || def.Targets["darwin"].Key != def.Targets["windows"].Key {
+			t.Errorf("%s has other keys across platforms: %+v", v.ID, def.Targets)
 		}
 	}
 	if len(issues) != 0 || !maps.Equal(got, kritaWant) || len(m.PortableSettings) != len(kritaWant) {
 		t.Fatalf("captured %v, issues %+v", got, issues)
 	}
-	if !m.PortableSettingsRequireAppClosed || strings.Join(append(m.ProcessNames("windows"), m.ProcessNames("linux")...), ",") != "krita.exe,krita" {
+	if !m.PortableSettingsRequireAppClosed || strings.Join(append(append(m.ProcessNames("windows"), m.ProcessNames("linux")...), m.ProcessNames("darwin")...), ",") != "krita.exe,krita,krita" {
 		t.Error("Krita need not be closed")
 	}
 
@@ -84,6 +84,69 @@ func TestKritaCarriesPreferencesFromWindowsToLinux(t *testing.T) {
 	}
 	if !maps.Equal(written, kritaWant) {
 		t.Fatalf("wrote %q", data)
+	}
+}
+
+func TestKritaPreferencesRoundTripThroughMac(t *testing.T) {
+	catalog := shippedCatalog(t)
+	macApp := []manifest.App{{ID: "app", Installed: true, Driver: "brew", Refs: map[string]string{"darwin": "cask:krita"}}}
+	const macFile = "Library/Preferences/kritarc"
+	const excluded = "pluginToken=example-token\n[RecentFiles]\nFile1=example.kra\n[MainWindow]\ngeometry=example-layout\n"
+	const local = "pluginToken=local-token\n[RecentFiles]\nFile1=local.kra\n[MainWindow]\ngeometry=local-layout\n"
+	var settings strings.Builder
+	for key, value := range kritaWant {
+		settings.WriteString(key + "=" + value + "\n")
+	}
+	for _, tc := range []struct {
+		os, file string
+		apps     []manifest.App
+	}{
+		{"windows", kritaWindows, []manifest.App{{ID: "app", Installed: true, Refs: map[string]string{"windows": "KDE.Krita"}}}},
+		{"linux", kritaLinux, kritaApps},
+	} {
+		t.Run(tc.os, func(t *testing.T) {
+			source, mac, restored := t.TempDir(), t.TempDir(), t.TempDir()
+			putSettings(t, source, tc.file, settings.String()+excluded)
+			putSettings(t, mac, macFile, local)
+			putSettings(t, restored, tc.file, local)
+			values, issues := catalog.Capture(source, tc.os, tc.apps, nil)
+			if len(issues) != 0 || len(values) != len(kritaWant) {
+				t.Fatalf("source capture returned %d preferences and issues %+v", len(values), issues)
+			}
+			for _, target := range []struct {
+				os, home, file string
+				apps           []manifest.App
+			}{
+				{"darwin", mac, macFile, macApp},
+				{tc.os, restored, tc.file, tc.apps},
+			} {
+				for _, value := range values {
+					result, change := catalog.Inspect(target.home, target.os, target.apps, value)
+					if change == nil {
+						t.Fatalf("plan on %s: %+v", target.os, result)
+					}
+					if err := catalog.Execute(target.home, target.os, *change, false, false); err != nil {
+						t.Fatalf("apply on %s: %v", target.os, err)
+					}
+				}
+				data, err := os.ReadFile(filepath.Join(target.home, target.file))
+				if err != nil || !strings.HasSuffix(string(data), local) || strings.Contains(string(data), "example-") || strings.Contains(string(data), "example.kra") {
+					t.Fatalf("%s file changed its local data or received source data: %q (%v)", target.os, data, err)
+				}
+				values, issues = catalog.Capture(target.home, target.os, target.apps, nil)
+				got := map[string]string{}
+				for _, value := range values {
+					def := catalog["apps.krita"].PortableSettings[value.ID]
+					got[def.Targets[target.os].Key] = string(value.Value)
+					if value.SourceOS != target.os {
+						t.Errorf("captured %s from %s, want %s", value.ID, value.SourceOS, target.os)
+					}
+				}
+				if len(issues) != 0 || len(values) != len(kritaWant) || !maps.Equal(got, kritaWant) {
+					t.Fatalf("%s capture returned %v and issues %+v", target.os, got, issues)
+				}
+			}
+		})
 	}
 }
 
