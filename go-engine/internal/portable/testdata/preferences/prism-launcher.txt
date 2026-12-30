@@ -1,0 +1,16 @@
+# Prism Launcher 12.0.0: launcher/Application.cpp, launcher/ui/pages/global/LauncherPage.cpp,
+# launcher/ui/MainWindow.cpp and launcher/ui/themes/ at https://github.com/PrismLauncher/PrismLauncher/tree/9e44e925e7c8b16e2935de3e6878483afef8b032/launcher
+# Languages are en_US from launcher/translations/TranslationsModel.cpp and the bare INI words from
+# https://github.com/PrismLauncher/Translations/blob/27e18043bfe5e94246ee2822aa62f20b2b3525c1/index_v2.json
+# Default data roots: https://github.com/PrismLauncher/prismlauncher.org/blob/b9840eb834773af2b5a656e6be6f81a41a1f18c9/src/content/docs/wiki/getting-started/data-location.md
+
+windows ini AppData/Roaming/PrismLauncher/prismlauncher.cfg
+linux ini .var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg
+  appearance.icons: choice pe_colored|pe_light|pe_dark|pe_blue|breeze_light|breeze_dark|flat|flat_white|multimc: [General] IconTheme
+  appearance.theme: choice system|dark|bright: [General] ApplicationTheme
+  console.showOnError: boolean: [General] ShowConsoleOnError
+  instances.rename: choice AskEverytime|PhysicalDir|MetadataOnly: [General] InstRenamingMode
+  instances.sort: choice Name|LastLaunch: [General] InstSortMode
+  language: choice af|ar|az|azb|be|bg|bn|ca|ceb|ckb|cs|cy|da|de|de_CH|efi|el|en_AU|en_CA|en_GB|en_NZ|en_US|eo|es|es_AR|es_UY|et|eu|fa|fi|fil|fr|fr_CA|fur|fy|ga|gl|grc|gv|haw|he|hi|hr|hu|hy|id|is|it|ja|jam|ka|kk|km|ko|kxm|lb|lfn|lo|lt|lv|lzh|mk|mn|ms|mt|nan|nb|nl|nn|pl|pt_BR|pt_PT|ro|ru|rue|scn|sk|sl|sq|sr|sv|szl|ta|th|tok|tr|tt|udm|uk|ur|uz|vec|vi|zh|zh_Hant_HK|zh_TW: [General] Language
+  view.menuBar: boolean: [General] MenuBarInsteadOfToolBar
+  view.statusBar: boolean: [General] StatusBarVisible

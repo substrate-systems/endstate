@@ -1,0 +1,115 @@
+{
+  "id": "apps.prism-launcher",
+  "displayName": "Prism Launcher",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["PrismLauncher.PrismLauncher"],
+    "chocolatey": ["prismlauncher"],
+    "exe": ["prismlauncher.exe"],
+    "uninstallDisplayName": ["^Prism Launcher(?: \\d|$)"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%APPDATA%\\PrismLauncher\\prismlauncher.cfg" }
+  ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "PrismLauncher.PrismLauncher", "driver": "winget" }
+    },
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.prismlauncher.PrismLauncher", "driver": "flatpak" },
+      "equivalents": { "pacman": ["prismlauncher"] },
+      "matches": { "exe": ["prismlauncher"] }
+    }
+  },
+
+  "restore": [],
+  "capture": { "files": [], "excludeGlobs": [] },
+  "secrets": {
+    "files": [
+      "%APPDATA%\\PrismLauncher\\accounts.json",
+      "%APPDATA%\\PrismLauncher\\prismlauncher.cfg"
+    ],
+    "warning": "Prism Launcher stores account data in accounts.json and can store proxy credentials and API tokens in prismlauncher.cfg. Only the listed preferences travel. Sign in again on the destination.",
+    "restorer": "warn-only"
+  },
+
+  // Prism rewrites its whole settings file from memory when it saves any setting.
+  "portableSettingsRequireAppClosed": true,
+  // The instance renaming choice is available from Prism Launcher 10.
+  "portableSettingsSince": "10",
+  "portableSettings": {
+    "appearance.icons": {
+      "type": "choice", "values": ["pe_colored", "pe_light", "pe_dark", "pe_blue", "breeze_light", "breeze_dark", "flat", "flat_white", "multimc"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "IconTheme" },
+        "linux": { "format": "ini", "file": ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "IconTheme" }
+      }
+    },
+    "appearance.theme": {
+      "type": "choice", "values": ["system", "dark", "bright"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "ApplicationTheme" },
+        "linux": { "format": "ini", "file": ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "ApplicationTheme" }
+      }
+    },
+    "console.showOnError": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "ShowConsoleOnError" },
+        "linux": { "format": "ini", "file": ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "ShowConsoleOnError" }
+      }
+    },
+    "instances.rename": {
+      "type": "choice", "values": ["AskEverytime", "PhysicalDir", "MetadataOnly"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "InstRenamingMode" },
+        "linux": { "format": "ini", "file": ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "InstRenamingMode" }
+      }
+    },
+    "instances.sort": {
+      "type": "choice", "values": ["Name", "LastLaunch"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "InstSortMode" },
+        "linux": { "format": "ini", "file": ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "InstSortMode" }
+      }
+    },
+    "language": {
+      "type": "choice",
+      "values": [
+        "af", "ar", "az", "azb", "be", "bg", "bn", "ca", "ceb", "ckb", "cs", "cy",
+        "da", "de", "de_CH", "efi", "el", "en_AU", "en_CA", "en_GB", "en_NZ", "en_US", "eo", "es",
+        "es_AR", "es_UY", "et", "eu", "fa", "fi", "fil", "fr", "fr_CA", "fur", "fy", "ga",
+        "gl", "grc", "gv", "haw", "he", "hi", "hr", "hu", "hy", "id", "is", "it",
+        "ja", "jam", "ka", "kk", "km", "ko", "kxm", "lb", "lfn", "lo", "lt", "lv",
+        "lzh", "mk", "mn", "ms", "mt", "nan", "nb", "nl", "nn", "pl", "pt_BR", "pt_PT",
+        "ro", "ru", "rue", "scn", "sk", "sl", "sq", "sr", "sv", "szl", "ta", "th",
+        "tok", "tr", "tt", "udm", "uk", "ur", "uz", "vec", "vi", "zh", "zh_Hant_HK", "zh_TW"
+      ],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "Language" },
+        "linux": { "format": "ini", "file": ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "Language" }
+      }
+    },
+    "view.menuBar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "MenuBarInsteadOfToolBar" },
+        "linux": { "format": "ini", "file": ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "MenuBarInsteadOfToolBar" }
+      }
+    },
+    "view.statusBar": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "StatusBarVisible" },
+        "linux": { "format": "ini", "file": ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg", "section": "General", "key": "StatusBarVisible" }
+      }
+    }
+  },
+
+  "notes": "Moves built-in launcher and icon themes, interface language, menu and status bar preferences, console visibility on errors, and instance sorting and renaming preferences. Accounts, game instances, launch history, window geometry, commands, custom themes, and local paths stay on the original computer. Uses the default data locations of installed copies. If you are migrating a MultiMC or PolyMC data folder, complete that migration in Prism Launcher before applying these preferences."
+}
