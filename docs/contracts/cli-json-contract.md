@@ -3118,7 +3118,7 @@ for the programs of the uninstall list. They are no part of the answer. An insta
   - `other_computer`: the save is from another computer.
   - `older_save`: the save does not say which computer it is from, or how the app was found.
   - `no_version`: a version is not known. Also for an app that was found only by its program. Another terminal can miss that program, so the app is never `new` or `gone`.
-  - `other_source`: the app now comes from another source, whose versions can differ. The save read both sources, and both answered now.
+  - `other_source`: the app now comes from another source, whose versions can differ. The save read both sources, and both answered now. So it is also when a module knows the app and only the uninstall list still has it.
   - `uncertain_match`: it is not certain which app of the save this is. An update can give an app another key in the uninstall list, and then more than one app can fit. While that list, or the entry of the saved app in it, could not be read, no app is taken for another one with its publisher and name. A reading that cannot place the new entry names both when it can. An app without a package manager then keeps the version of the save until the entry can be read again, also after a new save by hand. An installed app that has only the publisher and the name of one that the save left out has this row as well, and not `left_out`.
   - `other_system`: the save names no package for this system.
 
