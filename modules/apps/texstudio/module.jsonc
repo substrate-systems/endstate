@@ -1,0 +1,104 @@
+{
+  "id": "apps.texstudio",
+  "displayName": "TeXstudio",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["TeXstudio.TeXstudio"],
+    "exe": ["texstudio.exe"],
+    "uninstallDisplayName": ["^TeXstudio(?: \\d| - |$)"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles(x86)%\\texstudio\\texstudio.exe" }
+  ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.texstudio.TeXstudio", "driver": "flatpak" },
+      "equivalents": { "apt": ["texstudio"], "dnf": ["texstudio"], "pacman": ["texstudio"] },
+      "matches": { "exe": ["texstudio"] }
+    }
+  },
+
+  "restore": [],
+  "capture": { "files": [], "excludeGlobs": [] },
+
+  "secrets": {
+    "files": ["%APPDATA%\\texstudio\\texstudio.ini"],
+    "warning": "TeXstudio can store an AI API key in texstudio.ini. Only the listed appearance, language and editing preferences travel.",
+    "restorer": "warn-only"
+  },
+
+  // TeXstudio writes its in-memory preferences back even if they did not change.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "appearance.style": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "GUI\\Style" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "GUI\\Style" }
+      }
+    },
+    "appearance.texmakerPalette": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "GUI\\Texmaker%20Palette" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "GUI\\Texmaker%20Palette" }
+      }
+    },
+    "editor.autoIndent": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Auto%20Indent" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Auto%20Indent" }
+      }
+    },
+    "editor.folding": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Folding" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Folding" }
+      }
+    },
+    "editor.indentWithSpaces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Indent%20with%20Spaces" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Indent%20with%20Spaces" }
+      }
+    },
+    "editor.parenthesesCompletion": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Parentheses%20Completion" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Parentheses%20Completion" }
+      }
+    },
+    "editor.showWhitespace": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Show%20Whitespace" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\Show%20Whitespace" }
+      }
+    },
+    "editor.tabWidth": {
+      "type": "integer", "minimum": 1, "maximum": 32,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\TabStop" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "Editor\\TabStop" }
+      }
+    },
+    "interface.language": {
+      "type": "choice",
+      "values": ["ar", "br", "ca", "cs", "de", "de_CH", "el", "en", "es", "fa", "fr", "gsw", "hu", "id_ID", "ie", "it", "ja", "ko", "nb_NO", "nl", "pl", "pt", "pt_BR", "ru", "ru_RU", "si", "sk", "sq", "sv", "tr_TR", "ug", "uk", "vi", "zh_CN"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/texstudio/texstudio.ini", "section": "texmaker", "key": "Interface\\Language" },
+        "linux": { "format": "ini", "file": ".var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini", "section": "texmaker", "key": "Interface\\Language" }
+      }
+    }
+  },
+
+  "notes": "Transfers the built-in interface style and palette, an explicitly selected bundled language, and the listed editor preferences. Close TeXstudio before applying. Window geometry, recent files, command paths, accounts, sessions, custom templates and macros stay on the original system."
+}

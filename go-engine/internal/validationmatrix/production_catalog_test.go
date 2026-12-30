@@ -77,7 +77,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		process-lasso proton-vpn python-3-14 qbittorrent qownnotes rambox rancher-desktop rclone redisinsight rekordbox remmina
 		remote-desktop-manager resilio-sync revo-uninstaller royal-ts rpcs3 rustdesk screenpresso sharex
 		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry stream-deck
-		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract thunderbird tixati
+		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract texstudio thunderbird tixati
 		totalcommander treesize-free ultimate-vocal-remover virtualbox vlc warp-terminal waveform winbox
 		winscp wireguard wiztree wps-office xnconvert xtreme-download-manager yt-dlp yubikey-manager
 		yubikey-manager-cli zoom

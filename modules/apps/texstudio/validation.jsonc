@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.texstudio",
+  "moduleRevision": "240841ccf5a6558129e9351049d76ac543ab4aa09f92607cf0a825ad2fcb2b1b",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}
