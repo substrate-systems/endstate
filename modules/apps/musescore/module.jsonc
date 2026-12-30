@@ -7,7 +7,7 @@
     "winget": ["Musescore.Musescore"],
     "chocolatey": ["musescore"],
     "exe": ["MuseScore4.exe"],
-    "uninstallDisplayName": ["^MuseScore( Studio)? 4(\\.\\d+)*( \\(x64\\))?$"]
+    "uninstallDisplayName": ["^MuseScore( Studio)?( 4(\\.\\d+)*)?( \\(x64\\))?$"]
   },
 
   "verify": [
