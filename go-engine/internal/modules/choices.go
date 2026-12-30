@@ -143,11 +143,11 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 			continue
 		}
 		if a.ModuleID != "" {
-			target := catalog[a.ModuleID]
-			if target == nil || target.PlatformFor(osName) == nil || target.PlatformFor(osName).Class != ClassExact {
+			target := catalog[a.ModuleID].PlatformFor(osName)
+			if target == nil || target.Class != ClassExact {
 				return p, fmt.Errorf("unknown alternative target %q", a.ModuleID)
 			}
-			a.Install = target.PlatformFor(osName).Install
+			a.Install, a.Equivalents = target.Install, target.Equivalents
 		}
 		if a.Install == nil {
 			return p, fmt.Errorf("missing install for %s", a.ID)

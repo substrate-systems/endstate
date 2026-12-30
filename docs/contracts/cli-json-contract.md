@@ -2296,7 +2296,7 @@ This permission covers only that package, except that consent on any captured pa
 `mapping.requiresUnfree` is absent, and no `allowUnfree` is needed, when the distribution package of that app is already installed.
 A skip or alternative excludes both permissions.
 
-A choice with `"skip": true` holds every row with that package name. A row has the refs it declares for any system, its selected install, and the system package names that lead to that install. A module match alone adds no name. A skip takes priority over consent given under another name.
+A choice with `"skip": true` holds every row with that package name. A row has the refs it declares for any system, its selected install, and the system package names that lead to that install. For a chosen replacement these are the names that the suggestion or its module lists. A module match alone adds no name. A skip takes priority over consent given under another name.
 
 Rows that reach one package through exact mappings are held together, even when `--only` selects just one of them. `mapping.note` of a row that the choices do not name themselves says which app it is held with. A row that reaches the package through a lossy mapping or a chosen replacement is a different app. If another row still installs the package, one `skip_package_shared` warning names both apps and says the package stays. When a chosen replacement would use the install of a held row, the source of the replacement is skipped with `conflicting_choices`. One `skip_replacement_conflict` warning names both apps and says how to resolve the conflict. A skip that reaches no row gives one `skip_name_unused` warning for that name.
 

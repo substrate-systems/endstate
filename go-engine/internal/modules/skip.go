@@ -139,6 +139,11 @@ func (p Preferences) findSkips(catalog map[string]*Module, byIdentity map[string
 					if option.ID == choice.Alternative {
 						row.target = PackageIdentity(goos, option.Install.Driver, option.Install.Ref)
 						row.class, row.chosen = ClassLossy, true
+						for manager, refs := range option.Equivalents {
+							for _, ref := range refs {
+								names = append(names, InventoryIdentity(manager, ref))
+							}
+						}
 						break
 					}
 				}
