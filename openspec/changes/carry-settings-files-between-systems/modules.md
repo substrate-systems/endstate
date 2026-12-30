@@ -5,7 +5,7 @@ app installs on Linux. A module that saves nothing on Windows, such as btop, is 
 It has nothing to bring. For the file of an app like that, the save on Windows comes
 first.
 
-52 modules are planned to cross, 33 need a check, and 54 do not cross.
+53 modules are planned to cross, 32 need a check, and 54 do not cross.
 
 **A planned module is not a proven one.** It gets its declaration only with the proof of
 design part 3, for the version that it installs on Linux. The column "Proof" says what
@@ -137,6 +137,7 @@ them after that run.
 | espanso | `config`, `match` | `config/espanso` | read: all | A text can run a command, on Linux in Bash and not in PowerShell. The page says so |
 | eza | `theme.yml` | `config/eza` | read: all | Two places on Windows |
 | fastfetch | `config.jsonc` | `config/fastfetch` | read: all | Two places on Windows. The app reads the one below `.config` first |
+| freeplane | `accelerator.properties`, the folder `accelerators`, `formats.xml` | `config/freeplane/1.12.x` | read: upstream Linux 1.13.5 read and kept the active shortcuts and formats before and after the first start. The named preset was read when selected | The 1.11.x and 1.13.x directories stay. The mixed Java properties files have no single-preference reader. Templates and other resources can refer to local files or contain scripts |
 | gajim | `shortcuts.json`, `theme` | `config/gajim` | read: `shortcuts.json`. offered: `theme` | |
 | github-cli | `config.yml` | `config/gh` | read: all | |
 | godot | `text_editor_themes`, `script_templates`, `feature_profiles` | `config/godot` | read: all | `editor_layouts.cfg` holds positions |
@@ -193,7 +194,6 @@ These can cross later. The last column says what is open.
 | code-blocks | A hosted run ended at the question for a folder, and Code::Blocks reads the files of a template in `UserTemplates` only after the answer. `default.conf` can hold a login |
 | duckstation | Is the package on Flathub still maintained, and which folder does it read? |
 | freecad | Newer versions have a macro folder for each version |
-| freeplane | The version is in the path. Does a newer version take the older folder over? |
 | gimp, `brushes` | GIMP 3 takes the folder `config/GIMP/2.10` over at its first start only, and the hosted run of 25 December 2026 showed it: a file that comes later is not read. GIMP 2.10 brushes remain in the original save. The GIMP 3.2 mapping starts from a GIMP 3.2 capture |
 | gimp, `scripts` | GIMP 3 leaves the scripts of older versions where they are. It needs its own folder in the module |
 | gimp-3 | The [versioned mapping](../carry-versioned-settings-to-linux/design.md) brings brushes and palettes from the 3.2 profile. GIMP creates the target profile at first launch. Machine preferences, shortcuts, plug-in data and other configuration stay with the original profile |
