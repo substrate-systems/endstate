@@ -556,11 +556,15 @@ func sameElsewhere(t *testing.T, all, got savedSetup, gone, out, held map[string
 	t.Helper()
 	noQueries(t)
 	for _, target := range []string{"windows", "linux", "darwin"} {
+		heirs := map[string]string{} // by the app that leaves with the package of two copies: the copy that gets it then
 		rows := func(s savedSetup) (apps, preferences, owners map[string]string) {
 			apps, preferences, owners = map[string]string{}, map[string]string{}, map[string]string{}
 			plan := runTargetPlan(t, PlanFlags{Manifest: s.Path, Target: target})
 			for _, a := range plan.Actions {
 				apps[a.ID] = strings.Join([]string{a.Driver, a.Ref, a.PlannedAction}, " ")
+				if s.Path == all.Path && a.Mapping != nil && out[a.Mapping.CarriedBy] && !out[a.ID] && !held[a.ID] && heirs[a.Mapping.CarriedBy] == "" {
+					heirs[a.Mapping.CarriedBy] = a.ID
+				}
 			}
 			for _, r := range plan.Settings {
 				preferences[r.ModuleID], owners[r.ModuleID] = r.Status+" "+r.Reason, r.AppID
@@ -584,6 +588,11 @@ func sameElsewhere(t *testing.T, all, got savedSetup, gone, out, held map[string
 			now, there := apps[id]
 			if held[id] && target != "windows" {
 				want = "catalog  skip"
+			}
+			for carrier, heir := range heirs {
+				if heir == id {
+					want = allApps[carrier]
+				}
 			}
 			leaves := out[id] || gone[id] && !slices.Contains(all.Apps, id) // an offer leaves with the settings it is for
 			if leaves && there {
