@@ -479,6 +479,7 @@ The standard envelope retains `command: "profile"` and schema 1.x. On success, `
   "profile": {
     "name": "workstation",
     "capturedAt": "2026-07-30T12:00:00Z",
+    "sourceSystem": "windows",
     "manifestVersion": 2,
     "manifestPath": "C:\\Profiles\\workstation\\manifest.jsonc"
   },
@@ -517,6 +518,8 @@ The standard envelope retains `command: "profile"` and schema 1.x. On success, `
 ```
 
 `profile.name` and `profile.capturedAt` are nullable strings; `manifestVersion` is an integer and `manifestPath` is the path that the command was given. `capturedAt` uses non-empty manifest `captured`, then sibling metadata `capturedAt`, then null; a conflict can emit a diagnostic warning without changing precedence. All summary values and `capturedEntryCount` are non-negative integers. `apps`, `settingsApps`, `warnings`, `packageRefs`, `moduleIds`, and `candidateAppIds` are always present and non-null.
+
+`profile.sourceSystem` is an optional string: `windows`, `linux` or `darwin`, the system that the save is from. It is what the save itself records, `captureOs` in the manifest or `os` in `metadata.json`, and both must agree when both are there. A save that records neither has the field only when each of its apps, also an excluded one, has refs for one and the same system. The field is absent when this gives no certain answer, for example for a manifest that a person wrote for two systems.
 
 `apps[]` entries include opaque unique `id` plus raw `manifestAppId`. They have `maker` and `icon` by the rules of [`plan`](#command-plan), when the folder `app-looks` lies beside the manifest. Before presentation sorting, `id` is `app:<case-folded-manifest-app-id-or-unnamed>:<one-based-occurrence-among-that-case-folded-id-in-resolved-manifest-order>`. `associationStatus` is exactly `included`, `not_in_profile`, `ambiguous`, or `unresolved`. Each owned module selects one verified owner-ref tier: `configCaptures[].sourceInstance.evidence.ref`, successfully verified embedded snapshot refs, then trusted-catalog refs for that already-owned module. The first non-empty tier wins; lower tiers cannot add candidates or override it. Selected refs are trimmed, case-insensitively deduplicated, and sorted. An Apps candidate exactly case-insensitively intersects selected refs: one is included, multiple ambiguous, zero with refs not-in-profile, and no refs unresolved.
 
