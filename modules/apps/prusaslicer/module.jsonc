@@ -25,16 +25,14 @@
       "source": "./payload/apps/prusaslicer/filament",
       "target": "%APPDATA%\\PrusaSlicer\\filament",
       "backup": true,
-      "optional": true,
-      "reason": "Your own filaments"
+      "optional": true
     },
     {
       "type": "copy",
       "source": "./payload/apps/prusaslicer/sla_material",
       "target": "%APPDATA%\\PrusaSlicer\\sla_material",
       "backup": true,
-      "optional": true,
-      "reason": "Your own resins"
+      "optional": true
     }
   ],
 

@@ -17,6 +17,10 @@
   "capture": { "files": [] },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Musescore.Musescore", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.musescore.MuseScore", "driver": "flatpak" },
