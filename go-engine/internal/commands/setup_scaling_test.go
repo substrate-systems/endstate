@@ -200,6 +200,7 @@ func workOf(run func()) work {
 		return float64(used.Utime.Sec+used.Stime.Sec) + float64(used.Utime.Usec+used.Stime.Usec)/1e6
 	}
 	var before, after runtime.MemStats
+	runtime.GC() // twice, because a sync.Pool keeps its buffers through the first
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 	start := cpu()
