@@ -2531,6 +2531,8 @@ var shippedCredentialRows = []shippedCredentialRow{
 	{
 		module: "sqlitestudio",
 		credentialFiles: []credentialFile{
+			{`%LOCALAPPDATA%\SalSoft\SQLiteStudio\settings3`, "SQLiteStudio 3.4.21 sqlitestudio/main.cpp:128; coreSQLiteStudio/services/impl/configimpl.cpp:162, :606: the settings database also holds connection options"},
+			{`~/.config/SalSoft/SQLiteStudio/settings3`, "SQLiteStudio 3.4.21 sqlitestudio/main.cpp:128; coreSQLiteStudio/services/impl/configimpl.cpp:162, :606: the native Linux settings database also holds connection options"},
 			{`%APPDATA%\SQLiteStudio\settings3`, "pawelsalawa/sqlitestudio Plugins/DbSqliteCipher/dbsqlitecipher.cpp:28, SQLiteStudio3/coreSQLiteStudio/services/impl/configimpl.cpp:23: the key of an encrypted database"},
 			{`%USERPROFILE%\.config\SQLiteStudio\settings3`, "pawelsalawa/sqlitestudio Plugins/DbSqliteCipher/dbsqlitecipher.cpp:28, SQLiteStudio3/coreSQLiteStudio/services/impl/configimpl.cpp:23: the key of an encrypted database"},
 		},
