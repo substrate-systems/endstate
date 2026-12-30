@@ -1,0 +1,62 @@
+{
+  "id": "apps.prusaslicer",
+  "displayName": "PrusaSlicer",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["Prusa3D.PrusaSlicer"],
+    "exe": ["prusa-slicer.exe"],
+    "uninstallDisplayName": ["^PrusaSlicer"]
+  },
+
+  "verify": [],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.prusa3d.PrusaSlicer", "driver": "flatpak" },
+      "equivalents": { "apt": ["prusa-slicer"], "dnf": ["prusa-slicer"], "pacman": ["prusa-slicer"] }
+    }
+  },
+
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/prusaslicer/filament",
+      "target": "%APPDATA%\\PrusaSlicer\\filament",
+      "backup": true,
+      "optional": true,
+      "reason": "Your own filaments"
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/prusaslicer/sla_material",
+      "target": "%APPDATA%\\PrusaSlicer\\sla_material",
+      "backup": true,
+      "optional": true,
+      "reason": "Your own resins"
+    }
+  ],
+
+  "capture": {
+    "files": [
+      { "source": "%APPDATA%\\PrusaSlicer\\filament", "dest": "apps/prusaslicer/filament", "optional": true, "across": { "linux": "~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/filament" } },
+      { "source": "%APPDATA%\\PrusaSlicer\\sla_material", "dest": "apps/prusaslicer/sla_material", "optional": true, "across": { "linux": "~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/sla_material" } }
+    ]
+  },
+
+  "secrets": {
+    "files": [
+      // The address and the key or the password of a printer in the network
+      "%APPDATA%\\PrusaSlicer\\physical_printer\\*",
+      // The printers of older versions hold the same login
+      "%APPDATA%\\PrusaSlicer\\printer\\*",
+      // A print profile can name a program that runs afterwards, with its arguments
+      "%APPDATA%\\PrusaSlicer\\print\\*"
+    ],
+    "warning": "The printers can hold the key or the password of a printer in the network, and a print profile can hold a command with a login. They are not captured or restored. Export them in PrusaSlicer yourself, or set them again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the filaments and the resins that a person made (filament, sla_material) from %APPDATA%\\PrusaSlicer. The printers (printer, physical_printer) can hold the key or the password of a printer in the network, and a print profile (print) can hold a command that runs afterwards, so these folders are not captured. The options (PrusaSlicer.ini) name folders and recent files of the old PC and are not captured either. Choose the printer again on the new computer: a filament shows only with a printer that it fits. Confidence: high - PrusaSlicer source (libslic3r/Preset.cpp for the options of each kind of profile, PresetBundle.cpp and Utils/DirectoriesUtils.cpp for the folders)."
+}

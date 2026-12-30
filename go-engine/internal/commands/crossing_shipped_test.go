@@ -85,6 +85,7 @@ var shippedCrossings = []struct{ app, names, windows, linux string }{
 	{"pcsx2", "gamesettings/ cheats/ patches/", `%USERPROFILE%\Documents\PCSX2\`, ".var/app/net.pcsx2.PCSX2/config/PCSX2/"},
 	{"powershell-profile", "PS7_Microsoft.PowerShell_profile.ps1", `%USERPROFILE%\Documents\PowerShell\Microsoft.PowerShell_profile.ps1`, "settings/powershell/Microsoft.PowerShell_profile.ps1"},
 	{"powershell-profile", "PS7_profile.ps1", `%USERPROFILE%\Documents\PowerShell\profile.ps1`, "settings/powershell/profile.ps1"},
+	{"prusaslicer", "filament/ sla_material/", `%APPDATA%\PrusaSlicer\`, ".var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/"},
 	{"rawtherapee", "camconst.json profiles/", `%LOCALAPPDATA%\RawTherapee\`, ".var/app/com.rawtherapee.RawTherapee/config/RawTherapee/"},
 	{"rstudio", "rstudio-prefs.json keybindings/ snippets/ templates/ themes/", `%APPDATA%\RStudio\`, "settings/rstudio/"},
 	{"shotcut", "presets/ profiles/ transitions/", `%LOCALAPPDATA%\Meltytech\Shotcut\`, ".var/app/org.shotcut.Shotcut/data/Meltytech/Shotcut/"},

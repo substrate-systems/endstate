@@ -2140,6 +2140,21 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "prusaslicer",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\PrusaSlicer\physical_printer\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp:1738: printhost_apikey, printhost_password"},
+			{`%APPDATA%\PrusaSlicer\printer\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp:555: printhost_apikey"},
+			{`%APPDATA%\PrusaSlicer\print\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp:501: post_process, a command with its arguments"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\PrusaSlicer\filament\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp, s_Preset_filament_options: a filament"},
+			{`%APPDATA%\PrusaSlicer\sla_material\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp, s_Preset_sla_material_options: a resin"},
+		},
+		namedFolders: []string{
+			`%APPDATA%\PrusaSlicer`,
+		},
+	},
+	{
 		module: "putty",
 		credentialValues: []credentialValue{
 			{registryValue{`HKCU\Software\SimonTatham\PuTTY\Sessions\Example`, "ProxyPassword"}, "github/putty settings.c:587: ProxyPassword and ProxyTelnetCommand"},

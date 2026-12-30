@@ -136,7 +136,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  222,
+		ScenarioConfigRoundtripV1:  223,
 		ScenarioCaptureContract:    21,
 		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 30,

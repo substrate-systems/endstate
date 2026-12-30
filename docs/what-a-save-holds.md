@@ -113,6 +113,7 @@ A save from Windows brings the settings files of these apps to Linux:
 | OpenSCAD | The libraries, the templates and the colour schemes |
 | PCSX2 | The settings of single games, the cheats and the patches |
 | PowerShell 7 | The two profiles |
+| PrusaSlicer | Your own filaments and resins |
 | RawTherapee | The processing profiles and the camera constants |
 | RStudio | The options, the keyboard shortcuts, the snippets, the document templates and the themes |
 | Shotcut | The presets without those for a network stream, the profiles and the transitions |
@@ -222,6 +223,7 @@ A save of an earlier version that holds the settings of Notepad++ also checks fo
 | paint.net | The options. The effect plug-ins are saved |
 | Podman Desktop | The options. The list of registries is saved |
 | PPSSPP, Ryujinx | The options |
+| PrusaSlicer | The options, and your own printers and print profiles, which can hold the key of a printer in the network or a command. Export them in PrusaSlicer |
 | Serato DJ | The options. The crates and the track list are saved |
 | Sigma File Manager | Of version 2, the favourites, the tags and the extensions |
 | Snipaste | Everything, unless it is the edition of the Microsoft Store. Copy `config.ini` from the folder of the program |
