@@ -35,7 +35,7 @@ func TestGeanyPreferencesCrossInBothDirections(t *testing.T) {
 		manifest.App{ID: "editor", Installed: true, Driver: "winget", Refs: map[string]string{"windows": "Geany.Geany"}}}
 	flatpak := installation{"linux", ".var/app/org.geany.Geany/config/geany/geany.conf",
 		manifest.App{ID: "editor", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "org.geany.Geany"}}}
-	native := installation{"linux", "configuration/geany/geany.conf",
+	native := installation{"linux", configFolder("configuration") + "/geany/geany.conf",
 		manifest.App{ID: "editor", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "org.geany.Geany"},
 			Copy: manifest.InstalledCopy{Package: modules.InventoryIdentity("apt", "geany")}}}
 
@@ -76,7 +76,7 @@ func TestGeanyPreferencesCrossInBothDirections(t *testing.T) {
 			if pair.from.os == "linux" {
 				xdgHome = source
 			}
-			t.Setenv("XDG_CONFIG_HOME", filepath.Join(xdgHome, "configuration"))
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(xdgHome, configFolder("configuration")))
 			putSettings(t, source, pair.from.path, preferences+private)
 			putSettings(t, target, pair.to.path, existing)
 

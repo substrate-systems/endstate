@@ -26,7 +26,7 @@ func TestKatePreferencesCrossBetweenWindowsAndLinux(t *testing.T) {
 	flatpak := installation{"linux", ".var/app/org.kde.kate/config/katerc", []manifest.App{
 		{ID: "editor", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "org.kde.kate"}},
 	}}
-	distribution := installation{"linux", "custom-config/katerc", []manifest.App{
+	distribution := installation{"linux", configFolder("custom-config") + "/katerc", []manifest.App{
 		{ID: "editor", Installed: true, Driver: "flatpak", Refs: map[string]string{"linux": "org.kde.kate"},
 			Copy: manifest.InstalledCopy{Package: "pacman:kate"}},
 	}}
@@ -55,7 +55,7 @@ func TestKatePreferencesCrossBetweenWindowsAndLinux(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			oldHome, newHome := t.TempDir(), t.TempDir()
-			t.Setenv("XDG_CONFIG_HOME", filepath.Join(oldHome, "custom-config"))
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(oldHome, configFolder("custom-config")))
 			input := preferences + machineState
 			if tc.from.platform == "windows" {
 				input = strings.ReplaceAll(input, "\n", "\r\n")
@@ -70,7 +70,7 @@ func TestKatePreferencesCrossBetweenWindowsAndLinux(t *testing.T) {
 				t.Fatalf("captured %v, issues %+v", got, issues)
 			}
 
-			t.Setenv("XDG_CONFIG_HOME", filepath.Join(newHome, "custom-config"))
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(newHome, configFolder("custom-config")))
 			const existing = "[KTextEditor View]\nLine Numbers=true\n\n[MainWindow]\nSize=700,500\n"
 			putSettings(t, newHome, tc.to.file, existing)
 			var changes []Change

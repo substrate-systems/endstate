@@ -22,7 +22,7 @@ func TestMuseScorePreferencesCrossBothWays(t *testing.T) {
 
 	const roaming = "AppData/Roaming/MuseScore/MuseScore4.ini"
 	const sandbox = ".var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini"
-	const xdg = "settings/MuseScore/MuseScore4.ini"
+	xdg := configFolder("settings") + "/MuseScore/MuseScore4.ini"
 	const preferences = `[General]
 language=fr
 [application]
@@ -60,7 +60,7 @@ account=destination-only
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "settings"))
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, configFolder("settings")))
 			// Keep the path in the existing application group, as QSettings does.
 			source := strings.Replace(preferences, "[project]", "paths\\myTemplates=source-only\n[project]", 1) +
 				"[audio]\ndevice=source-only\n[cloud]\naccessToken=source-only\n[session]\ngeometry=source-only\nrecentFiles=source-only\n"

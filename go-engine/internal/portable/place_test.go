@@ -77,6 +77,15 @@ func TestNoShippedPreferenceMoves(t *testing.T) {
 	}
 }
 
+// configFolder is where a test below HOME has the configuration folder: at name, but on Windows
+// at the usual place, because a path of Windows is no folder of the XDG specification.
+func configFolder(name string) string {
+	if runtime.GOOS == "windows" {
+		return ".config"
+	}
+	return name
+}
+
 func TestAFileOfAFlatpakHasOnePlaceForEveryOtherCopy(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the folders of the XDG specification have no place on Windows")
