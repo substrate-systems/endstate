@@ -50,6 +50,7 @@ var shippedCrossings = []struct{ app, names, windows, linux string }{
 	{"freeplane", "1.12.x-accelerators", `%APPDATA%\Freeplane\1.12.x\accelerators`, ".var/app/org.freeplane.App/config/freeplane/1.12.x/accelerators"},
 	{"freeplane", "1.12.x-formats.xml", `%APPDATA%\Freeplane\1.12.x\formats.xml`, ".var/app/org.freeplane.App/config/freeplane/1.12.x/formats.xml"},
 	{"gajim", "shortcuts.json theme/", `%APPDATA%\Gajim\`, ".var/app/org.gajim.Gajim/config/gajim/"},
+	{"geany", "keybindings.conf colorschemes/", `%APPDATA%\geany\`, ".var/app/org.geany.Geany/config/geany/"},
 	{"github-cli", "config.yml", `%APPDATA%\GitHub CLI\`, "settings/gh/"},
 	{"godot", "text_editor_themes/ script_templates/ feature_profiles/", `%APPDATA%\Godot\`, ".var/app/org.godotengine.Godot/config/godot/"},
 	{"google-antigravity", "GEMINI.md AGENTS.md", `%USERPROFILE%\.gemini\`, ".gemini/"},
@@ -637,5 +638,57 @@ func TestAFileOfThePersonTakesThePlaceOfOneThatTheAppMade(t *testing.T) {
 	}
 	if after := readTree(t, home); !maps.Equal(after, before) {
 		t.Errorf("revert left %v", after)
+	}
+}
+
+func TestGeanyFilesCrossFromWindowsToLinux(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if catalog["apps.geany"] == nil {
+		t.Fatal("Geany is missing from the catalog")
+	}
+
+	const keys = "[Bindings]\nedit_duplicateline=<Control><Shift>d\n"
+	const scheme = "[theme_info]\nname=Sample\n[named_styles]\ndefault=0x202020;0xf0f0f0;false;false\n"
+	source := map[string]string{
+		`%APPDATA%\geany\keybindings.conf`:          keys,
+		`%APPDATA%\geany\colorschemes\sample.conf`:  scheme,
+		`%APPDATA%\geany\geany.conf`:                "[geany]\npref_template_mail=local-only\n",
+		`%APPDATA%\geany\session.conf`:              "[geany]\ngeometry=local-only\n",
+		`%APPDATA%\geany\snippets.conf`:             "local-only",
+		`%APPDATA%\geany\templates\files\sample.c`:  "local-only",
+		`%APPDATA%\geany\plugins\sample\login.conf`: "local-only",
+	}
+	want := map[string]string{"keybindings.conf": keys, "colorschemes/sample.conf": scheme}
+	save, choices := shippedWindowsSave(t, catalog, []string{"geany"}, source)
+	if got := readTree(t, filepath.Join(filepath.Dir(save), "configs", "geany")); !maps.Equal(got, want) {
+		t.Fatalf("saved files: %v, want %v", got, want)
+	}
+	for _, tc := range []struct {
+		name, config string
+	}{
+		{"Flatpak", ".var/app/org.geany.Geany/config/geany/"},
+		{"native", "settings/geany/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var home string
+			if tc.name == "Flatpak" {
+				home = linuxWith(t, catalog, "geany")
+			} else {
+				home = linuxWith(t, catalog)
+				withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{}, nil }, fakeHostPackages{
+					manager: distro.APT, installed: map[string]bool{"geany": true},
+				})
+			}
+			if _, failure := RunApply(ApplyFlags{Manifest: save, Choices: choices, EnableRestore: true}); failure != nil {
+				t.Fatalf("apply: %+v", failure)
+			}
+			placed := map[string]string{tc.config + "keybindings.conf": keys, tc.config + "colorschemes/sample.conf": scheme}
+			if got := readTree(t, home); !maps.Equal(got, placed) {
+				t.Fatalf("restored files: %v, want %v", got, placed)
+			}
+		})
 	}
 }

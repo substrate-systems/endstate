@@ -1,0 +1,111 @@
+{
+  "id": "apps.geany",
+  "displayName": "Geany",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["Geany.Geany"],
+    "exe": ["geany.exe"],
+    "uninstallDisplayName": ["^Geany$"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%APPDATA%\\geany" }
+  ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.geany.Geany", "driver": "flatpak" },
+      "equivalents": { "apt": ["geany"], "dnf": ["geany"], "pacman": ["geany"] },
+      "matches": { "exe": ["geany", "geany-bin"] }
+    }
+  },
+
+  "restore": [
+    {
+      "type": "copy",
+      "source": "./payload/apps/geany/keybindings.conf",
+      "target": "%APPDATA%\\geany\\keybindings.conf",
+      "backup": true,
+      "optional": true
+    },
+    {
+      "type": "copy",
+      "source": "./payload/apps/geany/colorschemes",
+      "target": "%APPDATA%\\geany\\colorschemes",
+      "backup": true,
+      "optional": true
+    }
+  ],
+
+  "capture": {
+    "files": [
+      { "source": "%APPDATA%\\geany\\keybindings.conf", "dest": "apps/geany/keybindings.conf", "optional": true, "across": { "linux": "~/.var/app/org.geany.Geany/config/geany/keybindings.conf" } },
+      { "source": "%APPDATA%\\geany\\colorschemes", "dest": "apps/geany/colorschemes", "optional": true, "across": { "linux": "~/.var/app/org.geany.Geany/config/geany/colorschemes" } }
+    ]
+  },
+
+  // Geany rewrites geany.conf from memory on exit.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "editor.autoIndent": {
+      "type": "integer", "minimum": 0, "maximum": 3,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/geany/geany.conf", "section": "geany", "key": "indent_mode" },
+        "linux": { "format": "ini", "file": ".var/app/org.geany.Geany/config/geany/geany.conf", "section": "geany", "key": "indent_mode" }
+      }
+    },
+    "editor.folding": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/geany/geany.conf", "section": "geany", "key": "use_folding" },
+        "linux": { "format": "ini", "file": ".var/app/org.geany.Geany/config/geany/geany.conf", "section": "geany", "key": "use_folding" }
+      }
+    },
+    "editor.indentType": {
+      "type": "integer", "minimum": 0, "maximum": 2,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/geany/geany.conf", "section": "geany", "key": "indent_type" },
+        "linux": { "format": "ini", "file": ".var/app/org.geany.Geany/config/geany/geany.conf", "section": "geany", "key": "indent_type" }
+      }
+    },
+    "editor.indentWidth": {
+      "type": "integer", "minimum": 1, "maximum": 99,
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/geany/geany.conf", "section": "geany", "key": "pref_editor_tab_width" },
+        "linux": { "format": "ini", "file": ".var/app/org.geany.Geany/config/geany/geany.conf", "section": "geany", "key": "pref_editor_tab_width" }
+      }
+    },
+    "editor.wrap": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/geany/geany.conf", "section": "geany", "key": "line_wrapping" },
+        "linux": { "format": "ini", "file": ".var/app/org.geany.Geany/config/geany/geany.conf", "section": "geany", "key": "line_wrapping" }
+      }
+    },
+    "view.indentGuides": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/geany/geany.conf", "section": "geany", "key": "show_indent_guide" },
+        "linux": { "format": "ini", "file": ".var/app/org.geany.Geany/config/geany/geany.conf", "section": "geany", "key": "show_indent_guide" }
+      }
+    },
+    "view.lineNumbers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/geany/geany.conf", "section": "geany", "key": "show_linenumber_margin" },
+        "linux": { "format": "ini", "file": ".var/app/org.geany.Geany/config/geany/geany.conf", "section": "geany", "key": "show_linenumber_margin" }
+      }
+    },
+    "view.whitespace": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/geany/geany.conf", "section": "geany", "key": "show_white_space" },
+        "linux": { "format": "ini", "file": ".var/app/org.geany.Geany/config/geany/geany.conf", "section": "geany", "key": "show_white_space" }
+      }
+    }
+  },
+
+  "notes": "Transfers selected display and editing preferences between Windows and Linux. Close Geany before applying. A Windows save also brings keyboard shortcuts and custom colour schemes to the Flatpak or the installed Debian package. Select the colour scheme again in Geany. The full preferences file and session stay local because they can hold paths, commands, identity fields and recent files. Templates and snippets can contain arbitrary text and machine-specific commands. The interface language follows the system locale."
+}

@@ -1,0 +1,17 @@
+# Geany 2.1.0 writes these keys in src/keyfile.c, init_pref_groups and save_dialog_prefs.
+# https://github.com/geany/geany/blob/2.1.0/src/keyfile.c#L247-L272
+# https://github.com/geany/geany/blob/2.1.0/src/keyfile.c#L554-L574
+# The enum limits come from src/editor.h and the width adjustment from data/geany.glade.
+# https://github.com/geany/geany/blob/2.1.0/src/editor.h#L40-L61
+# https://github.com/geany/geany/blob/2.1.0/data/geany.glade#L44-L50
+
+windows ini AppData/Roaming/geany/geany.conf
+linux ini .var/app/org.geany.Geany/config/geany/geany.conf
+  editor.autoIndent: integer 0..3: [geany] indent_mode
+  editor.folding: boolean: [geany] use_folding
+  editor.indentType: integer 0..2: [geany] indent_type
+  editor.indentWidth: integer 1..99: [geany] pref_editor_tab_width
+  editor.wrap: boolean: [geany] line_wrapping
+  view.indentGuides: boolean: [geany] show_indent_guide
+  view.lineNumbers: boolean: [geany] show_linenumber_margin
+  view.whitespace: boolean: [geany] show_white_space

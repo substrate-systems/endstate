@@ -84,6 +84,7 @@ A save from Windows brings the settings files of these apps to Linux:
 | eza | The theme |
 | fastfetch | The options |
 | Freeplane | The keyboard shortcuts, the named shortcut presets and the formats from the `1.12.x` profile |
+| Geany | The keyboard shortcuts and your own colour schemes |
 | Gajim | The keyboard shortcuts and the themes |
 | GitHub CLI | The options and the aliases |
 | Google Antigravity | The rules, the custom agents and the skills |
@@ -198,7 +199,7 @@ A save of an earlier version that holds the settings of Notepad++ also checks fo
 |-----|-------------------|
 | AIMP, Audacity, Bitwig Studio, darktable, Inkscape, Kdenlive, XnView MP | The options |
 | Blender | The options and the startup file. The bookmarks and the presets, with your themes, are saved for version 4.0 |
-| CherryTree, Joplin, Scribus, Zettlr | The options |
+| CherryTree, Geany, Joplin, Scribus, Zettlr | The options |
 | Freeplane | The main options, which can include paths, recent files and keys of AI services |
 | Claws Mail | The options, the accounts, the folder list and the address books |
 | Cmder, ConEmu | The options in `ConEmu.xml` |
