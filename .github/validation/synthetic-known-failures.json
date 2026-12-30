@@ -3240,6 +3240,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.qownnotes",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.qownnotes no longer declares files that it never saved: its preferences travel as single values. Without a capture entry the module has an install contract, which replaces the reviewed capture."
+    },
+    {
+      "identity": {
         "moduleId": "apps.rancher-desktop",
         "scenarioId": "install-v1",
         "kind": "install-contract"
