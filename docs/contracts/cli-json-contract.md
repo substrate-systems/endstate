@@ -4206,6 +4206,7 @@ A missing or unknown value is `MANIFEST_VALIDATION_ERROR`. A list of switches th
 ```
 
 Registration is idempotent: `enable` reasserts one task or timer with the current executable and configuration.
+An interval other than `daily` and `weekly` fails with `TASK_REGISTRATION_FAILED` and the reason `INVALID_INTENT`, on Windows too, and the earlier schedule stays.
 When the saved settings name another engine root that is still there, `enable` and `disable` fail with `OWNERSHIP_CONFLICT` and change nothing: a copy of the settings does not own the daily run. When that root is gone, for example after a person moved the folder of Endstate, both work and take the settings and the daily run over.
 The native argument vector is `schedule run --root R --json`. It reads the manifest from saved configuration, so automatic capture can replace the baseline.
 The CLI propagates the explicit root into nested verification, capture, and backup operations.

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/xml"
+	"errors"
 	"io"
 	"os"
 	"os/user"
@@ -193,13 +194,18 @@ func isAccountID(account string) bool { return strings.HasPrefix(strings.ToUpper
 // a day pass on which the computer was off at that time.
 // A weekly one keeps the day of the task before it.
 func newTask(intent Intent, now time.Time, before *DailyRun) (string, error) {
+	if intent.Interval != "daily" && intent.Interval != "weekly" {
+		return "", errors.New("interval must be daily or weekly")
+	}
 	at, err := time.Parse("15:04", intent.Time)
 	if err != nil {
 		return "", err
 	}
+	// Windows reads the start as a time on the clock. UTC has each of them, also the hour that is
+	// skipped when summer time begins, so that hour does not move the daily run for good.
+	start := time.Date(now.Year(), now.Month(), now.Day(), at.Hour(), at.Minute(), 0, 0, time.UTC)
 	// Windows would make up for a start that is already over, and so run at once.
-	start := time.Date(now.Year(), now.Month(), now.Day(), at.Hour(), at.Minute(), 0, 0, now.Location())
-	if !start.After(now) {
+	if start.Format("15:04") <= now.Format("15:04") {
 		start = start.AddDate(0, 0, 1)
 	}
 	if intent.Interval == "weekly" && before != nil && before.Interval == "weekly" {
