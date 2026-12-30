@@ -71,7 +71,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		ferdium ffmpeg files firefox flycast free-download-manager freecommander git glasswire go
 		google-chrome gpu-z greenshot helm heroic insomnia internet-download-manager irfanview
 		itunes kate keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
-		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng netbird nodejs
+		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng musescore netbird nodejs
 		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
 		openvpn-connect pdf-xchange-editor peazip picgo plex pnpm portmaster postgresql-18 potplayer premiere-pro
 		process-lasso proton-vpn python-3-14 qbittorrent qownnotes rambox rancher-desktop rclone redisinsight rekordbox remmina

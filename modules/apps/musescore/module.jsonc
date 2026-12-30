@@ -1,0 +1,94 @@
+{
+  "id": "apps.musescore",
+  "displayName": "MuseScore Studio 4",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["Musescore.Musescore"],
+    "chocolatey": ["musescore"],
+    "exe": ["MuseScore4.exe"],
+    "uninstallDisplayName": ["^MuseScore( Studio)? 4(\\.\\d+)*( \\(x64\\))?$"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\MuseScore 4\\bin\\MuseScore4.exe" }
+  ],
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.musescore.MuseScore", "driver": "flatpak" },
+      "equivalents": { "dnf": ["musescore"], "pacman": ["musescore"] }
+    }
+  },
+
+  // MuseScore uses Qt's INI format under the stable MuseScore/MuseScore4 identity.
+  // Read only named preferences because the same file contains paths and local state.
+  "portableSettingsSince": "4",
+  "portableSettings": {
+    "appearance.theme": {
+      "type": "choice",
+      "values": ["light", "dark", "high_contrast_white", "high_contrast_black"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MuseScore/MuseScore4.ini", "section": "ui", "key": "application\\currentThemeCode" },
+        "linux": { "format": "ini", "file": ".var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini", "section": "ui", "key": "application\\currentThemeCode" }
+      }
+    },
+    "appearance.followSystemTheme": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MuseScore/MuseScore4.ini", "section": "ui", "key": "application\\followSystemTheme" },
+        "linux": { "format": "ini", "file": ".var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini", "section": "ui", "key": "application\\followSystemTheme" }
+      }
+    },
+    "appearance.language": {
+      "type": "choice",
+      // Use locale codes shared with 4.0. Codes containing @ need a different INI codec.
+      "values": [
+        "system", "af", "ar", "ar_DZ", "ar_EG", "ar_SD", "ast", "be", "bg", "br",
+        "ca", "cs", "cy", "da", "de", "el", "en_GB", "en_US", "eo", "es", "et",
+        "eu", "fa", "fi", "fil", "fo", "fr", "ga", "gd", "gl", "he", "hi_IN",
+        "hr", "hu", "hy", "id", "ig", "it", "ja", "ka", "kab", "ko", "lt", "lv",
+        "ml", "mn_MN", "nb", "nl", "nn", "pl", "pt", "pt_BR", "ro", "ru",
+        "scn", "sk", "sl", "sr", "sr_RS", "sv", "th", "tr", "uk",
+        "vi", "zh_CN", "zh_HK", "zh_TW"
+      ],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MuseScore/MuseScore4.ini", "section": "General", "key": "language" },
+        "linux": { "format": "ini", "file": ".var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini", "section": "General", "key": "language" }
+      }
+    },
+    "editing.warnPitchRange": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MuseScore/MuseScore4.ini", "section": "score", "key": "note\\warnPitchRange" },
+        "linux": { "format": "ini", "file": ".var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini", "section": "score", "key": "note\\warnPitchRange" }
+      }
+    },
+    "playback.pan": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MuseScore/MuseScore4.ini", "section": "application", "key": "playback\\panPlayback" },
+        "linux": { "format": "ini", "file": ".var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini", "section": "application", "key": "playback\\panPlayback" }
+      }
+    },
+    "playback.repeats": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MuseScore/MuseScore4.ini", "section": "application", "key": "playback\\playRepeats" },
+        "linux": { "format": "ini", "file": ".var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini", "section": "application", "key": "playback\\playRepeats" }
+      }
+    },
+    "autosave.enabled": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MuseScore/MuseScore4.ini", "section": "project", "key": "autoSaveEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini", "section": "project", "key": "autoSaveEnabled" }
+      }
+    }
+  },
+
+  "notes": "Transfers the built-in theme, system theme preference, interface language, pitch-range warning, playback panning and repeats, and autosave preference between Windows and Linux. MuseScore's settings file also keeps local paths and session state. Only the listed keys travel. The shortcut file can contain the source platform's defaults. Shortcut files, custom theme data, templates, device settings, recent files, caches and account data stay on the original computer."
+}

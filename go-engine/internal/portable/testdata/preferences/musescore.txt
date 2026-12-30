@@ -1,0 +1,16 @@
+# MuseScore Studio 4, v4.0 and v4.6.5.
+# Qt INI identity and format: src/app/main.cpp and src/framework/global/settings.cpp in v4.6.5.
+# Theme and mode: src/framework/ui/internal/uiconfiguration.cpp and src/framework/ui/uitypes.h.
+# Language: languagesconfiguration.cpp, languagestypes.h and share/locale/languages.json.
+# Note editing and playback: src/notation/internal/notationconfiguration.cpp.
+# Autosave: src/project/internal/projectconfiguration.cpp.
+
+windows ini AppData/Roaming/MuseScore/MuseScore4.ini
+linux ini .var/app/org.musescore.MuseScore/config/MuseScore/MuseScore4.ini
+  appearance.theme: choice light|dark|high_contrast_white|high_contrast_black: [ui] application\currentThemeCode
+  appearance.followSystemTheme: boolean: [ui] application\followSystemTheme
+  appearance.language: choice system|af|ar|ar_DZ|ar_EG|ar_SD|ast|be|bg|br|ca|cs|cy|da|de|el|en_GB|en_US|eo|es|et|eu|fa|fi|fil|fo|fr|ga|gd|gl|he|hi_IN|hr|hu|hy|id|ig|it|ja|ka|kab|ko|lt|lv|ml|mn_MN|nb|nl|nn|pl|pt|pt_BR|ro|ru|scn|sk|sl|sr|sr_RS|sv|th|tr|uk|vi|zh_CN|zh_HK|zh_TW: [General] language
+  editing.warnPitchRange: boolean: [score] note\warnPitchRange
+  playback.pan: boolean: [application] playback\panPlayback
+  playback.repeats: boolean: [application] playback\playRepeats
+  autosave.enabled: boolean: [project] autoSaveEnabled
