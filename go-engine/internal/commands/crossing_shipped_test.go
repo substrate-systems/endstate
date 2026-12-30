@@ -663,6 +663,7 @@ func TestGeanyFilesCrossFromWindowsToLinux(t *testing.T) {
 		`%APPDATA%\geany\plugins\sample\login.conf`: "local-only",
 	}
 	want := map[string]string{"keybindings.conf": keys, "colorschemes/sample.conf": scheme}
+	linuxWith(t, catalog) // on a Windows machine %APPDATA% stays a name only for a Linux host
 	save, choices := shippedWindowsSave(t, catalog, []string{"geany"}, source)
 	if got := readTree(t, filepath.Join(filepath.Dir(save), "configs", "geany")); !maps.Equal(got, want) {
 		t.Fatalf("saved files: %v, want %v", got, want)
