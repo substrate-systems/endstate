@@ -1,0 +1,88 @@
+{
+  "id": "apps.picard",
+  "displayName": "MusicBrainz Picard",
+  "sensitivity": "low",
+
+  "matches": {
+    "winget": ["MusicBrainz.Picard"],
+    "exe": ["picard.exe"],
+    "uninstallDisplayName": ["^MusicBrainz Picard$"]
+  },
+
+  "verify": [
+    { "type": "file-exists", "path": "%ProgramFiles%\\MusicBrainz Picard\\picard.exe" }
+  ],
+  "restore": [],
+  "capture": { "files": [] },
+
+  "secrets": {
+    "files": ["%APPDATA%\\MusicBrainz\\Picard.ini"],
+    "warning": "Picard.ini can hold the MusicBrainz account and its OAuth tokens. Sign in again on the destination.",
+    "restorer": "warn-only"
+  },
+
+  // Picard 3 can apply the same theme choices on Windows and on Linux with Qt 6.8 or later.
+  "portableSettingsSince": "3",
+  "portableSettings": {
+    "appearance.language": {
+      "type": "choice",
+      "values": ["ar", "ca", "cs", "da", "de", "el", "en", "en_AU", "en_CA", "en_GB", "es", "et", "fi", "fr", "fr_CA", "gl", "he", "hu", "is", "it", "ja", "ko", "lt", "ms_MY", "nb", "nl", "oc", "pl", "pt", "pt_BR", "ro", "ru", "sk", "sl", "sq", "sv", "tr", "uk", "zh_CN", "zh_TW"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MusicBrainz/Picard.ini", "section": "setting", "key": "ui_language" },
+        "linux": { "format": "ini", "file": ".var/app/org.musicbrainz.Picard/config/MusicBrainz/Picard.ini", "section": "setting", "key": "ui_language" }
+      }
+    },
+    "appearance.theme": {
+      "type": "choice", "values": ["default", "dark", "light"],
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MusicBrainz/Picard.ini", "section": "setting", "key": "ui_theme" },
+        "linux": { "format": "ini", "file": ".var/app/org.musicbrainz.Picard/config/MusicBrainz/Picard.ini", "section": "setting", "key": "ui_theme" }
+      }
+    },
+    "naming.ascii": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MusicBrainz/Picard.ini", "section": "setting", "key": "ascii_filenames" },
+        "linux": { "format": "ini", "file": ".var/app/org.musicbrainz.Picard/config/MusicBrainz/Picard.ini", "section": "setting", "key": "ascii_filenames" }
+      }
+    },
+    "naming.replaceSpaces": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MusicBrainz/Picard.ini", "section": "setting", "key": "replace_spaces_with_underscores" },
+        "linux": { "format": "ini", "file": ".var/app/org.musicbrainz.Picard/config/MusicBrainz/Picard.ini", "section": "setting", "key": "replace_spaces_with_underscores" }
+      }
+    },
+    "tags.translateArtistNames": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MusicBrainz/Picard.ini", "section": "setting", "key": "translate_artist_names" },
+        "linux": { "format": "ini", "file": ".var/app/org.musicbrainz.Picard/config/MusicBrainz/Picard.ini", "section": "setting", "key": "translate_artist_names" }
+      }
+    },
+    "tags.writeID3v1": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MusicBrainz/Picard.ini", "section": "setting", "key": "write_id3v1" },
+        "linux": { "format": "ini", "file": ".var/app/org.musicbrainz.Picard/config/MusicBrainz/Picard.ini", "section": "setting", "key": "write_id3v1" }
+      }
+    },
+    "tags.writeID3v23": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "ini", "file": "AppData/Roaming/MusicBrainz/Picard.ini", "section": "setting", "key": "write_id3v23" },
+        "linux": { "format": "ini", "file": ".var/app/org.musicbrainz.Picard/config/MusicBrainz/Picard.ini", "section": "setting", "key": "write_id3v23" }
+      }
+    }
+  },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.musicbrainz.Picard", "driver": "flatpak" },
+      "equivalents": { "apt": ["picard"], "dnf": ["picard"], "pacman": ["picard"] }
+    }
+  },
+
+  "notes": "Transfers selected base preferences from Picard.ini. The full INI stays local because it contains OAuth credentials and machine-specific state. Profiles and custom scripts stay local because their values can contain paths and other arbitrary text. The rename and clear-tags switches depend on the local naming script and preserved-tags list."
+}
