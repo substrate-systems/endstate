@@ -28,7 +28,7 @@ except ImportError:
 def package_id(pkg, version):
     # APT expands architecture-independent packages to the host architecture.
     # dpkg retains their actual archive architecture, "all".
-    return f"{pkg.name}:{version.architecture}={version.version}"
+    return f"{pkg.shortname}:{version.architecture}={version.version}"
 
 
 def package_name(key):

@@ -3849,6 +3849,7 @@ When PackageKit finds no match, the engine asks it to refresh its package lists 
 The refresh changes only PackageKit's own cache, including in a preview, with no change to the person's settings, installed packages or files.
 Without `--json`, `doctor` prints one line per check for a person, and the text is not part of this contract. On Linux, `doctor` reports whether the PackageKit backend advertises package lookup. An unavailable backend produces a warning.
 PackageKit previews the selected available packages together. A shared `simulationGroup` names the native ref that holds the combined effects and restarts.
+With APT, the package ID in a preview can have `+manual:` or `+auto:` before the repository. It is still the package that was asked for.
 All members report the same completion status. These estimates do not authorize a transaction.
 A failed inventory read leaves the package state unknown.
 
@@ -3863,8 +3864,10 @@ The engine accepts new installations only. It uses configured repositories and e
 The approval covers package identities, actions, reasons, repositories and payload hashes. A changed preview needs a new decision.
 
 - DNF5 effects include `nevra`. The engine checks staged RPM signatures and replays the stored transaction.
+  Verification treats an omitted epoch and `0:` as the same RPM identity and keeps the approved `nevra` in the receipt.
   Undo checks each recorded RPM database instance and installation transaction.
 - APT effects include `deb` (package name, architecture and version) and, for installations, the archive `sha256`.
+  The `deb` identity is `name:architecture=version`, with exactly one architecture qualifier even for a foreign dependency.
   The engine compares all package selections under APT's system lock before committing the same cache.
   It rejects already installed packages. A same-version reinstallation with retained configuration reports `residualConfig: true` in the preview.
   Undo checks the dpkg installation record and APT automatic status before removal. It leaves configuration files in place.

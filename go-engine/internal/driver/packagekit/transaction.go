@@ -322,6 +322,8 @@ func malformedSignal(name string) error {
 }
 
 func (report *transactionReport) addPackage(item packageSignal) error {
+	// PackageKit packs update severity into the high half of both signal formats.
+	item.Info &= 0xffff
 	if item.Info == infoFinished || item.Info == infoTrusted {
 		return nil
 	}
