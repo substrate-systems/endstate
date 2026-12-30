@@ -5,7 +5,7 @@ app installs on Linux. A module that saves nothing on Windows, such as btop, is 
 It has nothing to bring. For the file of an app like that, the save on Windows comes
 first.
 
-53 modules are planned to cross, 32 need a check, and 54 do not cross.
+55 modules are planned to cross, 32 need a check, and 54 do not cross.
 
 **A planned module is not a proven one.** It gets its declaration only with the proof of
 design part 3, for the version that it installs on Linux. The column "Proof" says what
@@ -137,8 +137,9 @@ them after that run.
 | espanso | `config`, `match` | `config/espanso` | read: all | A text can run a command, on Linux in Bash and not in PowerShell. The page says so |
 | eza | `theme.yml` | `config/eza` | read: all | Two places on Windows |
 | fastfetch | `config.jsonc` | `config/fastfetch` | read: all | Two places on Windows. The app reads the one below `.config` first |
-| freeplane | `accelerator.properties`, the folder `accelerators`, `formats.xml` | `config/freeplane/1.12.x` | read: upstream Linux 1.13.5 read and kept the active shortcuts and formats before and after the first start. The named preset was read when selected | The 1.11.x and 1.13.x directories stay. The mixed Java properties files have no single-preference reader. Templates and other resources can refer to local files or contain scripts |
+| freeplane | `accelerator.properties`, the folder `accelerators`, `formats.xml` | `config/freeplane/1.12.x` | source: Freeplane 1.13.5 still uses the folder `1.12.x` | Later versions can use another folder. The options stay: one file holds paths, recent files and the keys of AI services. Templates can name local files or hold scripts |
 | gajim | `shortcuts.json`, `theme` | `config/gajim` | read: `shortcuts.json`. offered: `theme` | |
+| geany | `keybindings.conf`, `colorschemes`, and single preferences in both directions | `config/geany` | source: Geany 2.1.0 | Closed. `geany.conf` holds paths, commands and the name and mail address of the person |
 | github-cli | `config.yml` | `config/gh` | read: all | |
 | godot | `text_editor_themes`, `script_templates`, `feature_profiles` | `config/godot` | read: all | `editor_layouts.cfg` holds positions |
 | google-antigravity | `GEMINI.md`, `AGENTS.md`, both also in `config`, and `rules`, `agents`, `skills` of `config` | `~/.gemini` | source: the documentation. A run cannot show the reading, because an agent starts only with an account | `mcp_config.json`, `hooks.json` and `plugins` can hold a key. The lists that name more folders hold paths. A script of a skill loses its right to execute, so an agent has to start it with its program |
@@ -163,6 +164,7 @@ them after that run.
 | openscad | `templates`, `color-schemes` | `config/OpenSCAD` | read: all | The registry options |
 | pcsx2 | `gamesettings`, `cheats`, `patches` | `config/PCSX2` | source: version 2.8.2 has the three folders there, and takes its own choice for a graphics interface of Windows | `inputprofiles` names controllers. `custom_properties.ini` names games by path |
 | powershell-profile | the two profiles of PowerShell 7 | `config/powershell` | read: all | Windows PowerShell 5 is not on Linux |
+| prusaslicer | `filament`, `sla_material` | `config/PrusaSlicer` | source: PrusaSlicer 2.9.4 | Printers can hold the key of a printer in the network, and a print profile can hold a command, so both stay |
 | qownnotes | Nine dark-mode and editor preferences in both directions | `config/PBE/QOwnNotes.conf` in the Flatpak and Fedora package | Upstream source and invented settings in the engine tests | Closed. The settings store can hold CalDAV credentials and machine state. The portable-mode INI, notes, shortcuts, custom schemes and language stay behind |
 | rawtherapee | `profiles`, `camconst.json` | `config/RawTherapee` | read: all | `options` names folders and screen profiles |
 | retroarch | `config`, `retroarch-core-options.cfg` | `config/retroarch` | run | Closed. `remaps` outside `config` has no place on Linux |
