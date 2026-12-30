@@ -185,6 +185,7 @@ func TestUninstallNamesTakeOnlyTheirApp(t *testing.T) {
 		"apps.filezilla":     {[]string{"FileZilla 3.72.1", "FileZilla Client 3.60.2", "FileZilla", "FileZilla 3.60.2 (x64)"}, []string{"FileZilla Server", "FileZilla Server 1.9.4"}},
 		"apps.fl-studio":     {[]string{"FL Studio 2024", "FL Studio 21", "FL Studio"}, []string{"FL Studio ASIO"}},
 		"apps.keypirinha":    {[]string{"Keypirinha", "Keypirinha 2.27", "Keypirinha 2.27 (64-bit)"}, []string{"Keypirinha PackageControl"}},
+		"apps.musescore":     {[]string{"MuseScore 4", "MuseScore Studio 4", "MuseScore Studio 4.0 (x64)", "MuseScore Studio"}, []string{"MuseScore 3", "MuseScore 40", "MuseScore Studio Portable"}},
 		"apps.musicbee":      {[]string{"MusicBee 3.6.9202", "MusicBee"}, []string{"MusicBee Remote", "MusicBee Remote (plugin)"}},
 		"apps.powertoys":     {[]string{"PowerToys", "PowerToys (Preview)", "PowerToys (Preview) x64", "PowerToys (Preview) 0.90.1 x64"}, []string{"PowerToys Run Plugins"}},
 		"apps.rhinoceros":    {[]string{"Rhinoceros 8", "Rhino 8", "Rhinoceros 7.38", "Rhinoceros 8 (64-bit)"}, []string{"RhinoCAM 2025 for Rhino 8", "Rhinoceros 8 Language Pack (en-US)"}},
