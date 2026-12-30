@@ -91,3 +91,14 @@ func TestNixIconOfTheOnlyDesktopEntry(t *testing.T) {
 	}
 	wantDrawn(t, icon, 64, 64)
 }
+
+func TestDesktopIconFromPixmaps(t *testing.T) {
+	user, system := t.TempDir(), t.TempDir()
+	file(t, filepath.Join(user, "applications/inkpad.desktop"), []byte("[Desktop Entry]\nIcon=inkpad-mark\n"))
+	file(t, filepath.Join(system, "pixmaps/inkpad-mark.png"), pngBytes(t, drawn(40, 40)))
+	got, err := desktopIcon([]string{user, system}, "inkpad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDrawn(t, got, 40, 40)
+}

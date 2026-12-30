@@ -751,7 +751,7 @@ When no rule fits, `kind` is absent, and a client shows an app. The rules are ge
 The engine reads an icon only from files on this computer. It asks no server for one, because that would tell others which apps a person has. It takes the first place that has a picture it can read:
 
 - **Windows:** the icon that the uninstall entry names, else the one that Windows Installer keeps for the product, else the one of the start menu entry of the program, else the one of the only program in its folder that has its name. An app of the Store has the logo that its package names. A Chocolatey package has the icon of its uninstall entry.
-- **Linux:** the picture in the installed package or of its desktop entry, else the one in the lists of apps that Flatpak and the distribution keep on the computer.
+- **Linux:** the picture in the installed package or of its desktop entry (from the theme `hicolor`, else from `pixmaps`), else the one in the lists of apps that Flatpak and the distribution keep on the computer.
 - **macOS:** the picture in the installed Nix package.
 
 With `--share` and `--sanitize`, the engine reads no desktop entry and no start menu entry, because a person can write one with a picture of their own. On Windows it then takes only the icon that the uninstall entry names or that a Store package has.
