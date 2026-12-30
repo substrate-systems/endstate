@@ -10,7 +10,7 @@
   "matches": {
     "winget": ["DominikReichl.KeePass"],
     "exe": ["KeePass.exe"],
-    "uninstallDisplayName": ["^KeePass Password Safe", "^KeePass\\b"]
+    "uninstallDisplayName": ["^KeePass( Password Safe)?( 2\\b|$)"]
   },
 
   "verify": [

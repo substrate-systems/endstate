@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.jellyfin-server",
-  "moduleRevision": "8ac55fdd8137128a5a153ea8dc40968fcc440d5640d282c6ea71c18843b50237",
+  "moduleRevision": "3ab70a841b0da47a3aacdd98ce13c187147199b2e5c5ca4965af2353cb817918",
   "synthetic": {
     "scenarios": [
       {

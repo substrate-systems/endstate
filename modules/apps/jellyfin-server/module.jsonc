@@ -11,7 +11,7 @@
   "matches": {
     "winget": ["Jellyfin.Server"],
     "exe": ["jellyfin.exe"],
-    "uninstallDisplayName": ["^Jellyfin"],
+    "uninstallDisplayName": ["^Jellyfin( Server)?( v?\\d| \\(|$)"],
     "pathExists": [
       "%LOCALAPPDATA%\\jellyfin\\config\\system.xml",
       "%PROGRAMDATA%\\Jellyfin\\Server\\config\\system.xml"

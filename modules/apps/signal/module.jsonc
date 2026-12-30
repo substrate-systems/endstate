@@ -9,7 +9,7 @@
   "matches": {
     "winget": ["OpenWhisperSystems.Signal"],
     "exe": ["Signal.exe"],
-    "uninstallDisplayName": ["^Signal"]
+    "uninstallDisplayName": ["^Signal( Beta)?( v?\\d| \\(|$)"]
   },
 
   "verify": [

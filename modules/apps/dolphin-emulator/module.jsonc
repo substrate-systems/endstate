@@ -12,7 +12,7 @@
   "matches": {
     "winget": ["DolphinEmulator.Dolphin"],
     "exe": ["Dolphin.exe"],
-    "uninstallDisplayName": ["^Dolphin\\b"]
+    "uninstallDisplayName": ["^Dolphin( v?\\d| \\(|$)"]
   },
 
   // No check: the program can run from any folder, and the settings lie in one of two folders.

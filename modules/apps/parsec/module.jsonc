@@ -11,7 +11,7 @@
   "matches": {
     "winget": ["Parsec.Parsec"],
     "exe": ["parsecd.exe"],
-    "uninstallDisplayName": ["^Parsec"]
+    "uninstallDisplayName": ["^Parsec( v?\\d| \\(|$)"]
   },
 
   "verify": [

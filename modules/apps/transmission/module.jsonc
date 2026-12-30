@@ -10,7 +10,7 @@
   "matches": {
     "winget": ["Transmission.Transmission"],
     "exe": ["transmission-qt.exe", "transmission-daemon.exe"],
-    "uninstallDisplayName": ["^Transmission\\b"],
+    "uninstallDisplayName": ["^Transmission( v?\\d| \\(|$)"],
     "pathExists": [
       "%LOCALAPPDATA%\\transmission\\settings.json",
       "%LOCALAPPDATA%\\transmission-daemon\\settings.json"
