@@ -61,7 +61,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
 		azure-data-studio cobian-reflector cursor dbpoweramp gpu-tweak-iii marmoset-toolbag modo
-		mullvad-browser mysql-workbench parsec poetry realvnc-viewer ripgrep
+		mullvad-browser mysql-workbench parsec poetry qownnotes realvnc-viewer ripgrep
 		serato-dj spyder staxrip tigervnc vorta vscode vscodium windsurf
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
@@ -74,7 +74,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng musescore netbird nodejs
 		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
 		openvpn-connect pdf-xchange-editor peazip picard picgo plex pnpm portmaster postgresql-18 potplayer premiere-pro
-		prism-launcher process-lasso proton-vpn python-3-14 qbittorrent qownnotes rambox rancher-desktop rclone redisinsight rekordbox remmina
+		prism-launcher process-lasso proton-vpn python-3-14 qbittorrent rambox rancher-desktop rclone redisinsight rekordbox remmina
 		remote-desktop-manager resilio-sync revo-uninstaller royal-ts rpcs3 rustdesk screenpresso sharex
 		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry stream-deck
 		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract texstudio thunderbird tixati
@@ -137,7 +137,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 
 	wantScenarioKinds := map[ScenarioKind]int{
 		ScenarioConfigRoundtripV1:  223,
-		ScenarioCaptureContract:    21,
+		ScenarioCaptureContract:    22,
 		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 30,
 		ScenarioConfigMigrationV2:  1,

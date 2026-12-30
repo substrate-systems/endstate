@@ -5,7 +5,7 @@ app installs on Linux. A module that saves nothing on Windows, such as btop, is 
 It has nothing to bring. For the file of an app like that, the save on Windows comes
 first.
 
-55 modules are planned to cross, 32 need a check, and 54 do not cross.
+54 modules are planned to cross, 32 need a check, and 55 do not cross.
 
 **A planned module is not a proven one.** It gets its declaration only with the proof of
 design part 3, for the version that it installs on Linux. The column "Proof" says what
@@ -165,7 +165,6 @@ them after that run.
 | pcsx2 | `gamesettings`, `cheats`, `patches` | `config/PCSX2` | source: version 2.8.2 has the three folders there, and takes its own choice for a graphics interface of Windows | `inputprofiles` names controllers. `custom_properties.ini` names games by path |
 | powershell-profile | the two profiles of PowerShell 7 | `config/powershell` | read: all | Windows PowerShell 5 is not on Linux |
 | prusaslicer | `filament`, `sla_material` | `config/PrusaSlicer` | source: PrusaSlicer 2.9.4 | Printers can hold the key of a printer in the network, and a print profile can hold a command, so both stay |
-| qownnotes | Nine dark-mode and editor preferences in both directions | `config/PBE/QOwnNotes.conf` in the Flatpak and Fedora package | Upstream source and invented settings in the engine tests | Closed. The settings store can hold CalDAV credentials and machine state. The portable-mode INI, notes, shortcuts, custom schemes and language stay behind |
 | rawtherapee | `profiles`, `camconst.json` | `config/RawTherapee` | read: all | `options` names folders and screen profiles |
 | retroarch | `config`, `retroarch-core-options.cfg` | `config/retroarch` | run | Closed. `remaps` outside `config` has no place on Linux |
 | rstudio | `rstudio-prefs.json`, `keybindings`, `snippets`, `templates`, `themes` | `config/rstudio` | read: all | The options can name programs, a start folder and a key file. `dictionaries`: see below |
@@ -227,7 +226,7 @@ The rows that name a file or a folder are about a part of a planned module, so t
 | Module | Reason |
 |---|---|
 | 7zip, filebot, meshlab, putty, realvnc-viewer, tigervnc | Only registry settings |
-| dbgate, mullvad-browser, parsec, redisinsight, spyder, vorta | No restore entry on Windows either |
+| dbgate, mullvad-browser, parsec, qownnotes, redisinsight, spyder, vorta | No restore entry on Windows either |
 | deluge | `console.conf` is for the console program, which the Linux package does not start, and it names a folder. `autoadd.conf` names folders |
 | digikam | One file holds the options, the places of the database, window sizes and logins of the export tools. Its single preferences cross. Two groups stay: digiKam asks for the pictures and the database only while the group `Album Settings` is not there, and writes `Metadata Settings` anew at that first start ([main.cpp and firstrun](https://invent.kde.org/graphics/digikam/-/tree/v9.2.0/core)) |
 | drawio-desktop | One file holds the options, the size of the window and a list of opened files |

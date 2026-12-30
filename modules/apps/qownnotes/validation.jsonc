@@ -1,12 +1,19 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.qownnotes",
-  "moduleRevision": "a304382e79116a7faaef5cdb1278412c378991800274095f42b9845fbfd0cf81",
+  "moduleRevision": "98264c905ea8025a422b0cfb5777ea23634c58e0d94059ce4fec3594815a2fb3",
   "synthetic": {
     "scenarios": [
       {
-        "id": "install-v1",
-        "mode": "install-contract"
+        "id": "reviewed-capture-v1",
+        "mode": "capture-contract",
+        "review": {
+          "decision": "approved-one-way",
+          "reasonCode": "documented-sensitive-one-way",
+          "reviewer": "endstate-maintainers",
+          "reviewedOn": "2026-07-22",
+          "evidence": "Authored module notes: Captures QOwnNotes user preferences from %APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini (Qt INI). The same file may contain Nextcloud credentials; marked warn-only in secrets to prevent silent restore. Confidence: high — path confirmed from QOwnNotes Qt platform docs and community reports. Authored excluded secret or machine-bound paths: %APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini"
+        }
       }
     ]
   },
