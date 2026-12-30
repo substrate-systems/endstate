@@ -55,7 +55,7 @@ Endstate has no package for Cobian Reflector, FastRawViewer, GPU Tweak III, Marm
 
 The other apps:
 
-> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
+> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Python 3.14, qBittorrent, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
 
 For digiKam, Heroic Games Launcher, Joplin, Kdenlive, KeePassXC, OBS Studio, Strawberry, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
 It never holds the bookmarks, the passwords or the extensions of a browser.
@@ -146,6 +146,9 @@ A save of an earlier version can have files that Endstate leaves out today. They
 
 Every other settings file stays in the save, and the answer names it. Many apps also have single preferences that come on their own.
 A save that you make on Linux brings no settings file to Windows, and no save brings one from another system to macOS.
+
+A portable save carries the dark-mode options, Markdown highlighting, bracket handling, line numbers, current-line highlighting and indentation of QOwnNotes between Windows and its Linux Flatpak or Fedora package, in either direction.
+Close QOwnNotes before applying these preferences.
 
 ## Saved for every version
 
@@ -297,6 +300,7 @@ Playlists, snippets, bookmarks and connections that you saved yourself are no su
 | NetBeans | Everything except the editor options, the formatting, the colours and the shortcuts of version 25 |
 | PyCharm Professional | Everything except the options of the editor, the fonts, the look, the code style and the shortcuts, your own keymaps, live templates, file templates, code styles, colour schemes and inspection profiles, and the list of switched-off plug-ins. Install the plug-ins again |
 | PuTTY | The host keys of the servers, also those that you entered in a session, and the certificate authorities that you trust. They list your servers, and a setup must not bring its own trust in a server. PuTTY asks once for each server. A restore of single apps does not write them back from an earlier save either, except the keys in a session |
+| QOwnNotes | The accounts, note folders, notes, recent files, window layout, language, shortcuts and custom colour schemes. A portable save keeps the listed dark-mode and editor preferences |
 | Rainmeter | The skins. The layouts are saved |
 | RealVNC Viewer | The options that the module does not name |
 | RetroArch | The override files of a core or a game |
