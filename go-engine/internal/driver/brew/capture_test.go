@@ -8,7 +8,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -81,6 +83,7 @@ func TestEnumerateInstalled_FormulaeAndCasks(t *testing.T) {
 		chosen: {exitCode: 0, stdout: "ripgrep\njq\n"},
 		// Installed casks (cask tokens ONLY — must NOT include any formula).
 		"list --cask": {exitCode: 0, stdout: "firefox\ngoogle-chrome\n"},
+		allCasks:      {exitCode: 0, stdout: "firefox\ngoogle-chrome\n"},
 		// Formula versions: name + version columns (formulae only).
 		"list --formula --versions": {exitCode: 0, stdout: "ripgrep 14.1.0\njq 1.7\n"},
 		// Cask versions: name + version columns (casks only).
@@ -139,6 +142,7 @@ func TestEnumerateInstalled_MissingVersionIsEmptyNotError(t *testing.T) {
 	d := &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{
 		chosen:                      {exitCode: 0, stdout: "somepkg\n"},
 		"list --cask":               {exitCode: 0, stdout: ""},
+		allCasks:                    {exitCode: 0, stdout: ""},
 		"list --formula --versions": {exitCode: 0, stdout: ""}, // no version listed for somepkg
 		"list --cask --versions":    {exitCode: 0, stdout: ""},
 	})}
@@ -203,6 +207,7 @@ func TestEnumerateInstalled_NamesWhatOnlyAnotherFormulaNeeds(t *testing.T) {
 		script := map[string]scriptedResponse{
 			chosen:                      {exitCode: 1},
 			"list --cask":               {},
+			allCasks:                    {},
 			"list --formula --versions": {stdout: "example-lang 3.12 3.11\nexample-lib 1.0\nexample-tool 2.0\n"},
 		}
 		script[call] = scriptedResponse{stdout: "example-lang\nexample-user/tap/example-tool\n"}
@@ -224,6 +229,7 @@ func TestEnumerateInstalled_FailedListIsIncomplete(t *testing.T) {
 		chosen:                   {exitCode: 1},
 		chosenBefore:             {exitCode: 1},
 		"list --cask":            {exitCode: 0, stdout: "firefox\n"},
+		allCasks:                 {exitCode: 0, stdout: "firefox\n"},
 		"list --cask --versions": {exitCode: 0, stdout: "firefox 122.0\n"},
 	})}
 	got, err := d.EnumerateInstalled()
@@ -239,11 +245,38 @@ func TestEnumerateInstalled_FailedListOfCasksIsIncomplete(t *testing.T) {
 	d := &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{
 		chosen:                      {exitCode: 0, stdout: "ripgrep\n"},
 		"list --cask":               {exitCode: 1},
+		allCasks:                    {exitCode: 1},
 		"list --formula --versions": {exitCode: 0, stdout: "ripgrep 14.1.0\n"},
 	})}
 	got, err := d.EnumerateInstalled()
 	if !errors.Is(err, ErrListIncomplete) || len(got) != 1 || got[0].Ref != "ripgrep" {
 		t.Errorf("apps = %+v, error = %v; want the formula and ErrListIncomplete", got, err)
+	}
+}
+
+// Homebrew's own tap can have another app under the token of a cask of another tap. Without the tap, a setup
+// would install that one.
+func TestEnumerateInstalled_NamesTheTapOfACask(t *testing.T) {
+	script := map[string]scriptedResponse{
+		chosen:                      {},
+		"list --formula --versions": {},
+		"list --cask":               {stdout: "example-notes\nexample-viewer\nexample-worn\n"},
+		allCasks:                    {stdout: "example-notes\nexample-user/tap/example-viewer\n"}, // the third one cannot be read
+		"list --cask --versions":    {stdout: "example-notes 1.0\nexample-viewer 2.0\n"},
+	}
+	want := []driver.InstalledPackage{
+		{Ref: "cask:example-notes", DisplayName: "example-notes", Version: "1.0"},
+		{Ref: "cask:example-user/tap/example-viewer", DisplayName: "example-user/tap/example-viewer", Version: "2.0"},
+		{Ref: "cask:example-worn", DisplayName: "example-worn", TapUnknown: true},
+	}
+	got, err := (&BrewDriver{ExecCommand: scriptedByVector(script)}).EnumerateInstalled()
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("casks = %+v, %v\nwant    %+v", got, err, want)
+	}
+	script[allCasks] = scriptedResponse{exitCode: 1, stdout: "example-notes\n"}
+	got, err = (&BrewDriver{ExecCommand: scriptedByVector(script)}).EnumerateInstalled()
+	if !errors.Is(err, ErrListIncomplete) || !reflect.DeepEqual(got, want[:1]) {
+		t.Errorf("without all full names: %+v, %v; want only the cask with one", got, err)
 	}
 }
 
@@ -275,6 +308,9 @@ func TestEnumerateInstalledWithin_EndsAPackageManagerThatDoesNotAnswer(t *testin
 // A look at the installed packages must not first update Homebrew: that changes the computer and
 // can take minutes.
 func TestReads_DoNotUpdateHomebrew(t *testing.T) {
+	t.Setenv("HOMEBREW_NO_AUTO_UPDATE", "")
+	t.Setenv("HOMEBREW_UPGRADE_GREEDY", "1")
+	t.Setenv("HOMEBREW_UPGRADE_GREEDY_CASKS", "example-paint")
 	var commands []*exec.Cmd
 	var several sync.Mutex
 	d := &BrewDriver{ExecCommand: func(name string, args ...string) *exec.Cmd {
@@ -294,9 +330,126 @@ func TestReads_DoNotUpdateHomebrew(t *testing.T) {
 			t.Fatalf("%s: %d commands, error %v", name, len(commands), err)
 		}
 		for _, cmd := range commands {
-			if !slices.Contains(cmd.Env, "HOMEBREW_NO_AUTO_UPDATE=1") || !slices.Contains(cmd.Env, "GO_WANT_HELPER_PROCESS=1") {
+			env := cmd.Environ() // the last value of each variable, as the program gets it
+			if slices.ContainsFunc(onlyReads, func(want string) bool { return !slices.Contains(env, want) }) || !slices.Contains(env, "GO_WANT_HELPER_PROCESS=1") {
 				t.Errorf("%s: %v has not the environment that it needs", name, cmd.Args)
 			}
 		}
+	}
+}
+
+func TestInstalledCasks(t *testing.T) {
+	const call = "info --json=v2 --installed --cask"
+	answer := func(response scriptedResponse) *BrewDriver {
+		return &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{call: response})}
+	}
+	list, err := answer(scriptedResponse{stdout: `{"formulae":[],"casks":[{"token":"player","artifacts":[{"app":["Player.app"],"target":"/Applications/Player.app"}]}]}`}).InstalledCasks(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{"Player.app": "player", "Notes.app": ""} {
+		if token, _ := list.Token("/Applications/"+file, ""); token != want {
+			t.Errorf("the cask of %s is %q, want %q", file, token, want)
+		}
+	}
+	for name, response := range map[string]scriptedResponse{"a failure": {exitCode: 1, stdout: `{"casks":[]}`}, "another answer": {stdout: "Warning"}} {
+		if _, err := answer(response).InstalledCasks(t.Context()); err == nil {
+			t.Errorf("%s is a list", name)
+		}
+	}
+	missing := &BrewDriver{ExecCommand: func(string, ...string) *exec.Cmd { return exec.Command("no-such-program-here") }}
+	if _, err := missing.InstalledCasks(t.Context()); !errors.Is(err, ErrBrewNotAvailable) {
+		t.Errorf("without Homebrew: %v", err)
+	}
+}
+
+// Of a cask with an installer only macOS knows the apps. The two casks have the entries of Homebrew's public list.
+func TestInstalledCasksAsksForTheAppsOfAnInstaller(t *testing.T) {
+	const dirs = "--only-dirs --files "
+	script := map[string]scriptedResponse{
+		"info --json=v2 --installed --cask": {stdout: `{"casks":[
+			{"token":"virtualbox","artifacts":[{"pkg":["VirtualBox.pkg"]},{"uninstall":[{"pkgutil":"org.virtualbox.pkg.*"}]}]},
+			{"token":"r-app","artifacts":[{"pkg":["R.pkg"]},{"uninstall":[{"pkgutil":["org.r-project*","org.R-project*"]}]}]},
+			{"token":"player","artifacts":[{"app":["Player.app"]},{"uninstall":[{"pkgutil":"org.example.player"}]}]}]}`},
+		"--pkgs=org.virtualbox.pkg.*":              {stdout: "org.virtualbox.pkg.virtualbox\n--forget\norg.virtualbox.pkg.gone\n"},
+		"--pkg-info org.virtualbox.pkg.virtualbox": {stdout: "package-id: org.virtualbox.pkg.virtualbox\nversion: 7\nvolume: /\nlocation: Applications\ninstall-time: 1\n"},
+		dirs + "org.virtualbox.pkg.virtualbox":     {stdout: "VirtualBox.app\nVirtualBox.app/Contents\nVirtualBox.app/Contents/Resources/VirtualBoxVM.app\n"},
+		"--pkgs=org.r-project*":                    {exitCode: 1},
+		"--pkgs=org.R-project*":                    {stdout: "org.R-project.R.GUI.pkg\n"},
+		"--pkg-info org.R-project.R.GUI.pkg":       {stdout: "volume: /\nlocation: Applications/R.app\n"},
+		dirs + "org.R-project.R.GUI.pkg":           {stdout: "Contents\n"},
+	}
+	var programs []string
+	run := scriptedByVector(script)
+	b := &BrewDriver{ExecCommand: func(name string, args ...string) *exec.Cmd {
+		if key := strings.Join(args, " "); script[key].stdout == "" && !strings.Contains(key, "org.r-project") && !strings.Contains(key, "pkg.gone") {
+			t.Errorf("unexpected: %s %s", name, key)
+		}
+		programs = append(programs, name)
+		return run(name, args...)
+	}}
+	list, err := b.InstalledCasks(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"/Applications/VirtualBox.app": "virtualbox", "/Applications/R.app": "r-app", "/Applications/Old/VirtualBox.app": ""} {
+		if token, _ := list.Token(path, ""); token != want {
+			t.Errorf("the cask of %s is %q, want %q", path, token, want)
+		}
+	}
+	if programs[0] != "brew" || slices.ContainsFunc(programs[1:], func(name string) bool { return name != "/usr/sbin/pkgutil" }) {
+		t.Errorf("it ran %q", programs)
+	}
+
+	// Many packages end the questions, and a macOS that says nothing leaves the list as it was.
+	script["--pkgs=org.virtualbox.pkg.*"] = scriptedResponse{stdout: strings.Repeat("org.virtualbox.pkg.virtualbox\n", 5)}
+	left := 3
+	programs = nil
+	if b.appsOfReceipts(t.Context(), []string{"org.virtualbox.pkg.*"}, &left); left != 0 || len(programs) != 1+2*3 {
+		t.Errorf("%d are left after %d calls", left, len(programs))
+	}
+	b.ExecCommand = func(name string, args ...string) *exec.Cmd {
+		if name == "brew" {
+			return run(name, args...)
+		}
+		return exec.Command(filepath.Join(t.TempDir(), "no-such-program"))
+	}
+	if list, err = b.InstalledCasks(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if token, _ := list.Token("/Applications/VirtualBox.app", ""); token != "" {
+		t.Errorf("without an answer the app has the cask %q", token)
+	}
+}
+
+// A Homebrew that is here and cannot start is no computer without Homebrew.
+func TestNewRunsTheHomebrewOffThePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Homebrew has no Windows version")
+	}
+	binary := brewBinary
+	t.Cleanup(func() { brewBinary = binary })
+	folder := t.TempDir()
+	t.Setenv("PATH", folder)
+	own := filepath.Join(folder, "own-brew")
+	brewBinary = func() string { return own }
+	if err := os.WriteFile(own, []byte("#!/bin/sh\necho '{\"casks\":[]}'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New().InstalledCasks(t.Context()); err != nil {
+		t.Errorf("Homebrew off the PATH: %v", err)
+	}
+	if cmd := New().ExecCommand(pkgutil); cmd.Path != pkgutil {
+		t.Errorf("pkgutil is %q", cmd.Path)
+	}
+	if err := os.Chmod(own, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New().InstalledCasks(t.Context()); err == nil || errors.Is(err, ErrBrewNotAvailable) {
+		t.Errorf("Homebrew that cannot start: %v", err)
+	}
+	brewBinary = func() string { return "" }
+	if _, err := New().InstalledCasks(t.Context()); !errors.Is(err, ErrBrewNotAvailable) {
+		t.Errorf("no Homebrew: %v", err)
 	}
 }

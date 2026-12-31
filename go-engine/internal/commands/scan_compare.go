@@ -94,6 +94,8 @@ type savedApp struct {
 	mapped     *packagecatalog.Entry // it in the package catalogue
 	module     string                // as in foundApp
 	position   int                   // in the save
+	nameInFile string                // the name in the save, which the package catalogue does not replace
+	nameApart  string                // as manifest.App.ShownName
 }
 
 func savedAppOf(app manifest.App) savedApp {
@@ -101,7 +103,7 @@ func savedAppOf(app manifest.App) savedApp {
 		ID: app.ID, Refs: app.Refs, Driver: app.Driver, Source: app.Source, Version: app.Version, Name: app.DisplayName,
 		Equivalents: app.Equivalents, Fingerprint: app.Fingerprint, SeenVersion: app.SeenVersion, Manual: app.Manual,
 		SeenSource: strings.ToLower(strings.TrimSpace(app.SeenSource)), // a file that a person edited can have capitals
-	}}
+	}, nameInFile: app.DisplayName, nameApart: app.ShownName}
 	if app.Manual != nil {
 		saved.manualPath = app.Manual.VerifyPath
 	}
@@ -180,6 +182,9 @@ func (p place) canBe(app capturedApp, mapped *packagecatalog.Entry) bool {
 		return app.Fingerprint != nil && strings.EqualFold(app.Fingerprint.Key, p.ref) ||
 			slices.ContainsFunc(app.entries, func(entry arp.Entry) bool { return strings.EqualFold(entry.Key, p.ref) })
 	}
+	if app.Manual != nil && p.holds(app.Manual.VerifyPath) {
+		return true
+	}
 	return slices.Contains(identityOf(app, mapped)[byPackage], p.key()) ||
 		mapped != nil && slices.ContainsFunc(mapped.Aliases[p.source], func(ref string) bool { return strings.EqualFold(ref, p.ref) })
 }
@@ -215,6 +220,8 @@ func cameFrom(app capturedApp, mapped *packagecatalog.Entry) (places []place) {
 	case source == "uninstall_list" || source == "" && install.ref == "":
 		if isListed {
 			places = append(places, listed)
+		} else if source == "" && app.Manual != nil && captureGOOSFn() == "darwin" { // of a person, or of another Mac
+			places = append(places, place{"other", app.ID})
 		}
 	case source == "nix", source == "nix_user", source == "other":
 		places = append(places, place{source, cmp.Or(app.detectedID, app.ID)})
@@ -270,6 +277,13 @@ func identityOf(app capturedApp, mapped *packagecatalog.Entry) (id identity) {
 	for _, from := range cameFrom(app, mapped) {
 		id[byOrigin] = append(id[byOrigin], from.key())
 	}
+	if app.bareRef != "" {
+		id[byOrigin] = append(id[byOrigin], place{"brew", app.bareRef}.key())
+	}
+	if install.source == "brew" && isCaskRef(install.ref) && !strings.Contains(install.ref, "/") && !app.tapUnknown {
+		// A person can write Homebrew's own tap before the token. The cask of another tap is not that one.
+		id[byOrigin] = append(id[byOrigin], place{"brew", "cask:homebrew/cask/" + caskToken(install.ref)}.key())
+	}
 	if install.ref != "" {
 		if app.SeenSource != "" {
 			id[byReference] = append(id[byReference], app.SeenSource+"\x00"+install.key())
@@ -291,6 +305,9 @@ func identityOf(app capturedApp, mapped *packagecatalog.Entry) (id identity) {
 		if listed, ok := listedPlace(&manifest.InstallFingerprint{Key: entry.Key, Publisher: entry.Publisher}); ok {
 			id[byPackage] = append(id[byPackage], listed.key())
 		}
+	}
+	for _, name := range app.macNames {
+		id[byPackage] = append(id[byPackage], place{"other", name}.key())
 	}
 	id[byPackage] = append(id[byPackage], id[byOrigin]...)
 	// On Windows the ID is made of the name in one source, so it proves nothing there.
@@ -328,6 +345,32 @@ func (c saveComparison) answers(source string) bool {
 	return c.sources[source] == discovery.SourceSucceeded
 }
 
+// knowsBothCasks says that the token alone is another cask than app: the save names app with its tap, or the
+// cask with the token alone is here too.
+func (c saveComparison) knowsBothCasks(app capturedApp) bool {
+	full := app.Refs["darwin"]
+	return slices.ContainsFunc(c.saved, func(was savedApp) bool { return strings.EqualFold(was.Refs["darwin"], full) }) ||
+		slices.ContainsFunc(c.leftOut, func(left leftOutApp) bool { return left.Source == "brew" && strings.EqualFold(left.Ref, full) }) ||
+		slices.ContainsFunc(c.found, func(other foundApp) bool { return strings.EqualFold(other.Refs["darwin"], app.bareRef) })
+}
+
+// formerRefOf gives the former references of a renamed cask that can mean it in the save. A row with the name of
+// today is the cask, and then no other row is. Of several former names the first one that the save has is the cask.
+func (c saveComparison) formerRefOf(app capturedApp) []string {
+	inSave := func(ref string) bool {
+		return slices.ContainsFunc(c.saved, func(was savedApp) bool { return sameCask(was.Refs["darwin"], ref) }) ||
+			slices.ContainsFunc(c.leftOut, func(left leftOutApp) bool { return left.Source == "brew" && sameCask(left.Ref, ref) })
+	}
+	if len(app.formerRefs) == 0 || inSave(app.Refs["darwin"]) {
+		return nil
+	}
+	others := app.otherRefs()
+	if at := slices.IndexFunc(others, inSave); at >= 0 {
+		others = others[at : at+1]
+	}
+	return slices.DeleteFunc(others, func(ref string) bool { return ref == bareCaskRef(app.Refs["darwin"]) })
+}
+
 // matched says which app of this computer is which app of the save.
 type matched struct {
 	found      []*computerApp
@@ -346,7 +389,15 @@ func (c saveComparison) match() matched {
 		if !c.updating && neverListed(app.capturedApp) {
 			continue
 		}
+		if app.bareRef != "" && c.knowsBothCasks(app.capturedApp) {
+			app.bareRef = ""
+		}
 		id := identityOf(app.capturedApp, nil)
+		for _, ref := range c.formerRefOf(app.capturedApp) {
+			for _, key := range []string{place{"brew", ref}.key(), place{"brew", "cask:homebrew/cask/" + caskToken(ref)}.key()} {
+				id[byOrigin], id[byPackage] = append(id[byOrigin], key), append(id[byPackage], key)
+			}
+		}
 		if app.module != "" {
 			id[byModule] = []string{app.module}
 		}
@@ -431,6 +482,9 @@ func (c saveComparison) match() matched {
 				if here[i] != nil || app == nil || by == byPackage && !slices.Contains(app.proven(), key) && c.apart(app, saved[i]) {
 					continue
 				}
+				if by >= byID && len(app.macCask) > 0 && saved[i].Refs["darwin"] == "" && strings.HasSuffix(strings.ToLower(saved[i].manualPath), ".app") {
+					continue // an app of a cask is the one of the save only at its place
+				}
 				sameSource := cmp.Or(saved[i].SeenSource, installPlace(saved[i].capturedApp).source) == app.SeenSource
 				switch {
 				case app.saved == nil && (by != byID || !sameSource): // one source gives two apps two names
@@ -439,6 +493,8 @@ func (c saveComparison) match() matched {
 					here[i] = app
 				case app.saved != nil && by == byPackage && isEntry(saved[i]) && app.SeenSource != "uninstall_list" && slices.Contains(app.proven(), key):
 					here[i] = app // an earlier save did not know that this entry belongs to a package
+				case app.saved != nil && by == byPackage && slices.Contains(app.macNames, saved[i].ID):
+					here[i] = app // it knew the app of a cask as one without a package
 				}
 			}
 		}
@@ -461,9 +517,41 @@ func (c saveComparison) match() matched {
 		}
 	}
 
+	for i := range saved {
+		if row := c.bareRowOf(saved, i, found); row != nil && here[i] == nil {
+			here[i] = row
+		}
+	}
+
 	m := matched{found, saved, identities, here, make([]bool, len(saved))}
 	c.matchTheRest(&m)
 	return m
+}
+
+// bareRowOf gives the installed cask that the row i of the save means too. The save has the row beside the one with the
+// tap, because Homebrew could not read the cask at an earlier update, or beside the one with the name of today, because
+// an earlier engine took a former name for a cask. Homebrew keeps one cask of a token, so the row stands for nothing
+// else. A row that a person wrote or changed is not such a row, and neither is one of another computer, where nobody
+// can tell.
+func (c saveComparison) bareRowOf(saved []savedApp, i int, found []*computerApp) *computerApp {
+	was := saved[i]
+	ref := strings.TrimSpace(was.Refs["darwin"])
+	if !c.sameComputer() || was.SeenSource != "brew" || !isCaskRef(ref) || len(was.Refs) > 1 || was.Manual != nil || ownName(ref, was.ID, was.nameInFile) != "" {
+		return nil
+	}
+	for _, row := range found {
+		if row.saved == nil || row.tapUnknown {
+			continue
+		}
+		names := append([]string{row.Refs["darwin"]}, row.otherRefs()...)
+		at := func(ref string) int {
+			return slices.IndexFunc(names, func(name string) bool { return strings.EqualFold(name, ref) })
+		}
+		if other := at(strings.TrimSpace(row.saved.Refs["darwin"])); other >= 0 && at(ref) > other {
+			return row
+		}
+	}
+	return nil
 }
 
 // isEntry says that the save has app only as an uninstall entry that belongs to no package.
@@ -562,8 +650,19 @@ func (c saveComparison) ofModule(id string) foundApp {
 
 func (c saveComparison) installedRow(app *computerApp) ScanApp {
 	row := scanRow(app.foundApp)
+	var id, name string
 	if app.saved != nil {
 		row.Saved = app.saved.inRow(row)
+		id, name = app.saved.ID, app.saved.nameOfCask()
+	}
+	switch tapped := nameOfTap(row.Ref) != ""; {
+	case tapped && ownName(row.Ref, id, name) == "":
+		row.Name = shownName(row.Ref, "", app.Name) // the one of Homebrew
+		if app.saved != nil && row.Name == nameOfTap(row.Ref) {
+			row.Name = cmp.Or(app.saved.nameApart, row.Name)
+		}
+	case tapped, isCaskRef(row.Ref):
+		row.Name = shownName(row.Ref, id, name)
 	}
 	switch {
 	case !c.sameComputer():
@@ -575,7 +674,7 @@ func (c saveComparison) installedRow(app *computerApp) ScanApp {
 		row.Change, row.Direction, row.Reason = c.versions(app.foundApp, *app.saved)
 	case app.leftOut != nil:
 		row.Change = "left_out"
-	case row.Source == "other":
+	case row.Source == "other" && captureGOOSFn() != "darwin": // there it is a folder, the same for every run
 		// Another terminal or a scheduled run can have another PATH, so the program
 		// could have been there at the save.
 		row.Change, row.Reason = "not_checked", reasonNoVersion
@@ -982,7 +1081,7 @@ func (c saveComparison) anyFailed() bool {
 }
 
 func (c saveComparison) missingRow(app savedApp, doubtful bool, found []*computerApp) ScanApp {
-	row := ScanApp{Name: cmp.Or(app.Name, app.ID), Group: c.ofModule(app.module).group()}
+	row := ScanApp{Name: cmp.Or(app.shown(), app.ID), Group: c.ofModule(app.module).group()}
 	row.Source, row.Ref = c.savedPlace(app)
 	row.NeededByEndstate = neededByEndstate(row.Source, row.Ref)
 	row.Saved = app.inRow(row)
@@ -1104,8 +1203,12 @@ func (c saveComparison) missing(app savedApp, found []*computerApp) (change, rea
 		switch {
 		case otherSystem || captureGOOSFn() != "windows" && strings.ContainsAny(app.manualPath, `%\`):
 			return "not_checked", reasonOtherSystem
+		case c.isUnread(app.capturedApp, nil):
+			return "not_checked", reasonSourceFailed
 		case app.pathExists != nil && !*app.pathExists:
 			return "gone", ""
+		case app.SeenSource == "other" && c.sources["other"] == discovery.SourceFailed:
+			return "not_checked", reasonSourceFailed
 		}
 		return "not_checked", reasonNoVersion
 	}

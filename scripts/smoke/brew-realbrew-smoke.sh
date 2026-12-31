@@ -7,7 +7,9 @@
 #   build engine → write manifest with a driver:"brew" formula (and a tiny cask)
 #   → apply --json (assert the formula installed/present) → capture --json
 #   (assert the manifest inside the captured bundle round-trips an app with
-#   "driver":"brew" and ref "hello") → brew uninstall in the cleanup trap.
+#   "driver":"brew" and ref "hello"; that an app without a package has a row with
+#   the source "other"; and that a cask with an app has one row and not two)
+#   → brew uninstall in the cleanup trap.
 #
 # This is the ONLY place brew's real-output anchors (brew leaves / list --cask /
 # list --versions columns, install idempotency exit codes) are confirmed — the
@@ -16,7 +18,7 @@
 # REQUIREMENTS: brew (macOS). The `command -v brew` guard makes the linux matrix
 # leg a no-op (exit 0) so this script can live in a cross-OS CI job.
 # SAFE: throwaway HOME + ENDSTATE_ROOT; cleans up on exit (trap), including a
-# `brew uninstall hello`.
+# `brew uninstall hello`. The two apps and the tap for the capture phase are made here.
 #
 # Usage: bash scripts/smoke/brew-realbrew-smoke.sh
 
@@ -47,6 +49,13 @@ CASK="cask:gnu-typist" # tiny; cask leg is warn-only regardless of outcome
 # (below) has a generation to roll back PAST. Its install is best-effort: if it
 # does not take, the rollback phase is skipped with a warning.
 FORMULA2="tree"
+# Two invented apps, which this script makes, for the capture phase. The first lies in
+# the folder of apps as from a web page. The second comes from a cask in a tap of our own.
+NOTES_ID="org.example.endstate-smoke-notes"
+VIEWER_ID="org.example.endstate-smoke-viewer"
+VIEWER_TAP="endstate-smoke/local"
+VIEWER_CASK="${VIEWER_TAP}/endstate-smoke-viewer"
+VIEWER_TAP_DIR="$(brew --repository)/Library/Taps/endstate-smoke/homebrew-local"
 
 # ---------------------------------------------------------------------------
 # Temp dirs — isolated HOME and ENDSTATE_ROOT; cleaned on exit.
@@ -68,7 +77,9 @@ cleanup() {
   echo "==> [brew-smoke] cleanup: uninstalling ${FORMULA}/${FORMULA2} and removing ${TMP_ROOT}"
   brew uninstall --formula "${FORMULA}" >/dev/null 2>&1 || true
   brew uninstall --formula "${FORMULA2}" >/dev/null 2>&1 || true
-  rm -rf "${TMP_ROOT}"
+  brew uninstall --cask --force "${VIEWER_CASK}" >/dev/null 2>&1 || true
+  brew untap --force "${VIEWER_TAP}" >/dev/null 2>&1 || true
+  rm -rf "${VIEWER_TAP_DIR}" "${TMP_ROOT}"
 }
 trap cleanup EXIT
 
@@ -151,6 +162,50 @@ fi
 # brew app with driver:"brew" and the formula ref).
 # ---------------------------------------------------------------------------
 
+phase "Making an app without a package, and a cask with an app"
+
+# make_app FOLDER NAME IDENTIFIER
+make_app() {
+  mkdir -p "$1/$2.app/Contents"
+  cat > "$1/$2.app/Contents/Info.plist" << PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$3</string>
+<key>CFBundleName</key><string>$2</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+</dict></plist>
+PLIST
+}
+
+SMOKE_APPS="${SMOKE_HOME}/Applications"
+make_app "${SMOKE_APPS}" "Endstate Smoke Notes" "${NOTES_ID}"
+make_app "${TMP_ROOT}/viewer" "Endstate Smoke Viewer" "${VIEWER_ID}"
+(cd "${TMP_ROOT}/viewer" && zip -qr "${TMP_ROOT}/viewer.zip" .)
+mkdir -p "${VIEWER_TAP_DIR}/Casks"
+cat > "${VIEWER_TAP_DIR}/Casks/endstate-smoke-viewer.rb" << CASKFILE
+cask "endstate-smoke-viewer" do
+  version "1.0"
+  sha256 "$(shasum -a 256 "${TMP_ROOT}/viewer.zip" | cut -d' ' -f1)"
+  url "file://${TMP_ROOT}/viewer.zip"
+  name "Endstate Smoke Viewer"
+  desc "Invented app of the smoke test"
+  homepage "https://example.org/"
+  app "Endstate Smoke Viewer.app"
+end
+CASKFILE
+
+# A Homebrew that trusts only known taps has to trust this one. An older one has no such command.
+brew trust --cask "${VIEWER_CASK}" >/dev/null 2>&1 || true
+VIEWER_INSTALLED=no
+if brew install --cask --appdir="${SMOKE_APPS}" "${VIEWER_CASK}" && [[ -d "${SMOKE_APPS}/Endstate Smoke Viewer.app" ]]; then
+  VIEWER_INSTALLED=yes
+else
+  # The runner decides whether a cask can be installed, so this part alone is best-effort.
+  echo "::warning::brew-smoke: the cask ${VIEWER_CASK} was not installed, so its row is not checked."
+fi
+
 phase "Running: endstate capture --json"
 
 CAPTURE_STDOUT="${TMP_ROOT}/capture-out.json"
@@ -176,6 +231,25 @@ if grep -q '"driver": *"brew"' "${CAPTURE_MANIFEST}" && grep -q "\"darwin\": *\"
 else
   fail "Captured manifest does not contain the brew-driver ${FORMULA} app — capture round-trip failed."
 fi
+
+# An app without a package has its row, and the app of a cask stands there once, as the cask.
+python3 - "${CAPTURE_MANIFEST}" "${NOTES_ID}" "${VIEWER_ID}" "${VIEWER_CASK}" "${VIEWER_INSTALLED}" << 'CHECK' || fail "The captured manifest does not have the apps of this Mac as expected."
+import json, sys
+
+path, notes, viewer, cask, installed = sys.argv[1:]
+with open(path, encoding="utf-8") as file:
+    apps = json.load(file)["apps"]
+found = [app for app in apps if app["id"] == notes]
+if len(found) != 1 or found[0].get("seenSource") != "other" or found[0]["manual"]["verifyPath"] != "${home}/Applications/Endstate Smoke Notes.app":
+    sys.exit("the app without a package has the rows %s" % found)
+print("    PASS: the app without a package has one row with the source other")
+if installed == "yes":
+    rows = [app for app in apps if app.get("refs", {}).get("darwin") == "cask:" + cask]
+    beside = [app for app in apps if app["id"].startswith(viewer) or "Endstate Smoke Viewer" in app.get("manual", {}).get("verifyPath", "")]
+    if len(rows) != 1 or beside:
+        sys.exit("the cask has the rows %s, and beside it there is %s" % (rows, beside))
+    print("    PASS: the cask with an app has one row, and its app has none")
+CHECK
 
 # ---------------------------------------------------------------------------
 # Phase 5: best-effort brew rollback composed with the native (Nix) rollback.
