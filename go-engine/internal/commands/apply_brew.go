@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -200,10 +201,7 @@ func (l *packageLane) plan() (present, toInstall int) {
 	for i, app := range apps {
 		ref := app.Refs[key]
 		res := batch[ref]
-		itemName := brewItemName(app, ref)
-		if res.DisplayName != "" {
-			itemName = res.DisplayName
-		}
+		itemName := brewItemName(app, ref, res.DisplayName)
 		l.refs[i], l.names[i], l.installed[i] = ref, itemName, res.Installed
 		a := ApplyAction{ID: app.ID, Ref: refPtrOrNil(ref), Driver: name, Name: itemName, Version: res.Version}
 		if res.Installed {
@@ -250,6 +248,7 @@ func (l *packageLane) apply(history *runHistory) (installed, skipped, failed int
 			continue
 		}
 		l.actions[i].AddedOnFailure = result.AddedOnFailure
+		l.actions[i].tap = result.Tap
 		l.actions[i].Status = result.Status
 		l.actions[i].Reason = result.Reason
 		l.actions[i].Message = result.Message
@@ -295,6 +294,10 @@ func (l *packageLane) verify() (pass, fail, skipped int) {
 		if batch[ref].Installed {
 			l.emitter.EmitPackage(ref, name, "present", "", "Verified installed", itemName)
 			pass++
+		} else if err := batch[ref].Err; err != nil { // nobody knows whether it is there
+			l.emitter.EmitPackage(ref, name, "failed", driver.ReasonInstallFailed, err.Error(), itemName)
+			l.actions[i].notChecked(err)
+			fail++
 		} else {
 			l.emitter.EmitPackage(ref, name, "failed", driver.ReasonMissing, "Missing after apply", itemName)
 			l.actions[i].notFound()
@@ -357,15 +360,10 @@ func detectPackages(d driver.Driver, refs []string) (map[string]driver.DetectRes
 	return out, unanswered
 }
 
-// brewItemName resolves a stable display name for a brew app event/action.
-func brewItemName(app manifest.App, ref string) string {
-	if app.DisplayName != "" {
-		return app.DisplayName
-	}
-	if ref != "" {
-		return ref
-	}
-	return app.ID
+// brewItemName resolves a stable display name for a brew app event/action. The name that the package
+// manager detected comes first, except for a cask, for which Homebrew only has the token.
+func brewItemName(app manifest.App, ref string, detected ...string) string {
+	return resolveItemDisplayName(cmp.Or(detected...), app, ref)
 }
 
 // brewEventID returns the ref for an event id when present, else the app ID

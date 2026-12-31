@@ -183,6 +183,14 @@ func updateSource(name string, err error) UpdateSource {
 	return source
 }
 
+// nameOfUpdate is shownName, and empty for a cask of Homebrew's own tap that only has its token.
+func nameOfUpdate(ref, name string) string {
+	if name = shownName(ref, "", name); isCaskRef(ref) && name == caskToken(ref) {
+		return ""
+	}
+	return name
+}
+
 // add takes over the list of one package manager, sorted and with one row for each app. An app can
 // be installed twice; the row is then that of the copy that gets an update.
 func (r *UpdatesResult) add(source string, list driver.UpdateList) {
@@ -200,7 +208,7 @@ func (r *UpdatesResult) add(source string, list driver.UpdateList) {
 	for _, held := range []bool{false, true} {
 		for _, u := range list.Updates {
 			if u.Held == held && getsRow(u.Ref) {
-				row := AvailableUpdate{Source: source, Ref: u.Ref, Name: u.Name, Version: u.Version, Available: u.Available, Held: held,
+				row := AvailableUpdate{Source: source, Ref: u.Ref, Name: nameOfUpdate(u.Ref, u.Name), Version: u.Version, Available: u.Available, Held: held,
 					NeededByEndstate: neededByEndstate(source, u.Ref), Listed: entries[strings.ToLower(u.Listed)]}
 				if row.newVersionUnknown() {
 					row.Reason = driver.ReasonNewVersionUnknown
@@ -214,7 +222,23 @@ func (r *UpdatesResult) add(source string, list driver.UpdateList) {
 	}
 	for _, app := range list.NotChecked {
 		if getsRow(app.Ref) {
-			unchecked = append(unchecked, UncheckedApp{Source: source, Ref: app.Ref, Name: app.Name, Reason: app.Reason})
+			unchecked = append(unchecked, UncheckedApp{Source: source, Ref: app.Ref, Name: nameOfUpdate(app.Ref, app.Name), Reason: app.Reason})
+		}
+	}
+	if source == "brew" {
+		var names []namedPackage
+		for _, row := range updates {
+			names = append(names, namedPackage{row.Ref, cmp.Or(row.Name, fullName(row.Ref)), true})
+		}
+		for _, row := range unchecked {
+			names = append(names, namedPackage{row.Ref, cmp.Or(row.Name, fullName(row.Ref)), true})
+		}
+		for i, name := range namesApart(names) {
+			if i < len(updates) {
+				updates[i].Name = name
+			} else {
+				unchecked[i-len(updates)].Name = name
+			}
 		}
 	}
 	slices.SortFunc(updates, func(a, b AvailableUpdate) int { return cmp.Compare(a.Ref, b.Ref) })

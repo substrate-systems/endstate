@@ -50,6 +50,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 	}
 
 	var results []VerifyItem
+	mac := newMacLook()
 	for _, app := range mf.Apps {
 		ref := app.Refs[hostOSFn()] // strict host ref
 		name := realizerItemName(app)
@@ -68,7 +69,7 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 			}
 			results = append(results, item)
 		case installedByHand(app, hostOSFn()):
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(app.Manual.VerifyPath, currentValidationMode)
+			expanded, exists, _, verifyPathErr := lookForManualApp(app, false, mac)
 			if verifyPathErr != nil {
 				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
 			}
@@ -174,10 +175,7 @@ func verifyPackageLane(spec packageLaneSpec, emitter *events.Emitter) (items []V
 	for _, app := range brewApps {
 		ref := app.Refs[refKey]
 		res := batch[ref]
-		name := brewItemName(app, ref)
-		if res.DisplayName != "" {
-			name = res.DisplayName
-		}
+		name := brewItemName(app, ref, res.DisplayName)
 		item := VerifyItem{Type: "app", ID: app.ID, Ref: ref, Name: name}
 		switch {
 		case res.Installed:
@@ -187,6 +185,10 @@ func verifyPackageLane(spec packageLaneSpec, emitter *events.Emitter) (items []V
 			item.Version = strings.TrimSpace(res.Version)
 			emitter.EmitPackage(ref, laneDriver, "present", "", "Verified installed", name)
 			pass++
+		case res.Err != nil: // nobody knows whether it is there
+			item.Status, item.Reason, item.Message = "fail", driver.ReasonInstallFailed, res.Err.Error()
+			emitter.EmitPackage(ref, laneDriver, "failed", item.Reason, item.Message, name)
+			fail++
 		default:
 			item.Status = "fail"
 			item.Reason = driver.ReasonMissing
@@ -367,8 +369,9 @@ func runPlanRealizer(flags PlanFlags, mf *manifest.Manifest, r realizer.Realizer
 		emitter.EmitPackage(item.Ref, driverName, "skipped", "backend_unavailable", message, name(item))
 	}
 	skipped := brewSkipped + sideSkipped + len(unsupportedActions) + len(unavailable)
+	mac := newMacLook()
 	for _, app := range flags.byHand {
-		action, err := manualPlanAction(app, flags.Target == "")
+		action, err := manualPlanAction(app, flags.Target == "", mac)
 		if err != nil {
 			return nil, envelope.NewError(envelope.ErrInternalError, err.Error())
 		}
@@ -437,10 +440,7 @@ func planPackageLane(spec packageLaneSpec, emitter *events.Emitter) (actions []p
 	for _, app := range brewApps {
 		ref := app.Refs[refKey]
 		res := detect[ref]
-		name := brewItemName(app, ref)
-		if res.DisplayName != "" {
-			name = res.DisplayName
-		}
+		name := brewItemName(app, ref, res.DisplayName)
 		if res.Installed {
 			actions = append(actions, planner.PlanAction{Type: "app", ID: app.ID, Ref: ref, Driver: laneDriver, CurrentStatus: "present", PlannedAction: "none", DisplayName: name})
 			emitter.EmitPackage(ref, laneDriver, "present", "", "none", name)

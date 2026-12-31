@@ -23,7 +23,7 @@ func TestDescriptionsTakeOurOwnWordsFirst(t *testing.T) {
 		}
 	}
 	write("app-facts.json", `{"version":1,"apps":[{"from":["winget:Example.Paint"],"name":"Example Paint","what":"Image editor"},{"broken":1}]}`)
-	write("app-descriptions.json", `{"winget":{"Example.Paint":"Paints","Example.Notes":"Takes notes"},"brew":{"example-lines":"Counts lines","cask:example-lines":"Shows lines"}}`)
+	write("app-descriptions.json", `{"winget":{"Example.Paint":"Paints","Example.Notes":"Takes notes"},"brew":{"example-lines":"Counts lines","cask:example-lines":"Shows lines"},"caskNames":{"example-lines":"Example Lines"}}`)
 	check := func(d Descriptions, name, text, by string) {
 		t.Helper()
 		if gotText, gotBy := d.Of("", name); gotText != text || gotBy != by {
@@ -36,11 +36,17 @@ func TestDescriptionsTakeOurOwnWordsFirst(t *testing.T) {
 	check(d, "winget:Example.Other", "", "")
 	check(d, PackageIdentity(PlatformDarwin, "brew", "example-lines"), "Counts lines", ByPackage)
 	check(d, PackageIdentity(PlatformDarwin, "brew", "cask:example-lines"), "Shows lines", ByPackage)
+	if names := LoadCaskNames(root); len(names) != 1 || names["example-lines"] != "Example Lines" {
+		t.Errorf("names of casks: %q", names)
+	}
 
 	write("app-descriptions.json", `{"winget":{`) // it costs only what it says
 	d = LoadDescriptions(root)
 	check(d, "winget:Example.Paint", "Image editor", ByEndstate)
 	check(d, "winget:Example.Notes", "", "")
+	if names := LoadCaskNames(root); names != nil {
+		t.Errorf("names of a damaged file: %q", names)
+	}
 }
 
 func TestTheShippedDescriptionsArePlainLines(t *testing.T) {
@@ -51,6 +57,19 @@ func TestTheShippedDescriptionsArePlainLines(t *testing.T) {
 	for id, text := range d.packages {
 		if text == "" || len([]rune(text)) > 120 || strings.TrimSpace(text) != text || strings.ContainsFunc(text, func(r rune) bool { return !unicode.IsPrint(r) }) {
 			t.Errorf("%s: %q", id, text)
+		}
+	}
+}
+
+// The app that ships the list and the release workflow count its descriptions, and the names are none of them.
+func TestTheReleaseScriptKeepsTheNamesBesideTheDescriptions(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("..", "..", "..", "scripts", "app-descriptions.mjs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"\n  \"caskNames\": {\n", "block(caskNames, '      ')"} {
+		if !strings.Contains(strings.ReplaceAll(string(script), "\r\n", "\n"), text) {
+			t.Errorf("scripts/app-descriptions.mjs does not have %q", text)
 		}
 	}
 }

@@ -336,7 +336,7 @@ func (e *excludedApps) named(id string, installed []capturedApp) string {
 	for _, app := range installed {
 		if app.ID == id || exactName(app) == id {
 			e.names[exactName(app)] = true
-			title = titleOf(app.Name, id)
+			title = titleOf(app.shown(), id)
 		}
 	}
 	return title
@@ -357,7 +357,7 @@ func (e *excludedApps) isNamed(app capturedApp) bool {
 func (e *excludedApps) alsoOut(app capturedApp, named string) {
 	from := leftOutEntry(app)
 	e.told = append(e.told, CommandWarning{Code: warningExcludedSameApp, Driver: cmp.Or(app.Driver, app.Backend), Source: from.Source, Ref: from.Ref,
-		Message: fmt.Sprintf("%s left the save too, because it is the same app as %s.", titleOf(app.Name, app.ID), named)})
+		Message: fmt.Sprintf("%s left the save too, because it is the same app as %s.", titleOf(app.shown(), app.ID), named)})
 }
 
 // packageToo notes that the package of app left the save with its uninstall entry, which --exclude names.
@@ -367,7 +367,7 @@ func (e *excludedApps) packageToo(app capturedApp, named string) {
 	if in.ref == "" || e.isNamed(app) && app.SeenSource != "uninstall_list" || e.names[app.ID] || e.names[in.source+":"+in.ref] {
 		return
 	}
-	if named = cmp.Or(named, titleOf(app.Name, exactName(app))); app.SeenSource == "uninstall_list" {
+	if named = cmp.Or(named, titleOf(app.shown(), exactName(app))); app.SeenSource == "uninstall_list" {
 		app.SeenSource, app.seenRef = in.source, in.ref
 	}
 	e.alsoOut(app, named)
@@ -397,7 +397,7 @@ func (e *excludedApps) warnings(saved, kept []capturedApp, update *saveUpdate) (
 		var titles, ids []string
 		for _, stays := range kept {
 			if slices.ContainsFunc(e.similar, func(other similarApp) bool { return same(other) && other.inSave == stays.ID }) {
-				titles, ids = append(titles, titleOf(stays.Name, stays.ID)), append(ids, excludeEscapes.Replace(stays.ID))
+				titles, ids = append(titles, titleOf(stays.shown(), stays.ID)), append(ids, excludeEscapes.Replace(stays.ID))
 			}
 		}
 		if len(ids) == 0 {
@@ -405,7 +405,7 @@ func (e *excludedApps) warnings(saved, kept []capturedApp, update *saveUpdate) (
 		}
 		from := leftOutEntry(app.capturedApp)
 		warnings = append(warnings, CommandWarning{Code: warningUncertainMatch, Driver: cmp.Or(app.Driver, app.Backend), Source: from.Source, Ref: from.Ref,
-			Message:      fmt.Sprintf("%s is left out. This has a similar name and stays in the save, because nothing proves that it is the same app: %s.", titleOf(app.Name, cmp.Or(app.detectedID, app.ID)), strings.Join(titles, ", ")),
+			Message:      fmt.Sprintf("%s is left out. This has a similar name and stays in the save, because nothing proves that it is the same app: %s.", titleOf(app.shown(), cmp.Or(app.detectedID, app.ID)), strings.Join(titles, ", ")),
 			TerminalHint: "To leave it out too, add this to --exclude: " + strings.Join(ids, ",")})
 	}
 	return warnings

@@ -3,7 +3,7 @@
   "inventory": {
     "moduleCount": 411,
     "scenarioCount": 424,
-    "sha256": "a0b09ac9850393a1cc6ea490e52916bd0822ce5f2b29271c28bed69fe4aca27e",
+    "sha256": "9502d6a9521897b48a34c387346dbaab01d5d2fc622fc20b0ba1641f4cd86d09",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -1452,8 +1452,8 @@
       },
       {
         "moduleId": "apps.qownnotes",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.quicklook",
@@ -2739,35 +2739,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.qownnotes",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.qownnotes",
-          "moduleRevision": "6bcd6376bde0876856070ec4796edd40006bdaf811f762805942c7e4c9657747",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "3f99f09be2d9832ababe465a260e7de2669a8e2cec2bc2ee1ab869a739ed7a67",
-          "shard": 0,
-          "rowSha256": "c83a9484ea93f7b01e20e30542b4cb10979b2b07c8e9be7ceffbf032e4bc5f4e"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[0].source",
-        "sha256": "cc984b47b25cba656890d51c196596c6c13d14715975b0f1a2e54e195beadc6a"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.realvnc-viewer",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -3272,14 +3243,6 @@
         "kind": "config-roundtrip-v1"
       },
       "reason": "apps.gimp becomes the settings of the folder 2.10 alone, on each system. With settings for each platform the module has a declared capture contract, which replaces the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.qownnotes",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.qownnotes no longer declares files that it never saved: its preferences travel as single values. Without a capture entry the module has an install contract, which replaces the reviewed capture."
     },
     {
       "identity": {

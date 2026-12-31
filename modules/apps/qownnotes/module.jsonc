@@ -1,7 +1,6 @@
 {
   // Config Module: QOwnNotes
-  // Plain-text notes with Nextcloud sync. Its only settings file can hold the login of the
-  // server, so "secrets" keeps it out of a save.
+  // The Qt settings store can hold CalDAV credentials alongside editor preferences.
 
   "id": "apps.qownnotes",
   "displayName": "QOwnNotes",
@@ -14,12 +13,13 @@
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini" }
+    { "type": "registry-key-exists", "path": "HKCU:\\Software\\PBE\\QOwnNotes" }
   ],
 
   "platforms": {
     "linux": {
       "class": "exact",
+      "matches": { "exe": ["QOwnNotes"] },
       "install": { "ref": "org.qownnotes.QOwnNotes", "driver": "flatpak" },
       "equivalents": { "dnf": ["qownnotes"] }
     }
@@ -28,10 +28,7 @@
   "restore": [],
 
   "capture": {
-    "files": [
-      // Primary settings file: editor preferences, themes, shortcuts, Nextcloud connection params
-      { "source": "%APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini", "dest": "apps/qownnotes/QOwnNotes.ini", "optional": true }
-    ],
+    "files": [],
     "excludeGlobs": [
       "**\\Cache\\**",
       "**\\Logs\\**",
@@ -45,12 +42,80 @@
 
   "secrets": {
     "files": [
-      // One file for the options and the login of a Nextcloud server
+      // Keep excluding the former catalogue path for the mixed settings store.
       "%APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini"
     ],
-    "warning": "QOwnNotes.ini holds the options together with the login of a Nextcloud server. It is not captured or restored. Set the options and connect the server again after a rebuild.",
+    "warning": "The QOwnNotes settings store can hold CalDAV credentials. A portable save carries only the listed appearance and editor preferences. Connect your accounts again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Nothing is saved. QOwnNotes keeps its options in one file, %APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini, together with the login of a Nextcloud server, so a save leaves the file out. Set the options and connect the server again on a new PC. The notes are in a folder that a person chose, and they do not travel either. Confidence: high — path confirmed from QOwnNotes Qt platform docs and community reports."
+  // QSettings can retain older values in memory while the app is running.
+  "portableSettingsRequireAppClosed": true,
+  "portableSettings": {
+    "appearance.darkMode": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes", "key": "darkMode" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "General", "key": "darkMode" }
+      }
+    },
+    "appearance.darkModeColors": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes", "key": "darkModeColors" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "General", "key": "darkModeColors" }
+      }
+    },
+    "editor.markdownHighlighting": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes", "key": "markdownHighlightingEnabled" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "General", "key": "markdownHighlightingEnabled" }
+      }
+    },
+    "editor.autoBracketClosing": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes\\Editor", "key": "autoBracketClosing" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "Editor", "key": "autoBracketClosing" }
+      }
+    },
+    "editor.autoBracketRemoval": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes\\Editor", "key": "autoBracketRemoval" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "Editor", "key": "autoBracketRemoval" }
+      }
+    },
+    "editor.showLineNumbers": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes\\Editor", "key": "showLineNumbers" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "Editor", "key": "showLineNumbers" }
+      }
+    },
+    "editor.highlightCurrentLine": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes\\Editor", "key": "highlightCurrentLine" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "Editor", "key": "highlightCurrentLine" }
+      }
+    },
+    "editor.useTabIndent": {
+      "type": "boolean",
+      "targets": {
+        "windows": { "format": "registry-string", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes\\Editor", "key": "useTabIndent" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "Editor", "key": "useTabIndent" }
+      }
+    },
+    "editor.indentSize": {
+      "type": "integer", "minimum": 2, "maximum": 5,
+      "targets": {
+        "windows": { "format": "registry-dword", "registryKey": "HKCU\\Software\\PBE\\QOwnNotes\\Editor", "key": "indentSize" },
+        "linux": { "format": "ini", "file": ".var/app/org.qownnotes.QOwnNotes/config/PBE/QOwnNotes.conf", "section": "Editor", "key": "indentSize" }
+      }
+    }
+  },
+
+  "notes": "Portable saves carry selected dark-mode and editor preferences between Windows and the Linux Flatpak or Fedora package. Close QOwnNotes before applying the preferences. QOwnNotes uses the native Qt settings store (https://github.com/pbek/QOwnNotes/blob/v26.12.11/src/main.cpp): HKCU\\Software\\PBE\\QOwnNotes on Windows and PBE/QOwnNotes.conf in the Linux XDG config directory. The whole settings store, notes, account settings, shortcuts and other preferences stay behind. The app's separate portable mode uses an INI beside the app and is outside this mapping."
 }
