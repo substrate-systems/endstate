@@ -656,6 +656,10 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Gajim\\shortcuts.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Gajim\\theme"}
     ],
+    "apps.geany": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\geany\\colorschemes"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\geany\\keybindings.conf"}
+    ],
     "apps.ghidra": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\ghidra_scripts"}
     ],
@@ -1628,6 +1632,10 @@
     ],
     "apps.process-lasso": [
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\ProcessLasso","last":"2.38.1"}
+    ],
+    "apps.prusaslicer": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\PrusaSlicer\\filament"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\PrusaSlicer\\sla_material"}
     ],
     "apps.putty": [
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\SimonTatham\\PuTTY"}

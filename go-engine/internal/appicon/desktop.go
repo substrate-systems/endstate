@@ -106,7 +106,8 @@ func namedIcon(root, inside, icon string) ([]byte, error) {
 			return data, nil
 		}
 	}
-	return nil, errKind
+	// The icon theme specification has this folder for icons that belong to no theme.
+	return readInside(root, inside+"pixmaps/"+icon+".png")
 }
 
 func plainFileName(name string) bool {

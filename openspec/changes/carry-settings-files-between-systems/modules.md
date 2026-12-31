@@ -5,7 +5,7 @@ app installs on Linux. A module that saves nothing on Windows, such as btop, is 
 It has nothing to bring. For the file of an app like that, the save on Windows comes
 first.
 
-51 modules are planned to cross, 33 need a check, and 55 do not cross.
+54 modules are planned to cross, 32 need a check, and 55 do not cross.
 
 **A planned module is not a proven one.** It gets its declaration only with the proof of
 design part 3, for the version that it installs on Linux. The column "Proof" says what
@@ -137,7 +137,9 @@ them after that run.
 | espanso | `config`, `match` | `config/espanso` | read: all | A text can run a command, on Linux in Bash and not in PowerShell. The page says so |
 | eza | `theme.yml` | `config/eza` | read: all | Two places on Windows |
 | fastfetch | `config.jsonc` | `config/fastfetch` | read: all | Two places on Windows. The app reads the one below `.config` first |
+| freeplane | `accelerator.properties`, the folder `accelerators`, `formats.xml` | `config/freeplane/1.12.x` | source: Freeplane 1.13.5 still uses the folder `1.12.x` | Later versions can use another folder. The options stay: one file holds paths, recent files and the keys of AI services. Templates can name local files or hold scripts |
 | gajim | `shortcuts.json`, `theme` | `config/gajim` | read: `shortcuts.json`. offered: `theme` | |
+| geany | `keybindings.conf`, `colorschemes`, and single preferences in both directions | `config/geany` | source: Geany 2.1.0 | Closed. `geany.conf` holds paths, commands and the name and mail address of the person |
 | github-cli | `config.yml` | `config/gh` | read: all | |
 | godot | `text_editor_themes`, `script_templates`, `feature_profiles` | `config/godot` | read: all | `editor_layouts.cfg` holds positions |
 | google-antigravity | `GEMINI.md`, `AGENTS.md`, both also in `config`, and `rules`, `agents`, `skills` of `config` | `~/.gemini` | source: the documentation. A run cannot show the reading, because an agent starts only with an account | `mcp_config.json`, `hooks.json` and `plugins` can hold a key. The lists that name more folders hold paths. A script of a skill loses its right to execute, so an agent has to start it with its program |
@@ -162,6 +164,7 @@ them after that run.
 | openscad | `templates`, `color-schemes` | `config/OpenSCAD` | read: all | The registry options |
 | pcsx2 | `gamesettings`, `cheats`, `patches` | `config/PCSX2` | source: version 2.8.2 has the three folders there, and takes its own choice for a graphics interface of Windows | `inputprofiles` names controllers. `custom_properties.ini` names games by path |
 | powershell-profile | the two profiles of PowerShell 7 | `config/powershell` | read: all | Windows PowerShell 5 is not on Linux |
+| prusaslicer | `filament`, `sla_material` | `config/PrusaSlicer` | source: PrusaSlicer 2.9.4 | Printers can hold the key of a printer in the network, and a print profile can hold a command, so both stay |
 | rawtherapee | `profiles`, `camconst.json` | `config/RawTherapee` | read: all | `options` names folders and screen profiles |
 | retroarch | `config`, `retroarch-core-options.cfg` | `config/retroarch` | run | Closed. `remaps` outside `config` has no place on Linux |
 | rstudio | `rstudio-prefs.json`, `keybindings`, `snippets`, `templates`, `themes` | `config/rstudio` | read: all | The options can name programs, a start folder and a key file. `dictionaries`: see below |
@@ -192,7 +195,6 @@ These can cross later. The last column says what is open.
 | code-blocks | A hosted run ended at the question for a folder, and Code::Blocks reads the files of a template in `UserTemplates` only after the answer. `default.conf` can hold a login |
 | duckstation | Is the package on Flathub still maintained, and which folder does it read? |
 | freecad | Newer versions have a macro folder for each version |
-| freeplane | The version is in the path. Does a newer version take the older folder over? |
 | gimp, `brushes` | GIMP 3 takes the folder `config/GIMP/2.10` over at its first start only, and the hosted run of 25 December 2026 showed it: a file that comes later is not read. GIMP 2.10 brushes remain in the original save. The GIMP 3.2 mapping starts from a GIMP 3.2 capture |
 | gimp, `scripts` | GIMP 3 leaves the scripts of older versions where they are. It needs its own folder in the module |
 | gimp-3 | The [versioned mapping](../carry-versioned-settings-to-linux/design.md) brings brushes and palettes from the 3.2 profile. GIMP creates the target profile at first launch. Machine preferences, shortcuts, plug-in data and other configuration stay with the original profile |

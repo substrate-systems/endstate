@@ -250,147 +250,168 @@
       "type": "integer", "minimum": 0, "maximum": 8,
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "newCursorStyle" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "newCursorStyle" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "newCursorStyle" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "newCursorStyle" }
       }
     },
     "cursor.outline": {
       "type": "integer", "minimum": 0, "maximum": 3,
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "newOutlineStyle" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "newOutlineStyle" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "newOutlineStyle" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "newOutlineStyle" }
       }
     },
     "cursor.outlineWhilePainting": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "ShowOutlineWhilePainting" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "ShowOutlineWhilePainting" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "ShowOutlineWhilePainting" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "ShowOutlineWhilePainting" }
       }
     },
     "window.documentMode": {
       "type": "integer", "minimum": 0, "maximum": 1,
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "mdi_viewmode" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "mdi_viewmode" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "mdi_viewmode" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "mdi_viewmode" }
       }
     },
     "window.canvasMessages": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "showOnCanvasMessages" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "showOnCanvasMessages" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "showOnCanvasMessages" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "showOnCanvasMessages" }
       }
     },
     "tools.optionsInDocker": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "ToolOptionsInDocker" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "ToolOptionsInDocker" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "ToolOptionsInDocker" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "ToolOptionsInDocker" }
       }
     },
     "tools.swapSelectionModifiers": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "switchSelectionCtrlAlt" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "switchSelectionCtrlAlt" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "switchSelectionCtrlAlt" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "switchSelectionCtrlAlt" }
       }
     },
     "tools.transformAfterPaste": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "activateTransformToolAfterPaste" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "activateTransformToolAfterPaste" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "activateTransformToolAfterPaste" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "activateTransformToolAfterPaste" }
       }
     },
     "files.autoSaveSeconds": {
       "type": "integer", "minimum": 0, "maximum": 86400,
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "AutoSaveInterval" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "AutoSaveInterval" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "AutoSaveInterval" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "AutoSaveInterval" }
       }
     },
     "files.backup": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "CreateBackupFile" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "CreateBackupFile" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "CreateBackupFile" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "CreateBackupFile" }
       }
     },
     "history.undoLimit": {
       "type": "integer", "minimum": 0, "maximum": 1000,
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "undoStackLimit" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "undoStackLimit" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "undoStackLimit" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "undoStackLimit" }
       }
     },
     "layers.renamePasted": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "renamePastedLayers" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "renamePastedLayers" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "renamePastedLayers" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "renamePastedLayers" }
       }
     },
     "canvas.hideScrollbars": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideScrollbars" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideScrollbars" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideScrollbars" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "hideScrollbars" }
       }
     },
     "canvas.checkerSize": {
       "type": "integer", "minimum": 1, "maximum": 256,
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "checksize" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "checksize" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "checksize" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "checksize" }
       }
     },
     "canvas.smoothSelectionOutline": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "AntialiasSelectionOutline" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "AntialiasSelectionOutline" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "AntialiasSelectionOutline" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "AntialiasSelectionOutline" }
       }
     },
     "canvasOnly.hideDockers": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideDockersFullScreen" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideDockersFullScreen" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideDockersFullScreen" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "hideDockersFullScreen" }
       }
     },
     "canvasOnly.hideMenu": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideMenuFullScreen" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideMenuFullScreen" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideMenuFullScreen" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "hideMenuFullScreen" }
       }
     },
     "canvasOnly.hideScrollbars": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideScrollbarsFullScreen" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideScrollbarsFullScreen" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideScrollbarsFullScreen" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "hideScrollbarsFullScreen" }
       }
     },
     "canvasOnly.hideStatusBar": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideStatusbarFullScreen" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideStatusbarFullScreen" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideStatusbarFullScreen" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "hideStatusbarFullScreen" }
       }
     },
     "canvasOnly.hideTitleBar": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideTitleBarFullscreen" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideTitleBarFullscreen" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideTitleBarFullscreen" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "hideTitleBarFullscreen" }
       }
     },
     "canvasOnly.hideToolbar": {
       "type": "boolean",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/kritarc", "key": "hideToolbarFullscreen" },
-        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideToolbarFullscreen" }
+        "linux": { "format": "kconfig", "file": ".var/app/org.kde.krita/config/kritarc", "key": "hideToolbarFullscreen" },
+        "darwin": { "format": "kconfig", "file": "Library/Preferences/kritarc", "key": "hideToolbarFullscreen" }
       }
     }
   },
@@ -403,6 +424,11 @@
       // the package recipe of Arch Linux.
       "equivalents": { "apt": ["krita"], "dnf": ["krita"], "pacman": ["krita"], "zypper": ["krita"] },
       "otherCopies": { "snap": "krita", "nix": "krita" },
+      "matches": { "exe": ["krita"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:krita" },
       "matches": { "exe": ["krita"] }
     }
   },

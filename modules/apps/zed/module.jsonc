@@ -11,7 +11,7 @@
   "matches": {
     "winget": ["ZedIndustries.Zed"],
     "exe": ["zed.exe", "Zed.exe"],
-    "uninstallDisplayName": ["^Zed\\b", "^Zed Editor"]
+    "uninstallDisplayName": ["^Zed( (Editor|Preview|Nightly))?( v?\\d| \\(|$)"]
   },
 
   "verify": [

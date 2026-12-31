@@ -217,7 +217,10 @@ func cameFrom(app capturedApp, mapped *packagecatalog.Entry) (places []place) {
 			places = append(places, listed)
 		}
 	case source == "nix", source == "nix_user", source == "other":
-		places = append(places, place{source, cmp.Or(app.detectedID, app.ID)}, place{source, nixPackage(install.ref)})
+		places = append(places, place{source, cmp.Or(app.detectedID, app.ID)})
+		if install.ref != "" { // a save of another system names no package for this one
+			places = append(places, place{source, nixPackage(install.ref)})
+		}
 	case app.seenRef != "":
 		places = append(places, place{source, app.seenRef})
 	case source == "" || source == install.source:
@@ -939,13 +942,14 @@ func (c saveComparison) versions(app foundApp, saved savedApp) (change, directio
 	if saved.held() {
 		from, before = installPlace(saved.capturedApp).source, saved.Version
 	}
+	programOnly := app.module != "" && app.SeenSource == "other" // no source has a version of it
 	switch {
 	case from == "": // the app was not installed at the save
 		return "not_checked", "", reasonNoVersion
 	case from != app.SeenSource && (c.isUnread(saved.capturedApp, saved.mapped) || c.saveUnreadApp(app)),
-		from != app.SeenSource && app.SeenSource == "other" && !c.answers(from), from != app.SeenSource && app.module == "" && !c.bothRead(from, app.SeenSource):
+		from != app.SeenSource && app.SeenSource == "other" && !c.answers(from), from != app.SeenSource && !programOnly && !c.bothRead(from, app.SeenSource):
 		return "not_checked", "", reasonSourceFailed
-	case from != app.SeenSource && app.module == "":
+	case from != app.SeenSource && !programOnly:
 		return "not_checked", "", reasonOtherSource
 	case before == "" || now == "":
 		return "not_checked", "", reasonNoVersion

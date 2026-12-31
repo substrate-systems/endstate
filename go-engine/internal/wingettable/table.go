@@ -188,7 +188,8 @@ func Mentions(line string) (words []string) {
 // IsRef says that shown is the ID ref, which Winget can cut.
 func IsRef(shown, ref string) bool {
 	start, isCut := strings.CutSuffix(shown, "…")
-	return strings.EqualFold(shown, ref) || isCut && len(ref) >= len(start) && strings.EqualFold(ref[:len(start)], start)
+	// Winget cuts only a value wider than the column. A single ASCII letter would fit in place of the ellipsis.
+	return strings.EqualFold(shown, ref) || isCut && len(ref) > len(start)+1 && strings.EqualFold(ref[:len(start)], start)
 }
 
 // wordColumns gives the column of the console in which each word starts.

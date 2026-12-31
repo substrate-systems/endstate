@@ -104,6 +104,36 @@ func TestRefreshReturnsTransactionError(t *testing.T) {
 	}
 }
 
+func TestPackageStateWithUpdateSeverity(t *testing.T) {
+	const id = "orbit-quill;3^post;arch64;plume"
+	report, err := collectSignals(t,
+		transactionSignal("Package", uint32(8<<16|11), id, "Actualización"),
+		transactionSignal("Finished", uint32(1), uint32(0)),
+	)
+	preview, err := previewEffects(report, []string{id}, Install, err)
+	if err != nil || len(preview.Effects) != 1 || preview.Effects[0].Action != Update {
+		t.Fatalf("preview = %+v, %v, want one update", preview, err)
+	}
+}
+
+func TestAPTInstallPreviewMatchesPendingMode(t *testing.T) {
+	const prefix = "orbit-quill;4:1~rc;arch64;"
+	for _, mode := range []string{"+manual:", "+auto:"} {
+		id := prefix + mode + "plume"
+		report, err := collectSignals(t,
+			transactionSignal("Package", uint32(12), id, "安装"),
+			transactionSignal("Finished", uint32(1), uint32(0)),
+		)
+		preview, err := previewEffects(report, []string{prefix + "plume"}, Install, err)
+		if err != nil || len(preview.Effects) != 1 || preview.Effects[0].Package.ID != id {
+			t.Fatalf("preview = %+v, %v, want install of %q", preview, err, id)
+		}
+		if _, err := previewEffects(report, []string{prefix + "cloud"}, Install, nil); !errors.Is(err, ErrPartial) {
+			t.Errorf("different repository matched %q", id)
+		}
+	}
+}
+
 func TestSimulationReportsDependencyRemovalAndRestart(t *testing.T) {
 	const target = "editor;2;arch64;main"
 	report, err := collectSignals(t,

@@ -2140,6 +2140,21 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "prusaslicer",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\PrusaSlicer\physical_printer\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp:1738: printhost_apikey, printhost_password"},
+			{`%APPDATA%\PrusaSlicer\printer\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp:555: printhost_apikey"},
+			{`%APPDATA%\PrusaSlicer\print\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp:501: post_process, a command with its arguments"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\PrusaSlicer\filament\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp, s_Preset_filament_options: a filament"},
+			{`%APPDATA%\PrusaSlicer\sla_material\example.ini`, "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp, s_Preset_sla_material_options: a resin"},
+		},
+		namedFolders: []string{
+			`%APPDATA%\PrusaSlicer`,
+		},
+	},
+	{
 		module: "putty",
 		credentialValues: []credentialValue{
 			{registryValue{`HKCU\Software\SimonTatham\PuTTY\Sessions\Example`, "ProxyPassword"}, "github/putty settings.c:587: ProxyPassword and ProxyTelnetCommand"},
@@ -2516,6 +2531,8 @@ var shippedCredentialRows = []shippedCredentialRow{
 	{
 		module: "sqlitestudio",
 		credentialFiles: []credentialFile{
+			{`%LOCALAPPDATA%\SalSoft\SQLiteStudio\settings3`, "SQLiteStudio 3.4.21 sqlitestudio/main.cpp:128; coreSQLiteStudio/services/impl/configimpl.cpp:162, :606: the settings database also holds connection options"},
+			{`~/.config/SalSoft/SQLiteStudio/settings3`, "SQLiteStudio 3.4.21 sqlitestudio/main.cpp:128; coreSQLiteStudio/services/impl/configimpl.cpp:162, :606: the native Linux settings database also holds connection options"},
 			{`%APPDATA%\SQLiteStudio\settings3`, "pawelsalawa/sqlitestudio Plugins/DbSqliteCipher/dbsqlitecipher.cpp:28, SQLiteStudio3/coreSQLiteStudio/services/impl/configimpl.cpp:23: the key of an encrypted database"},
 			{`%USERPROFILE%\.config\SQLiteStudio\settings3`, "pawelsalawa/sqlitestudio Plugins/DbSqliteCipher/dbsqlitecipher.cpp:28, SQLiteStudio3/coreSQLiteStudio/services/impl/configimpl.cpp:23: the key of an encrypted database"},
 		},

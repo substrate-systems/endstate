@@ -1,0 +1,12 @@
+# Picard 3.0.6: picard/options.py, picard/ui/theme.py and picard/const/languages.py.
+# https://github.com/metabrainz/picard/tree/release-3.0.6/picard
+
+windows ini AppData/Roaming/MusicBrainz/Picard.ini
+linux ini .var/app/org.musicbrainz.Picard/config/MusicBrainz/Picard.ini
+  appearance.language: choice ar|ca|cs|da|de|el|en|en_AU|en_CA|en_GB|es|et|fi|fr|fr_CA|gl|he|hu|is|it|ja|ko|lt|ms_MY|nb|nl|oc|pl|pt|pt_BR|ro|ru|sk|sl|sq|sv|tr|uk|zh_CN|zh_TW: [setting] ui_language
+  appearance.theme: choice default|dark|light: [setting] ui_theme
+  naming.ascii: boolean: [setting] ascii_filenames
+  naming.replaceSpaces: boolean: [setting] replace_spaces_with_underscores
+  tags.translateArtistNames: boolean: [setting] translate_artist_names
+  tags.writeID3v1: boolean: [setting] write_id3v1
+  tags.writeID3v23: boolean: [setting] write_id3v23

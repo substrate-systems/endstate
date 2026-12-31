@@ -70,14 +70,14 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		docker-desktop duplicati dxo-photolab electronic-id endstate fancontrol fastrawviewer faststone-image-viewer
 		ferdium ffmpeg files firefox flycast free-download-manager freecommander git glasswire go
 		google-chrome gpu-z greenshot helm heroic insomnia internet-download-manager irfanview
-		itunes keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
-		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng netbird nodejs
+		itunes kate keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
+		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng musescore netbird nodejs
 		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
-		openvpn-connect pdf-xchange-editor peazip picgo plex pnpm portmaster postgresql-18 potplayer premiere-pro
-		process-lasso proton-vpn python-3-14 qbittorrent rambox rancher-desktop rclone redisinsight rekordbox remmina
+		openvpn-connect pdf-xchange-editor peazip picard picgo plex pnpm portmaster postgresql-18 potplayer premiere-pro
+		prism-launcher process-lasso proton-vpn python-3-14 qbittorrent rambox rancher-desktop rclone redisinsight rekordbox remmina
 		remote-desktop-manager resilio-sync revo-uninstaller royal-ts rpcs3 rustdesk screenpresso sharex
 		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry stream-deck
-		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract thunderbird tixati
+		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract texstudio thunderbird tixati
 		totalcommander treesize-free ultimate-vocal-remover virtualbox vlc warp-terminal waveform winbox
 		winscp wireguard wiztree wps-office xnconvert xtreme-download-manager yt-dlp yubikey-manager
 		yubikey-manager-cli zoom
@@ -136,7 +136,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  221,
+		ScenarioConfigRoundtripV1:  223,
 		ScenarioCaptureContract:    22,
 		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 30,

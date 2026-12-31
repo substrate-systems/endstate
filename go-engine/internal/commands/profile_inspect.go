@@ -37,6 +37,7 @@ type ProfileInspectResult struct {
 type ProfileInspectProfile struct {
 	Name            *string `json:"name"`
 	CapturedAt      *string `json:"capturedAt"`
+	SourceSystem    string  `json:"sourceSystem,omitempty"`
 	ManifestVersion int     `json:"manifestVersion"`
 	ManifestPath    string  `json:"manifestPath"`
 }
@@ -287,7 +288,16 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 		}
 		return warnings[i].Code < warnings[j].Code
 	})
-	result := &ProfileInspectResult{Profile: ProfileInspectProfile{Name: name, CapturedAt: capturedAt, ManifestVersion: profileInspectManifestVersion(mf), ManifestPath: path}, Apps: apps, SettingsApps: settings, Warnings: warnings, SourceInventory: mf.SourceInventory}
+	result := &ProfileInspectResult{
+		Profile: ProfileInspectProfile{
+			Name:            name,
+			CapturedAt:      capturedAt,
+			SourceSystem:    profileInspectSourceSystem(mf.CaptureOS, metadata.OS, allApps),
+			ManifestVersion: profileInspectManifestVersion(mf),
+			ManifestPath:    path,
+		},
+		Apps: apps, SettingsApps: settings, Warnings: warnings, SourceInventory: mf.SourceInventory,
+	}
 	result.Summary.AppCount = len(result.Apps)
 	result.Summary.SettingsRowCount = len(result.SettingsApps)
 	for _, row := range result.SettingsApps {
@@ -298,6 +308,38 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 		}
 	}
 	return result, nil
+}
+
+func profileInspectSourceSystem(captured, recorded string, apps []manifest.App) string {
+	if captured == "" {
+		captured = recorded
+	}
+	if captured != "" {
+		if (recorded == "" || recorded == captured) && manifest.IsSupportedConfigPlatform(captured) {
+			return captured
+		}
+		return ""
+	}
+
+	// Package refs can describe install targets, so only unanimous refs can
+	// stand in for capture provenance.
+	var source string
+	for _, app := range apps {
+		hasRef := false
+		for system, ref := range app.Refs {
+			if strings.TrimSpace(ref) == "" {
+				continue
+			}
+			if !manifest.IsSupportedConfigPlatform(system) || (source != "" && source != system) {
+				return ""
+			}
+			source, hasRef = system, true
+		}
+		if !hasRef {
+			return ""
+		}
+	}
+	return source
 }
 
 func validateProfileInspectManifest(path string) error {

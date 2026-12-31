@@ -159,6 +159,23 @@ func TestReplayCanRequireReconciliationAndIsSingleUseAfterFailure(t *testing.T) 
 	}
 }
 
+func TestVerifyExplicitZeroEpoch(t *testing.T) {
+	const nevra = "orbit-quill-2~pre^git-4.arch64"
+	const row = "orbit-quill-0:2~pre^git-4.arch64\t7\t9\n"
+	effects := []Package{{NEVRA: nevra, Action: "Install"}}
+	got, err := verifyInventory([]byte(row), effects)
+	if err != nil || got[nevra] != "7:9" {
+		t.Errorf("installed = %v, %v, want the approved NEVRA with instance 7:9", got, err)
+	}
+	if _, err := verifyInventory([]byte(row+nevra+"\t8\t9\n"), effects); err == nil {
+		t.Error("accepted duplicate RPM instances")
+	}
+	effects[0].Action = "Remove"
+	if _, err := verifyInventory([]byte(row), effects); err == nil {
+		t.Error("verified removal of a package still installed")
+	}
+}
+
 func TestUserOperandsCannotBecomeDNFOptionsOrLocalSources(t *testing.T) {
 	for _, request := range []string{"--nogpgcheck", "editor.rpm", "https://example.invalid/editor.rpm", "@editors", "editor*"} {
 		if _, err := validateRequests([]string{request}, false); err == nil {

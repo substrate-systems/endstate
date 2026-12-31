@@ -55,9 +55,9 @@ Endstate has no package for Cobian Reflector, FastRawViewer, GPU Tweak III, Marm
 
 The other apps:
 
-> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
+> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, Kate, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, MuseScore Studio 4, MusicBrainz Picard, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Prism Launcher, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, TeXstudio, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
 
-For digiKam, Heroic Games Launcher, Joplin, Kdenlive, KeePassXC, OBS Studio, Strawberry, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
+For digiKam, Heroic Games Launcher, Joplin, Kate, Kdenlive, KeePassXC, MuseScore Studio 4, MusicBrainz Picard, OBS Studio, Prism Launcher, Strawberry, TeXstudio, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
 It never holds the bookmarks, the passwords or the extensions of a browser.
 
 ## From Windows to Linux
@@ -83,6 +83,8 @@ A save from Windows brings the settings files of these apps to Linux:
 | Espanso | The options and the texts, without the installed packages |
 | eza | The theme |
 | fastfetch | The options |
+| Freeplane | The keyboard shortcuts, the named shortcut presets and the formats from the `1.12.x` profile |
+| Geany | The keyboard shortcuts and your own colour schemes |
 | Gajim | The keyboard shortcuts and the themes |
 | GitHub CLI | The options and the aliases |
 | Google Antigravity | The rules, the custom agents and the skills |
@@ -111,6 +113,7 @@ A save from Windows brings the settings files of these apps to Linux:
 | OpenSCAD | The libraries, the templates and the colour schemes |
 | PCSX2 | The settings of single games, the cheats and the patches |
 | PowerShell 7 | The two profiles |
+| PrusaSlicer | Your own filaments and resins |
 | RawTherapee | The processing profiles and the camera constants |
 | RStudio | The options, the keyboard shortcuts, the snippets, the document templates and the themes |
 | Shotcut | The presets without those for a network stream, the profiles and the transitions |
@@ -194,7 +197,8 @@ A save of an earlier version that holds the settings of Notepad++ also checks fo
 |-----|-------------------|
 | AIMP, Audacity, Bitwig Studio, darktable, Inkscape, Kdenlive, XnView MP | The options |
 | Blender | The options and the startup file. The bookmarks and the presets, with your themes, are saved for version 4.0 |
-| CherryTree, Freeplane, Joplin, Scribus, Zettlr | The options |
+| CherryTree, Geany, Joplin, Scribus, Zettlr | The options |
+| Freeplane | The main options, which can include paths, recent files and keys of AI services |
 | Claws Mail | The options, the accounts, the folder list and the address books |
 | Cmder, ConEmu | The options in `ConEmu.xml` |
 | eM Client | The options, the accounts and the signatures |
@@ -216,6 +220,7 @@ A save of an earlier version that holds the settings of Notepad++ also checks fo
 | paint.net | The options. The effect plug-ins are saved |
 | Podman Desktop | The options. The list of registries is saved |
 | PPSSPP, Ryujinx | The options |
+| PrusaSlicer | The options, and your own printers and print profiles, which can hold the key of a printer in the network or a command. Export them in PrusaSlicer |
 | Serato DJ | The options. The crates and the track list are saved |
 | Sigma File Manager | Of version 2, the favourites, the tags and the extensions |
 | Snipaste | Everything, unless it is the edition of the Microsoft Store. Copy `config.ini` from the folder of the program |

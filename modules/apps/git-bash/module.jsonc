@@ -11,7 +11,7 @@
   "matches": {
     "winget": ["Git.Git"],
     "exe": ["mintty.exe", "git-bash.exe"],
-    "uninstallDisplayName": ["^Git\\b", "^Git version"],
+    "uninstallDisplayName": ["^Git( version)?( v?\\d| \\(|$)"],
     "pathExists": [
       "%ProgramFiles%\\Git\\usr\\bin\\mintty.exe",
       "%ProgramFiles%\\Git\\git-bash.exe"

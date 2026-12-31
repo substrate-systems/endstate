@@ -1,7 +1,6 @@
 {
   // Config Module: SQLiteStudio
-  // Install-only: the settings database of SQLiteStudio (SQLite manager) holds the passwords
-  // of encrypted databases, so nothing is captured or restored.
+  // The settings database also holds connection options and SQL history.
 
   "id": "apps.sqlitestudio",
   "displayName": "SQLiteStudio",
@@ -14,8 +13,7 @@
   },
 
   "verify": [
-    // Cheapest assertion: the SQLiteStudio config directory exists after first launch
-    { "type": "file-exists", "path": "%APPDATA%\\SQLiteStudio" }
+    { "type": "file-exists", "path": "%LOCALAPPDATA%\\SalSoft\\SQLiteStudio" }
   ],
 
   "restore": [],
@@ -26,12 +24,14 @@
 
   "secrets": {
     "files": [
+      "%LOCALAPPDATA%\\SalSoft\\SQLiteStudio",
+      "~/.config/SalSoft/SQLiteStudio",
       "%APPDATA%\\SQLiteStudio",
       "%USERPROFILE%\\.config\\SQLiteStudio"
     ],
-    "warning": "The settings database of SQLiteStudio holds the database list with the passwords of encrypted databases. They are not encrypted. The folder is not captured or restored. Add the databases again after a rebuild.",
+    "warning": "SQLiteStudio stores preferences, SQL history and connection options, including database passwords, in one SQLite database. Endstate leaves that database behind. Set preferences and add databases again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Install-only. SQLiteStudio keeps its settings, the database list and the passwords of encrypted databases in one SQLite file. The name of that file differs between versions, so the module neither captures nor restores the folders %APPDATA%\\SQLiteStudio and %USERPROFILE%\\.config\\SQLiteStudio. Add the databases again on a new PC. Confidence: medium - the stored passwords are confirmed by the upstream source; the folder differs between versions."
+  "notes": "Install-only. SQLiteStudio 3.4.21 stores settings3 in %LOCALAPPDATA%\\SalSoft\\SQLiteStudio on Windows and under $XDG_CONFIG_HOME/SalSoft/SQLiteStudio on Linux (defaults to ~/.config). The preferences are serialized Qt values in the same database as connection options and SQL history. Endstate has no reader or writer for individual preferences in this format."
 }

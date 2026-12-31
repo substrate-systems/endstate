@@ -11,7 +11,7 @@
   "matches": {
     "winget": ["Git.Git"],
     "exe": ["git.exe"],
-    "uninstallDisplayName": ["^Git\\b", "^Git version"]
+    "uninstallDisplayName": ["^Git( version)?( v?\\d| \\(|$)"]
   },
   
   "verify": [

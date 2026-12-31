@@ -10,7 +10,7 @@
   "matches": {
     "winget": ["voidtools.Everything"],
     "exe": ["Everything.exe"],
-    "uninstallDisplayName": ["^Everything"]
+    "uninstallDisplayName": ["^Everything( Lite)?( v?\\d| \\(|$)"]
   },
 
   "verify": [

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "inventory": {
-    "moduleCount": 404,
-    "scenarioCount": 417,
-    "sha256": "60a20c0ddbe838a5fa884c6c48ac329ad6ef62c4bbd47f7535804402e7f91f5b",
+    "moduleCount": 411,
+    "scenarioCount": 424,
+    "sha256": "a0b09ac9850393a1cc6ea490e52916bd0822ce5f2b29271c28bed69fe4aca27e",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -621,6 +621,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.geany",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
+      },
+      {
         "moduleId": "apps.ghidra",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -834,6 +839,11 @@
         "moduleId": "apps.k9s",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.kate",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.kdenlive",
@@ -1121,6 +1131,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.musescore",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.musicbee",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -1306,6 +1321,11 @@
         "kind": "config-generation-v2"
       },
       {
+        "moduleId": "apps.picard",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.picgo",
         "scenarioId": "install-v1",
         "kind": "install-contract"
@@ -1386,6 +1406,11 @@
         "kind": "install-contract"
       },
       {
+        "moduleId": "apps.prism-launcher",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.process-lasso",
         "scenarioId": "install-v1",
         "kind": "install-contract"
@@ -1394,6 +1419,11 @@
         "moduleId": "apps.proton-vpn",
         "scenarioId": "install-v1",
         "kind": "install-contract"
+      },
+      {
+        "moduleId": "apps.prusaslicer",
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.putty",
@@ -1777,6 +1807,11 @@
       },
       {
         "moduleId": "apps.tesseract",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
+        "moduleId": "apps.texstudio",
         "scenarioId": "install-v1",
         "kind": "install-contract"
       },
@@ -3237,6 +3272,14 @@
         "kind": "config-roundtrip-v1"
       },
       "reason": "apps.gimp becomes the settings of the folder 2.10 alone, on each system. With settings for each platform the module has a declared capture contract, which replaces the single config round trip."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.qownnotes",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.qownnotes no longer declares files that it never saved: its preferences travel as single values. Without a capture entry the module has an install contract, which replaces the reviewed capture."
     },
     {
       "identity": {

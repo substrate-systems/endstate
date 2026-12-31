@@ -1,7 +1,10 @@
-# As shipped in Endstate 2.40.0
+# Keys and bounds as shipped in Endstate 2.40.0.
+# macOS location: https://github.com/KDE/krita/blob/dd8726dc78/libs/ui/KisApplication.cpp#L1295-L1300
+# Qt location: https://github.com/qt/qtbase/blob/5.15/src/corelib/io/qstandardpaths_mac.mm#L143-L147
 
 windows kconfig AppData/Local/kritarc
 linux kconfig .var/app/org.kde.krita/config/kritarc
+darwin kconfig Library/Preferences/kritarc
   cursor.shape: integer 0..8: newCursorStyle
   cursor.outline: integer 0..3: newOutlineStyle
   cursor.outlineWhilePainting: boolean: ShowOutlineWhilePainting

@@ -146,6 +146,7 @@ func TestListUpdates_WithAnOlderWinget(t *testing.T) {
 	mixer := []string{"Example Mixer", "Example.Mixer", "1.1", "1.2", ""}
 	paint := []string{"Example Paint", "Example.Paint", "Unknown", "2.0", ""}
 	long := []string{strings.Repeat("Long name ", 12), "Example.AVeryLongPublisherName.AVeryLongNameOfAnAppThatNeverEnds", "3.1", "3.2", ""}
+	shared := offers(english, [][]string{notes("2.5.9"), {"Notes Plus", "Example.Note…", "2.5.0", "2.6.0", ""}}, nil, nil)
 	updates := func(apps ...driver.Update) driver.UpdateList { return driver.UpdateList{Updates: apps} }
 	notesOffered := driver.Update{Ref: "Example.Notes", Name: "Example Notes", Version: "2.5.0", Available: "2.5.9"}
 	mixerHeld := driver.Update{Ref: "Example.Mixer", Name: "Example Mixer", Version: "1.1", Available: "1.2", Held: true}
@@ -161,6 +162,7 @@ func TestListUpdates_WithAnOlderWinget(t *testing.T) {
 		"some are pinned": {offers(english, [][]string{notes("2.6.0"), paint}, nil, [][]string{mixer}), offers(english, [][]string{notes("2.5.9"), paint}, nil, nil) + pinsHidden, 0, 4, some, nil},
 		"all are pinned":  {offers(english, nil, nil, [][]string{mixer}), nothingFound + pinsHidden, 0, 4, updates(mixerHeld), nil},
 		"no updates":      {nothingFound, "", 0, 2, updates(), nil},
+		"a shared prefix": {shared, shared, 0, 4, updates(notesOffered), driver.ErrUpdatesUnreadable},
 		"a cut ID":        {offers(english, [][]string{notes("2.5.9"), long}, nil, nil), offers(english, [][]string{notes("2.5.9"), long}, nil, nil), 0, 4, updates(notesOffered), driver.ErrUpdatesUnreadable},
 		"no app at all":   {nothingFound, "", 0x8A150014, 4, updates(), driver.ErrUpdatesUnreadable},
 	} {

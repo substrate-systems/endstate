@@ -10,7 +10,7 @@
   "matches": {
     "winget": ["Helix.Helix"],
     "exe": ["hx.exe"],
-    "uninstallDisplayName": ["^Helix\\b"],
+    "uninstallDisplayName": ["^Helix( v?\\d| \\(|$)"],
     "pathExists": [
       "%APPDATA%\\helix\\config.toml"
     ]

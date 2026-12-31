@@ -184,6 +184,39 @@ func TestChoosingASuggestionThatIsHereInstallsNothing(t *testing.T) {
 	})
 }
 
+func TestModuleSuggestionUsesInstalledDistributionPackage(t *testing.T) {
+	writeSuggestionCatalogue(t)
+	writeRepoFile(t, resolveRepoRootFn(), "modules/apps/viewer-module/module.jsonc", `{"id":"apps.viewer-module","displayName":"Viewer Module","sensitivity":"none",
+		"matches":{"winget":["Example.ViewerModule"]},
+		"platforms":{"linux":{"class":"exact","install":{"ref":"viewer"},"equivalents":{"apt":["viewer-cli","viewer-ui"]}}}}`)
+	newComputer(t, "linux")
+	newHostPackagesFn = func() hostPackages {
+		return fakeHostPackages{manager: distro.APT, installed: map[string]bool{"viewer-ui": true}}
+	}
+	flags := PlanFlags{Manifest: writeTempManifest(t, `{"version":1,"name":"fixture","apps":[`+fixtureApp("Photo")+`]}`)}
+	offer := runTargetPlan(t, flags).row("photo")
+	if offer.Mapping == nil || !slices.ContainsFunc(offer.Mapping.Suggestions, func(s modules.Suggestion) bool {
+		return s.ID == "viewer-module" && s.Installed
+	}) {
+		t.Error("viewer-module was not marked installed")
+	}
+	flags.Choices = writeTempManifest(t, `{"version":1,"target":"linux","apps":{"winget:Example.Photo":{"alternative":"viewer-module"}}}`)
+	if got := runTargetPlan(t, flags).row("photo"); got.Driver != "apt" || got.CurrentStatus != "present" {
+		t.Errorf("expected the installed apt copy, got %+v", got)
+	}
+}
+
+func TestSkipChosenSuggestionByDistributionPackage(t *testing.T) {
+	writeSuggestionCatalogue(t)
+	for _, id := range []string{"viewer-one", "viewer-module"} {
+		choices := fmt.Sprintf(`"winget:Example.Photo":{"alternative":%q},"apt:%s-bin":{"skip":true}`, id, id)
+		got := outcomePlan(t, "linux", choices, fixtureApp("Photo")).row("photo")
+		if got.Reason != modules.ReasonExcluded || got.PlannedAction != "skip" {
+			t.Errorf("%s: expected exclusion, got %+v", id, got)
+		}
+	}
+}
+
 // Two versions of one app are one row's worth of work only where they are one package.
 func TestTwoVersionsOfOneApp(t *testing.T) {
 	root := t.TempDir()

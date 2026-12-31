@@ -18,7 +18,7 @@
     // Winget has had no Strawberry since July 2024, and the one of Chocolatey is not from the maker
     "winget": [],
     "exe": ["strawberry.exe"],
-    "uninstallDisplayName": ["^Strawberry\\b"],
+    "uninstallDisplayName": ["^Strawberry( Music Player)?( v?\\d| \\(|$)"],
     "pathExists": [
       "%LOCALAPPDATA%\\Strawberry\\Strawberry"
     ]

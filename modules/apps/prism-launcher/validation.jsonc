@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.prism-launcher",
+  "moduleRevision": "691adebc76804e6e0d9e3b1cb61e15b6a8f945b9467de2822d3d2cbdc5eb27ba",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

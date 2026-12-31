@@ -12,7 +12,7 @@
   "matches": {
     "winget": ["Nextcloud.NextcloudDesktop"],
     "exe": ["nextcloud.exe"],
-    "uninstallDisplayName": ["^Nextcloud\\b"]
+    "uninstallDisplayName": ["^Nextcloud( Desktop( Client)?)?( v?\\d| \\(|$)"]
   },
 
   "verify": [

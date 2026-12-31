@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.prusaslicer",
+  "moduleRevision": "079e97d2f8969266cf6e6c283fa2283f8d5b3fb5ceca00e9196b290b2d68ace1",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
+      }
+    ]
+  },
+  "live": {
+    "mode": "candidate"
+  }
+}

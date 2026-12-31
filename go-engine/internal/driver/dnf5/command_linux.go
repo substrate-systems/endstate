@@ -63,6 +63,15 @@ func Verify(ctx context.Context, effects []Package) (map[string]string, error) {
 	if err != nil || len(output) == 0 {
 		return nil, errors.New("cannot verify RPM inventory after native replay")
 	}
+	return verifyInventory(output, effects)
+}
+
+func inventoryKey(nevra string) string {
+	// DNF5 omits a zero epoch, but RPM prints it when the header sets it explicitly.
+	return strings.Replace(nevra, "-0:", "-", 1)
+}
+
+func verifyInventory(output []byte, effects []Package) (map[string]string, error) {
 	// A reinstall can have the same NEVRA. Bind undo to the RPM database
 	// instance and installation transaction observed after replay.
 	installed := map[string]string{}
@@ -71,6 +80,7 @@ func Verify(ctx context.Context, effects []Package) (map[string]string, error) {
 		if len(row) != 3 || row[0] == "" {
 			return nil, errors.New("incomplete RPM inventory")
 		}
+		row[0] = inventoryKey(row[0])
 		if _, duplicate := installed[row[0]]; duplicate {
 			installed[row[0]] = ""
 			continue
@@ -79,7 +89,7 @@ func Verify(ctx context.Context, effects []Package) (map[string]string, error) {
 	}
 	identities := map[string]string{}
 	for _, p := range effects {
-		identity, found := installed[p.NEVRA]
+		identity, found := installed[inventoryKey(p.NEVRA)]
 		if found != (p.Action == "Install") {
 			return nil, errors.New("RPM inventory differs from the native transaction")
 		}

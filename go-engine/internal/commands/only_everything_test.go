@@ -206,6 +206,10 @@ func everythingIsTheWholeRun(t *testing.T, path, goos string, without int) {
 		filter, owners[m.ModuleID] = append(filter, m.ModuleID), m.AppIDs
 	}
 	whole := theRun(t, path, "", "")
+	// A package that nothing explains has no row, so a run with --only says nothing about it.
+	whole.warnings = slices.DeleteFunc(whole.warnings, func(w string) bool {
+		return strings.HasPrefix(w, WarningSourceInventoryUnmapped+" ")
+	})
 	if len(filter) == 0 { // plan names no module that only the path of an entry shows
 		mf, loadErr := loadManifest(path)
 		if loadErr != nil {

@@ -1,0 +1,18 @@
+# TeXstudio src/configmanager.cpp (option names and texmaker group), src/configdialog.ui
+# (GUI/Style indices and sbTabSpace bounds), and translation/ (bundled language codes).
+# https://github.com/texstudio-org/texstudio/tree/429bdae2e446c5cca42fcee3454965446a62c52c
+# https://github.com/texstudio-org/texstudio/tree/4.8.9
+# Qt qsettings.cpp writes \ for nested groups and %20 for spaces in INI keys.
+# https://github.com/qt/qtbase/blob/v6.8.3/src/corelib/io/qsettings.cpp#L509-L533
+
+windows ini AppData/Roaming/texstudio/texstudio.ini
+linux ini .var/app/org.texstudio.TeXstudio/config/texstudio/texstudio.ini
+  appearance.style: integer 0..2: [texmaker] GUI\Style
+  appearance.texmakerPalette: boolean: [texmaker] GUI\Texmaker%20Palette
+  editor.autoIndent: boolean: [texmaker] Editor\Auto%20Indent
+  editor.folding: boolean: [texmaker] Editor\Folding
+  editor.indentWithSpaces: boolean: [texmaker] Editor\Indent%20with%20Spaces
+  editor.parenthesesCompletion: boolean: [texmaker] Editor\Parentheses%20Completion
+  editor.showWhitespace: boolean: [texmaker] Editor\Show%20Whitespace
+  editor.tabWidth: integer 1..32: [texmaker] Editor\TabStop
+  interface.language: choice ar|br|ca|cs|de|de_CH|el|en|es|fa|fr|gsw|hu|id_ID|ie|it|ja|ko|nb_NO|nl|pl|pt|pt_BR|ru|ru_RU|si|sk|sq|sv|tr_TR|ug|uk|vi|zh_CN: [texmaker] Interface\Language

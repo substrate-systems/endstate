@@ -1,0 +1,20 @@
+# KTextEditor src/utils/kateconfig.cpp defines the groups, keys and types.
+# https://github.com/KDE/ktexteditor/blob/52f34593c9cf669cfbc7d9ac997185ca55f0283f/src/utils/kateconfig.cpp
+# The width bounds come from the spin boxes in src/dialogs/indentationconfigwidget.ui.
+# https://github.com/KDE/ktexteditor/blob/52f34593c9cf669cfbc7d9ac997185ca55f0283f/src/dialogs/indentationconfigwidget.ui
+# The reviewed theme names are from the built-in themes in KSyntaxHighlighting.
+# https://github.com/KDE/syntax-highlighting/tree/master/data/themes
+
+windows kconfig AppData/Local/katerc
+linux kconfig .var/app/org.kde.kate/config/katerc
+  document.tabWidth: integer 1..200: [KTextEditor Document] Tab Width
+  document.indentationWidth: integer 1..200: [KTextEditor Document] Indentation Width
+  document.replaceTabs: boolean: [KTextEditor Document] ReplaceTabsDyn
+  document.autoDetectIndent: boolean: [KTextEditor Document] Auto Detect Indent
+  view.autoBrackets: boolean: [KTextEditor View] Auto Brackets
+  view.lineNumbers: boolean: [KTextEditor View] Line Numbers
+  view.dynamicWordWrap: boolean: [KTextEditor View] Dynamic Word Wrap
+  view.minimap: boolean: [KTextEditor View] Scroll Bar MiniMap
+  appearance.indentationGuides: boolean: [KTextEditor Renderer] Show Indentation Lines
+  appearance.autoColorTheme: boolean: [KTextEditor Renderer] Auto Color Theme Selection
+  appearance.colorTheme: choice Dracula|Monokai|Nord: [KTextEditor Renderer] Color Theme

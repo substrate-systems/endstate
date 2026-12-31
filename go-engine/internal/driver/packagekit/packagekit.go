@@ -279,7 +279,13 @@ func previewEffects(report transactionReport, ids []string, expected Action, err
 		}
 		preview.Effects = append(preview.Effects, Effect{Action: action, Package: item.pkg})
 		if action == expected || (expected == Install && (action == Update || action == Reinstall || action == Downgrade)) {
-			matched[item.pkg.ID] = true
+			id := item.pkg.ID
+			// APT adds the pending install mode to the origin only during simulation.
+			mode, repo, ok := strings.Cut(item.pkg.Repository, ":")
+			if action == Install && ok && (mode == "+manual" || mode == "+auto") {
+				id = strings.TrimSuffix(id, item.pkg.Repository) + repo
+			}
+			matched[id] = true
 		}
 		if action == Untrusted && err == nil {
 			err = fmt.Errorf("%w: simulation reported an untrusted package", ErrPartial)

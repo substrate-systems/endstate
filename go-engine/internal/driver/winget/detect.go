@@ -116,14 +116,14 @@ func (w *WingetDriver) detectBatch(refs []string, source string, list func() ([]
 		results[ref] = driver.DetectResult{
 			Installed:   found,
 			DisplayName: app.Name,
-			Version:     app.Version, // best-effort capture from `winget list`
+			Version:     certain(app.Version),
 		}
 	}
 	winget := w.run(context.Background())
 	for ref, found := range lookFor(context.Background(), open, source, func(ref string) ([]snapshot.SnapshotApp, error) { return askApp(winget, ref, source) }, list) {
 		results[ref] = driver.DetectResult{Err: found.err}
 		if len(found.apps) > 0 {
-			results[ref] = driver.DetectResult{Installed: true, DisplayName: found.apps[0].Name, Version: found.apps[0].Version}
+			results[ref] = driver.DetectResult{Installed: true, DisplayName: found.apps[0].Name, Version: certain(found.apps[0].Version)}
 		}
 	}
 	return results, nil

@@ -275,6 +275,8 @@ func TestCompareWithASave(t *testing.T) {
 			edit: func(c *saveComparison) {
 				c.listed = []arp.Entry{{Key: "Example.Notes", Publisher: "Example Software", DisplayName: "Example.Notes", DisplayVersion: "2.10"}}
 			}, want: []string{"uninstall_list Example.Notes not_checked/source_failed", "winget Example.Notes same"}},
+		{name: "module recognizes a former package", saved: []capturedApp{notes}, found: []capturedApp{seenListed("Notes", "1.0")},
+			edit: func(c *saveComparison) { c.found[0].module = "apps.example-notes" }, want: []string{"uninstall_list Notes not_checked/other_source"}},
 		{name: "Winget no longer knows the app", saved: []capturedApp{notes}, found: []capturedApp{seenListed("Notes", "2.10")}, want: []string{"uninstall_list Notes not_checked/other_source"}},
 		{name: "Winget counts its versions in another way than the uninstall list, and the key is new", saved: []capturedApp{countedTwice}, found: []capturedApp{named(seenListed("Notes_2", "2.10"), "Notes 2.10")},
 			want: []string{"uninstall_list Notes_2 not_checked/other_source"}},
@@ -304,6 +306,11 @@ func TestCompareWithASave(t *testing.T) {
 
 		{name: "a runtime and Endstate", found: []capturedApp{seenWinget(endstateWingetIDs[0], "3.0", ""), seenWinget(endstateWingetIDs[1], "3.0", "")},
 			saved: []capturedApp{seenWinget("Microsoft.VCRedist.2015+.x64", "14.0", ""), seenWinget(endstateWingetIDs[0], "2.0", ""), seenWinget(endstateWingetIDs[1], "2.0", "")}},
+		{name: "two Linux packages on Windows", saved: []capturedApp{
+			{ID: "example-ink", Refs: map[string]string{"linux": "example-ink"}, SeenSource: "nix"},
+			{ID: "example-pen", Refs: map[string]string{"linux": "example-pen"}, SeenSource: "nix"}},
+			edit: func(c *saveComparison) { c.save.ComputerID, c.save.CaptureOS = otherComputer, "linux" },
+			want: []string{"nix example-ink not_checked/other_system", "nix example-pen not_checked/other_system"}},
 		{name: "an app installed by hand", saved: []capturedApp{{ID: "example-studio", Refs: map[string]string{}}, {ID: "example-render", Refs: map[string]string{}}},
 			edit: func(c *saveComparison) {
 				c.saved[0].manualPath, c.saved[1].manualPath, c.saved[1].pathExists = `%ProgramFiles%\Studio`, `%ProgramFiles%\Render`, new(false)

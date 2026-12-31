@@ -139,6 +139,33 @@ func TestTheTaskThatEndstateMakes(t *testing.T) {
 	}
 }
 
+func TestTheTimeOfATaskWhenTheClocksChange(t *testing.T) {
+	ownAccount(t, "")
+	zone, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		now         time.Time
+		clock, want string
+	}{
+		{time.Date(2031, 3, 30, 4, 30, 0, 0, zone), "02:15", "2031-03-31T02:15:00"}, // this day has no 02:15
+		{time.Date(2031, 5, 1, 8, 0, 0, 0, zone), "9:00", "2031-05-01T09:00:00"},
+	} {
+		text, err := newTask(Intent{Interval: "daily", Time: tc.clock}, tc.now, nil)
+		if err != nil || !strings.Contains(text, "<StartBoundary>"+tc.want+"<") {
+			t.Errorf("at %s, want the start %s, got %s (%v)", tc.now, tc.want, text, err)
+		}
+	}
+}
+
+func TestATaskHasAnIntervalThatEndstateKnows(t *testing.T) {
+	ownAccount(t, "")
+	if text, err := newTask(Intent{Interval: "monthly", Time: "09:00"}, time.Now(), nil); err == nil {
+		t.Errorf("a monthly run became %s", text)
+	}
+}
+
 func TestTheProgramOfTheTask(t *testing.T) {
 	own := `D:\tööls\mine.exe`
 	for program, want := range map[string]bool{
