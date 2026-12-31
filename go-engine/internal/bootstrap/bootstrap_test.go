@@ -251,3 +251,24 @@ func TestNew_WiresRealSeams(t *testing.T) {
 		t.Fatal("New must wire all three real seams")
 	}
 }
+
+// A login service has no Homebrew on its PATH, and the engine must not take that for a Mac without one.
+func TestBrewBinaryLooksWhereTheInstallerPutsIt(t *testing.T) {
+	folder, places := t.TempDir(), brewPaths
+	t.Cleanup(func() { brewPaths = places })
+	t.Setenv("PATH", folder)
+	own := filepath.Join(folder, "own", "brew")
+	brewPaths = []string{filepath.Join(folder, "none", "brew"), own}
+	if got := BrewBinary(); got != "" {
+		t.Errorf("without Homebrew it is %q", got)
+	}
+	if err := os.MkdirAll(filepath.Dir(own), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(own, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := BrewBinary(); got != own {
+		t.Errorf("off the PATH it is %q, want %q", got, own)
+	}
+}

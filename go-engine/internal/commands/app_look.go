@@ -38,6 +38,7 @@ var (
 	nixIconFn       = appicon.FromNix
 	desktopIconFn   = appicon.FromDesktopEntry
 	catalogueIconFn = appicon.FromCatalogue
+	macIconFn       = appicon.FromMacApp
 )
 
 // maxIconBytes limits all icons of one answer, and of one save.
@@ -92,6 +93,8 @@ func (r *lookReader) read(app capturedApp) (look bundle.Look) {
 		}
 	case len(app.storePaths) > 0 && r.mayRead():
 		look.Icon, _ = nixIconFn(app.storePaths)
+	case app.macApp.app.IconFile != "" && r.mayRead():
+		look.Icon, _ = macIconFn(app.macApp.app.Path, app.macApp.app.IconFile)
 	}
 	for _, entry := range app.entries {
 		if look.Maker == "" {

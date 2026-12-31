@@ -117,7 +117,7 @@ func unreadAppsIn(entries []manifest.LeftOutApp, apps []manifest.App, leftOut []
 		if app.Source == "uninstall_list" && (app.Unmatched || name == "" || strings.EqualFold(name, app.Ref)) {
 			unmatched++
 		} else {
-			unread = append(unread, UnreadApp{Source: app.Source, Ref: app.Ref, Name: name})
+			unread = append(unread, UnreadApp{Source: app.Source, Ref: app.Ref, Name: shownName(app.Ref, "", name)})
 		}
 	}
 	return unread, unmatched

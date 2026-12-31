@@ -470,8 +470,12 @@ func TestACommandStopsALookForUpdatesWithinTwoSeconds(t *testing.T) {
 			started = time.Now()
 			command.run(t, func(what string) {
 				first.Do(func() { waited = time.Since(started) })
-				if inUse(runs) {
-					t.Errorf("%s while %s still looks for updates", what, command.slow)
+				// Windows can free the locks of a stopped process a moment after its end.
+				for freed := time.Now().Add(time.Second / 2); inUse(runs); time.Sleep(10 * time.Millisecond) {
+					if time.Now().After(freed) {
+						t.Errorf("%s while %s still looks for updates", what, command.slow)
+						break
+					}
 				}
 			})
 			if waited == 0 || waited > 2*time.Second {

@@ -4,6 +4,7 @@
 package brew
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestInstallVersion_VersionedFormulaRefPassthrough(t *testing.T) {
 			sawTarget = true
 		}
 		// brew has no --version flag; we must never emit one.
-		if strings.Contains(strings.Join(c, " "), "--version") {
+		if slices.Contains(c, "--version") {
 			t.Fatalf("brew install must not pass --version (unsupported): %v", c)
 		}
 	}
@@ -63,7 +64,7 @@ func TestInstallVersion_BareRefVersionIsAdvisory(t *testing.T) {
 		t.Fatalf("advisory-version message should surface the requested version and weakness: %q", res.Message)
 	}
 	for _, c := range calls {
-		if strings.Contains(strings.Join(c, " "), "--version") {
+		if slices.Contains(c, "--version") {
 			t.Fatalf("must not pass --version: %v", c)
 		}
 	}

@@ -28,7 +28,9 @@ import (
 // named one stays with the package here, and the update says what could be what.
 func (r *installedReading) besideSave(save *manifest.Manifest, sources captureSources, excluded []string) *installedReading {
 	if captureGOOSFn() != "windows" {
-		return r
+		named := *r
+		named.apps = nameMacApps(r.apps, save, r.unread)
+		return &named
 	}
 	o := entryOwners{reading: *r, save: save, excluded: excluded, at: map[string]int{}, named: map[string]bool{}, saved: map[string][]savedApp{}}
 	o.reading.apps, o.reading.ofPackages = slices.Clone(r.apps), maps.Clone(r.ofPackages)

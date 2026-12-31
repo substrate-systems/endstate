@@ -125,6 +125,19 @@ func TestRunningAppRuleNeedsAProcessNameOnEveryTargetOS(t *testing.T) {
 	}
 }
 
+// A preference that needs another one names one of its module, and no chain.
+func TestAPreferenceNeedsOnlyAnotherOneOfItsModule(t *testing.T) {
+	for with, ok := range map[string]bool{"": true, "theme": true, "none": false, "auto": false, "chained": false} {
+		preference := func(key, with string) PortableSettingDef {
+			return PortableSettingDef{Type: "boolean", With: with, Targets: map[string]SettingTarget{"linux": {File: "app.ini", Format: "ini", Section: "view", Key: key}}}
+		}
+		m := &Module{PortableSettings: map[string]PortableSettingDef{"theme": preference("a", ""), "auto": preference("b", with), "chained": preference("c", "theme")}}
+		if err := m.validatePortableSettings(); (err == nil) != ok {
+			t.Errorf("with %q: %v", with, err)
+		}
+	}
+}
+
 // The older-file rule names a settings file of the module and another file.
 func TestOlderSettingsFileRuleNamesATargetAndAnotherFile(t *testing.T) {
 	for name, tc := range map[string]struct {

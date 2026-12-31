@@ -258,3 +258,20 @@ func TestNixIconGivesNoneInDoubt(t *testing.T) {
 		t.Errorf("a folder outside the store gives an icon of %d bytes", len(got))
 	}
 }
+
+func TestFromMacAppFollowsNoLinkOutOfTheApp(t *testing.T) {
+	picture := icns(icnsEntry{"icp5", pngBytes(t, drawn(32, 32))})
+	other := macApp(t, "a.icns", picture)
+	for _, part := range []string{"Contents", "Contents/Resources", "Contents/Resources/a.icns"} {
+		app := filepath.Join(t.TempDir(), "Tile.app")
+		link(t, filepath.Join(other, part), filepath.Join(app, part))
+		if _, err := FromMacApp(app, "a"); err == nil {
+			t.Errorf("%s leads to another app", part)
+		}
+	}
+	app := macApp(t, "real.icns", picture)
+	link(t, "real.icns", filepath.Join(app, "Contents/Resources/a.icns"))
+	if _, err := FromMacApp(app, "a"); err != nil {
+		t.Errorf("a link inside the app: %v", err)
+	}
+}

@@ -229,8 +229,8 @@ func waitingInSave(mf *manifest.Manifest) []CommandWarning {
 	for _, waiting := range mf.WaitingApps {
 		name := "an app that this version cannot read"
 		if app, ok := waiting.Entry(); ok {
-			name = cmp.Or(app.DisplayName, app.ID)
-			if entry := cmp.Or(waiting.MayBe.Name, waiting.MayBe.Ref); entry != "" {
+			name = cmp.Or(shownNameIn(app), app.ID)
+			if entry := cmp.Or(shownName(waiting.MayBe.Ref, "", waiting.MayBe.Name), waiting.MayBe.Ref); entry != "" {
 				pairs = append(pairs, name+" and "+entry+" may be the same program.")
 			}
 		}

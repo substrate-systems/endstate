@@ -32,6 +32,7 @@ func TestToolsAreToldFromApps(t *testing.T) {
 		{source: "chocolatey", ref: "example-notes"},
 		{source: "brew", ref: "example", tool: true},
 		{source: "brew", ref: "cask:example"},
+		{source: "brew", ref: "cask:example", name: "Example SDK"},
 		{source: "brew", name: "Example"}, // which of the two it is, nothing says
 		{source: "nix", ref: "example", paths: []string{"a tool"}, tool: true},
 		{source: "nix", ref: "example", paths: []string{"an app"}},
@@ -48,6 +49,11 @@ func TestTheKindOfASavedAppIsThatOfItsPackageHere(t *testing.T) {
 	t.Cleanup(func() { hostOSFn = was })
 	both := manifest.App{Refs: map[string]string{"windows": "Example.Git", "darwin": "example-git"}, Driver: "brew"}
 	hostOSFn = func() string { return "darwin" }
+	for ref, kind := range map[string]string{"cask:example": "", "cask:homebrew/cask/example": "", "example": "tool"} { // without a driver
+		if got := kindOfSaved(manifest.App{DisplayName: "Example SDK", Refs: map[string]string{"darwin": ref}}); got != kind {
+			t.Errorf("%s has the kind %q, want %q", ref, got, kind)
+		}
+	}
 	if kindOfSaved(both) != "tool" || kindOfSaved(manifest.App{Refs: map[string]string{"windows": "Example.Git"}}) != "" {
 		t.Error("a Mac shows another kind")
 	}

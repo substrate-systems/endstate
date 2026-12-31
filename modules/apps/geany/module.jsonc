@@ -6,7 +6,7 @@
   "matches": {
     "winget": ["Geany.Geany"],
     "exe": ["geany.exe"],
-    "uninstallDisplayName": ["^Geany$"]
+    "uninstallDisplayName": ["^Geany(?: \\d|$)"]
   },
 
   "verify": [
@@ -42,7 +42,7 @@
   "capture": {
     "files": [
       { "source": "%APPDATA%\\geany\\keybindings.conf", "dest": "apps/geany/keybindings.conf", "optional": true, "across": { "linux": "~/.var/app/org.geany.Geany/config/geany/keybindings.conf" } },
-      { "source": "%APPDATA%\\geany\\colorschemes", "dest": "apps/geany/colorschemes", "optional": true, "across": { "linux": "~/.var/app/org.geany.Geany/config/geany/colorschemes" } }
+      { "source": "%APPDATA%\\geany\\colorschemes", "dest": "apps/geany/colorschemes", "optional": true, "includeGlobs": ["*.conf"], "across": { "linux": "~/.var/app/org.geany.Geany/config/geany/colorschemes" } }
     ]
   },
 

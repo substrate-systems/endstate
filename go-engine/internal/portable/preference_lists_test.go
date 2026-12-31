@@ -36,6 +36,9 @@ func preferencesOf(m *modules.Module) []string {
 		if len(def.Values) > 0 {
 			kind += " " + strings.Join(def.Values, "|")
 		}
+		if def.With != "" {
+			kind += " with " + def.With
+		}
 		for goos, target := range def.Targets {
 			address := target.Key
 			if target.Section != "" {

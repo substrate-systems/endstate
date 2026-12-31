@@ -495,7 +495,7 @@ func profileInspectApps(entries []manifest.App) []ProfileInspectApp {
 			refs = append(refs, ref)
 		}
 		refs = sortedProfileInspectStrings(refs)
-		label := strings.TrimSpace(entry.DisplayName)
+		label := shownNameIn(entry)
 		if label == "" && len(refs) > 0 {
 			label = refs[0]
 		}

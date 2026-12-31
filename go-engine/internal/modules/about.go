@@ -58,6 +58,19 @@ func LoadDescriptions(root string) Descriptions {
 	return d
 }
 
+// LoadCaskNames reads the name of each Homebrew cask in the catalogue, by its token. Without the file, or
+// with a damaged one, no cask has a name.
+func LoadCaskNames(root string) map[string]string {
+	var file struct {
+		CaskNames map[string]string `json:"caskNames"`
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "catalog", "app-descriptions.json"))
+	if err != nil || json.Unmarshal(raw, &file) != nil {
+		return nil
+	}
+	return file.CaskNames
+}
+
 // Of gives the description of the first of names that has one, and whose words it is. A name is the
 // identity of a package, as in PackageIdentity, or the ID of a module.
 func (d Descriptions) Of(names ...string) (text, by string) {

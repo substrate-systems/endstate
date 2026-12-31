@@ -172,6 +172,8 @@ func TestMain(m *testing.M) {
 	entryIconFn = func(arp.Entry) ([]byte, error) { return nil, os.ErrNotExist }
 	nixIconFn = func([]string) ([]byte, error) { return nil, os.ErrNotExist }
 	flatpakMakerFn = func(string) (string, error) { return "", os.ErrNotExist }
+	macIconFn = func(string, string) ([]byte, error) { return nil, os.ErrNotExist }
+	macAppFoldersFn = func() []macAppFolder { return nil } // a Mac that runs the tests has apps of its own
 
 	// Default the backend-bootstrap pre-step to a present/available no-op so the
 	// real installer is never shelled in tests and existing command tests stay

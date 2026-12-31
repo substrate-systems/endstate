@@ -333,10 +333,10 @@ func TestASaveNamesTheSourcesThatItRead(t *testing.T) {
 		err  error
 		want []string
 	}{
-		"all answer": {nil, []string{"brew", "nix"}},
-		"no brew":    {brew.ErrBrewNotAvailable, []string{"brew", "nix"}},
-		"brew fails": {broken, []string{"nix"}},
-		"brew stops": {brew.ErrListIncomplete, []string{"nix"}},
+		"all answer": {nil, []string{"brew", "nix", "other"}},
+		"no brew":    {brew.ErrBrewNotAvailable, []string{"brew", "nix", "other"}},
+		"brew fails": {broken, []string{"nix", "other"}},
+		"brew stops": {brew.ErrListIncomplete, []string{"nix", "other"}},
 	} {
 		t.Run("macos/"+name, func(t *testing.T) {
 			lane := recordBrew()

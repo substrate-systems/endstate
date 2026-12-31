@@ -187,7 +187,7 @@ func listsOf(fields []string) []string {
 
 const (
 	mostTimes = 7.5 // times the work for four times the rows
-	leastTime = 0.3 // seconds of a run whose computing is compared; less is noise
+	leastTime = 0.6 // seconds of a run whose computing is compared; less is noise on a slow machine
 )
 
 // work is what a run takes, without the time that it waits.

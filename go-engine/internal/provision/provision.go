@@ -30,6 +30,8 @@ type ProvItem struct {
 	Ref        string                    `json:"ref"`
 	Status     string                    `json:"status"`            // "installed" | "present"
 	Version    string                    `json:"version,omitempty"` // best-effort; "" when the backend exposes none
+	// Tap is the Homebrew tap that the run got the package from, when Ref has none and it is not Homebrew's own.
+	Tap string `json:"tap,omitempty"`
 }
 
 // PackageRecord is the source-aware package coordinate retained alongside

@@ -195,6 +195,8 @@ func leftOutEntry(app capturedApp) manifest.LeftOutApp {
 	entry := manifest.LeftOutApp{Source: app.SeenSource, Name: app.Name, Version: versionOfName(app.Name, app.versionInName())}
 	if app.Fingerprint != nil {
 		entry.Key, entry.Publisher = app.Fingerprint.Key, app.Fingerprint.Publisher
+	} else if app.SeenSource == "other" && app.Manual != nil {
+		entry.Key = app.Manual.VerifyPath // it tells two copies of one app apart, see nameMacApps
 	}
 	// The row gives the reference, as it does in every list. The entry has none when the row names the app
 	// by nothing but its ID or by another source, and without a source it has the first package of the row.
@@ -256,6 +258,9 @@ func joinAllLeftOut(was []manifest.LeftOutApp, now manifest.LeftOutApp) manifest
 	add := func(names []manifest.LeftOutApp) {
 		for _, name := range names {
 			name.Also = nil
+			if name.Source == "other" && name.Key != "" && now.Key != "" && placeOfLeftOut(name) == placeOfLeftOut(now) {
+				continue // the path before the app moved
+			}
 			if !said.has(name) {
 				said.add(name)
 				now.Also = append(now.Also, name)
