@@ -136,6 +136,15 @@ func (h Host) take(r *Reading, kindName, folder string, from origins) bool {
 		if !r.Has(kindName, one.Name) {
 			r.seen[seenKey(kindName, one.Name)] = true
 			r.Found = append(r.Found, Found{one, folder})
+			continue
+		}
+		// Two places can have the same name, and only one of them says that it came from elsewhere. That one counts,
+		// because the name can then be a private one.
+		if one.Source == FromOther {
+			at := slices.IndexFunc(r.Found, func(kept Found) bool { return kept.Kind == kindName && Same(kindName, kept.Name, one.Name) })
+			if at >= 0 && r.Found[at].Source == FromUnknown {
+				r.Found[at] = Found{one, folder}
+			}
 		}
 	}
 	if len(l.found) > 0 {

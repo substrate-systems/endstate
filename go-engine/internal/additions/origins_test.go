@@ -156,6 +156,21 @@ func TestOriginWithASecondNPM(t *testing.T) {
 	}
 }
 
+// The same name is in two places, and only one of them says that it came from elsewhere.
+func TestElsewhereWinsOverUnknown(t *testing.T) {
+	for _, private := range []string{".local/share/uv/tools", "Library/Application Support/uv/tools"} {
+		h := testHost(t, "darwin", nil)
+		for _, place := range []string{".local/share/uv/tools", "Library/Application Support/uv/tools"} {
+			receipt := "[tool]\nrequirements = [{ name = \"example-tool\" }]\n"
+			if place == private {
+				receipt = "[tool]\nrequirements = [{ name = \"example-tool\", git = \"https://git.example.com/x\" }]\n"
+			}
+			put(t, receipt, h.home(filepath.FromSlash(place)), "example-tool", "uv-receipt.toml")
+		}
+		wantSource(t, h, FromOther)
+	}
+}
+
 // An npm that is in no folder of the search path, in a prefix that an earlier save knew.
 func TestOriginWithAnNPMInAnotherPrefix(t *testing.T) {
 	h := npmHost(t, nil)
