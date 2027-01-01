@@ -257,8 +257,7 @@ func TestCaptureNamesWhatThePersonAdded(t *testing.T) {
 	w := newAddedWorld(t)
 	w.has("example.linter", "1.0.0")
 	w.hasTool("example-tool", "1.0.0")
-	out := filepath.Join(t.TempDir(), "captured.jsonc")
-	r := captureAdded(t, CaptureFlags{Out: out})
+	r := captureAdded(t, CaptureFlags{})
 	want := []manifest.Addition{
 		{Kind: "vscode", Name: "example.linter", Version: "1.0.0", Source: "shop", App: "apps.vscode"},
 		{Kind: "uv", Name: "example-tool", Version: "1.0.0", Source: "unknown", App: "apps.uv"},
@@ -266,9 +265,9 @@ func TestCaptureNamesWhatThePersonAdded(t *testing.T) {
 	if !slices.Equal(r.Additions, want) && !slices.Equal(r.Additions, []manifest.Addition{want[1], want[0]}) {
 		t.Errorf("additions = %+v", r.Additions)
 	}
-	saved, err := manifest.LoadManifest(out)
-	if err != nil {
-		t.Fatal(err)
+	saved, failure := loadManifest(r.OutputPath) // an archive, with the setup in it
+	if failure != nil {
+		t.Fatal(failure)
 	}
 	if !slices.Equal(saved.Additions, r.Additions) {
 		t.Errorf("the file has %+v", saved.Additions)
@@ -280,7 +279,7 @@ func TestCaptureNamesWhatThePersonAdded(t *testing.T) {
 	// An update keeps what went away since, and takes the version that is there now.
 	w.has("example.linter", "1.1.0")
 	_ = os.RemoveAll(w.toolFolder("example-tool"))
-	r = captureAdded(t, CaptureFlags{Manifest: out, Update: true})
+	r = captureAdded(t, CaptureFlags{Manifest: r.OutputPath, Update: true})
 	if !sameSet(names(r.Additions), []string{"vscode:example.linter", "uv:example-tool"}) ||
 		!slices.ContainsFunc(r.Additions, func(a manifest.Addition) bool { return a.Version == "1.1.0" }) {
 		t.Errorf("after the update: %+v", r.Additions)
