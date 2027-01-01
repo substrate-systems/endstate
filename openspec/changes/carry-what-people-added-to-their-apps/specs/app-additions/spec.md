@@ -1,0 +1,47 @@
+## ADDED Requirements
+
+### Requirement: A save names what a person added to an app
+`capture` SHALL name each editor extension and each tool that was installed through npm, pipx, uv, Cargo, Go or .NET, under its app, with the name and the version. It SHALL read the lists that those tools keep and SHALL NOT start them. A list that cannot be read SHALL give a warning that names the app.
+
+#### Scenario: Two tools from npm
+- **WHEN** a person installed two tools with `npm install -g` and saves the computer
+- **THEN** the save names both under npm, and no program of npm was started
+
+#### Scenario: A list that cannot be read
+- **WHEN** the list of an editor is damaged
+- **THEN** the save is made, and a warning says that the extensions of this editor are not in it
+
+### Requirement: The address of another source stays out of the save
+When the list says that an addition came from somewhere other than the public shop, the save SHALL hold only its name and that fact. `plan` and `apply` SHALL report it as `by_hand` and SHALL NOT install anything for it.
+
+#### Scenario: A tool from a private address
+- **WHEN** a tool was installed from a Git address that holds a login
+- **THEN** no part of the address is in the save or in the answer, and the setup names the tool as one to install by hand
+
+### Requirement: Additions are installed only when asked for
+`plan` SHALL list each addition with its app and its shop. `apply` SHALL install additions only with `--install-added`, and SHALL leave out those that the person named. Without the option it SHALL name them as not asked for.
+
+#### Scenario: A setup without the option
+- **WHEN** a save names three extensions and `apply` runs without `--install-added`
+- **THEN** nothing is added to the editor, and the result names the three
+
+### Requirement: A name from a save is never read as a command
+The engine SHALL accept only names in the form of their kind, and SHALL start programs with a list of arguments and without a shell. Another name SHALL be reported and SHALL NOT be installed.
+
+#### Scenario: A name with a command in it
+- **WHEN** a save holds the name `tool & calc`
+- **THEN** no program starts for it, and the result names it as refused
+
+### Requirement: The app says what is there afterwards
+After the installation the engine SHALL read the list of the app again. An addition SHALL be `installed` only when that list has it. A failed addition SHALL NOT stop the others or turn its app into a failed one.
+
+#### Scenario: The shop does not have it
+- **WHEN** the shop of the editor does not have one of three extensions
+- **THEN** two are installed, the third is `not_in_shop`, and the run ends as `partial`
+
+### Requirement: An undo removes only what the run added
+`rollback` SHALL remove the additions that this run brought and no others.
+
+#### Scenario: One was there before
+- **WHEN** the editor had one of the extensions before the setup, and the person takes the setup back
+- **THEN** that one stays, and the others are gone
