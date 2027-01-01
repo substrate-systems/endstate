@@ -34,11 +34,15 @@ When the list says that an addition came from somewhere other than the public sh
 - **THEN** the setup does not install the public one, and names the tool as `by_hand`
 
 ### Requirement: What was not read counts as another source
-A tool of npm, pipx or uv SHALL count as possibly public only when the engine has read every settings file and variable of its installer that can name another index, for the computer and for the person, and none names one. A setting that the engine cannot read or does not understand SHALL make the tool one from somewhere else. Its name SHALL NOT go to a public shop.
+A tool of npm, pipx or uv SHALL count as possibly public only when the engine has read every settings file and variable of its installer that can name another index, for the computer and for the person, and none names one, whichever setting would win. A setting that the engine cannot read or does not understand SHALL make the tool one from somewhere else. Its name SHALL NOT go to a public shop.
 
 #### Scenario: Settings behind a link
 - **WHEN** the settings of npm are a link into a folder of the person, and name a private registry
 - **THEN** the save says that the tool came from somewhere else, and no preview asks the public shop about it
+
+#### Scenario: A public registry for a scope
+- **WHEN** the settings of npm name a private registry for all names, and the public one for the scope of a package
+- **THEN** the save says that the package came from somewhere else
 
 #### Scenario: Settings that cannot be read
 - **WHEN** a settings file of npm, pip or uv is there and cannot be read
@@ -63,7 +67,7 @@ A tool of npm, pipx or uv SHALL count as possibly public only when the engine ha
 For npm, pipx and uv the engine SHALL ask the public shop itself, and SHALL install from that same shop, whatever the settings of the tool name. An addition that the shop does not confirm by name and version SHALL be `by_hand`, also when `--install-added` names it. An extension SHALL come from the shop of its editor, which the editor asks itself.
 
 #### Scenario: A private registry in the settings
-- **WHEN** the settings of npm name a private registry, and the person ticks a tool that the public shop has in the saved version
+- **WHEN** the settings of npm on the new computer name a private registry, and the person ticks a tool that the public shop has in the saved version
 - **THEN** the tool comes from the public shop
 
 #### Scenario: The shop has another version only

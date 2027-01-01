@@ -68,7 +68,10 @@ func TestOriginOfNPM(t *testing.T) {
 	testOrigins(t, []originTest{
 		{"nothing", "", "", "", FromUnknown},
 		{"a login for the public registry", "", ".npmrc", "//registry.npmjs.org/:_authToken=" + secret + "\nfund=false", FromUnknown},
-		{"the scope at the public registry", "", ".npmrc", "registry=" + private + "\n@example:registry=https://registry.npmjs.org", FromUnknown},
+		{"the scope at the public registry", "", ".npmrc", "registry=" + private + "\n@example:registry=https://registry.npmjs.org", FromOther},
+		{"the scope and all names at the public registry", "", ".npmrc", "registry=https://registry.npmjs.org\n@example:registry=https://registry.npmjs.org", FromUnknown},
+		{"the scope at the public registry in a variable", "npm_config_@example:registry=https://registry.npmjs.org", ".npmrc", "registry=" + private, FromOther},
+		{"another scope elsewhere", "", ".npmrc", "@other:registry=" + private, FromUnknown},
 		{"the scope elsewhere", "", ".npmrc", "@example:registry=" + private, FromOther},
 		{"a variable in small letters", "npm_config_registry=" + private, "", "", FromOther},
 		{"a variable in mixed letters", "Npm_Config_Registry=" + private, "", "", FromOther},
@@ -138,7 +141,11 @@ func TestOriginOfPipx(t *testing.T) {
 		{"no index", "PIP_NO_INDEX=1", "", "", FromOther},
 		{"a file that nobody finds", "PIP_CONFIG_FILE=pip.conf", "", "", FromOther},
 		{"no file at all", "PIP_CONFIG_FILE=/dev/null", "", "", FromUnknown},
-		{"a setting of uv, which pip does not read", "UV_INDEX=" + private, "", "", FromUnknown},
+		{"a variable of uv", "UV_INDEX=" + private, "", "", FromOther},
+		{"PyPI in a variable over a file", "PIP_INDEX_URL=https://pypi.org/simple", ".config/pip/pip.conf", "[global]\nindex-url = " + private, FromOther},
+		{"PyPI for one command over all", "", ".config/pip/pip.conf", "[global]\nindex-url = " + private + "\n[install]\nindex-url = https://pypi.org/simple", FromOther},
+		{"no file over a file", "PIP_CONFIG_FILE=/dev/null", ".config/pip/pip.conf", "[global]\nindex-url = " + private, FromOther},
+		{"PyPI in the environment of the tool over a variable", "PIP_INDEX_URL=" + private, ".local/share/pipx/venvs/black/pip.conf", "[global]\nindex-url = https://pypi.org/simple", FromOther},
 	}, pipxHost(""))
 	testOrigins(t, []originTest{
 		{"uv without settings", "", "", "", FromUnknown},
@@ -207,7 +214,12 @@ func uvHost(receipt string) func(t *testing.T, env map[string]string) Host {
 func TestOriginOfUV(t *testing.T) {
 	testOrigins(t, []originTest{
 		{"nothing", "", "", "", FromUnknown},
-		{"other settings", "", ".config/uv/uv.toml", "index-strategy = \"first-index\"\nhttp-proxy = \"http://proxy.example.com\"\n[pip]\nindex-url = \"" + private + "\"", FromUnknown},
+		{"other settings", "", ".config/uv/uv.toml", "index-strategy = \"first-index\"\nhttp-proxy = \"http://proxy.example.com\"\npublish-url = \"https://upload.pypi.org/legacy/\"", FromUnknown},
+		{"the part for pip", "", ".config/uv/uv.toml", "index-url = \"https://pypi.org/simple\"\n[pip]\nindex-url = \"" + private + "\"", FromOther},
+		{"PyPI in a variable over a file", "UV_DEFAULT_INDEX=https://pypi.org/simple", ".config/uv/uv.toml", "index-url = \"" + private + "\"", FromOther},
+		{"no file over a file", "UV_NO_CONFIG=1", ".config/uv/uv.toml", "index-url = \"" + private + "\"", FromOther},
+		{"an index for publishing", "", ".config/uv/uv.toml", "check-url = \"" + private + "\"", FromOther},
+		{"an index for publishing in a variable", "UV_PUBLISH_URL=" + private, "", "", FromOther},
 		{"PyPI by name", "", ".config/uv/uv.toml", "[[index]]\nname = \"pypi\"\nurl = \"https://pypi.org/simple\"\ndefault = true", FromUnknown},
 		{"the file of the person", "", ".config/uv/uv.toml", "[[index]]\nurl = \"" + private + "\"", FromOther},
 		{"the older setting", "", ".config/uv/uv.toml", "index-url = \"" + private + "\"", FromOther},
@@ -241,6 +253,7 @@ func TestOriginOfCargo(t *testing.T) {
 		{"other settings", "", ".cargo/config.toml", "[build]\njobs = 2\n[registries.internal]\nindex = \"" + private + "\"\n[registries.crates-io]\nprotocol = \"sparse\"", FromShop},
 		{"another source", "", ".cargo/config.toml", "[source.crates-io]\nreplace-with = \"internal\"\n[source.internal]\nregistry = \"" + private + "\"", FromOther},
 		{"the older file", "", ".cargo/config", "[source]\ncrates-io = { replace-with = \"internal\" }", FromOther},
+		{"another name for crates.io", "", ".cargo/config.toml", "[source.public]\nregistry = \"https://github.com/rust-lang/crates.io-index\"\nreplace-with = \"internal\"", FromOther},
 		{"more files", "", ".cargo/config.toml", "include = [\"internal.toml\"]", FromOther},
 		{"a damaged file", "", ".cargo/config.toml", "[source", FromOther},
 		{"a variable", "CARGO_REGISTRIES_CRATES_IO_INDEX=" + private, "", "", FromOther},
@@ -260,6 +273,9 @@ func TestOriginOfGo(t *testing.T) {
 		{"the usual proxy", "GOPROXY=https://proxy.golang.org,direct", "", "", false},
 		{"another proxy", "GOPROXY=" + private + "|direct", "", "", true},
 		{"another proxy in the file", "", ".config/go/env", "GOPROXY=" + private + "\n", true},
+		{"the usual proxy over another one", "GOPROXY=https://proxy.golang.org,direct", ".config/go/env", "GOPROXY=" + private, true},
+		{"the usual proxy before another one", "GOPROXY=https://proxy.golang.org," + private, "", "", true},
+		{"no exception over a private path", "GONOPROXY=none", ".config/go/env", "GOPRIVATE=example.com/group", true},
 		{"a private path", "GOPRIVATE=*.example.org,example.com/group", "", "", true},
 		{"another private path", "GONOSUMDB=example.com/other", "", "", false},
 		{"a private path in the file", "", ".config/go/env", "GONOPROXY=example.com/*\n", true},
@@ -282,4 +298,13 @@ func TestOriginOfGo(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The command named PyPI itself, and the settings name another index.
+func TestPyPIInTheListOverTheSettings(t *testing.T) {
+	h := testHost(t, "linux", map[string]string{"PIP_INDEX_URL": private})
+	pipxTool(t, h, "black", "black", `["--index-url","https://pypi.org/simple"]`, "{}")
+	wantSource(t, h, FromOther)
+	h = uvHost("[tool.options]\nindex-url = \"https://pypi.org/simple\"\n")(t, map[string]string{"UV_INDEX": private})
+	wantSource(t, h, FromOther)
 }
