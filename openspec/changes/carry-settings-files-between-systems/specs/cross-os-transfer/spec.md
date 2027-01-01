@@ -178,6 +178,13 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 - **AND** it names no app only because the save has no settings of it
 - **AND** this holds for a save of `--share` and of `--portable`, and after an update that does not judge the app
 
+#### Scenario: An app comes into the save after its capture
+
+- **WHEN** `saves keep` takes over an app that the save before names, because the source of the app gave no answer, or `saves refresh`, the daily run or `install-updates` adds a new app whose settings no save from Linux has or only in part
+- **THEN** the list `missingSettings` of the new save has the app too, and the answer of a command that opens this save names it
+- **AND** the list gets no name for an app of which the save had a package before
+- **AND** a save without the list stays without it
+
 #### Scenario: The list in the save is missing or names an unknown module
 
 - **WHEN** a save from Linux has no `missingSettings`

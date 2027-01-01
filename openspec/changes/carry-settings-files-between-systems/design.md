@@ -433,8 +433,9 @@ without the field stays out, as today.
   `verify` has no such warning, because it checks what the save has.
 - **The list in the save.** The capture writes the module IDs that its warnings name into `missingSettings`.
   `all` has those of which the save has nothing, and `some` those of which it has a part. Opening reads this
-  list, so the two answers cannot differ. An empty list says that the capture named no app. To ask at opening
-  which apps have nothing in the save would also name the apps that nobody configured.
+  list, and each command that adds an app to the save later writes its name into it. So the two answers
+  cannot differ, also for a kept and a refreshed save. An empty list says that the capture named no app. To
+  ask at opening which apps have nothing in the save would also name the apps that nobody configured.
   - *What it holds.* Only IDs of modules: no path and no name of a person. So `--share` and `--portable` keep
     it. An answer shows only the name that the catalogue has for an ID. It ignores an ID that the catalogue
     does not have, so a changed save can only make Endstate name an app of the catalogue.
@@ -443,6 +444,11 @@ without the field stays out, as today.
   - *An update.* An update judges each app that is on this computer anew. It keeps the earlier name of an app
     that it cannot judge: one that `--only` does not choose, or one from a save of another computer. Without
     `--only`, and on the same computer, it keeps the name only while the save has the app.
+  - *An app that comes later.* `saves keep` takes the names from the save before, for the apps and the
+    packages that it takes over from there. `saves refresh`, the daily run and `install-updates` ask the
+    catalogue, for the new apps alone. An app of which the save has a package already gets no new name,
+    because the person can have left out its settings. A new app of which Endstate can save all settings gets
+    none either: no capture has looked for them yet.
   - *A save without the list.* An older Endstate made it, or `capture --sanitize`, or one of the files that it
     includes has none. Then the catalogue decides, from the apps and the packages of the save. Settings in the
     save count as a part: files, config sets, preferences, and the Home Manager part. A Home Manager
@@ -522,7 +528,7 @@ restore backs up what it replaces, and `two_copies_installed` says where it writ
 | `file_names_other_system` | New warning, part 5: `moduleId`, `files`, `path`, `line` |
 | `settings_files_in_part` | New warning, part 9: one for all apps, without a `moduleId`. It names in its message those without settings in the save, and those with only a part. `capture` on Linux gives it for what Endstate cannot save there. `plan`, `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux give it for each app that the capture named, for any reason. It does not change the outcome, because the save does not hold these settings |
 | `setting_owner_unavailable` | A new form in `capture`, part 9: one for all apps with settings that no copy known to Endstate reads, without a `moduleId` |
-| `missingSettings` | New field of a save from Linux, part 9: the modules that the answer of the capture names as without their settings (`all`) or with a part (`some`) |
+| `missingSettings` | New field of a save from Linux, part 9: the modules that the answer of the capture names as without their settings (`all`) or with a part (`some`), and those of the apps that a command adds later |
 | Undo | `revert` for files, as today. The record holds the place that was written |
 
 A desktop app reads `config_not_carried` as "these settings do not come" and leaves the

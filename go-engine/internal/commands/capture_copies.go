@@ -287,6 +287,46 @@ func missingSettingsOf(save, chosen *manifest.Manifest, named map[string]bool, h
 	return missing
 }
 
+// missingWithAdded gives the list missingSettings of save for a command that adds apps, and packages by their
+// manager, to it after its capture. So the names of these apps come along. What the command takes from another
+// save, from, has the names of that save. from is nil for apps that are new on this computer. The catalogue then
+// names those that a capture would name for a lack in their module. It names none of which save has a package
+// already: the capture has judged that app, and the person can have left out its settings.
+//
+// It gives nil when the list stays as it is, and for a save without a list. That one stays without, and so does
+// one with an included file without a list: when it opens, the catalogue decides for all of it.
+func missingWithAdded(save, from *manifest.Manifest, apps []manifest.App, packages map[string][]string) *manifest.MissingSettings {
+	if save.MissingSettings == nil || save.MissingSettings.Partly || len(apps)+len(packages) == 0 {
+		return nil
+	}
+	added := &manifest.Manifest{Apps: apps, SourceInventory: map[string][]string{}}
+	maps.Copy(added.SourceInventory, packages)
+	for _, app := range apps {
+		for manager, names := range app.Equivalents { // the app has one of these, and no list of save names it yet
+			added.SourceInventory[manager] = slices.Concat(added.SourceInventory[manager], names)
+		}
+	}
+	catalog, had, brought := hostCatalog(nil, resolveRepoRootFn()), packagesOf(save), packagesOf(added)
+	maps.DeleteFunc(brought, func(identity string, _ bool) bool { return had[identity] })
+	var names manifest.MissingSettings
+	if from != nil {
+		names = missingSettingsOf(from, added, map[string]bool{}, from.HomeManager, catalog)
+	} else {
+		names = missingByCatalog(save, added, nil, save.HomeManager, catalog)
+	}
+	ids := matching(slices.Concat(names.All, names.Some), func(id string) bool {
+		return hasProgram(brought, catalog[id]) && (from != nil || !hasProgram(had, catalog[id]))
+	})
+	if len(ids) == 0 {
+		return nil
+	}
+	// The settings of an app do not come along, so save itself says whether it has a part of them.
+	saved := modulesInSave(save, save.HomeManager, catalog)
+	list := &manifest.MissingSettings{All: ids, Some: matching(ids, func(id string) bool { return saved[id] })}
+	list.Merge(*save.MissingSettings)
+	return list
+}
+
 // missingByCatalog gives the modules of the apps of chosen that carry settings which no save from Linux has. As
 // in a capture, they count also when nobody has such settings.
 func missingByCatalog(save, chosen *manifest.Manifest, named map[string]bool, home *manifest.HomeManagerConfig, catalog map[string]*modules.Module) (missing manifest.MissingSettings) {

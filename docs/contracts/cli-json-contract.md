@@ -2106,7 +2106,7 @@ A `config_not_carried` warning then names the target and the source of each, the
 
 **An entry whose source is not a plain path** is the exception to what stays from the person. In a manifest that a person wrote, the `source` of a `restore` entry, a source in `homeManager.settings.files` and `homeManager.config` can be a file of the computer: with a variable, with `~`, as an absolute path, or with `..`. A save has only sources that are plain paths in its own folder, so the new save does not have the entry, with and without `--only`. The same holds for a file for Home Manager behind a link that leads out of the folder, and for a link itself. It also holds for a file in a folder of the person where a module now writes: the entry for the folder then becomes one for each part, and a name such as `a$b.ini` is no plain path. One `config_not_carried` warning names the target and the source of each, the first ten of them. The rest is saved, and the manifest of the person does not change.
 
-An app that `--exclude` names gives none of these warnings. `saves refresh`, `install-updates` and the daily run change only the apps. They take over the settings of the newest save byte for byte, and give none of these warnings either.
+An app that `--exclude` names gives none of these warnings. `saves refresh`, `install-updates` and the daily run change only the apps. They take over the settings of the newest save byte for byte, and give none of these warnings either. In a save from Linux, they add to `missingSettings` the module of a new app whose settings no save from Linux has, or only a part. So the commands that open the save name this app.
 
 ### Linux Discovery Source Health
 
@@ -3523,7 +3523,8 @@ Takes a file that `capture` wrote on this computer into the kept saves, after th
 that it needs is in the file. So a client can capture first to show what it found, and call this long after
 that. Of the computer it only reads the uninstall list of Windows, to remember which entries are no app of
 the save. The time of the save is that of the capture. A change that
-came later stays open. It refuses a file that holds an address with a password or a token, because no kept
+came later stays open. An app that comes from the save before brings its name in `missingSettings` along,
+when the file has this list. It refuses a file that holds an address with a password or a token, because no kept
 save may have one. It also refuses a file that `restore` and `apply` would refuse as a whole, because
 such a save brings nothing back; `message` gives the reason.
 

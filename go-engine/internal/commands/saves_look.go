@@ -161,8 +161,9 @@ func seenPlace(app capturedApp) string {
 
 // changes gives what writes the entries of differences into save.
 func (l *savesLook) changes(save *manifest.Manifest, differences []keep.Difference) (changes bundle.AppChanges, err error) {
-	changes.Looks = map[string]bundle.Look{}
+	changes.Looks, changes.Record = map[string]bundle.Look{}, map[string]json.RawMessage{}
 	reader := newLookReader(true)
+	var added []manifest.App // what save had not, or not from this place
 	used := map[string]bool{}
 	for _, app := range save.Apps {
 		used[strings.ToLower(app.ID)] = true
@@ -182,9 +183,13 @@ func (l *savesLook) changes(save *manifest.Manifest, differences []keep.Differen
 		app := l.apps[d.Found]
 		if d.Saved >= 0 {
 			was := save.Apps[d.Saved]
-			patch, err := jsontext.Marshal(renewed(was, app))
+			fields := renewed(was, app)
+			patch, err := jsontext.Marshal(fields)
 			if err != nil {
 				return changes, err
+			}
+			if fields["refs"] != nil {
+				added = append(added, entryOf(app))
 			}
 			changes.Patch = append(changes.Patch, bundle.AppPatch{ID: was.ID, Patch: patch})
 			waited(l.found[d.Found]) // an entry of the save is this package now
@@ -210,6 +215,7 @@ func (l *savesLook) changes(save *manifest.Manifest, differences []keep.Differen
 			}
 			changes.Add = append(changes.Add, text)
 			changes.Looks[app.ID] = reader.read(app)
+			added = append(added, entryOf(app))
 			continue
 		}
 		app.ID = deterministicCaptureID(app.ID, cmp.Or(app.Driver, app.Source, app.Backend, "winget"), used)
@@ -219,6 +225,12 @@ func (l *savesLook) changes(save *manifest.Manifest, differences []keep.Differen
 		}
 		changes.Add = append(changes.Add, text)
 		changes.Looks[app.ID] = reader.read(app)
+		added = append(added, entryOf(app))
+	}
+	if list := missingWithAdded(save, nil, added, nil); list != nil {
+		if changes.Record["missingSettings"], err = jsontext.Marshal(list); err != nil {
+			return changes, err
+		}
 	}
 	if back {
 		rest := unreadWaiting(save)
@@ -232,7 +244,7 @@ func (l *savesLook) changes(save *manifest.Manifest, differences []keep.Differen
 		if len(rest) == 0 {
 			text = json.RawMessage("null")
 		}
-		changes.Record = map[string]json.RawMessage{"waitingApps": text}
+		changes.Record["waitingApps"] = text
 	}
 	return changes, nil
 }
@@ -286,9 +298,6 @@ func (l *savesLook) write(folder, name string, save keptSave, differences []keep
 		text, err := jsontext.Marshal(unread)
 		if err != nil {
 			return keptSave{}, err
-		}
-		if changes.Record == nil {
-			changes.Record = map[string]json.RawMessage{}
 		}
 		changes.Record["unreadSources"] = text
 	}

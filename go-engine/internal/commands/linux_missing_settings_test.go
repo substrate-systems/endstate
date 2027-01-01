@@ -12,8 +12,10 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/saves"
 )
 
 const (
@@ -113,6 +115,197 @@ func TestWhoOpensASaveReadsEachAppThatTheCaptureNamed(t *testing.T) {
 						}
 					})
 				}
+			}
+		})
+	}
+}
+
+// catalogOfTheRepository gives the modules of this repository, and every command of the test reads them too.
+func catalogOfTheRepository(t *testing.T) map[string]*modules.Module {
+	t.Helper()
+	repo := filepath.Join("..", "..", "..")
+	catalog, _, err := modules.GetCatalogWithDiagnostics(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := resolveRepoRootFn
+	t.Cleanup(func() { resolveRepoRootFn = root })
+	resolveRepoRootFn = func() string { return repo }
+	return catalog
+}
+
+// wantMissing checks the list of a save, and that a command which opens the save names the same apps.
+func wantMissing(t *testing.T, save *manifest.Manifest, want *manifest.MissingSettings, catalog map[string]*modules.Module) {
+	t.Helper()
+	got := save.MissingSettings
+	if got == nil || want == nil {
+		if got != want {
+			t.Errorf("the save has the list %+v, want %+v", got, want)
+		}
+		return
+	}
+	if !slices.Equal(got.All, want.All) || !slices.Equal(got.Some, want.Some) {
+		t.Errorf("the save has the list %+v, want %+v", *got, *want)
+	}
+	said := strings.Join(missingIn(missingFromSave(save, save, nil, nil, catalog), WarningSettingsFilesInPart), " ")
+	if len(want.All)+len(want.Some) == 0 && said != "" {
+		t.Errorf("who opens the save reads %q, want nothing", said)
+	}
+	for list, ids := range map[string][]string{"nothing": want.All, "part": want.Some} {
+		for _, id := range ids {
+			if m := catalog[id]; m != nil && listWith(said, m.DisplayName) != list {
+				t.Errorf("who opens the save reads %q, want %s in the list with %s of its settings", said, id, list)
+			}
+		}
+	}
+}
+
+// A refresh adds the apps that came after the capture, and their names with them.
+func TestARefreshNamesTheAppThatItAdds(t *testing.T) {
+	blender := func(version string) driver.InstalledPackage {
+		return driver.InstalledPackage{Ref: "org.blender.Blender", DisplayName: "Blender", Version: version}
+	}
+	draw := driver.InstalledPackage{Ref: "org.example.Draw", DisplayName: "Draw", Version: "4.1"}
+	for name, test := range map[string]struct {
+		before, then []driver.InstalledPackage // the Flatpaks at the capture, and at the refresh
+		list, want   *manifest.MissingSettings
+	}{
+		"no save from Linux has its settings": {then: []driver.InstalledPackage{blender("4.1")}, list: &manifest.MissingSettings{}, want: &manifest.MissingSettings{All: []string{"apps.blender"}}},
+		"the earlier names stay": {then: []driver.InstalledPackage{blender("4.1")}, list: &manifest.MissingSettings{All: []string{"apps.unknown"}, Some: []string{"apps.sublime-text"}},
+			want: &manifest.MissingSettings{All: []string{"apps.blender", "apps.unknown"}, Some: []string{"apps.sublime-text"}}},
+		"no module has the app": {then: []driver.InstalledPackage{draw}, list: &manifest.MissingSettings{}, want: &manifest.MissingSettings{}},
+		"the save has the app, and the person left out its settings": {before: []driver.InstalledPackage{blender("4.1")}, then: []driver.InstalledPackage{blender("4.2"), draw},
+			list: &manifest.MissingSettings{}, want: &manifest.MissingSettings{}},
+		"the save has no list": {then: []driver.InstalledPackage{blender("4.1")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newSavesComputer(t, "linux")
+			withPackageManagerLock(t, filepath.Join(t.TempDir(), "package-managers.lock"))
+			recordLinux(t)
+			catalog := catalogOfTheRepository(t)
+			flatpaks := test.before
+			newFlatpakDriverFn = func() (driver.Driver, error) { return &fakeBrewEnumerator{apps: flatpaks}, nil }
+			path, _ := seenCapture(t, CaptureFlags{})
+			list, err := json.Marshal(test.list)
+			if err != nil {
+				t.Fatal(err)
+			}
+			save := filepath.Join(t.TempDir(), "listed.endstate")
+			if err := bundle.ReplaceApps(captureOutputPathForTest(path), save, bundle.AppChanges{Record: map[string]json.RawMessage{"missingSettings": list}}); err != nil {
+				t.Fatal(err)
+			}
+			c.keep(save)
+			on := true
+			if err := keptSavesFn().SetSwitches(saves.Switches{SaveChanges: &on}); err != nil {
+				t.Fatal(err)
+			}
+			flatpaks = test.then
+			answer, failure := RunSaves(SavesFlags{Subcommand: "refresh"})
+			if failure != nil {
+				t.Fatalf("refresh: %+v", failure)
+			}
+			if result := answer.(*SavesRefresh); result.Status != refreshSaved {
+				t.Fatalf("the refresh saved nothing: %+v", result)
+			}
+			wantMissing(t, c.newest(), test.want, catalog)
+		})
+	}
+}
+
+// A save by hand takes over the apps of a source that gave no answer, and their names with them.
+func TestAKeptSaveNamesTheAppThatItTakesOver(t *testing.T) {
+	flatpak := func(id, ref string) []manifest.App {
+		return []manifest.App{{ID: id, Driver: "flatpak", Refs: map[string]string{"linux": ref}, SeenSource: "flatpak", SeenVersion: "1"}}
+	}
+	editor, blender, both := flatpak("sublime-text", sublimeFlatpak), flatpak("blender", "org.blender.Blender"), []string{"dnf", "flatpak"}
+	const sublime = "apps.sublime-text"
+	for name, test := range map[string]struct {
+		first, second saveContent
+		settings      map[string]string // of the second save
+		want          *manifest.MissingSettings
+	}{
+		"the save before names it": {
+			first:  saveContent{ReadSources: both, Apps: editor, Missing: &manifest.MissingSettings{All: []string{sublime}}},
+			second: saveContent{ReadSources: []string{"dnf"}, Missing: &manifest.MissingSettings{All: []string{"apps.bat"}}},
+			want:   &manifest.MissingSettings{All: []string{"apps.bat", sublime}},
+		},
+		"the save before names another app, and it does not come along": {
+			first:  saveContent{ReadSources: both, Apps: editor, Missing: &manifest.MissingSettings{All: []string{"apps.bat"}}},
+			second: saveContent{ReadSources: []string{"dnf"}, Missing: &manifest.MissingSettings{}},
+			want:   &manifest.MissingSettings{},
+		},
+		"the person left out its settings before": {
+			first:  saveContent{ReadSources: both, Apps: blender, Missing: &manifest.MissingSettings{}},
+			second: saveContent{ReadSources: []string{"dnf"}, Missing: &manifest.MissingSettings{}},
+			want:   &manifest.MissingSettings{},
+		},
+		"the save before has a part, which stays there": {
+			first:  saveContent{ReadSources: both, Apps: editor, Missing: &manifest.MissingSettings{Some: []string{sublime}}},
+			second: saveContent{ReadSources: []string{"dnf"}, Missing: &manifest.MissingSettings{}},
+			want:   &manifest.MissingSettings{All: []string{sublime}},
+		},
+		"the new save has settings of it": {
+			first:    saveContent{ReadSources: both, Apps: editor, Missing: &manifest.MissingSettings{All: []string{sublime}}},
+			second:   saveContent{ReadSources: []string{"dnf"}, Missing: &manifest.MissingSettings{}},
+			settings: map[string]string{sublime: "x"},
+			want:     &manifest.MissingSettings{Some: []string{sublime}},
+		},
+		"a package of the distribution": {
+			first:  saveContent{ReadSources: both, Inventory: map[string][]string{"dnf": {"emacs", "kernel"}}, Missing: &manifest.MissingSettings{All: []string{"apps.emacs"}}},
+			second: saveContent{ReadSources: []string{"flatpak"}, Missing: &manifest.MissingSettings{}},
+			want:   &manifest.MissingSettings{All: []string{"apps.emacs"}},
+		},
+		"the save before has no list": {
+			first:  saveContent{ReadSources: both, Apps: blender},
+			second: saveContent{ReadSources: []string{"dnf"}, Missing: &manifest.MissingSettings{}},
+			want:   &manifest.MissingSettings{All: []string{"apps.blender"}},
+		},
+		"the new save has no list": {
+			first:  saveContent{ReadSources: both, Apps: editor, Missing: &manifest.MissingSettings{All: []string{sublime}}},
+			second: saveContent{ReadSources: []string{"dnf"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newSavesComputer(t, "linux")
+			catalog := catalogOfTheRepository(t)
+			c.keep(c.file("first", 0, test.first, nil))
+			c.keep(c.file("second", 1, test.second, test.settings))
+			save := c.newest()
+			if len(save.Apps) != len(test.first.Apps) || len(save.SourceInventory["dnf"]) != len(test.first.Inventory["dnf"]) {
+				t.Fatalf("the save did not take over the apps: %+v", save)
+			}
+			wantMissing(t, save, test.want, catalog)
+		})
+	}
+}
+
+// Of what comes into a save, the catalogue judges only what the capture could not judge.
+func TestTheCatalogueNamesOnlyWhatIsNew(t *testing.T) {
+	catalogOfTheRepository(t)
+	emacs := manifest.App{ID: "emacs", Refs: map[string]string{}, SeenSource: "dnf", Equivalents: map[string][]string{"dnf": {"emacs"}}}
+	bat := manifest.App{ID: "bat", Refs: map[string]string{}, SeenSource: "dnf", Equivalents: map[string][]string{"dnf": {"bat"}}}
+	flatpak := manifest.App{ID: "emacs-2", Driver: "flatpak", Refs: map[string]string{"linux": "org.gnu.emacs"}}
+	for name, test := range map[string]struct {
+		save manifest.Manifest
+		list *manifest.MissingSettings
+		app  manifest.App
+		want []string
+	}{
+		"a package of the distribution":      {list: &manifest.MissingSettings{}, app: emacs, want: []string{"apps.emacs"}},
+		"a save from Linux has all of it":    {list: &manifest.MissingSettings{}, app: bat},
+		"the same package":                   {save: manifest.Manifest{SourceInventory: map[string][]string{"dnf": {"emacs"}}}, list: &manifest.MissingSettings{}, app: emacs},
+		"another package of the same app":    {save: manifest.Manifest{SourceInventory: map[string][]string{"dnf": {"emacs"}}}, list: &manifest.MissingSettings{}, app: flatpak},
+		"an included file without a list":    {list: &manifest.MissingSettings{Partly: true}, app: emacs},
+		"a save of an older Endstate":        {app: emacs},
+		"an app without a package":           {list: &manifest.MissingSettings{}, app: manifest.App{ID: "emacs"}},
+		"the list names it, and is the same": {list: &manifest.MissingSettings{All: []string{"apps.emacs"}}, app: emacs, want: []string{"apps.emacs"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			save := test.save
+			save.CaptureOS, save.MissingSettings = "linux", test.list
+			got := missingWithAdded(&save, nil, []manifest.App{test.app}, nil)
+			if test.want == nil && got != nil || test.want != nil && (got == nil || !slices.Equal(got.All, test.want) || len(got.Some) > 0) {
+				t.Errorf("the new list is %+v, want all of %q", got, test.want)
 			}
 		})
 	}
