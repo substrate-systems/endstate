@@ -75,7 +75,7 @@ check first "row('cask:$CASK')['reason'] == 'app_open' and row('$FORMULA')['stat
 pgrep -x "$APP" >/dev/null || fail "somebody ended the open app"
 
 phase "the closed app gets its update"
-limited 60 osascript -e "quit app \"$APP\""; sleep 3
+kill "$(pgrep -x "$APP")"; sleep 3 # it opens with a question of its own, so it does not quit when asked
 ask second install-updates --from "$WORK/updates.json" --only "brew:cask:$CASK"
 check second "row('cask:$CASK')['status'] == 'updated' and d['save']['status'] == 'saved'"
 brew list --cask --versions "$CASK"
