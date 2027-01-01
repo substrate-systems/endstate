@@ -707,6 +707,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		namesLeftOut:         len(outManifest.LeftOut) > 0,
 		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
 		ConfigModules:        finalization.ConfigModules,
+		PrivateContent:       withHome(finalization.PrivateContent, outManifest.HomeManager),
 		ConfigModuleMap:      finalization.ConfigModuleMap,
 		PackageModuleMap:     finalization.PackageModuleMap,
 		OutputPath:           finalization.OutputPath,

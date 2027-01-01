@@ -337,6 +337,7 @@ type CaptureResult struct {
 	BundleSchemaVersion  string                `json:"bundleSchemaVersion,omitempty"`
 	ManifestVersion      int                   `json:"manifestVersion,omitempty"`
 	CaptureWarnings      []string              `json:"captureWarnings"`
+	PrivateContent       []PrivateContent      `json:"privateContent"`
 	ConfigCapture        *CaptureConfigSummary `json:"configCapture,omitempty"`
 	Discovery            *discovery.Result     `json:"discovery,omitempty"`
 	// SourceInventoryCounts says how many distribution packages the manifest's
@@ -1291,6 +1292,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		namesLeftOut:         len(outManifest.LeftOut) > 0,
 		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
 		ConfigModules:        finalization.ConfigModules,
+		PrivateContent:       withHome(finalization.PrivateContent, outManifest.HomeManager),
 		ConfigModuleMap:      finalization.ConfigModuleMap,
 		PackageModuleMap:     finalization.PackageModuleMap,
 		Warnings:             warnings,
