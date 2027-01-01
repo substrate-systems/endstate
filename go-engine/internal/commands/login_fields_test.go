@@ -105,6 +105,7 @@ func TestNoSourceBringsALogin(t *testing.T) {
 	sources := map[string]struct {
 		fields []string
 		put    func(t *testing.T, field string)
+		leave  string // with an app left out, a warning names the entries that no package says it has
 	}{
 		"winget":     {fields: append(ofPackage, "StorePackage"), put: windows("winget")},
 		"chocolatey": {fields: ofPackage, put: windows("chocolatey")},
@@ -114,9 +115,9 @@ func TestNoSourceBringsALogin(t *testing.T) {
 			reflect.ValueOf(&entry).Elem().FieldByName(field).SetString(textWithLogin)
 			readARPInventoryFn = func() []arp.Entry { return []arp.Entry{entry} }
 		}},
-		"uninstall_list beside a package without details": {fields: []string{"Key", "DisplayName", "DisplayVersion", "Publisher"}, put: func(t *testing.T, field string) {
+		"uninstall_list beside a package without details": {leave: "winget:Example.Base", fields: []string{"Key", "DisplayName", "DisplayVersion", "Publisher"}, put: func(t *testing.T, field string) {
 			newComputer(t, "windows")
-			byManager := map[string][]driver.InstalledPackage{"winget": {{Ref: "Example.Kept", DisplayName: "kept", Version: "1"}}}
+			byManager := map[string][]driver.InstalledPackage{"winget": {{Ref: "Example.Kept", DisplayName: "kept", Version: "1"}, {Ref: "Example.Base", DisplayName: "base", Version: "1"}}}
 			resolveCaptureEnumeratorFn = func(name string, _ bool) (driver.InstalledEnumerator, error) {
 				return fakeInstalledEnumerator{packages: byManager[name]}, nil
 			}
@@ -176,7 +177,7 @@ func TestNoSourceBringsALogin(t *testing.T) {
 				var result interface{}
 				var failure *envelope.Error
 				said := captureStderr(t, func() {
-					withFakeGenerations(nil, nil, func() { result, failure = RunCapture(CaptureFlags{Out: out, Events: "jsonl"}) })
+					withFakeGenerations(nil, nil, func() { result, failure = RunCapture(CaptureFlags{Out: out, Events: "jsonl", Exclude: test.leave}) })
 				})
 				if failure != nil {
 					t.Fatal(failure)
