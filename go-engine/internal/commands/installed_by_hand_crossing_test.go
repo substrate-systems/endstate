@@ -362,10 +362,10 @@ func TestANameAloneNeverInstalls(t *testing.T) {
 	for target, want := range map[string]struct {
 		atLeast   int    // modules that an entry can install
 		noMaker   string // nobody knows the publisher: always a question
-		notByName string // no name of the module finds it, because its package is for one major version, its names differ, two modules know it, or Windows never had it
+		notByName string // no name of the module finds it, because its package is for one major version, its names differ, two modules know it, or it has no package for Windows
 	}{
 		"linux": {200, "ardour ghidra gradle handbrake maven poetry vorta weechat",
-			"aws-cli ghostty gpg4win moonlight npm pycharm python-3-14 remmina tmux"},
+			"aws-cli ghostty gpg4win moonlight npm pipx pycharm python-3-14 remmina tmux"},
 		"windows": {12, "antidupl equalizer-apo ghidra gradle maven staxrip", "fences gimp-3"},
 	} {
 		t.Run(target, func(t *testing.T) {
