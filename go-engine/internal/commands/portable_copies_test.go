@@ -1028,6 +1028,13 @@ func TestAPackageThatTheModuleDoesNotNameGetsNoPreferences(t *testing.T) {
 				said := func(step string, warnings []CommandWarning) {
 					t.Helper()
 					warnings = slices.DeleteFunc(slices.Clone(warnings), func(w CommandWarning) bool { return w.ModuleID != "apps.vscode" })
+					if step == "plan" && label == "whole files" {
+						// An across entry names the place, so the files wait for a copy that the module names.
+						if len(warnings) != 2 || warnings[1].Code != "target_not_detected" {
+							t.Fatalf("%s: warnings %+v", step, warnings)
+						}
+						warnings = warnings[:1]
+					}
 					if len(warnings) != 1 || warnings[0].Code != "other_copy_installed" || !strings.Contains(warnings[0].Message, "the pacman package code") ||
 						!strings.Contains(warnings[0].Message, "flatpak install flathub com.visualstudio.code") {
 						t.Errorf("%s: warnings %+v", step, warnings)
