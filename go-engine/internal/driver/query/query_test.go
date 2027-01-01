@@ -142,6 +142,40 @@ func TestChange_TheEndOfTheEngineEndsNoInstaller(t *testing.T) {
 	}
 }
 
+// Homebrew updates itself before it answers. Ended in the middle of that, it can stay broken.
+func TestRunToEnd_TheEndOfTheTimeEndsNoProgram(t *testing.T) {
+	folder := t.TempDir()
+	goOn, done := filepath.Join(folder, "go on"), filepath.Join(folder, "done")
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, _, err := RunToEnd(ctx, helper("installer"), "ES_QUERY_VALUE="+goOn, "ES_QUERY_READY="+done); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the end of the time", err)
+	}
+	if err := os.WriteFile(goOn, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(done); err == nil {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("the program did not end its work")
+		}
+	}
+}
+
+func TestRunToEnd_AnswersLikeRun(t *testing.T) {
+	if out, code, err := RunToEnd(context.Background(), helper("answer"), "ES_QUERY_VALUE=yes"); out != "yes input=0 err=<nil>" || code != 3 || err != nil {
+		t.Errorf("answer = %q, %d, %v", out, code, err)
+	}
+	if _, _, err := RunToEnd(context.Background(), helper("flood")); !errors.Is(err, driver.ErrUpdatesUnreadable) {
+		t.Errorf("an endless answer gave %v", err)
+	}
+	if _, _, err := RunToEnd(context.Background(), exec.Command("endstate-test-no-such-program")); !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("a program that is not there gave %v", err)
+	}
+}
+
 func TestRun_AProgramThatIsNotInstalledStaysRecognizable(t *testing.T) {
 	if _, _, err := Run(context.Background(), exec.Command("endstate-test-no-such-program")); !errors.Is(err, exec.ErrNotFound) {
 		t.Fatalf("err = %v, want exec.ErrNotFound", err)

@@ -292,8 +292,8 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `verify` | Check current state against manifest without modifying |
 | `scan` | List the installed apps as `capture` would find them, without saving. With `--manifest`, compare them with that save: gone, new, another version or the same. An app without a certain answer is `not_checked` with a reason. It changes nothing |
 | `updates` | List the updates that Winget, Chocolatey, Flatpak or Homebrew offer now, without installing anything. With `--events jsonl`, each package manager's updates come as soon as it answers. A package manager that gives no answer is named. Another command that needs the package managers, such as a save, stops it |
-| `install-updates` | Install the updates that you saw, for one app, several or all (`--from <answer of updates>`), with Winget, Chocolatey or Flatpak. `--dry-run` first says which apps get a new version, which stay and why, and how often Windows asks for permission. An app that you keep on its version, and on Windows one that Endstate sees open, stays as it is. Endstate does not know the program of each app, so save your work first. `--stop-file <file>` ends the run after the app at work |
-| `saves` | Endstate's own copies of the saves of this computer, on Windows and Linux: `saves keep --from <file>` takes a file that `capture` made here, `saves list` shows the last ones, `saves refresh --by-hand` puts new apps and versions into the save (`--local-only` does so without a package source), and `saves undo --id <newest> --to <id>` goes back to an earlier one (`--dry-run` shows what would change in the save). They change no app and no setting |
+| `install-updates` | Install the updates that you saw, for one app, several or all (`--from <answer of updates>`), with Winget, Chocolatey, Flatpak or Homebrew. `--dry-run` first says which apps get a new version, which stay and why, and how often Windows asks for permission. An app that you keep on its version, and on Windows one that Endstate sees open, stays as it is. Endstate does not know the program of each app, so save your work first. `--stop-file <file>` ends the run after the app at work |
+| `saves` | Endstate's own copies of the saves of this computer: `saves keep --from <file>` takes a file that `capture` made here, `saves list` shows the last ones, `saves refresh --by-hand` puts new apps and versions into the save (`--local-only` does so without a package source), and `saves undo --id <newest> --to <id>` goes back to an earlier one (`--dry-run` shows what would change in the save). They change no app and no setting |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `version` | Print the version, also as `endstate --version` |
 | `report` | Show history of previous runs and their outcomes |
@@ -309,8 +309,8 @@ On a Windows computer with several accounts, the daily run works for the account
 
 ### Scheduled drift checks
 
-Windows and Linux share manual drift checks and the durable upload queue.
-Native registration uses Windows Task Scheduler or a Linux systemd user timer with a usable existing user manager.
+Windows, Linux and macOS share manual drift checks and the durable upload queue.
+Native registration uses Windows Task Scheduler, a Linux systemd user timer with a usable existing user manager, or launchd on macOS.
 Manual `run` and `discard-upload` do not require native registration to be available.
 A manual run checks only while the drift check is enabled.
 

@@ -10,6 +10,7 @@
 package fakebrew
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,13 +28,18 @@ import (
 // Package is an installed package. Name has its tap, except for one of Homebrew's own tap.
 type Package struct {
 	Name, Version string
+	Older         string // a version of a formula that stays beside it
 	Cask          bool
-	Title         string // the name that a cask gives its app
-	Newer         string // the version that Homebrew can bring
-	Dependency    bool   // a formula that nobody asked for
-	Unreadable    bool   // its file is damaged or gone, in the tap too
-	Untrusted     bool   // a cask of a tap that is not trusted: it has its whole name, and no version of any cask comes
-	Former        string // the token that a cask had before, with a link in the folder of the casks
+	Title         string           // the name that a cask gives its app
+	App           string           // the file of the app that a cask brings
+	OldApp        string           // the file of the installed app, when the new version has another one
+	Installer     string           // the identifier of the installer package of a cask
+	Strange       []map[string]any // more parts in the receipt of a cask
+	Newer         string           // the version that Homebrew can bring
+	Dependency    bool             // a formula that nobody asked for
+	Unreadable    bool             // its file is damaged or gone, in the tap too
+	Untrusted     bool             // a cask of a tap that is not trusted: it has its whole name, and no version of any cask comes
+	Former        string           // the token that a cask had before, with a link in the folder of the casks
 }
 
 // Homebrew is a Homebrew with packages. A test can change it between two commands.
@@ -43,6 +49,8 @@ type Homebrew struct {
 	Gives map[string]string
 	// Down has the commands that fail and print nothing, such as "list --cask".
 	Down []string
+	// Says is what a command that fails says.
+	Says string
 	// Off means that there is no Homebrew.
 	Off bool
 	// Renames has the whole name of today for a former whole name. Homebrew knows it also without a link.
@@ -53,7 +61,17 @@ type Homebrew struct {
 	Distrusts []string
 	// Untapped has the taps that are not on this Mac. An install that names a package with its tap adds it.
 	Untapped []string
-	// Idle means that an install ends well and brings nothing.
+	// Programs are the names of the programs that run on this Mac, as ps has them.
+	Programs []string
+	// Open are the paths of the apps that are open, as macOS has them beside the Finder.
+	Open []string
+	// Blind means that macOS does not say which apps are open.
+	Blind bool
+	// NoPassword means that sudo asks this person for none.
+	NoPassword bool
+	// Fetched runs after a download, as what the person does meanwhile.
+	Fetched func()
+	// Idle means that an install or an upgrade ends well and brings nothing.
 	Idle bool
 	// Caskroom is the folder of the casks, see MakeCaskroom. Without it Homebrew does not say where it is.
 	Caskroom string
@@ -79,7 +97,22 @@ func (h *Homebrew) MakeCaskroom(dir string) error {
 		if !one.Cask {
 			continue
 		}
-		if err := os.Mkdir(filepath.Join(dir, one.token()), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, one.token(), ".metadata"), 0o755); err != nil {
+			return err
+		}
+		installed := one
+		if one.OldApp != "" {
+			installed.App = one.OldApp
+		}
+		parts := append(installed.artifacts(), one.Strange...)
+		if len(parts) == 0 {
+			parts = []map[string]any{{"font": []string{"Example.ttf"}}}
+		}
+		note, err := json.Marshal(map[string]any{"uninstall_artifacts": parts})
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, one.token(), ".metadata", "INSTALL_RECEIPT.json"), note, 0o600); err != nil {
 			return err
 		}
 		if one.Former != "" {
@@ -118,8 +151,14 @@ func (h *Homebrew) Command(name string, args ...string) *exec.Cmd {
 	if h.Off {
 		return exec.Command("endstate-no-such-brew")
 	}
-	out, wrongs, code := "", "Error: this command is down\n", 1
-	if name != "brew" {
+	out, wrongs, code := "", cmp.Or(h.Says, "Error: this command is down")+"\n", 1
+	if name == "/bin/ps" && h.Programs != nil {
+		out, wrongs, code = strings.Join(h.Programs, "\n")+"\n", "", 0
+	} else if name == "/usr/bin/osascript" && !h.Blind {
+		out, wrongs, code = strings.Join(append([]string{"/System/Library/CoreServices/Finder.app"}, h.Open...), "\n")+"\n", "", 0
+	} else if name == "/usr/bin/sudo" && h.NoPassword {
+		out, wrongs, code = "", "", 0
+	} else if name != "brew" {
 		wrongs = "no such program in a test\n"
 	} else if !slices.Contains(h.Down, line) {
 		out, wrongs, code = h.answer(args)
@@ -200,6 +239,23 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 		}
 		h.Has = append(h.Has, Package{Name: full, Version: "3.4", Cask: flag("--cask")})
 		return "installed\n", "", 0
+	case "fetch":
+		if h.Fetched != nil {
+			h.Fetched()
+		}
+		return "Downloaded\n", "", 0
+	case "upgrade":
+		at := h.find(names[0], flag("--cask"))
+		switch {
+		case at < 0:
+			return bad("%s not installed", names[0])
+		case h.Has[at].Newer == "":
+			return "", "Warning: Not upgrading " + h.Has[at].token() + ", the latest version is already installed\n", 0
+		case !h.Idle:
+			h.Has = slices.Clone(h.Has)
+			h.Has[at].Version, h.Has[at].Newer = h.Has[at].Newer, ""
+		}
+		return "upgraded\n", "", 0
 	case "uninstall":
 		at := h.find(names[0], flag("--cask"))
 		switch {
@@ -291,7 +347,7 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 			if one.Cask && (one.Unreadable || one.Untrusted) {
 				return bad(damaged) // and nothing about any other cask
 			}
-			line += " " + one.Version
+			line += " " + strings.TrimSpace(one.Older+" "+one.Version)
 		case flag("--full-name"):
 			if one.Unreadable {
 				continue
@@ -309,6 +365,17 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 	return strings.Join(lines, ""), "", 0
 }
 
+func (p Package) artifacts() []map[string]any {
+	all := []map[string]any{}
+	if p.App != "" {
+		all = append(all, map[string]any{"app": []string{p.App}, "target": "/Applications/" + p.App})
+	}
+	if p.Installer != "" {
+		all = append(all, map[string]any{"uninstall": []map[string]any{{"pkgutil": p.Installer}}}, map[string]any{"pkg": []string{"installer.pkg"}})
+	}
+	return all
+}
+
 func (h *Homebrew) find(name string, cask bool) int {
 	return slices.IndexFunc(h.Has, func(one Package) bool {
 		return one.Cask == cask && (strings.EqualFold(one.token(), lastPart(name)) || strings.EqualFold(one.token(), lastPart(h.today(name))))
@@ -323,9 +390,9 @@ func (h *Homebrew) json(outdated, casksOnly, byThemselves bool) string {
 		if one.Unreadable || casksOnly && !one.Cask || outdated && one.Newer == "" {
 			continue
 		}
-		about := map[string]any{"token": one.token(), "full_token": one.Name, "name": []string{one.Title}}
+		about := map[string]any{"token": one.token(), "full_token": one.Name, "name": []string{one.Title}, "artifacts": one.artifacts()}
 		if outdated {
-			about = map[string]any{"name": one.token(), "installed_versions": []string{one.Version}, "current_version": one.Newer}
+			about = map[string]any{"name": one.token(), "installed_versions": strings.Fields(one.Older + " " + one.Version), "current_version": one.Newer}
 		}
 		if one.Cask {
 			casks = append(casks, about)

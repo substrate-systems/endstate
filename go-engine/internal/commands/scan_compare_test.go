@@ -731,7 +731,7 @@ func TestAFormulaThatIsStillThereIsNotGone(t *testing.T) {
 	}
 	var answers map[string]string
 	put := func(requested, formulae string) {
-		answers = map[string]string{"list --installed-on-request --full-name": requested, "list --formula --versions": formulae, "list --cask": "notes\n", "list --cask --full-name": "notes\n", "list --cask --versions": "notes 1.0\n",
+		answers = map[string]string{"list --installed-on-request --full-name": requested, "list --formula --versions": formulae, "list --cask": "notes\n", "list --cask --full-name": "notes\n", "list --cask --versions": "notes 1.0\n", "--caskroom": "",
 			"info --json=v2 --installed --cask": `{"formulae":[],"casks":[]}`}
 	}
 	const (

@@ -12,10 +12,10 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver/brew/fakebrew"
 )
 
-// A row of `brew list --versions` can have several versions, and the first one counts, or none.
+// A row of `brew list --versions` can have several versions, and the newest one counts, or none.
 func TestTheVersionsThatHomebrewLists(t *testing.T) {
 	d := &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{
-		"list --formula --versions": {stdout: "\n  \nnode 20.11.0\nopenssl@3 3.2.1 3.2.0\nsomepkg\n\n"},
+		"list --formula --versions": {stdout: "\n  \nnode 20.11.0\nopenssl@3 3.2.0 3.2.1\nsomepkg\n\n"},
 	})}
 	got, err := d.DetectBatch([]string{"node", "openssl@3", "somepkg"})
 	want := map[string]driver.DetectResult{

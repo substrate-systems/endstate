@@ -137,6 +137,43 @@ func draw(change func(*AvailableUpdate)) AvailableUpdate {
 	return row
 }
 
+func cask(change func(*AvailableUpdate)) AvailableUpdate {
+	row := AvailableUpdate{Source: "brew", Ref: "cask:player", Name: "Example Player", Version: "3.0", Available: "3.1"}
+	if change != nil {
+		change(&row)
+	}
+	return row
+}
+
+func mac(player driver.AppState) updating {
+	return updating{goos: "darwin", managers: map[string]driver.Driver{"brew": fakeStates{states: map[string]driver.AppState{"cask:player": player}}}}
+}
+
+// Homebrew ends an open app before it updates it, and the work in it that is not saved is gone.
+func TestInstallUpdates_AnOpenAppOfAMac(t *testing.T) {
+	for name, test := range map[string]struct {
+		state             driver.AppState
+		want, permission  string
+		canRetry, message bool
+	}{
+		"open":                {driver.AppState{Open: true, OpenKnown: true}, "skipped app_open", "not_needed", true, true},
+		"closed":              {driver.AppState{OpenKnown: true}, "to_update", "not_needed", false, false},
+		"nobody knows":        {driver.AppState{}, "to_update", "not_needed", false, true},
+		"it has an installer": {driver.AppState{OpenKnown: true, NeedsPermission: true}, "to_update", "needed", false, false},
+		"nobody can type":     {driver.AppState{OpenKnown: true, NeedsPermission: true, NoPermission: true}, "failed needs_administrator", "needed", false, true},
+		"it has a service":    {driver.AppState{OpenKnown: true, MayNeedPermission: true}, "to_update", "unknown", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			test.state.Versions = []string{"3.0"}
+			mac(test.state).use(t)
+			app := dryRun(t, cask(nil)).Apps[0]
+			if got := strings.TrimSpace(app.Status + " " + app.Reason); got != test.want || app.Permission != test.permission || app.CanRetry != test.canRetry || (app.Message != "") != test.message {
+				t.Errorf("%+v", app)
+			}
+		})
+	}
+}
+
 func installed(ref string, versions ...string) driver.Driver {
 	if len(versions) == 0 {
 		return fakeStates{states: map[string]driver.AppState{}}
@@ -192,7 +229,7 @@ func TestInstallUpdates_WhatADryRunSaysOfOneApp(t *testing.T) {
 		"the Store":                   {windows(nil), notes(func(u *AvailableUpdate) { u.Source = "msstore" }), "skipped not_supported"},
 		"Nix":                         {linux(), notes(func(u *AvailableUpdate) { u.Source = "nix" }), "skipped not_supported"},
 		"Winget on Linux":             {linux(), notes(nil), "skipped not_supported"},
-		"Homebrew":                    {updating{goos: "darwin"}, notes(func(u *AvailableUpdate) { u.Source = "brew" }), "skipped not_supported"},
+		"Homebrew on Windows":         {windows(nil), cask(nil), "skipped not_supported"},
 
 		"Chocolatey, the same version in another text": {windows(nil), tool(nil), "to_update"},
 		"Chocolatey, the offered version":              {windows(func(u *updating) { u.managers["chocolatey"] = installed("example-tool", "1.5") }), tool(nil), "present already_current"},
@@ -211,6 +248,17 @@ func TestInstallUpdates_WhatADryRunSaysOfOneApp(t *testing.T) {
 		"Flatpak with a version in the save": {updating{goos: "linux", managers: map[string]driver.Driver{"flatpak": installed("org.example.draw", "4.1")},
 			save: windowsSave(`{"id": "draw", "driver": "flatpak", "refs": {"linux": "org.example.Draw"}, "version": "4.1"}`)}, draw(nil), "to_update"},
 		"Flatpak, gone": {linux(), draw(nil), "skipped not_installed"},
+
+		"Homebrew":                   {mac(driver.AppState{Versions: []string{"3.0"}, OpenKnown: true}), cask(nil), "to_update"},
+		"Homebrew, the offered one":  {mac(driver.AppState{Versions: []string{"3.1"}, OpenKnown: true}), cask(nil), "present already_current"},
+		"Homebrew, a third version":  {mac(driver.AppState{Versions: []string{"3.0.5"}, OpenKnown: true}), cask(nil), "skipped version_changed"},
+		"Homebrew, a pinned package": {mac(driver.AppState{Versions: []string{"3.0"}, OpenKnown: true}), cask(func(u *AvailableUpdate) { u.Held = true }), "skipped held_by_package_manager"},
+		"Homebrew is gone":           {updating{goos: "darwin", managers: map[string]driver.Driver{"brew": fakeStates{err: exec.ErrNotFound}}}, cask(nil), "failed not_available"},
+		"Homebrew, held in the save": {func() updating {
+			computer := mac(driver.AppState{Versions: []string{"3.0"}, OpenKnown: true})
+			computer.save = `{"version": 1, "name": "computer", "apps": [{"id": "player", "driver": "brew", "refs": {"darwin": "cask:player"}, "version": "3.0"}]}`
+			return computer
+		}(), cask(nil), "skipped held_in_save"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			test.computer.use(t)

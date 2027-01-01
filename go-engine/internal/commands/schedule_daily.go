@@ -284,7 +284,7 @@ func dailyRunState(ctx context.Context, switches saves.Switches, cfg *schedule.C
 	case err != nil && ctx.Err() != nil:
 		return noDailyRun(err)
 	case run != nil && run.Idle && (switches.On() || cfg.Enabled):
-		return DailyRunState{Reason: dailyRunIdle, Remedy: "Run 'endstate schedule set --save-changes on'."}
+		return DailyRunState{Reason: dailyRunIdle, Remedy: cmp.Or(run.Remedy, "Run 'endstate schedule set --save-changes on'.")}
 	case run != nil && run.Idle:
 		return DailyRunState{}
 	case run != nil && switches.On() && whyNothingIsSaved(run, switches) != "":
@@ -490,6 +490,32 @@ func endDailyRun(flagRoot string, switches saves.Switches) DailyRunState {
 		return failed(err)
 	}
 	return DailyRunState{}
+}
+
+// scheduledRunIsDue says that no run came to its end since the last planned time. Without a run at all, the time
+// counts from the registration, so a daily run that somebody just turned on waits for its time. What nobody can read
+// makes a run due: one too many changes nothing, and one too few loses a day.
+func scheduledRunIsDue(stateDir string, now time.Time) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	run, err := scheduleRegistrarFn().Registered(ctx)
+	if err != nil || run == nil {
+		return true
+	}
+	planned, ok := run.LastPlanned(now.Add(time.Minute)) // the system can be a moment early
+	if !ok {
+		return true
+	}
+	since := ""
+	if last, err := schedule.ReadLastRun(schedule.LastRunPath(stateDir)); err != nil || last != nil && last.Status == "running" {
+		return true
+	} else if last != nil {
+		since = last.TimestampUTC
+	} else if cfg, err := schedule.ReadConfig(schedule.ConfigPath(stateDir)); err == nil {
+		since = cfg.RegisteredAt
+	}
+	at, err := time.Parse(time.RFC3339, since)
+	return err != nil || at.Before(planned) || at.After(now.Add(24*time.Hour)) // the clock was wrong then
 }
 
 // saveByTheDailyRun is "Save what changed" without Winget and without the internet.

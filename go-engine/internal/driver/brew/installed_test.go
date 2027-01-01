@@ -28,6 +28,7 @@ func oneUnreadable() (*fakebrew.Homebrew, *BrewDriver) {
 
 // Homebrew then gives no version of any cask. That is no answer to whether one is installed.
 func TestACaskThatHomebrewCannotReadHidesNoOther(t *testing.T) {
+	t.Setenv(noAutoUpdate, "")
 	_, d := oneUnreadable()
 	refs := []string{"cask:example-notes", "cask:example-worn", "cask:example/tools/viewer", "cask:viewer", "example-tool",
 		"cask:example-absent", "cask:example/tools/example-worn"}

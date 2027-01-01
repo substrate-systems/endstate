@@ -382,7 +382,11 @@ func TestInstalledCasksAsksForTheAppsOfAnInstaller(t *testing.T) {
 	var programs []string
 	run := scriptedByVector(script)
 	b := &BrewDriver{ExecCommand: func(name string, args ...string) *exec.Cmd {
-		if key := strings.Join(args, " "); script[key].stdout == "" && !strings.Contains(key, "org.r-project") && !strings.Contains(key, "pkg.gone") {
+		key := strings.Join(args, " ")
+		if key == "--caskroom" {
+			return run(name, args...) // this Homebrew does not say where it is
+		}
+		if script[key].stdout == "" && !strings.Contains(key, "org.r-project") && !strings.Contains(key, "pkg.gone") {
 			t.Errorf("unexpected: %s %s", name, key)
 		}
 		programs = append(programs, name)

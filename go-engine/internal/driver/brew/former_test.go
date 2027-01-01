@@ -37,6 +37,7 @@ func refsOf(packages []driver.InstalledPackage) (refs []string) {
 }
 
 func TestAFormerNameIsTheRenamedCask(t *testing.T) {
+	t.Setenv(noAutoUpdate, "")
 	for _, worn := range []bool{false, true} {
 		homebrew, d := renamed(t, worn)
 		for ref, version := range map[string]string{

@@ -203,11 +203,11 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Flags:     []string{"--json", "--events"},
 			},
 			"install-updates": {
-				Supported: runtime.GOOS != "darwin",
+				Supported: true,
 				Flags:     []string{"--from", "--only", "--dry-run", "--stop-file", "--json", "--events"},
 			},
 			"saves": {
-				Supported: runtime.GOOS != "darwin",
+				Supported: true,
 				Flags:     []string{"--from", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
 			},
 			"profile": {
@@ -240,7 +240,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"schedule": {
 				Supported: true,
-				Flags:     []string{"--save-changes", "--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--state-root", "--json"},
+				Flags:     []string{"--save-changes", "--if-due", "--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--state-root", "--json"},
 			},
 			"rollback": {Supported: true, Flags: []string{"--to", "--run-id", "--enable-restore", "--dry-run", "--confirm", "--events", "--json"}},
 			"rebuild": {

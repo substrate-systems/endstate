@@ -223,36 +223,16 @@ func TestRunScheduleStatus_DistinguishesHardError(t *testing.T) {
 	}
 }
 
-// TestRunScheduleEnable_NonWindows verifies NOT_SUPPORTED on non-Windows.
-func TestRunScheduleEnable_NonWindows(t *testing.T) {
-	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
-		t.Skip("shared schedule platform")
-	}
-
-	_, envErr := RunSchedule(ScheduleFlags{
-		Subcommand: "enable",
-		Manifest:   "/some/manifest.jsonc",
-	})
-	if envErr == nil {
-		t.Fatal("expected error on non-Windows, got nil")
-	}
-	if envErr.Code != envelope.ErrNotSupported {
-		t.Errorf("error code = %q, want NOT_SUPPORTED", envErr.Code)
-	}
-}
-
-// TestRunScheduleDisable_NonWindows verifies NOT_SUPPORTED on non-Windows.
-func TestRunScheduleDisable_NonWindows(t *testing.T) {
-	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
-		t.Skip("shared schedule platform")
-	}
-
-	_, envErr := RunSchedule(ScheduleFlags{Subcommand: "disable"})
-	if envErr == nil {
-		t.Fatal("expected error on non-Windows, got nil")
-	}
-	if envErr.Code != envelope.ErrNotSupported {
-		t.Errorf("error code = %q, want NOT_SUPPORTED", envErr.Code)
+// Without a scheduler of the system that Endstate knows, each part that needs one says so before it does anything.
+func TestScheduleNeedsASystemThatHasOne(t *testing.T) {
+	supported := scheduleRunSupportedFn
+	t.Cleanup(func() { scheduleRunSupportedFn = supported })
+	scheduleRunSupportedFn = func() bool { return false }
+	for _, subcommand := range []string{"enable", "disable", "run"} {
+		_, envErr := RunSchedule(ScheduleFlags{Subcommand: subcommand, Manifest: "/some/manifest.jsonc"})
+		if envErr == nil || envErr.Code != envelope.ErrNotSupported {
+			t.Errorf("%s: %v, want NOT_SUPPORTED", subcommand, envErr)
+		}
 	}
 }
 
@@ -672,22 +652,6 @@ func TestRunScheduleRun_DisabledReturnsError(t *testing.T) {
 	}
 	if lr.Error != nil && lr.Error.Code != string(envelope.ErrScheduleDisabled) {
 		t.Errorf("last-run.json error code = %q, want SCHEDULE_DISABLED", lr.Error.Code)
-	}
-}
-
-// TestRunScheduleRun_NonWindows verifies that schedule run on a non-Windows
-// platform returns NOT_SUPPORTED before attempting any state access.
-func TestRunScheduleRun_NonWindows(t *testing.T) {
-	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
-		t.Skip("shared schedule platform")
-	}
-
-	_, envErr := RunSchedule(ScheduleFlags{Subcommand: "run"})
-	if envErr == nil {
-		t.Fatal("expected error on non-Windows, got nil")
-	}
-	if envErr.Code != envelope.ErrNotSupported {
-		t.Errorf("error code = %q, want NOT_SUPPORTED", envErr.Code)
 	}
 }
 
@@ -1282,14 +1246,8 @@ func TestCapabilities_ScheduleFeature(t *testing.T) {
 	if !sched.BundleManifestSupported {
 		t.Error("features.schedule.bundleManifestSupported = false, want true")
 	}
-	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
-		if !sched.Supported {
-			t.Error("features.schedule.supported = false on Windows, want true")
-		}
-	} else {
-		if sched.Supported {
-			t.Error("features.schedule.supported = true on non-Windows, want false")
-		}
+	if !sched.Supported { // on Windows, Linux and macOS
+		t.Error("features.schedule.supported = false, want true")
 	}
 
 	// commands.schedule must be present with required flags.

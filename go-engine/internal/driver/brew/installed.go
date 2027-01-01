@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 )
 
 // ErrListIncomplete comes with the packages that brew named before it failed.
@@ -136,12 +138,8 @@ func (b *BrewDriver) installed(casks, names, versions bool) (installedList, erro
 // one, and no cask. One that leads to nothing goes from the list, as `brew cleanup` does with it. Without the folder, and
 // with a link to anything else, the list stays as it is.
 func (b *BrewDriver) takeFormerTokens(list *installedList) {
-	out, err := b.reads("--caskroom").Output()
-	folder := strings.TrimSpace(string(out))
-	if err != nil || !filepath.IsAbs(folder) {
-		return
-	}
-	if folder, err = filepath.EvalSymlinks(folder); err != nil {
+	folder, err := caskroom(b.reads("--caskroom").Output())
+	if err != nil {
 		return
 	}
 	list.former = map[string]string{}
@@ -170,6 +168,18 @@ func (b *BrewDriver) takeFormerTokens(list *installedList) {
 	}
 }
 
+// caskroom is the folder of the casks, from the answer of Homebrew.
+func caskroom(answer []byte, err error) (string, error) {
+	folder := strings.TrimSpace(string(answer))
+	if err == nil && !filepath.IsAbs(folder) {
+		err = errors.New("no answer of Homebrew about the folder of its casks")
+	}
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(folder)
+}
+
 // inOrder gives the packages by their token.
 func (l installedList) inOrder() []installedPackage {
 	all := make([]installedPackage, 0, len(l.packages))
@@ -180,12 +190,13 @@ func (l installedList) inOrder() []installedPackage {
 	return all
 }
 
-// versionIn is the version in a row of `brew list --versions`: the first one, or nothing.
+// versionIn is the version in a row of `brew list --versions`, or nothing. Homebrew can keep older versions of a formula
+// and names all of them, in the order of their folders. The newest one counts, as in `brew outdated`.
 func versionIn(row []string) string {
 	if len(row) < 2 {
 		return ""
 	}
-	return row[1]
+	return slices.MinFunc(row[1:], func(a, b string) int { return cmp.Or(arp.NewerFirst(a, b), strings.Compare(b, a)) }) // 3.5a is newer than 3.5
 }
 
 // withoutOwnTap takes the tap of Homebrew itself from the name of a package.
@@ -220,9 +231,11 @@ func (b *BrewDriver) listRows(args ...string) (rows [][]string, err error) {
 	return rows, err
 }
 
-// onlyReads are the settings of a brew command that only reads. The first one keeps Homebrew itself as it is. The
-// other two are the settings of a person who wants --greedy on every call.
-var onlyReads = []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_UPGRADE_GREEDY=", "HOMEBREW_UPGRADE_GREEDY_CASKS="}
+// onlyReads are the settings of a brew command that only reads. The first one keeps Homebrew itself as it is.
+var onlyReads = append([]string{"HOMEBREW_NO_AUTO_UPDATE=1"}, notGreedy...)
+
+// notGreedy takes back the settings of a person who wants --greedy on every call.
+var notGreedy = []string{"HOMEBREW_UPGRADE_GREEDY=", "HOMEBREW_UPGRADE_GREEDY_CASKS="}
 
 // reads makes a brew command that only reads.
 func (b *BrewDriver) reads(args ...string) *exec.Cmd {

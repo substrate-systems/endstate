@@ -134,9 +134,6 @@ type SavesUndo struct {
 
 // RunSaves runs one command for the kept saves of this computer.
 func RunSaves(flags SavesFlags) (interface{}, *envelope.Error) {
-	if hostOSFn() == "darwin" {
-		return nil, envelope.NewError(envelope.ErrNotSupported, "Endstate does not keep saves on macOS yet.")
-	}
 	if flags.DryRun && (flags.Subcommand == "keep" || flags.Subcommand == "refresh") {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "saves "+flags.Subcommand+" has no --dry-run. Nothing was saved.").
 			WithRemediation("Run 'endstate scan --manifest <file>' to see what changed since a save.")

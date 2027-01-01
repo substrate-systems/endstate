@@ -96,9 +96,9 @@ func TestListUpdates_SeparatesTheKindsOfApps(t *testing.T) {
 	}
 }
 
-// brew outdated updates Homebrew first unless the variable forbids it. With --greedy, also through
-// the variables of the person, it downloads whole installers to compare them.
-func TestListUpdates_HomebrewStaysAsItIsAndDownloadsNoApp(t *testing.T) {
+// The first question updates Homebrew and its lists when they are a day old. The others must not do that again beside
+// each other. With --greedy, also through the variables of the person, Homebrew downloads whole installers to compare them.
+func TestListUpdates_HomebrewUpdatesItselfOnceAndDownloadsNoApp(t *testing.T) {
 	t.Setenv("HOMEBREW_NO_AUTO_UPDATE", "")
 	t.Setenv("HOMEBREW_UPGRADE_GREEDY", "1")
 	t.Setenv("HOMEBREW_UPGRADE_GREEDY_CASKS", "example-paint")
@@ -114,7 +114,11 @@ func TestListUpdates_HomebrewStaysAsItIsAndDownloadsNoApp(t *testing.T) {
 			continue // it runs as a copy with a time limit; TestReads_DoNotUpdateHomebrew looks at these calls
 		}
 		env := cmd.Environ() // the last value of each variable, as the program gets it
-		for _, want := range []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_UPGRADE_GREEDY=", "HOMEBREW_UPGRADE_GREEDY_CASKS="} {
+		itself := "HOMEBREW_NO_AUTO_UPDATE=1"
+		if args == outdated {
+			itself = "HOMEBREW_NO_AUTO_UPDATE="
+		}
+		for _, want := range []string{itself, "HOMEBREW_UPGRADE_GREEDY=", "HOMEBREW_UPGRADE_GREEDY_CASKS="} {
 			if !slices.Contains(env, want) {
 				t.Errorf("brew %s runs without %q", args, want)
 			}

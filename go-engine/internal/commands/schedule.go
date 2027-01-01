@@ -65,6 +65,8 @@ type ScheduleFlags struct {
 	ArtifactSHA256 string
 	// Confirm gates destructive queue-state changes.
 	Confirm bool
+	// IfDue ends the run at once when one came after the last planned time (run).
+	IfDue bool
 	// Root overrides the engine root (run; baked by enable into the task command line).
 	Root string
 	// JSON controls --json output (all subcommands).
@@ -137,6 +139,8 @@ type ScheduleRunData struct {
 	AutoBackup   *schedule.LastRunBackup `json:"autoBackup,omitempty"`
 	Save         *schedule.LastRunSave   `json:"save,omitempty"`
 	Error        *schedule.LastRunError  `json:"error,omitempty"`
+	// NotDue says that the run ended at once, because one came after the last planned time. It has no ID then.
+	NotDue bool `json:"notDue,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -311,9 +315,12 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	}
 	save := func() error { return scheduleWriteConfigFn(cfgPath, cfg) }
 	if err := reg.Enable(ctx, intent, cfg, save); err != nil {
-		// Windows retains its established prior-config rollback. Linux retains the
+		// Windows and macOS go back to the config before. Linux retains the
 		// persisted per-unit recovery evidence after any native mutation.
-		if reg.Availability(ctx, cfg).Backend == "windows-task-scheduler" {
+		// A job that the person does not allow in macOS keeps the new config, because it goes on once they allow it.
+		var refused *schedule.RegistrationError
+		waits := errors.As(err, &refused) && refused.Reason == dailyRunIdle
+		if !waits && reg.Availability(ctx, cfg).Backend != "systemd-user" {
 			var rollbackErr error
 			if hadPriorFile {
 				rollbackErr = scheduleWriteConfigFn(cfgPath, previous)
@@ -526,6 +533,9 @@ func runScheduleRun(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	}
 
 	stateDir := scheduleStateDir(flags.Root)
+	if flags.IfDue && !scheduledRunIsDue(stateDir, time.Now()) {
+		return &ScheduleRunData{NotDue: true}, nil
+	}
 
 	// Both locks come before the first write, so a run that gives up changes nothing.
 	freePackageManagers, unlock, lockErr := lockScheduledRun(stateDir)

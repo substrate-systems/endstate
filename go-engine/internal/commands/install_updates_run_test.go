@@ -404,6 +404,15 @@ func TestInstallUpdates_AnInstallerThatSomebodyClosed(t *testing.T) {
 	}
 }
 
+func TestInstallUpdates_NobodyKnowsThePermissionWithoutTheList(t *testing.T) {
+	for want, failure := range map[string]error{"unknown": errors.New("no answer"), "not_needed": nil} {
+		facts := updateFacts{goos: "darwin", failures: map[string]error{"brew": failure}}
+		if got := facts.permission("brew", driver.AppState{}, arp.Entry{}); got != want {
+			t.Errorf("after %v the permission is %q, want %q", failure, got, want)
+		}
+	}
+}
+
 func TestInstallUpdates_WhatARowSaysAfterItsUpdate(t *testing.T) {
 	row := func(source string) UpdatedApp {
 		return UpdatedApp{Source: source, Ref: "x", Name: "Example Notes", Version: "2.5.0", Available: "2.6.0"}
@@ -429,6 +438,7 @@ func TestInstallUpdates_WhatARowSaysAfterItsUpdate(t *testing.T) {
 		"a no, and the new one is there":     {row("winget"), []string{"2.5.0"}, result("skipped", "cancelled_by_user", "2.6.0"), "windows", "failed update_failed false", itIsThere},
 		"failed, and the old one is unknown": {row("winget"), []string{""}, result("failed", "update_failed", "2.6.0"), "windows", "failed update_failed false", itIsThere},
 		"failed, and nobody can compare":     {row("winget"), []string{""}, result("failed", "update_failed", "2.5.0"), "windows", "failed update_failed true", "The update of Example Notes did not work. The app is still on version 2.5.0."},
+		"failed, and Homebrew has its list":  {UpdatedApp{Source: "brew", Ref: "cask:notes", Name: "Example Notes", Version: "2.5.0", Available: "2.6.0"}, []string{"2.5.0"}, driver.UpdateResult{Status: "failed", Reason: "needs_administrator", Version: "2.5.0", Begun: true}, "darwin", "failed needs_administrator false", "The update of Example Notes needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew. Homebrew still lists version 2.5.0. Check that the app opens."},
 		"failed, in another text":            {row("chocolatey"), []string{"2.5"}, result("failed", "update_failed", "2.5.0"), "windows", "failed update_failed true", "The update of Example Notes did not work. The app is still on version 2.5.0."},
 		"nothing changed, says nobody":       {row("winget"), []string{"2.5.0"}, result("failed", "version_unchanged", ""), "windows", "failed version_unchanged true", "The update of Example Notes ended without an error, but Endstate could not read which version is installed now."},
 		"failed, and nobody saw a version":   {row("winget"), []string{"2.5.0"}, result("failed", "update_failed", ""), "windows", "failed update_failed true", "The update of Example Notes did not work."},
@@ -438,8 +448,8 @@ func TestInstallUpdates_WhatARowSaysAfterItsUpdate(t *testing.T) {
 		"by hand":                            {row("winget"), []string{"2.5.0"}, result("failed", "update_by_hand", "2.5.0"), "windows", "failed update_by_hand false", "Example Notes has to be updated by hand. The app is still on version 2.5.0."},
 		"a restart first":                    {row("winget"), []string{"2.5.0"}, result("failed", "reboot_required", "2.5.0"), "windows", "failed reboot_required true", "Example Notes waits for a restart. Choose Restart in Windows; switching off and on is not enough."},
 		"nothing changed":                    {row("winget"), []string{"2.5.0"}, result("failed", "version_unchanged", "2.5.0"), "windows", "failed version_unchanged true", "The update of Example Notes ended without an error, and there is no new version. The app is still on version 2.5.0."},
-		"no rights":                          {row("flatpak"), []string{"2.5.0"}, result("failed", "needs_administrator", "2.5.0"), "linux", "failed needs_administrator false", "Your account may not update Example Notes. The app is still on version 2.5.0."},
-		"a rule":                             {row("winget"), []string{"2.5.0"}, result("failed", "blocked_by_policy", "2.5.0"), "windows", "failed blocked_by_policy false", "A rule of your organisation does not allow the update of Example Notes. The app is still on version 2.5.0."},
+		"no rights":                          {row("flatpak"), []string{"2.5.0"}, result("failed", "needs_administrator", "2.5.0"), "linux", "failed needs_administrator false", "Your account may not update Example Notes. Ask an administrator of this computer to update it. The app is still on version 2.5.0."},
+		"a rule":                             {row("winget"), []string{"2.5.0"}, result("failed", "blocked_by_policy", "2.5.0"), "windows", "failed blocked_by_policy false", "A rule of your organisation does not allow the update of Example Notes. Ask the person who manages this computer. The app is still on version 2.5.0."},
 		"no longer offered":                  {row("winget"), []string{"2.5.0"}, result("failed", "not_offered", "2.5.0"), "windows", "failed not_offered false", "The source no longer has this version of Example Notes. Look for updates again. The app is still on version 2.5.0."},
 	} {
 		t.Run(name, func(t *testing.T) {

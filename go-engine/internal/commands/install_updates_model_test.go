@@ -457,7 +457,7 @@ func newUpdateComputer(t *testing.T, random *rand.Rand) *updateComputer {
 }
 
 var (
-	stillOn = regexp.MustCompile(`is still on version (\S+)\.|stays on version (\S+)\.`)
+	stillOn = regexp.MustCompile(`(?:is still on|stays on|still lists) version (\S+)\.`)
 	isThere = regexp.MustCompile(`version (\S+) is there\.`)
 )
 
@@ -493,7 +493,7 @@ func (c *updateComputer) checkRows(result InstallUpdatesResult, before map[AppNa
 		if row.InstalledVersion != "" && row.InstalledVersion != is {
 			bad("another version")
 		}
-		if found := stillOn.FindStringSubmatch(row.Message); found != nil && found[1]+found[2] != is {
+		if found := stillOn.FindStringSubmatch(row.Message); found != nil && found[1] != is {
 			bad("the message names another version")
 		}
 		if found := isThere.FindStringSubmatch(row.Message); found != nil && (found[1] != is || is == before[app.AppName] || row.CanRetry) {

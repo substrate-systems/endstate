@@ -413,6 +413,18 @@ func TestADailyRunThatIsTurnedOff(t *testing.T) {
 		if daily := c.status().Daily; daily.Registered {
 			c.Errorf("Endstate turned it on: %+v", daily)
 		}
+		if mac, is := c.scheduler.(macScheduler); is {
+			for _, before := range []string{"on", "off"} {
+				c.set(before)
+				if daily := c.set("on"); daily.Registered || daily.Reason != dailyRunIdle || !strings.Contains(daily.Remedy, "System Settings") || daily != c.status().Daily {
+					c.Errorf("only macOS can allow it, and on after %s = %+v", before, daily)
+				}
+			}
+			mac.allow()
+			if daily := c.status().Daily; !daily.Registered {
+				c.Errorf("allowed again, and the status says %+v", daily)
+			}
+		}
 		if daily := c.set("on"); !daily.Registered {
 			c.Errorf("on = %+v", daily)
 		}

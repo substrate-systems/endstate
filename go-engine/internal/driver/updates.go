@@ -20,6 +20,8 @@ const (
 	UpdateNoVersion = "no_version"
 	// UpdateByItself means that the package manager leaves the update to the app.
 	UpdateByItself = "updates_itself"
+	// UpdateOldList means that the package manager compared with a list that nobody fetched now.
+	UpdateOldList = "list_not_refreshed"
 	// UpdateRemoteFailed means that the remote of the app gave no answer, and other remotes did.
 	UpdateRemoteFailed = "remote_failed"
 )

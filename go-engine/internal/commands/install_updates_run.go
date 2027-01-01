@@ -229,7 +229,7 @@ func (a UpdatedApp) title() string { return cmp.Or(a.Name, a.Ref) }
 
 // finish writes what the package manager did into the row.
 func (a *UpdatedApp) finish(result driver.UpdateResult, before []string, goos string) {
-	a.Status, a.Reason, a.InstalledVersion, a.RebootRequired = result.Status, result.Reason, result.Version, result.RebootRequired
+	a.Status, a.Reason, a.InstalledVersion, a.RebootRequired, a.begun = result.Status, result.Reason, result.Version, result.RebootRequired, result.Begun
 	cancelled := a.Status == driver.StatusSkipped && slices.Contains([]string{driver.ReasonCancelledByUser, driver.ReasonInstallerClosed, driver.ReasonClosedOrNotAllowed}, a.Reason)
 	is := func(version string) bool { return sameVersion(a.Source, version, a.InstalledVersion) }
 	changed := !slices.ContainsFunc(before, is)
@@ -249,7 +249,7 @@ func (a *UpdatedApp) finish(result driver.UpdateResult, before []string, goos st
 	}
 	a.CanRetry = slices.Contains([]string{
 		driver.ReasonCancelledByUser, driver.ReasonInstallerClosed, driver.ReasonClosedOrNotAllowed, driver.ReasonVersionNotRead, driver.ReasonAppOpen, driver.ReasonUnreachable, driver.ReasonDiskFull, driver.ReasonInstallerBusy,
-		driver.ReasonRebootRequired, driver.ReasonVersionUnchanged, driver.ReasonUpdateFailed,
+		driver.ReasonRebootRequired, driver.ReasonVersionUnchanged, driver.ReasonUpdateFailed, driver.ReasonNeedsAppPermission,
 	}, a.Reason)
 	a.Message = a.explain(goos)
 }
@@ -268,7 +268,13 @@ func sameVersion(source, a, b string) bool {
 
 // stays names the version of an app that was not updated, when somebody saw it.
 func (a *UpdatedApp) stays() string {
-	if a.InstalledVersion == "" {
+	switch {
+	case a.begun && a.InstalledVersion != "":
+		// Homebrew keeps the old version in its list, also when it could not put the app back.
+		return " Homebrew still lists version " + a.InstalledVersion + ". Check that the app opens."
+	case a.begun:
+		return " Check that the app opens."
+	case a.InstalledVersion == "":
 		return ""
 	}
 	return " The app is still on version " + a.InstalledVersion + "."
@@ -306,10 +312,15 @@ func (a *UpdatedApp) explain(goos string) string {
 		return "The source no longer has this version of " + a.title() + ". Look for updates again." + stays
 	case driver.ReasonUnreachable:
 		return "The source of " + a.title() + " did not answer. Check the connection to the internet, then try again." + stays
+	case driver.ReasonNeedsAppPermission:
+		return "macOS does not let Endstate change " + a.title() + ". Allow Endstate in System Settings, Privacy & Security, App Management, then try again." + stays
 	case driver.ReasonNeedsAdministrator:
-		return "Your account may not update " + a.title() + "." + stays
+		if goos == "darwin" {
+			return "The update of " + a.title() + " needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew." + stays
+		}
+		return "Your account may not update " + a.title() + ". Ask an administrator of this computer to update it." + stays
 	case driver.ReasonBlockedByPolicy:
-		return "A rule of your organisation does not allow the update of " + a.title() + "." + stays
+		return "A rule of your organisation does not allow the update of " + a.title() + ". Ask the person who manages this computer." + stays
 	case driver.ReasonDiskFull:
 		return "The disk has too little space for the update of " + a.title() + "." + stays
 	case driver.ReasonInstallerBusy:

@@ -21,7 +21,9 @@ on:
       - 'go-engine/internal/driver/brew/**'
       - 'go-engine/internal/commands/apply_brew*.go'
       - 'scripts/smoke/hm-realnix-smoke.sh'
+      - 'go-engine/internal/schedule/**'
       - 'scripts/smoke/brew-realbrew-smoke.sh'
+      - 'scripts/smoke/mac-daily-life-smoke.sh'
       - '.github/workflows/nix-integration.yml'
 
   schedule:
@@ -64,3 +66,9 @@ jobs:
       - name: Run brew driver real-Homebrew smoke (macOS)
         if: runner.os == 'macOS'
         run: bash scripts/smoke/brew-realbrew-smoke.sh
+
+      # Kept saves, updates and the daily run, with the real Homebrew and the real launchd.
+      - name: Run the daily life of a Mac (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 20
+        run: bash scripts/smoke/mac-daily-life-smoke.sh

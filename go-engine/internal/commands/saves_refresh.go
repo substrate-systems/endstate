@@ -153,8 +153,8 @@ func (r *savesRefresh) once() (*SavesRefresh, error) {
 			continue
 		case d.Wait == keep.NeedFullLook && slices.ContainsFunc(notes.Seen, seenAs(look.found[d.Found])):
 			continue // the last look with Winget did not call it an app
-		case (d.Wait == "" || d.Wait == keep.NeedFullLook) && d.Saved < 0 && look.found[d.Found].Source == "other":
-			continue // another terminal finds other programs, so nobody knows whether it is new
+		case (d.Wait == "" || d.Wait == keep.NeedFullLook) && d.Saved < 0 && look.found[d.Found].Source == "other" && captureGOOSFn() != "darwin":
+			continue // another terminal finds other programs, so nobody knows whether it is new. On a Mac it is a folder
 		case d.Wait == "" && d.Saved < 0:
 			reason, held := heldBack()[seenPlace(look.apps[d.Found])]
 			switch {

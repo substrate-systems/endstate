@@ -231,14 +231,14 @@ func (f *updateFacts) decide(update AvailableUpdate) UpdatedApp {
 		app.Status, app.Reason = driver.StatusSkipped, reason
 		return app
 	}
-	if !slices.Contains([]string{"winget", "chocolatey", "flatpak"}, app.Source) || !slices.Contains(platformBackendsFor(f.goos).DriverNames(), app.Source) {
+	if !slices.Contains([]string{"winget", "chocolatey", "flatpak", "brew"}, app.Source) || !slices.Contains(platformBackendsFor(f.goos).DriverNames(), app.Source) {
 		return skip(driver.ReasonNotSupported)
 	}
 	saved, state := f.saved[place{app.Source, app.Ref}.key()], f.states[app.Source][strings.ToLower(app.Ref)]
 	waits := f.restarts[place{app.Source, app.Ref}.key()]
 	entry := f.entry(update, saved)
 	app.Name = cmp.Or(app.Name, state.Name, entry.DisplayName, saved.Name)
-	app.Permission = f.permission(app.Source, entry)
+	app.Permission = f.permission(app.Source, state, entry)
 
 	switch {
 	case app.Source == "winget" && isEndstateItself(app.Ref):
@@ -267,12 +267,24 @@ func (f *updateFacts) decide(update AvailableUpdate) UpdatedApp {
 		app.Message = waitsForRestart(app.title())
 		return app
 	}
-	if app.Open = f.open(app.Source, app.Ref, state, entry); f.goos == "windows" && app.Open != nil && *app.Open {
+	if state.ByHand {
+		app.Status, app.Reason = driver.StatusFailed, driver.ReasonUpdateByHand
+		app.Message = "Endstate does not know each step of the update of " + app.title() + ", so it started nothing. Update it in the app itself or with Homebrew."
+		return app
+	}
+	if state.NoPermission { // closing the app would not help
+		app.Status, app.Reason = driver.StatusFailed, driver.ReasonNeedsAdministrator
+		app.Message, app.CanRetry = app.explain(f.goos), false
+		return app
+	}
+	// Some installers close an open app, and so does Homebrew.
+	closes := f.goos == "windows" || app.Source == "brew"
+	if app.Open = f.open(app.Source, app.Ref, state, entry); closes && app.Open != nil && *app.Open {
 		app.CanRetry = true
 		app.Message = isOpen(app.title())
 		return skip(driver.ReasonAppOpen)
 	}
-	if f.goos == "windows" && app.Open == nil { // some installers close an open app
+	if closes && app.Open == nil {
 		app.Message = "Endstate cannot tell whether " + app.title() + " is open. Save your work and close it first."
 	}
 	return app
@@ -319,12 +331,16 @@ const (
 	permissionUnknown   = "unknown"
 )
 
-func (f *updateFacts) permission(source string, entry arp.Entry) string {
+func (f *updateFacts) permission(source string, state driver.AppState, entry arp.Entry) string {
 	scope, _, _ := strings.Cut(strings.TrimPrefix(strings.ToUpper(entry.LocalIdentifier), `ARP\`), `\`)
 	switch {
 	case f.administrator || source == "flatpak":
 		return permissionNotNeeded
-	case source == "chocolatey" || scope == "MACHINE":
+	case source == "brew" && (state.MayNeedPermission || f.failures[source] != nil):
+		return permissionUnknown
+	case source == "brew" && !state.NeedsPermission:
+		return permissionNotNeeded
+	case source == "chocolatey" || source == "brew" || scope == "MACHINE":
 		return permissionNeeded
 	case scope == "USER":
 		return permissionNotNeeded

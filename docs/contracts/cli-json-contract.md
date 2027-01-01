@@ -3296,6 +3296,7 @@ Consumers MUST NOT say that an app is up to date because it has no row. They rea
 - `not_offered`: no source has the package. This is so for a Flatpak app whose remote is switched off, or that came from a file.
 - `no_version`: the installed version is not known, so nobody can say whether the offered one is newer.
 - `updates_itself`: Homebrew leaves the update to the app.
+- `list_not_refreshed`: the person set `HOMEBREW_NO_AUTO_UPDATE`, and the package is from another tap than Homebrew's own. Its list is as old as the last `brew update` of the person, and names no update. Additive in schema 1.x.
 - `remote_failed`: the Flatpak remote of the app gave no answer, and the source has the status `failed`.
 
 `sources[].status` is one of these:
@@ -3324,7 +3325,7 @@ no Homebrew formula that was installed only because another one needs it.
 
 What a package manager knows limits the answer:
 
-- Homebrew compares with the package lists of the last `brew update`.
+- Homebrew fetches its own package list when that is some minutes old. About once a day it also updates itself and the lists of other taps, as it does for `brew outdated` in a terminal. `HOMEBREW_NO_AUTO_UPDATE` switches the second part off, see `list_not_refreshed`. Without internet it compares with the lists that it has.
 - Flatpak reads the offered version from the AppStream data on the computer, which can be old or absent. Some versions of Flatpak refresh that data when Endstate asks for updates, and older ones do not. The update itself comes from the remote.
 - Winget keeps a copy of its list for some minutes, and answers from it also without internet.
 - A pin of Winget can let in only a part of the newer versions. `available` is then the newest one that the pin lets in. It is absent when Winget does not say it for certain.
@@ -3372,7 +3373,7 @@ recorded version, except when the run updated it, and an app on a held version a
 
 The dry run contacts no source of packages, opens no window and does not wait for the lock of the
 package managers. It reads the file, the newest save that the engine keeps, the uninstall list of
-Windows, the records of Chocolatey, the local list of Flatpak and the list of running programs.
+Windows, the records of Chocolatey, the local lists of Flatpak and Homebrew and the list of running programs.
 
 ### Response
 
@@ -3428,10 +3429,10 @@ A run with a save ends with, for example:
 | `apps[].installedVersion` | string | No | The version that the engine saw last. Absent in a dry run, and when nobody could look |
 | `apps[].status` | string | Yes | See below |
 | `apps[].reason` | string | No | A stable word, see below |
-| `apps[].message` | string | No | A text for the person. It never holds text of a package manager, and names no version that the engine did not see. On Windows, a `to_update` row without `open` always has one: Endstate cannot tell whether the app is open, and some installers close an open app. In a run, the event `updating` of the app has this text |
-| `apps[].permission` | string | Yes | Whether the system asks: `needed` for a Chocolatey package and for a Winget app of the computer, `not_needed` for a Winget app of the user, for Flatpak and for everything when Endstate has the rights already, and `unknown` for a Winget app without an entry in the uninstall list |
+| `apps[].message` | string | No | A text for the person. It never holds text of a package manager, and names no version that the engine did not see. On Windows and for a Homebrew cask, a `to_update` row without `open` always has one: Endstate cannot tell whether the app is open, and the update can close an open app. In a run, the event `updating` of the app has this text |
+| `apps[].permission` | string | Yes | Whether the system asks: `needed` for a Chocolatey package, for a Homebrew cask that certainly needs an administrator and for a Winget app of the computer, `not_needed` for a Winget app of the user, for a Homebrew package without such a step, for Flatpak and for everything when Endstate has the rights already, and `unknown` for a Winget app without an entry in the uninstall list. `unknown` also for a Homebrew cask that only ends a service, and for a Homebrew package when the engine could not read what is installed |
 | `apps[].ask` | number | No | The number of the window that covers the app |
-| `apps[].open` | boolean | No | Whether the app is open now. Absent when the engine does not know its program. It is also absent when it knows only the program of the uninstall icon, which is closed, and another program in the same folder runs: the icon can be of one that only starts the app. The same holds when Endstate cannot compare the folder of the icon. `false` can be wrong when the app runs from another folder than its icon |
+| `apps[].open` | boolean | No | Whether the app is open now. Absent when the engine does not know its program. It is also absent when it knows only the program of the uninstall icon, which is closed, and another program in the same folder runs: the icon can be of one that only starts the app. The same holds when Endstate cannot compare the folder of the icon. `false` can be wrong when the app runs from another folder than its icon. For a Homebrew cask it is `true` when macOS names the app among the open ones, or its main program runs, and `false` when nothing of it runs except a login helper, a widget or a service. It is absent when another part runs, when macOS gives no answer, for a cask whose app nobody knows and for one with an installer of its own |
 | `apps[].rebootRequired` | boolean | No | `true`: the new version works after a restart of the computer. Until then `installedVersion` can still be the old one, and the save has that one |
 | `apps[].newVersionPresent` | boolean | No | `true`: the row is not `updated`, and a new version is there now all the same, whatever the `reason` is. Either the installed version changed during the update, also to another one than `available`, or it is `available` already. For example, the installer reported an error after its work. Absent otherwise, also when nobody could look |
 | `apps[].canRetry` | boolean | Yes | `true`: the same command can work for this app later |
@@ -3449,7 +3450,7 @@ A run with a save ends with, for example:
 | `skipped` | `held_in_save` | The newest save names a `version` for the app |
 | | `held_by_package_manager` | `held` in the file |
 | | `new_version_unknown` | The file names no offered version, so nobody can say what the update would install. Never for Flatpak |
-| | `app_open` | Windows: the app is open |
+| | `app_open` | The app is open. On Windows, and for a Homebrew cask. For a cask the run looks again after the download, and without an answer the row is `failed` with `update_failed` |
 | | `cancelled_by_user` | A permission was asked for and not given: the person said no or closed the window, or the system closed it. The engine cannot tell these apart, so a client never writes that the person said no. Only for the window that Endstate opens for Chocolatey, and when Winget itself asked and started no installer |
 | | `closed_or_not_allowed` | A Winget app with `permission` `needed` or `unknown`: its installer was closed, or permission was not given. Its installer ends with the same code for both |
 | | `installer_closed` | The installer was closed or stopped, after it had its permission or without needing one |
@@ -3461,12 +3462,13 @@ A run with a save ends with, for example:
 | | `reboot_required` | The computer must restart first, also in a dry run: the last update of this app still waits for a restart (`restartDue` of `scan`), or Winget asks for one. Nothing was installed |
 | | `not_offered` | The source no longer has the offered version |
 | | `unreachable` | No answer of the source, for example without internet |
-| | `needs_administrator` | The account may not do this |
+| | `needs_administrator` | The account may not do this. Also for a Homebrew cask that certainly needs the password of the Mac, for an installer package, a step that runs as an administrator, a file to delete, or a part that the account may not replace: an update has no terminal to ask in, so it does not start. It starts when the person has a `SUDO_ASKPASS`, or when `sudo` needs no password from them |
+| | `needs_app_permission` | macOS: Endstate may not change other apps. The person allows it in System Settings, Privacy & Security, App Management. Additive in schema 1.x |
 | | `blocked_by_policy` | A rule of the organisation forbids it |
 | | `disk_full` | |
 | | `installer_busy` | Windows was busy with another installation |
 | | `version_unchanged` | The package manager ended well, and the app still has its old version. Without `installedVersion`, nobody could read the version afterwards |
-| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way |
+| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way. Also for a Homebrew cask with a step that the engine does not know, or without a note of Homebrew about what is installed: nothing starts |
 | | `version_not_read` | Endstate could not read which version is installed, so it started nothing |
 | | `update_failed` | Any other failure |
 | `not_started` | `stopped` | The run was stopped before this app |
@@ -3495,7 +3497,7 @@ with 1, and has started nothing, when it could not begin:
 
 ## Command: `saves`
 
-Endstate keeps its own copies of the last saves of this computer, on Windows and Linux. Nobody else
+Endstate keeps its own copies of the last saves of this computer. Nobody else
 writes them, so a save stays when the person changes or deletes their file. The commands change these
 copies only. They change no app, no setting and no file of the person.
 
@@ -3507,7 +3509,7 @@ endstate saves undo --id <id> [--to <id>] [--dry-run] [--json] [--events jsonl]
 ```
 
 The copies are in the folder `saves` in `%LOCALAPPDATA%\Endstate`, or in `~/.local/share/endstate` on
-Linux. No setting and no variable moves it, and only the user can read it.
+Linux and macOS. No setting and no variable moves it, and only the user can read it.
 
 - `keep`, `refresh` and `undo` wait for [the package managers](#one-run-of-the-package-managers-at-a-time),
   so that no two runs write the saves at once. Only `refresh` starts package managers, as `scan` does. When
@@ -3686,8 +3688,8 @@ saves settings, and never removes an app: only a save by hand does. It never add
   accepts that and everything in `unanswered`, and it takes in each change that an undo had blocked.
 - With `--local-only` it contacts no other computer. On Windows it starts no program: it reads the uninstall
   list and the records in the folder of Chocolatey, and it saves only other versions of the apps that the
-  save has, and new packages of Chocolatey. On Linux it reads the lists of the package managers. The daily
-  run does this.
+  save has, and new packages of Chocolatey. On Linux and macOS it reads the lists of the package managers, and
+  on macOS also the folders of apps. The daily run does this.
 - Without `--local-only` and with the switch on, it also registers a daily run that disappeared. When that
   does not work, the answer is the same, and [`schedule status`](#schedule-status-response) has the reason.
 
@@ -3769,7 +3771,6 @@ hold. `key`, `publisher` and `title` are for programs.
 | `MANIFEST_PARSE_ERROR` | The list of saves or a kept save is damaged, or the list is missing beside its files. Only `saves keep` works then, and starts a new list |
 | `SCHEMA_INCOMPATIBLE` | A newer engine wrote the list. `saves list` still works |
 | `MANIFEST_WRITE_FAILED` | The copies cannot be written. `detail.reason` is `write_failed` or `lock_unavailable`. It is `write_failed` too when a restore would refuse the new copy as a whole: `detail.error` then has the reason, and `remediation` asks for a new save |
-| `NOT_SUPPORTED` | macOS |
 
 A failed command leaves every save as it was.
 
@@ -4196,7 +4197,7 @@ A journal that exists but cannot be read, or a logs directory that cannot be lis
 
 ## Command: `schedule`
 
-Manages the daily run of Endstate through Windows Task Scheduler or a Linux systemd user timer. It can save what changed on this computer, check the drift from a manifest, or both.
+Manages the daily run of Endstate through Windows Task Scheduler, a Linux systemd user timer, or launchd on macOS. It can save what changed on this computer, check the drift from a manifest, or both.
 Six subcommands: `set`, `enable`, `disable`, `status`, `run`, `discard-upload`. Additive in schema 1.x.
 
 ```powershell
@@ -4204,17 +4205,17 @@ endstate schedule set --save-changes on|off [--json]
 endstate schedule enable --manifest ./manifest.jsonc [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>] [--json]
 endstate schedule disable [--json]
 endstate schedule status [--json]
-endstate schedule run [--manifest <path>] [--root <path>] [--state-root <path>] [--json]
+endstate schedule run [--if-due] [--manifest <path>] [--root <path>] [--state-root <path>] [--json]
 endstate schedule discard-upload --artifact-sha256 <sha> --confirm [--root <path>] [--json]
 ```
 
 ### Platform gating
 
-Windows and Linux support `set`, manual `run`, upload replay, and `discard-upload` independently of native registration. The switch "Save what changed" and the saved `enabled` intent govern manual runs too.
+Windows, Linux and macOS support `set`, manual `run`, upload replay, and `discard-upload` independently of native registration. The switch "Save what changed" and the saved `enabled` intent govern manual runs too.
 `status` reads saved intent, queue state, and results even when native inspection is unavailable. Other hosts retain `NOT_SUPPORTED` for manual operations.
 
 `features.schedule.supported` advertises shared manual operations. `features.schedule.registration` contains `supported`, `backend`, and optional `reason`, `detail` and `remedy`. `detail` states the cause. `remedy` states the step that makes registration available, and is present only when the person can take that step. A client shows `remedy`, and falls back to `detail` when `remedy` is absent.
-Backends are `windows-task-scheduler` and `systemd-user`. Linux registration requires an existing user bus, user manager, and selected directory in `Manager.UnitPath`.
+Backends are `windows-task-scheduler`, `systemd-user` and `launchd`. Linux registration requires an existing user bus, user manager, and selected directory in `Manager.UnitPath`.
 Availability never launches a bus or user manager. The engine uses no cron fallback, system unit, sudo, or lingering change.
 
 The systemd executable parser rejects quotes, backslashes, and control characters in executable paths. Enable reports `INVALID_INTENT` before changing configuration or native registration.
@@ -4260,7 +4261,7 @@ The switch is stored beside the saves, so every client of the person has the sam
 
 An AppImage cannot be started by a daily run (`EPHEMERAL_EXECUTABLE`). With the switch on, a client still saves each time it opens, through `saves refresh`.
 
-A missing or unknown value is `MANIFEST_VALIDATION_ERROR`. A list of switches that cannot be read or written gives the errors of [`saves`](#errors-of-every-saves-command). On macOS the command is `NOT_SUPPORTED`.
+A missing or unknown value is `MANIFEST_VALIDATION_ERROR`. A list of switches that cannot be read or written gives the errors of [`saves`](#errors-of-every-saves-command).
 
 ### `schedule enable` response
 
@@ -4427,6 +4428,12 @@ No NDJSON events are emitted by `schedule run` (headless; event contract v1 is u
 On Windows the task starts on battery too, and makes up for a time at which the computer was off. A task that an older engine registered gets this with the next `schedule enable` or `schedule set --save-changes on`, and keeps its time and interval. In a console that no other program uses, `schedule run` goes on without a window and the console closes.
 
 **Limit:** Windows has one task for all accounts of a computer, so the daily run works for the account that turned it on first.
+
+**`--if-due`** ends the run at once when another one ended since the last planned time. It then reads only, and the answer is `{"runId": "", "timestampUtc": "", "notDue": true}`. Without any run yet, the time counts from the registration. A run that was cut off does not count. When nobody can read the registration or the last run, the run does its work.
+
+On macOS the daily run is the job `com.substratesystems.endstate.daily` in `~/Library/LaunchAgents`, and `taskName` is that label. It needs no administrator. launchd makes up for a time that the Mac slept through, and not for one at which it was off. So the job also starts at each login, and always with `--if-due`. A weekly run is on Monday. Registration needs the desktop session of the person: without one, `features.schedule.registration` has the reason `SCHEDULER_UNAVAILABLE`. A file of that name that Endstate did not write stays as it is, with `OWNERSHIP_CONFLICT`.
+
+A person can switch the background item off in the system settings of macOS. `daily` of `schedule status` is then `{"registered": false, "reason": "NOT_STARTED", "remedy": "…"}`. `remedy` names the place there. Only the person can allow it again, and Endstate starts nothing against that choice. So `saves refresh` leaves it off, and `schedule set --save-changes on` and `schedule enable` answer with the same reason. The switch itself is stored, and the daily run goes on when the person allows it.
 
 `schedule run` waits at most one hour while another run of Endstate uses the package managers. Then it ends with `PACKAGE_MANAGER_BUSY`. Beside an installer that does not end it ends with [`INSTALLER_RUNNING`](#an-installer-that-does-not-end). It takes the package managers before it writes anything, so `last-run.json` keeps the last result. `schedule enable` and `schedule disable` work during this wait. The run frees the package managers before it uploads.
 
