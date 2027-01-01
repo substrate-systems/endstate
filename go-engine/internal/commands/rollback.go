@@ -700,6 +700,7 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 	var recordErr error
 	if len(sideLanes) > 0 {
 		var removed, failed []string
+		refused := false
 		for i, lane := range sideLanes {
 			var reverting string
 			if i == len(sideLanes)-1 && len(failed) == 0 && !nativeCommitted && newHomeRef == nil {
@@ -708,6 +709,7 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 			out := runSideRollbackLane(rollbackRunID, lane, reverting, false)
 			removed = append(removed, out.removed...)
 			failed = append(failed, out.failed...)
+			refused = refused || out.refused
 			notes.addChanged(out.left...)
 			if out.newGeneration > res.NewGeneration {
 				res.NewGeneration = out.newGeneration
@@ -720,10 +722,16 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 		res.FailedRefs = failed
 		res.Partial = len(failed) > 0
 		if len(removed) == 0 && len(failed) > 0 && !hasPackageTarget && newHomeRef == nil {
+			if refused {
+				return res, noPackageUninstalled(failed).WithRemediation(passwordMissing + undoAgain)
+			}
 			return res, noPackageUninstalled(failed)
 		}
 		if len(removed)+len(failed) > 0 {
 			res.Warning = untrackedDepsWarning
+		}
+		if refused {
+			res.Warning = passwordMissing + " " + res.Warning
 		}
 	}
 	if len(res.RemovedRefs) > 0 {
@@ -829,6 +837,7 @@ func realizerRollbackBackend(realizerName string, nativeSelected bool, lanes []s
 type sideRollbackResult struct {
 	removed, failed []string
 	left            []CommandWarning
+	refused         bool // Homebrew asked for the password of the Mac and did not get it
 	newGeneration   int
 	recordErr       error
 }
@@ -866,6 +875,7 @@ func runSideRollbackLane(runID string, lane sideRollbackLane, reverting string, 
 			continue
 		}
 		res, uerr := un.Uninstall(refWithTap(ref, lane.addedBy[ref]))
+		out.refused = out.refused || res != nil && res.Refused
 		switch {
 		case uerr != nil || res == nil:
 			out.failed = append(out.failed, ref)
@@ -1190,7 +1200,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	if len(removed) == 0 && len(failed) > 0 {
 		envErr = noPackageUninstalled(failed)
 		if refused {
-			envErr = envErr.WithRemediation(rightsRefused(groups) + " Undo again and agree when it asks.")
+			envErr = envErr.WithRemediation(rightsRefused(groups) + undoAgain)
 		}
 	}
 	return &RollbackResult{
@@ -1206,10 +1216,15 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	}, envErr
 }
 
+const (
+	passwordMissing = "Homebrew needed the password of this Mac and did not get it. Parts of an app can still be there."
+	undoAgain       = " Undo again and agree when it asks."
+)
+
 // rightsRefused says who asked. Chocolatey is on Windows alone, and Homebrew here on a Mac.
 func rightsRefused(groups []rollbackDriverGroup) string {
 	if slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool { return g.backend == "brew" }) {
-		return "Homebrew needed the password of this Mac and did not get it. Parts of an app can still be there."
+		return passwordMissing
 	}
 	return "Windows asked for an administrator's permission and did not get it."
 }
