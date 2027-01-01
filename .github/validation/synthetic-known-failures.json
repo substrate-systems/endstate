@@ -3124,6 +3124,14 @@
     },
     {
       "identity": {
+        "moduleId": "apps.cursor",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.cursor no longer captures the list of extensions of Cursor, which no restore could execute: the save names the extensions in its own list. Each entry that is left has a restore, so the module needs a config round trip, which replaces the capture contract."
+    },
+    {
+      "identity": {
         "moduleId": "apps.digikam",
         "scenarioId": "install-v1",
         "kind": "install-contract"
@@ -3153,6 +3161,30 @@
         "kind": "install-contract"
       },
       "reason": "apps.vlc captures vlcrc without its passwords. With a capture entry the module needs a config round trip, which replaces the install contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.vscode",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.vscode no longer captures the list of extensions of VS Code, which no restore could execute: the save names the extensions in its own list. Each entry that is left has a restore, so the module needs a config round trip, which replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.vscodium",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.vscodium no longer captures the list of extensions of VSCodium, which no restore could execute: the save names the extensions in its own list. Each entry that is left has a restore, so the module needs a config round trip, which replaces the capture contract."
+    },
+    {
+      "identity": {
+        "moduleId": "apps.windsurf",
+        "scenarioId": "reviewed-capture-v1",
+        "kind": "capture-contract"
+      },
+      "reason": "apps.windsurf no longer captures the list of extensions of Windsurf, which no restore could execute: the save names the extensions in its own list. Each entry that is left has a restore, so the module needs a config round trip, which replaces the capture contract."
     }
   ]
 }
