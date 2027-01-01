@@ -9,9 +9,9 @@
 - [ ] 2.1 Readers, one per kind, with the form of a name and the source.
 - [ ] 2.2 The list in the manifest, the field in the module schema, `capture`, and the names out of `extensions.json` in older saves.
 - [ ] 2.3 `plan` and `apply --install-added`, the check, and the events.
-- [ ] 2.4 The journal and the undo, additions first.
+- [ ] 2.4 The journal and the undo, additions first. Test a pack of extensions of which one member was there before, on a real editor.
 - [ ] 2.5 The warning for what this change does not carry.
-- [ ] 2.6 Contracts, readme and the editor modules.
+- [ ] 2.6 Contracts, readme, the editor modules, and the catalogue entries of pipx and uv for all three systems.
 
 ## 3. App
 

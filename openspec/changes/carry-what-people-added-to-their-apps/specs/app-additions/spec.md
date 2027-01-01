@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A save names what a person added to an app
-`capture` SHALL name each editor extension and each tool that was installed through npm, pipx, uv, Cargo, Go or .NET, in one list with the kind, the name and the version, also when no app row exists for the tool. It SHALL read the lists that those tools keep and SHALL NOT start them. A list that cannot be read, and an addition of a kind that Endstate does not carry, SHALL give a warning that names it.
+`capture` SHALL name each editor extension and each tool that was installed through npm, pipx, uv, Cargo, Go or .NET, in one list with the kind, the name and the version, also when no app row exists for the tool. It SHALL read the lists that those tools keep and SHALL NOT start them. A list that cannot be read, and an addition of pnpm, Yarn or Bun, SHALL give a warning that names it. So SHALL a place where an earlier save found additions and that is not readable now.
 
 #### Scenario: Two tools from npm
 - **WHEN** a person installed two tools with `npm install -g` and saves the computer
@@ -12,18 +12,22 @@
 - **THEN** the save is made, and a warning says that the extensions of this editor are not in it
 
 ### Requirement: The address of another source stays out of the save
-When the list says that an addition came from somewhere other than the public shop, the save SHALL hold only its name and that fact. `plan` and `apply` SHALL report it as `by_hand` and SHALL NOT install anything for it.
+When the list says that an addition came from somewhere other than the public shop, the save SHALL hold only its name, its version and that fact. `plan` and `apply` SHALL report it as `by_hand` and SHALL NOT install anything for it.
 
 #### Scenario: A tool from a private address
-- **WHEN** a tool was installed from a Git address that holds a login
+- **WHEN** a tool was installed with pipx or uv from a Git address that holds a login
 - **THEN** no part of the address is in the save or in the answer, and the setup names the tool as one to install by hand
+
+#### Scenario: npm and a Git address
+- **WHEN** a tool came to npm from a Git address, and the public shop has that name in that version
+- **THEN** the setup offers it, and the row says that it comes from the public shop of npm
 
 #### Scenario: A list that does not name its source
 - **WHEN** a tool came from a private registry, npm does not say so, and the public shop does not have that name in that version
 - **THEN** the setup does not install the public one, and names the tool as `by_hand`
 
 ### Requirement: Additions are installed only when asked for
-`plan` SHALL list each addition with its kind, its source and its shop. `apply` SHALL install only the additions that `--install-added` names, or all that can be installed with `all`. Without the option it SHALL install none and name them as not asked for. A name that the save does not have SHALL be an error before anything starts.
+`plan` SHALL list each addition with its kind, its source and its shop. `apply` SHALL install only the additions that `--install-added` names, or all that can be installed with `all`. Without the option it SHALL install none and name them as not asked for. A name that the save does not have SHALL be an error before anything starts. The engine SHALL ask the public shop itself, SHALL install from that same shop whatever the settings of the tool name, and SHALL report an addition without an answer of the shop as `by_hand`, also when the option names it.
 
 #### Scenario: A setup without the option
 - **WHEN** a save names three extensions and `apply` runs without `--install-added`
@@ -48,11 +52,15 @@ After the installation the engine SHALL read the list of the app again. An addit
 - **THEN** two are installed, the third is `not_in_shop`, and the run ends as `partial`
 
 ### Requirement: An undo removes only what the run added
-`rollback` SHALL remove the additions that this run brought and no others, before it removes an app that the run brought.
+`rollback` SHALL remove the additions that this run brought and no others, before it removes an app that the run brought. It SHALL put back an addition that was there before the run and went away with one of them, and SHALL name what it could not take away or put back.
 
 #### Scenario: One was there before
 - **WHEN** the editor had one of the extensions before the setup, and the person takes the setup back
 - **THEN** that one stays, and the others are gone
+
+#### Scenario: A pack of extensions
+- **WHEN** the run added a pack, one of its members was there before, and the editor removes the members with the pack
+- **THEN** that member is in the editor again after the undo, or the result names it
 
 #### Scenario: The run also brought the tool
 - **WHEN** a run installed Node and a tool of npm, and the person takes it back
