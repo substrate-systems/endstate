@@ -206,7 +206,7 @@ func TestEveryShippedFileGoesToLinuxAndBack(t *testing.T) {
 				takeSaved(mf, catalog, goos, newRestoreEntryOwners(catalog, filepath.Join(folder, "manifest.jsonc"), ""))
 				if goos == "windows" && len(onWindows) > 1 {
 					several[id] = true
-					if len(mf.Restore) != 0 || len(mf.Staying) != 1 || mf.Staying[0].Reason != manifest.StaysNoPlace || !strings.Contains(mf.Staying[0].Message, "does not know which of them it uses there") {
+					if len(mf.Restore) != 0 || len(mf.Staying) != 1 || mf.Staying[0].Reason != manifest.StaysSeveralPlaces || applyOutcome(&ApplyResult{Staying: mf.Staying}, nil, nil, true, false, false) != "partial" || !strings.Contains(mf.Staying[0].Message, "does not know which of them it uses there") {
 						t.Errorf("%s: %s has the places %v, comes as %+v and stays as %+v", id, entry.Source, slices.Collect(maps.Keys(onWindows)), mf.Restore, mf.Staying)
 					}
 					return manifest.RestoreEntry{}

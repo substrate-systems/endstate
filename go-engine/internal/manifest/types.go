@@ -219,6 +219,9 @@ const (
 	StaysKeptOnly = "kept_only"
 	// StaysNoPlace is a decision: no module names a place for it on this system.
 	StaysNoPlace = "no_place_on_this_system"
+	// StaysSeveralPlaces is a file of which nobody knows in which of several places the app reads it here.
+	// The person can copy it.
+	StaysSeveralPlaces = "several_places_on_this_system"
 	// StaysNotSaved is a file that a save of today leaves out too, by the rules of its module.
 	StaysNotSaved = "not_saved"
 	// StaysSaveAgain is a file that a new save on the old computer would bring.
@@ -692,8 +695,8 @@ type RestoreEntry struct {
 	// Place is the target as the module declares it, for a file whose place the catalogue decides:
 	// one that an across entry names. The engine sets it, and every other entry has none.
 	Place string `json:"-"`
-	// From is the system that the entry was saved on, when it is another one. The engine sets it
-	// with Place.
+	// From is the system that the entry was saved on, when that was another computer. The engine sets
+	// it with Place.
 	From string `json:"-"`
 	// Files are the files of a folder that this entry writes, by their path in it, with the
 	// folders that hold them. The engine sets it with Place. Without it the entry writes all.

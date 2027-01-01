@@ -6,19 +6,20 @@ package commands
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
-	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
-// WarningNamesOtherSystem says that a settings file from another system names a place or a
-// program there.
+// WarningNamesOtherSystem says that a settings file from another computer names a place or a
+// program of it that is not here.
 const WarningNamesOtherSystem = "file_names_other_system"
 
 // maxForeignText is the size of the largest file that is searched for a place.
@@ -46,41 +47,44 @@ var (
 // foreignIn gives the first line of the text of the file name that has a place of the system
 // from, and the first that starts a program of that system that is not there, or 0. What is in the
 // part of a file for that system counts for none, and neither does the first line of a script of Linux,
-// which names its interpreter.
-func foreignIn(from, name string, text []byte, there func(program string) bool) (atPlace, atProgram int) {
+// which names its interpreter. Between two computers with Linux only what the new one lacks counts.
+func foreignIn(from, name string, text []byte, there hostLook) (atPlace, atProgram int) {
 	if len(text) > maxForeignText || slices.ContainsFunc(text, func(b byte) bool {
 		return b < ' ' && !strings.ContainsRune("\t\n\f\r\x1b", rune(b))
 	}) {
 		return 0, 0 // too large, or no text
 	}
-	place, old := linuxText, oldLinux
-	if from != modules.PlatformLinux {
-		place, old = bareWindowsText, oldWindows
-		if isJSON(name) {
-			place = windowsText
-		}
+	old, isPlace := there.from(from), linuxText.MatchString
+	switch {
+	case old == otherLinux:
+		home, _ := os.UserHomeDir()
+		isPlace = func(line string) bool { return lacksPlace(line, filepath.Base(home), there.place) }
+	case old == oldWindows && isJSON(name):
+		isPlace = windowsText.MatchString
+	case old == oldWindows:
+		isPlace = bareWindowsText.MatchString
 	}
 	rest := string(text)
-	if from == modules.PlatformLinux && strings.HasPrefix(rest, "#!") {
+	if old == oldLinux && strings.HasPrefix(rest, "#!") {
 		first, _, _ := strings.Cut(rest, "\n")
 		rest = blank(first) + rest[len(first):]
 	}
 	programs, rest := old.programsIn(name, rest)
-	if at := slices.IndexFunc(programs, func(p foundProgram) bool { return !there(p.name) }); at >= 0 {
+	if at := slices.IndexFunc(programs, func(p foundProgram) bool { return !there.has(p.name) }); at >= 0 {
 		atProgram = programs[at].line
 	}
-	return slices.IndexFunc(strings.Split(rest, "\n"), place.MatchString) + 1, atProgram
+	return slices.IndexFunc(strings.Split(rest, "\n"), isPlace) + 1, atProgram
 }
 
-// foreignPlaces says of each app whose files come from another system how many of them name a place or
-// a program there, and which is the first. A program goes before a place, because a terminal without
+// foreignPlaces says of each app whose files come from another computer how many of them name a place or
+// a program of it, and which is the first. A program goes before a place, because a terminal without
 // its shell opens no window. It says the line and never the text, which can be private. there
-// says whether the new computer has a program.
-func (o *restoreEntryOwners) foreignPlaces(lanes []configRestoreLegacyLane, there func(program string) bool) []CommandWarning {
+// is the new computer.
+func (o *restoreEntryOwners) foreignPlaces(lanes []configRestoreLegacyLane, there hostLook) []CommandWarning {
 	return o.foreignPlacesWithResults(lanes, there, nil)
 }
 
-func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegacyLane, there func(program string) bool, results []restore.RestoreResult) (out []CommandWarning) {
+func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegacyLane, there hostLook, results []restore.RestoreResult) (out []CommandWarning) {
 	// A nil result list means this is a plan or preview. A live run must have
 	// restored a single file or found it up to date before saying it came.
 	type actionKey struct{ capture, id string }
@@ -93,7 +97,7 @@ func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegac
 			continue
 		}
 		app := appName(lane.moduleID, o.catalog[lane.moduleID])
-		from := ""
+		from, lacks := "", "that is not on this system"
 		found, starts := CommandWarning{Code: WarningNamesOtherSystem, ModuleID: lane.moduleID}, false
 		for i, action := range convertToActions(lane.restoreEntries) {
 			entry := lane.restoreEntries[i]
@@ -106,7 +110,12 @@ func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegac
 				if place+program == 0 {
 					continue
 				}
-				from = systemName(entry.From)
+				if from = systemName(entry.From); entry.From == there.goos {
+					from, lacks = "the old computer", "that is not on this computer"
+					if there.place == nil {
+						lacks = "which the new one may not have"
+					}
+				}
 				if found.Files++; found.Files == 1 || program > 0 && !starts {
 					found.Path, found.Line, starts = name, cmp.Or(program, place), program > 0
 				}
@@ -114,9 +123,9 @@ func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegac
 		}
 		switch {
 		case found.Files == 1 && starts:
-			found.Message = fmt.Sprintf("A settings file of %s starts a program of %s that is not on this system, in line %d of %s. The file comes unchanged. %s may not start, or what this line runs may not work, until you change it.", app, from, found.Line, path.Base(found.Path), app)
+			found.Message = fmt.Sprintf("A settings file of %s starts a program of %s %s, in line %d of %s. The file comes unchanged. %s may not start, or what this line runs may not work, until you change it.", app, from, lacks, found.Line, path.Base(found.Path), app)
 		case starts:
-			found.Message = fmt.Sprintf("%d settings files of %s name a place or a program of the old computer. Line %d of %s starts a program of %s that is not on this system. The files come unchanged. %s may not start, or what this line runs may not work, until you change it.", found.Files, app, found.Line, path.Base(found.Path), from, app)
+			found.Message = fmt.Sprintf("%d settings files of %s name a place or a program of the old computer. Line %d of %s starts a program of %s %s. The files come unchanged. %s may not start, or what this line runs may not work, until you change it.", found.Files, app, found.Line, path.Base(found.Path), from, lacks, app)
 		case found.Files == 1:
 			found.Message = fmt.Sprintf("A settings file of %s names a place of the old computer, in line %d of %s. The file comes unchanged, so correct the line there if %s needs it.", app, found.Line, path.Base(found.Path), app)
 		case found.Files > 1:

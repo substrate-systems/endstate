@@ -72,7 +72,7 @@ func TestAPlaceOfTheOtherSystemIsFound(t *testing.T) {
 	}
 }
 
-func nowhere(string) bool { return false }
+var nowhere = hostLook{program: func(string) bool { return false }}
 
 func TestAProgramOfWindowsIsFound(t *testing.T) {
 	for _, test := range []struct {
@@ -175,7 +175,7 @@ func TestAProgramOfWindowsIsFound(t *testing.T) {
 		t.Errorf("large files took %v", took)
 	}
 	// Here it is there, as PowerShell can be.
-	if _, line := foreignIn("windows", "a.kdl", []byte("default_shell \"pwsh\"\ncopy_command \"clip.exe\""), func(name string) bool { return name == "pwsh" }); line != 2 {
+	if _, line := foreignIn("windows", "a.kdl", []byte("default_shell \"pwsh\"\ncopy_command \"clip.exe\""), hostLook{program: func(name string) bool { return name == "pwsh" }}); line != 2 {
 		t.Errorf("line %d, want 2", line)
 	}
 }
@@ -201,7 +201,7 @@ func TestAShellOfLinuxIsFound(t *testing.T) {
 			t.Errorf("%s: line %d, want %d: %s", test.file, line, test.line, test.text)
 		}
 	}
-	if _, line := foreignIn("linux", "a.kdl", []byte("default_shell \"bash\""), func(name string) bool { return name == "bash" }); line != 0 {
+	if _, line := foreignIn("linux", "a.kdl", []byte("default_shell \"bash\""), hostLook{program: func(name string) bool { return name == "bash" }}); line != 0 {
 		t.Errorf("a shell that is there: line %d", line)
 	}
 }
@@ -338,6 +338,152 @@ func TestAProgramOfWindowsIsNamedForTheShippedApps(t *testing.T) {
 	check("apply", one, func() (any, *envelope.Error) { return RunApply(ApplyFlags{Manifest: file, EnableRestore: true}) })
 }
 
+func TestAPlaceThatAnotherLinuxComputerHasNotIsFound(t *testing.T) {
+	t.Setenv("HOME", "/home/ann")
+	t.Setenv("USERPROFILE", "/home/ann")
+	here := hostLook{goos: "linux", program: func(name string) bool { return name == "bash" }, place: func(path string) bool {
+		return slices.Contains([]string{"/mnt/big disk/one", "/home/ben/tools", "/home/ann", "/opt/one/bin/two"}, strings.TrimSuffix(path, "/"))
+	}}
+	for _, test := range []struct {
+		file, text     string
+		place, program int
+	}{
+		{"a.conf", "x\ndir=/home/eve/themes", 2, 0},
+		{"a.conf", "dir=/home/ann/gone", 0, 0}, // the home folder has this name here too
+		{"a.conf", "dir=/home/anna/one", 1, 0},
+		{"a.conf", "dir=/home/ben/tools # theirs", 0, 0},
+		{"a.conf", "path=/home/ann:/mnt/gone/one:/usr/bin", 1, 0},
+		{"a.conf", "dir=/mnt/big disk/one", 0, 0},
+		{"a.json", `{ "dir": "file:///mnt/big%20disk/one" }`, 0, 0},
+		{"a.conf", "dir=/mnt/big disk/two\n", 1, 0},
+		{"a.conf", "x\ndir='/media/one/two'", 2, 0},
+		{"a.conf", "dir=/run/media/ann/one", 1, 0},
+		{"one.sh", "#!/home/eve/bin/python\nls", 1, 0},
+		{"a.conf", "dir=/usr/share/one\ntwo=/opt/two\nthree=/tmp/x\nfour=/run/user/1/x", 0, 0}, // a place of Linux is right on Linux
+		{"a.conf", "https://example.org/mnt/a", 0, 0},
+		// The parts for Linux are for this computer, and those for other systems are not.
+		{"settings.json", `{ "terminal.integrated.profiles.linux": { "one": { "path": "fish" } } }`, 0, 1},
+		{"settings.json", `{ "terminal.integrated.profiles.osx": { "one": { "path": "zsh" } }, "terminal.integrated.profiles.windows": { "one": { "path": "pwsh" } } }`, 0, 0},
+		{"alacritty.toml", "[terminal.shell]\nprogram = \"fish\"", 0, 2},
+		{"alacritty.toml", `program = "/usr/bin/bash"`, 0, 0},
+		{"alacritty.toml", `program = "/usr/bin/fish"`, 0, 1},
+		{"alacritty.toml", `program = "nu"`, 0, 1},
+		{"config.toml", `editor = "/opt/one/bin/two --wait"`, 0, 0},
+		{"config.toml", `editor = "/opt/one/bin/three --wait"`, 0, 1},
+		{"config.toml", `path = "/usr/share/themes"`, 0, 0},
+		{"config.toml", `editor = "one-editor"`, 0, 0}, // missed: a name alone can be something else
+	} {
+		if place, program := foreignIn("linux", test.file, []byte(test.text), here); place != test.place || program != test.program {
+			t.Errorf("%s: place %d and program %d, want %d and %d: %s", test.file, place, program, test.place, test.program, test.text)
+		}
+	}
+	here.place = nil // plan --target looks at no computer
+	if place, _ := foreignIn("linux", "a.conf", []byte("dir=/usr/share/one"), here); place != 1 {
+		t.Errorf("without a look: line %d", place)
+	}
+}
+
+// A drive that does not answer holds no run up.
+func TestAPlaceThatDoesNotAnswerCountsAsThere(t *testing.T) {
+	look, slow := lookAt, slowPlace
+	t.Cleanup(func() { lookAt, slowPlace = look, slow })
+	wait := make(chan struct{})
+	t.Cleanup(func() { close(wait) })
+	lookAt = func(path string) error {
+		if strings.HasPrefix(path, "/mnt/silent") {
+			<-wait
+		}
+		return os.ErrNotExist
+	}
+	slowPlace = 20 * time.Millisecond
+	there := placesThere()
+	if there("/mnt/one") || !there("/mnt/silent/one") || !there("/mnt/silent/two") {
+		t.Error("a silent drive is missing, or a missing one is there")
+	}
+}
+
+// A file of another computer with Linux can name what this one has not: a shell, or a place below the home
+// folder of another name. What is here gives no warning, and neither does a save of this computer.
+func TestAFileOfAnotherLinuxComputerNamesWhatIsMissingHere(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const shell = "A settings file of Alacritty starts a program of the old computer that is not on this computer, in line 2 of alacritty.toml. The file comes unchanged. Alacritty may not start, or what this line runs may not work, until you change it."
+	const theme = "A settings file of Zellij names a place of the old computer, in line 1 of config.kdl. The file comes unchanged, so correct the line there if Zellij needs it."
+	guess := strings.Replace(shell, "that is not on this computer", "which the new one may not have", 1)
+	for name, test := range map[string]struct {
+		has  bool // the shell and the theme
+		same bool // the computer of the save
+		want []string
+	}{
+		"both are missing":  {want: []string{shell, theme}},
+		"both are there":    {has: true},
+		"the same computer": {same: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			linuxWith(t, catalog, "alacritty", "zellij")
+			bin, look := t.TempDir(), lookAt
+			t.Setenv("PATH", bin)
+			t.Cleanup(func() { lookAt = look })
+			lookAt = func(path string) error {
+				if test.has && path == "/home/someone/themes" {
+					return nil
+				}
+				return os.ErrNotExist
+			}
+			if test.has {
+				putFile(t, filepath.Join(bin, "fish"), "#!/bin/sh\n")
+				if err := os.Chmod(filepath.Join(bin, "fish"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			computer := "0123456789abcdef0123456789abcdef"
+			if test.same {
+				computer = computerID()
+			}
+			file := writeTempManifest(t, `{"version":1,"name":"shells","captureOs":"linux","computerId":"`+computer+`","apps":[{"id":"alacritty","refs":{"linux":"`+catalog["apps.alacritty"].Platforms["linux"].Install.Ref+`"}},{"id":"zellij","refs":{"linux":"`+catalog["apps.zellij"].Platforms["linux"].Install.Ref+`"}}],"restore":[
+				{"type":"copy","source":"./configs/alacritty/alacritty.toml","target":"~/.config/alacritty/alacritty.toml","backup":true,"optional":true,"fromModule":"apps.alacritty"},
+				{"type":"copy","source":"./configs/zellij/config.kdl","target":"~/.config/zellij/config.kdl","backup":true,"optional":true,"fromModule":"apps.zellij"}]}`)
+			putHome(t, filepath.Dir(file), map[string]string{
+				"configs/alacritty/alacritty.toml": "[terminal.shell]\nprogram = \"fish\"\n",
+				"configs/zellij/config.kdl":        "theme_dir \"/home/someone/themes\"\nscroll_dir \"/usr/share/one\"\n",
+			})
+			for command, run := range map[string]func() (any, *envelope.Error){
+				"target": func() (any, *envelope.Error) { return RunPlan(PlanFlags{Manifest: file, Target: "linux"}) },
+				"plan":   func() (any, *envelope.Error) { return RunPlan(PlanFlags{Manifest: file}) },
+				"preview": func() (any, *envelope.Error) {
+					return RunApply(ApplyFlags{Manifest: file, DryRun: true, EnableRestore: true})
+				},
+				"apply": func() (any, *envelope.Error) { return RunApply(ApplyFlags{Manifest: file, EnableRestore: true}) },
+			} {
+				raw, e := run()
+				if e != nil {
+					t.Fatalf("%s: %+v", command, e)
+				}
+				answer, _ := json.Marshal(raw)
+				var got struct{ Warnings []CommandWarning }
+				if err := json.Unmarshal(answer, &got); err != nil {
+					t.Fatal(err)
+				}
+				var said []string
+				for _, w := range got.Warnings {
+					if w.Code == WarningNamesOtherSystem {
+						said = append(said, w.Message)
+					}
+				}
+				want := test.want
+				if command == "target" && !test.same { // nobody can look there
+					want = []string{guess, theme}
+				}
+				if slices.Sort(said); !slices.Equal(said, want) {
+					t.Errorf("%s: %q, want %q", command, said, want)
+				}
+			}
+		})
+	}
+}
+
 // A new session on Linux often has no folder for the commands of the user on its PATH, so a run
 // that has just installed PowerShell cannot find it.
 func TestAProgramThatTheRunInstalledIsNotMissing(t *testing.T) {
@@ -426,8 +572,8 @@ func TestAnAppThatTheRunInstallsBringsItsPrograms(t *testing.T) {
 	} {
 		test.action.ID = "shell"
 		there := programsThere("linux", false, test.afterSetup, []ApplyAction{test.action}, apps, catalog)
-		if there("pwsh") != test.want || there("powershell") {
-			t.Errorf("%+v: pwsh %v, powershell %v", test.action, there("pwsh"), there("powershell"))
+		if there.has("pwsh") != test.want || there.has("powershell") {
+			t.Errorf("%+v: pwsh %v, powershell %v", test.action, there.has("pwsh"), there.has("powershell"))
 		}
 	}
 }
@@ -444,10 +590,10 @@ func TestAProgramOfThePathOfTodayIsThere(t *testing.T) {
 	commandpath.ReadValue = func(_, name string) (registryvalue.Value, bool, bool, error) {
 		return registryvalue.Value{Type: "REG_SZ", Data: folder}, name == "Path", true, nil
 	}
-	if !programsThere("windows", true, false, nil, nil, nil)("example-shell.exe") {
+	if !programsThere("windows", true, false, nil, nil, nil).has("example-shell.exe") {
 		t.Error("the program is missing")
 	}
-	if programsThere("linux", false, false, nil, nil, nil)("example-shell.exe") {
+	if programsThere("linux", false, false, nil, nil, nil).has("example-shell.exe") {
 		t.Error("a program of this computer counts for another one")
 	}
 }

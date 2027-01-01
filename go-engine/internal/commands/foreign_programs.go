@@ -4,10 +4,15 @@
 package commands
 
 import (
+	"errors"
+	"io/fs"
+	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
@@ -19,6 +24,7 @@ const (
 	doubleQuoted = `"(?:[^"\\\n]|\\.)*"`
 	windowsName  = `(?:windows|win32|win64|mswin)`
 	linuxName    = `(?:linux|unix)`
+	linuxPaths   = "(?:^|[\\s\"'`=:])~?/[^\"'`,;]*"
 )
 
 var (
@@ -60,7 +66,9 @@ func systemNamed(name, paths string, program func(string) string) *oldSystem {
 
 var (
 	oldWindows = systemNamed(windowsName, "(?:[A-Za-z]:|%\\w+%)[\\\\/][^\"'`,;]*", windowsProgram)
-	oldLinux   = systemNamed(linuxName, "(?:^|[\\s\"'`=:])~?/[^\"'`,;]*", linuxProgram)
+	oldLinux   = systemNamed(linuxName, linuxPaths, linuxProgram)
+	// Between two computers with Linux, the parts of a file for Linux count, and those for other systems do not.
+	otherLinux = systemNamed(`(?:windows|win32|win64|mswin|osx|macos|mac|darwin)`, linuxPaths, programOfLinux)
 )
 
 // A setting whose last word is one of running runs its value. With a word of comparing it only
@@ -328,11 +336,119 @@ func linuxProgram(value string) string {
 	return ""
 }
 
-// programsThere gives the question whether a program is on the computer goos after a run. here
+// programOfLinux is linuxProgram for a file that comes to another computer with Linux. There PowerShell and
+// Nushell count too, and every program that value names by its path, which it then gives.
+func programOfLinux(value string) string {
+	program, rest, _ := strings.Cut(strings.TrimSpace(strings.TrimLeft(value, `"' `)), " ")
+	program = strings.TrimRight(program, `"'`)
+	if noProgram.MatchString(program) || rest != "" && !argument.MatchString(" "+rest) {
+		return ""
+	}
+	if folder := path.Base(path.Dir(program)); (folder == "bin" || folder == "sbin") && (program[0] == '/' || program[0] == '~') {
+		return program
+	}
+	if program == "nu" || program == "pwsh" {
+		return program
+	}
+	return linuxProgram(value)
+}
+
+// hostLook is what the search knows of the computer that a file comes to.
+type hostLook struct {
+	goos    string
+	program func(name string) bool // whether it has the program
+	// place says whether something is at a path there. It is nil when nobody can look, as in plan --target.
+	place func(path string) bool
+}
+
+// from gives what the search knows of the system goos, for a file that comes from there.
+func (c hostLook) from(goos string) *oldSystem {
+	switch {
+	case goos != modules.PlatformLinux:
+		return oldWindows
+	case c.goos == modules.PlatformLinux && c.place != nil:
+		return otherLinux
+	}
+	return oldLinux
+}
+
+// has reports whether the computer has program, a name or a path.
+func (c hostLook) has(program string) bool {
+	return c.program(path.Base(program)) || c.place != nil && strings.Contains(program, "/") && c.place(program)
+}
+
+// nosemgrep: ep-word-search-go -- names of folders in a path, not free text
+var movedText = regexp.MustCompile(`(?:^|file://|[^\w./~*})-])(/(?:home|mnt|media|run/media)/)[^\s/"'*]`)
+
+// lacksPlace reports a path on line that is not on this computer, among those that another one with the same
+// system need not have: below the home folder of another name, and where drives are mounted. home is the
+// name of the home folder here. Nobody knows where a path without quotes ends, so it is there when any of
+// its beginnings is.
+func lacksPlace(line, home string, there func(path string) bool) bool {
+	for _, at := range movedText.FindAllStringSubmatchIndex(line, -1) {
+		whole := line[at[2]:min(len(line), at[2]+4096)]
+		if end := strings.IndexAny(whole, "\"'`<>|*?$"); end > 0 {
+			whole = whole[:end]
+		}
+		whole = strings.ReplaceAll(whole, `\ `, " ")
+		if strings.HasPrefix(whole+"/", "/home/"+home+"/") {
+			continue
+		}
+		if strings.HasSuffix(line[:at[2]], "file://") {
+			if text, err := url.PathUnescape(whole); err == nil {
+				whole = text
+			}
+		}
+		found := there(strings.TrimSpace(whole))
+		for end := len(whole) - 1; end > 0 && !found; end-- {
+			if strings.IndexByte(" \t\r:;,)]}", whole[end]) >= 0 && strings.Count(whole[:end], "/") > 1 {
+				found = there(whole[:end])
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	return false
+}
+
+// slowPlace is how long a look at one path may take. A network drive that does not answer would hold the
+// run up for good.
+var slowPlace = 2 * time.Second
+
+// lookAt is how placesThere looks at a path.
+var lookAt = func(path string) error { _, err := os.Lstat(path); return err }
+
+// placesThere gives the question whether something is at a path on this computer. What cannot be told counts
+// as there, and after one path that does not answer everything does.
+func placesThere() func(path string) bool {
+	known, silent := map[string]bool{}, false
+	home, _ := os.UserHomeDir()
+	return func(at string) bool {
+		if rest, found := strings.CutPrefix(at, "~/"); found {
+			at = home + "/" + rest
+		}
+		if there, again := known[at]; again || silent {
+			return there || silent
+		}
+		answer := make(chan error, 1)
+		go func() { answer <- lookAt(at) }()
+		select {
+		case err := <-answer:
+			known[at] = !errors.Is(err, fs.ErrNotExist)
+		case <-time.After(slowPlace):
+			silent = true
+			return true
+		}
+		return known[at]
+	}
+}
+
+// programsThere gives what the search knows of the computer goos after a run: its programs and its places. here
 // says that it is this computer. An app that the run installs or finds brings the commands of its
 // module, also when this session does not have the folder of the command on its PATH yet.
 // afterSetup says that the run can set up Nix, so the apps count that wait for it.
-func programsThere(goos string, here, afterSetup bool, actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module) func(name string) bool {
+func programsThere(goos string, here, afterSetup bool, actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module) hostLook {
 	brings := map[string]bool{}
 	for id := range modulesOfActions(actions, apps, catalog, func(a ApplyAction) bool { return a.isThere(false) || a.arrives(afterSetup) }) {
 		if platform := catalog[id].PlatformFor(goos); platform != nil {
@@ -341,11 +457,15 @@ func programsThere(goos string, here, afterSetup bool, actions []ApplyAction, ap
 			}
 		}
 	}
-	return func(name string) bool {
+	computer := hostLook{goos: goos, program: func(name string) bool {
 		if brings[name] {
 			return true
 		}
 		_, err := commandpath.Look(name)
 		return here && err == nil
+	}}
+	if here {
+		computer.place = placesThere()
 	}
+	return computer
 }

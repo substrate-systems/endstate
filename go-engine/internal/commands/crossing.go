@@ -279,6 +279,12 @@ func leftToApply(mf *manifest.Manifest, catalog map[string]*modules.Module, rest
 	})
 }
 
+// ofThisComputer reports a save that this person made on this computer.
+func ofThisComputer(mf *manifest.Manifest) bool {
+	computer, _ := readComputerID()
+	return computer != "" && strings.EqualFold(mf.ComputerID, computer)
+}
+
 // originOf gives the system that a saved entry is from: Windows for what only Windows has, and
 // otherwise the one that the save names.
 func originOf(entry manifest.RestoreEntry, named string) string {
@@ -426,7 +432,7 @@ func (o *restoreEntryOwners) take(mf *manifest.Manifest, saved *manifest.SavedEl
 					}
 					decided[i] = true
 					if goos == modules.PlatformWindows && module.SeveralOnWindows(crossing, from) {
-						out[i].stay(entry, manifest.StaysNoPlace, fmt.Sprintf("%[1]s can keep this in more than one folder on Windows, and Endstate does not know which of them it uses there. So it stays in the save. Copy it yourself to the folder that %[1]s uses.", appName(id, module)))
+						out[i].stay(entry, manifest.StaysSeveralPlaces, fmt.Sprintf("%[1]s can keep this in more than one folder on Windows, and Endstate does not know which of them it uses there. So it stays in the save. Copy it yourself to the folder that %[1]s uses.", appName(id, module)))
 						continue
 					}
 					if places[place] {
@@ -440,7 +446,7 @@ func (o *restoreEntryOwners) take(mf *manifest.Manifest, saved *manifest.SavedEl
 					places[place] = true
 					look, asSaved := ofLoginRule(entry, module)
 					elsewhere := from
-					if from == goos {
+					if from == goos && ofThisComputer(mf) {
 						elsewhere = ""
 					}
 					mf.Settings = slices.DeleteFunc(slices.Clone(mf.Settings), func(s manifest.PortableSetting) bool {
