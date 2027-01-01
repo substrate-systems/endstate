@@ -35,6 +35,19 @@ func TestTheUnfinishedFileIsInNoFolder(t *testing.T) {
 	}
 }
 
+func TestADiskThatGivesEverythingOneOwner(t *testing.T) {
+	for _, disk := range []unix.Statfs_t{{Type: unix.MSDOS_SUPER_MAGIC}, {Type: unix.EXFAT_SUPER_MAGIC}} {
+		if !givesOneOwner(&disk) {
+			t.Errorf("%#x knows owners", disk.Type)
+		}
+	}
+	for _, disk := range []unix.Statfs_t{{Type: unix.EXT4_SUPER_MAGIC}, {Type: unix.NFS_SUPER_MAGIC}, {Type: unix.SMB2_SUPER_MAGIC}, {Type: unix.FUSE_SUPER_MAGIC}} {
+		if givesOneOwner(&disk) {
+			t.Errorf("%#x gives everything one owner", disk.Type)
+		}
+	}
+}
+
 // whenLinking lets a nameless file get its name in another way.
 func whenLinking(t *testing.T, link func(file *os.File, name string) error) {
 	t.Helper()

@@ -245,6 +245,10 @@ func lockedSaveError(err error, from string) *envelope.Error {
 	case errors.Is(err, lockedsave.ErrNotTold):
 		return envelope.NewError(envelope.ErrManifestWriteFailed, "Nothing was written, because nobody reads the messages of this run. One of them says where a readable copy can stay.").
 			WithRemediation("Start the command so that its standard error is read.")
+	case errors.Is(err, lockedsave.ErrNotPrivate):
+		return envelope.NewError(envelope.ErrManifestWriteFailed, "No readable copy was made, because other accounts could get at it in this folder.").
+			WithDetail(map[string]string{"error": err.Error()}).
+			WithRemediation("Choose another folder for --out, for example one of your own on the disk of this computer.")
 	case errors.Is(err, lockedsave.ErrStopped):
 		return envelope.NewError(envelope.ErrSaveStopped, "This run was stopped before the new file was complete.").
 			WithRemediation("Start it again when you want the file.")

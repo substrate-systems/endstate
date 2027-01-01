@@ -170,22 +170,25 @@ func TestAnEmptyFolderThatAnotherRunRemoves(t *testing.T) {
 	onADiskThatKeepsNames(t)
 	before, failed := dropAccess, errors.New("no answer about the folder")
 	t.Cleanup(func() { dropAccess = before })
-	locked, folder, calls := lockedFile(t, []byte("content")), t.TempDir(), 0
-	dropAccess = func(inside *os.File, name string) error {
-		if name == "." {
-			if calls++; calls == 1 {
-				return errors.Join(os.Remove(inside.Name()), failed)
+	locked := lockedFile(t, []byte("content"))
+	for _, gone := range []int{1, 2} { // the run looks at each folder twice
+		folder, calls := t.TempDir(), 0
+		dropAccess = func(inside *os.File, name string) error {
+			if name == "." {
+				if calls++; calls == gone {
+					return errors.Join(os.Remove(inside.Name()), failed)
+				}
 			}
+			return before(inside, name)
 		}
-		return before(inside, name)
-	}
-	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil || calls != 2 || !slices.Equal(names(t, folder), []string{"out.endstate"}) {
-		t.Errorf("%v after %d folders, left %v", err, calls, names(t, folder))
+		if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil || calls != gone+2 || !slices.Equal(names(t, folder), []string{"out.endstate"}) {
+			t.Errorf("gone at look %d: %v after %d looks, left %v", gone, err, calls, names(t, folder))
+		}
 	}
 
 	// Any other failure is one of the run, for the folder and for the file in it.
 	for _, fails := range []string{".", unfinished} {
-		folder = t.TempDir()
+		folder := t.TempDir()
 		dropAccess = func(inside *os.File, name string) error {
 			if name == fails {
 				return failed
@@ -214,35 +217,39 @@ func TestAnotherFolderInThePlaceOfTheTemporaryOne(t *testing.T) {
 	locked, before := lockedFile(t, []byte("content")), dropAccess
 	t.Cleanup(func() { dropAccess = before })
 
-	// Between the look at the folder and the making of the file.
-	folder, other, away := t.TempDir(), t.TempDir(), ""
-	out := filepath.Join(folder, "out.endstate")
-	dropAccess = func(inside *os.File, name string) error {
-		err := before(inside, name)
-		if name == "." {
-			away = swap(t, inside.Name(), other)
+	// Between the two looks at the folder, and between the last one and the making of the file.
+	for _, after := range []int{1, 2} {
+		folder, other, away, looks := t.TempDir(), t.TempDir(), "", 0
+		out := filepath.Join(folder, "out.endstate")
+		dropAccess = func(inside *os.File, name string) error {
+			err := before(inside, name)
+			if name == "." {
+				if looks++; looks == after {
+					away = swap(t, inside.Name(), other)
+				}
+			}
+			return err
 		}
-		return err
+		stop := checkpoint.Observe(func(step, _ string) {
+			if in := names(t, other); len(in) != 0 {
+				t.Errorf("%s: the other folder holds %v", step, in)
+			}
+		})
+		err := Unlock(locked, out, password, anySave, nil)
+		stop()
+		// macOS looks at the rights once more, and does not find the folder then.
+		if err == nil && string(read(t, out)) != "content" || err != nil && (!errors.Is(err, errNotOwn) || !absent(out)) {
+			t.Errorf("after look %d: %v", after, err)
+		}
+		if away == "" || len(names(t, away)) != 0 {
+			t.Errorf("after look %d: left %v in %q", after, names(t, away), away)
+		}
 	}
-	stop := checkpoint.Observe(func(step, _ string) {
-		if in := names(t, other); len(in) != 0 {
-			t.Errorf("%s: the other folder holds %v", step, in)
-		}
-	})
-	err := Unlock(locked, out, password, anySave, nil)
-	stop()
 	dropAccess = before
-	// macOS looks at the rights of the file once more, and does not find the folder then.
-	if err == nil && string(read(t, out)) != "content" || err != nil && (!errors.Is(err, errNotOwn) || !absent(out)) {
-		t.Errorf("%v", err)
-	}
-	if away == "" || len(names(t, away)) != 0 {
-		t.Errorf("left %v in %q", names(t, away), away)
-	}
 
 	// Between the last byte and the name.
-	folder, other = t.TempDir(), t.TempDir()
-	out = filepath.Join(folder, "out.endstate")
+	folder, other := t.TempDir(), t.TempDir()
+	out := filepath.Join(folder, "out.endstate")
 	write(t, filepath.Join(other, unfinished), []byte("of another account"))
 	defer checkpoint.Observe(func(step, path string) {
 		if step == "written" {
@@ -254,7 +261,8 @@ func TestAnotherFolderInThePlaceOfTheTemporaryOne(t *testing.T) {
 	}
 }
 
-// Before this run holds its folder, a link or a folder of another account can be there.
+// Before this run holds its folder, something else can be at its path: a link, another disk over it, or a
+// folder of the person that is in use.
 func TestWhatIsNotTheTemporaryFolder(t *testing.T) {
 	own := t.TempDir()
 	link := filepath.Join(t.TempDir(), "link")
@@ -266,20 +274,134 @@ func TestWhatIsNotTheTemporaryFolder(t *testing.T) {
 		t.Error("a link was followed")
 	}
 
+	disk, err := diskNumber(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep := func(disk uint64) error {
+		folder, err := openFolder(own)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer folder.Close()
+		return keepFolder(folder, disk)
+	}
+	if err := keep(disk); err != nil {
+		t.Error(err)
+	}
+	// A disk that another account puts there can say that it knows no owners.
+	ownersCount(t, false)
+	if err := keep(disk + 1); !errors.Is(err, errNotOwn) {
+		t.Errorf("a folder on another disk: %v", err)
+	}
 	write(t, filepath.Join(own, "file"), nil)
-	for path, want := range map[string]bool{own: true, "/": os.Geteuid() == 0} {
-		folder, err := openFolder(path)
-		if err != nil {
-			t.Fatal(err)
+	if err := os.Chmod(own, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := keep(disk); !errors.Is(err, errNotOwn) {
+		t.Errorf("a folder in use: %v", err)
+	}
+	if info, err := os.Stat(own); err != nil || info.Mode().Perm() != 0o755 {
+		t.Errorf("a folder in use got other rights: %v, %v", info, err)
+	}
+}
+
+// ownersCount makes the disk one that knows owners, or one that gives everything one owner.
+func ownersCount(t *testing.T, known bool) {
+	t.Helper()
+	before := oneOwner
+	t.Cleanup(func() { oneOwner = before })
+	oneOwner = func(*unix.Statfs_t) bool { return !known }
+}
+
+// The test has one account. So the run hears that it is another one, for which the folder, or only the file
+// in it, belongs to somebody else. Root is such a one where a network folder gives its files to another
+// account.
+func TestWhatBelongsToAnotherAccount(t *testing.T) {
+	onADiskThatKeepsNames(t)
+	locked, me := lockedFile(t, []byte("content")), os.Geteuid()
+	t.Cleanup(func() { account = os.Geteuid })
+	for _, other := range []int{me + 1, 0} {
+		if other == me {
+			continue
 		}
-		file, err := os.Open(filepath.Join(own, "file"))
-		if err != nil {
-			t.Fatal(err)
+		for _, what := range []string{"folder", "file"} {
+			for _, known := range []bool{true, false} {
+				ownersCount(t, known)
+				folder, now, made := t.TempDir(), me, false
+				if what == "folder" {
+					now = other
+				}
+				account = func() int { return now }
+				stop := checkpoint.Observe(func(step, _ string) {
+					if step == "created" {
+						now, made = other, true
+					}
+				})
+				out := filepath.Join(folder, "out.endstate")
+				err := Unlock(locked, out, password, anySave, nil)
+				stop()
+				if !known {
+					if err != nil || string(read(t, out)) != "content" {
+						t.Errorf("%d, %s, a disk without owners: %v", other, what, err)
+					}
+					continue
+				}
+				if !errors.Is(err, errOwner) || !errors.Is(err, ErrNotPrivate) || made != (what == "file") || len(names(t, folder)) != 0 {
+					t.Errorf("%d, %s: %v, the file was made: %v, left %v", other, what, err, made, names(t, folder))
+				}
+			}
 		}
-		if sameOwner(folder, file) != want {
-			t.Errorf("%s: the owner is the same: %v", path, !want)
-		}
-		_, _ = folder.Close(), file.Close()
+	}
+}
+
+// Who got rights on the new folder can open its mode before the file is there.
+func TestTheModeOfTheTemporaryFolder(t *testing.T) {
+	onADiskThatKeepsNames(t)
+	locked, drop, shut := lockedFile(t, []byte("content")), dropAccess, closeToOthers
+	t.Cleanup(func() { dropAccess, closeToOthers = drop, shut })
+	for name, disk := range map[string]struct {
+		answer error
+		owners bool
+		works  bool
+	}{
+		"sets it":                   {nil, true, true},
+		"refuses":                   {unix.EPERM, true, false},
+		"has no such call":          {unix.ENOTSUP, true, true},
+		"refuses and has no owners": {unix.EPERM, false, true},
+		"sets it and has no owners": {nil, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ownersCount(t, disk.owners)
+			opened := false
+			dropAccess = func(inside *os.File, name string) error {
+				err := drop(inside, name)
+				if !opened {
+					opened = true
+					err = errors.Join(err, os.Chmod(inside.Name(), 0o777))
+				}
+				return err
+			}
+			closeToOthers = func(folder *os.File) error {
+				if disk.answer != nil {
+					return disk.answer
+				}
+				return shut(folder)
+			}
+			defer checkpoint.Observe(func(step, path string) {
+				if step != "created" || disk.answer != nil {
+					return
+				}
+				if info, err := os.Stat(filepath.Dir(path)); err != nil || info.Mode().Perm() != 0o700 {
+					t.Errorf("the file came into %v, %v", info, err)
+				}
+			})()
+			folder := t.TempDir()
+			err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil)
+			if !opened || (err == nil) != disk.works || !disk.works && (!errors.Is(err, unix.EPERM) || len(names(t, folder)) != 0) {
+				t.Errorf("%v, left %v", err, names(t, folder))
+			}
+		})
 	}
 }
 

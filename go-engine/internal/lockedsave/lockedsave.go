@@ -46,6 +46,7 @@ var (
 	ErrPlainName        = errors.New("the name of an ordinary save ends in " + Ending + " or .zip")
 	ErrStopped          = errors.New("the run was stopped before the new file was complete")
 	ErrNotTold          = errors.New("nobody can be told where a readable copy can stay")
+	ErrNotPrivate       = errors.New("other accounts could get at a new file in this folder")
 	ErrCostTooHigh      = errors.New("the file asks for more work on the password than is allowed")
 	ErrDamaged          = errors.New("the locked save is damaged or incomplete")
 	// ErrForKey is a whole header of the format, for a person's key.

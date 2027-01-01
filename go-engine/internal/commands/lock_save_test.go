@@ -177,12 +177,13 @@ func TestAPersonReadsPlainWords(t *testing.T) {
 	technical := errors.New("chacha20poly1305: message authentication failed")
 	refused := &os.PathError{Op: "mkdir", Path: "/disk/.endstate-unlock-0.tmp", Err: os.ErrPermission}
 	for want, err := range map[string]error{
-		"damaged or incomplete": fmt.Errorf("%w: %w", lockedsave.ErrDamaged, technical),
-		"holds no save":         fmt.Errorf("%w: %w", errNoSave, technical),
-		"not allowed to write":  refused,
-		"not allowed to read":   &os.PathError{Op: "open", Path: "/disk/save", Err: os.ErrPermission},
-		"could not be read":     &os.PathError{Op: "read", Path: "/disk/save", Err: technical},
-		"could not be written":  &os.LinkError{Op: "link", Old: "/disk/a", New: "/disk/b", Err: technical},
+		"damaged or incomplete":                        fmt.Errorf("%w: %w", lockedsave.ErrDamaged, technical),
+		"holds no save":                                fmt.Errorf("%w: %w", errNoSave, technical),
+		"not allowed to write":                         refused,
+		"not allowed to read":                          &os.PathError{Op: "open", Path: "/disk/save", Err: os.ErrPermission},
+		"could not be read":                            &os.PathError{Op: "read", Path: "/disk/save", Err: technical},
+		"could not be written":                         &os.LinkError{Op: "link", Old: "/disk/a", New: "/disk/b", Err: technical},
+		"Choose another folder for --out, for example": &os.PathError{Op: "protect", Path: "/disk/a", Err: fmt.Errorf("%w: %w", lockedsave.ErrNotPrivate, technical)},
 		"not allowed to write into the folder of the new file. A readable copy": &lockedsave.LeftError{Paths: []string{"/disk/a"}, Cause: refused},
 	} {
 		got := lockedSaveError(err, "/disk/save")

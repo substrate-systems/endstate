@@ -24,7 +24,7 @@ const (
 // suspendKeys are Ctrl-Z and Ctrl-Y, which stops at the next read.
 var suspendKeys = []int{unix.VSUSP, unix.VDSUSP}
 
-var errAccessList = errors.New("other accounts can read new files in this folder")
+var errAccessList = fmt.Errorf("%w: its access list stays", ErrNotPrivate)
 
 // dropScript works in the folder whose numbers are $0, and not in one that is at its path by now: the folder
 // that a program is in cannot become another one. $1 is a name in it.
@@ -37,11 +37,6 @@ const dropScript = `[ "$(/usr/bin/stat -f %d:%i .)" = "$0" ] || exit 1
 // can refuse the call, and lists none.
 func dropAccessList(folder *os.File, name string) error {
 	refuse := func(why error) error { return &os.PathError{Op: "protect", Path: folder.Name(), Err: why} }
-	if name == "." {
-		if others, _ := folder.Readdirnames(1); len(others) > 0 {
-			return refuse(errNotOwn) // the entries of another folder of the person are not ours to take
-		}
-	}
 	var own unix.Stat_t
 	if err := again(func() error { return unix.Fstat(int(folder.Fd()), &own) }); err != nil {
 		return refuse(err)
@@ -56,6 +51,13 @@ func dropAccessList(folder *os.File, name string) error {
 		return refuse(errAccessList)
 	}
 	return nil
+}
+
+// givesOneOwner names the disks that say nothing about an account: FAT and exFAT, and each one that the
+// system mounted so that it ignores who owns a file.
+func givesOneOwner(disk *unix.Statfs_t) bool {
+	kind := unix.ByteSliceToString(disk.Fstypename[:])
+	return disk.Flags&unix.MNT_IGNORE_OWNERSHIP != 0 || kind == "msdos" || kind == "exfat"
 }
 
 func refuseMemoryCopies() {} // the limit of zero is enough here

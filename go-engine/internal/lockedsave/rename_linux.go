@@ -49,6 +49,12 @@ func refuseMemoryCopies() { _ = unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0) }
 // dropAccessList has nothing to do: the mode of a new file limits what its folder passes on.
 func dropAccessList(*os.File, string) error { return nil }
 
+// givesOneOwner names the disks that say nothing about an account. Others can give everything one owner too,
+// for example a network folder, but the system does not tell which of them do.
+func givesOneOwner(disk *unix.Statfs_t) bool {
+	return disk.Type == unix.MSDOS_SUPER_MAGIC || disk.Type == unix.EXFAT_SUPER_MAGIC
+}
+
 func renameNoReplace(folder int, from, to string) error {
 	return unix.Renameat2(folder, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
 }

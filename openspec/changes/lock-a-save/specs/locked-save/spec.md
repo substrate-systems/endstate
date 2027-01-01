@@ -198,15 +198,31 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **WHEN** the folder on macOS or Windows gives each new file entries for other accounts
 - **THEN** the file of `unlock` has none of them before its first byte is written
 
-#### Scenario: Another account changes the target folder during the run
-- **WHEN** another account may rename entries in the target folder, and puts a link or a folder in the place of the temporary folder of `unlock`
-- **THEN** no part of the save goes into a folder of another account, and no folder with something in it loses an entry of its access list
-- **AND** `unlock` completes its own file, or fails and leaves none
-
 #### Scenario: Power cut while writing
 - **WHEN** an `unlock` was interrupted and another one runs into the same folder of a disk that knows file locks
 - **THEN** the temporary file of the first is gone
 - **AND** the temporary file of an `unlock` that is still running stays
+
+### Requirement: The folder of the unfinished file belongs to the person alone
+On Linux and macOS no other account SHALL own or be able to change the folder in which `unlock` makes a file with a name, from before the file is made until it has its last name. Where `unlock` cannot make sure of that, it SHALL fail and name another folder as the way on. A disk that knows no owners is the only exception, and only the system SHALL say which disk is one.
+
+#### Scenario: A folder that passes on the right to take new folders
+- **WHEN** the folder on macOS lets another account become the owner of each new folder in it, or change the rights of it
+- **AND** that account does so before `unlock` makes its file
+- **THEN** `unlock` makes the file in a folder that only the person can open, or fails and leaves none
+
+#### Scenario: A network folder that gives the files to another account
+- **WHEN** the server of a network folder gives each new file, or those of root, to another account, and `unlock` needs a temporary file with a name there
+- **THEN** `unlock` fails with `MANIFEST_WRITE_FAILED` before the first byte, and names another folder as the way on
+
+#### Scenario: A disk that knows no owners
+- **WHEN** the system says that the disk is FAT or exFAT, or that it ignores who owns a file
+- **THEN** `unlock` writes the file there, whatever owner the disk shows
+
+#### Scenario: Another account changes the target folder during the run
+- **WHEN** another account may rename entries in the target folder, and puts a link or a folder in the place of the temporary folder of `unlock`
+- **THEN** no part of the save goes into a folder of another account, and no folder with something in it loses an entry of its access list
+- **AND** `unlock` completes its own file, or fails and leaves none
 
 ### Requirement: No end of a run leaves readable content unnoticed
 When a run of `lock` or `unlock` ends in a way that the engine can notice, it SHALL remove its unfinished file and fail with `SAVE_STOPPED`. A further signal SHALL NOT end the program before the removal is complete. For a killed run and a power cut, `unlock` SHALL let the system remove the file where the system can do that. Where the file can stay after either of them, `unlock` SHALL say its place before it writes the first byte, and SHALL write nothing when that line cannot be written.
