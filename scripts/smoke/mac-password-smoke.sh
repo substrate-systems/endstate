@@ -57,6 +57,10 @@ type_in() {
   done
   [ -n "$now" ] && [ "$now" != "$LAST" ] || { no_window "$n"; fail "no window came for $n"; }
   LAST="$now"
+  for _ in $(seq 20); do # the program runs a moment before its window is there
+    if [ "$(osascript -e 'tell application "System Events" to exists window 1 of (first process whose unix id is '"$now"')' 2>/dev/null)" = true ]; then break; fi
+    sleep 1
+  done
   sleep 2; screencapture -x "$SHOTS/$n.png"
   ps -Axww -o command= > "$WORK/processes-$n.txt"; ps -Axwwe -o command= >> "$WORK/processes-$n.txt"
   if [ -n "${SLOW:-}" ] && [ "$n" = new-1 ]; then sleep "$SLOW"; screencapture -x "$SHOTS/$n-later.png"; fi
