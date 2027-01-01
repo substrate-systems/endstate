@@ -1,7 +1,7 @@
 ## 1. A trial before any schema
 
 - [ ] 1.1 On fresh hosted machines with Windows, Linux and macOS: install the editors, Node, pipx and uv the way the engine does, add one extension and one tool of each kind without a shell, read the lists, and remove them. Record for each: the start command, the place of the list, what it says about the source, and what happens without rights.
-- [ ] 1.2 The same for the lists of Cargo, Go and .NET, without an installation by the engine.
+- [x] 1.2 The same for the lists of Cargo, Go and .NET, without an installation by the engine.
 - [ ] 1.3 Correct the table and decisions 2, 4 and 7, then the blind recheck.
 
 ## 2. Engine
