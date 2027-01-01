@@ -18,11 +18,13 @@ import (
 )
 
 const (
-	repeatDelayID  = "desktop.kde-key-repeat-delay"
-	repeatRateID   = "desktop.kde-key-repeat-rate"
-	savedKeyboard  = "configs/windows-settings.keyboard/registry-values.json"
-	savedWaitPath  = `HKCU\Control Panel\Keyboard\KeyboardDelay`
-	savedSpeedPath = `HKCU\Control Panel\Keyboard\KeyboardSpeed`
+	repeatDelayID = "desktop.kde-key-repeat-delay"
+	repeatRateID  = "desktop.kde-key-repeat-rate"
+	// windowsKeyboard is the folder of the module whose values the two take.
+	windowsKeyboard = "windows-settings/keyboard"
+	savedKeyboard   = "configs/windows-settings.keyboard/registry-values.json"
+	savedWaitPath   = `HKCU\Control Panel\Keyboard\KeyboardDelay`
+	savedSpeedPath  = `HKCU\Control Panel\Keyboard\KeyboardSpeed`
 )
 
 // repeatComputer is an invented Linux computer with the shipped keyboard modules and session as its
@@ -321,8 +323,7 @@ func TestAFilterLeavesAKeyboardValueInTheSave(t *testing.T) {
 // starts with.
 func TestTheRepeatOfKeysGoesFromPlasmaToPlasma(t *testing.T) {
 	source := kconfigtest.New(t)
-	root := desktopRepo(t, filepath.Join("..", "..", "..", "modules", "desktop", "kde-key-repeat-rate"), "kde-key-repeat-rate", repeatRateID)
-	copyWindowsKeyboard(t, root)
+	root := desktopRepo(t, filepath.Join("..", "..", "..", "modules", "desktop", "kde-key-repeat-rate"), "kde-key-repeat-rate", repeatRateID, windowsKeyboard)
 	source.Write("kcminputrc", "[Keyboard]\nRepeatRate=44\n")
 	useKDE(source)
 	file := capturedBundle(t, root, repeatRateID)
@@ -345,8 +346,7 @@ func TestTheRepeatOfKeysGoesFromPlasmaToPlasma(t *testing.T) {
 func TestACaptureTellsOfARepeatThatCannotTravel(t *testing.T) {
 	for _, stored := range []string{"12.5", "0", "201"} {
 		t.Run(stored, func(t *testing.T) {
-			root := desktopRepo(t, filepath.Join("..", "..", "..", "modules", "desktop", "kde-key-repeat-rate"), "kde-key-repeat-rate", repeatRateID)
-			copyWindowsKeyboard(t, root)
+			root := desktopRepo(t, filepath.Join("..", "..", "..", "modules", "desktop", "kde-key-repeat-rate"), "kde-key-repeat-rate", repeatRateID, windowsKeyboard)
 			session := kconfigtest.New(t)
 			session.Write("kcminputrc", "[Keyboard]\nRepeatRate="+stored+"\n")
 			useKDE(session)
@@ -356,15 +356,6 @@ func TestACaptureTellsOfARepeatThatCannotTravel(t *testing.T) {
 			}
 		})
 	}
-}
-
-func copyWindowsKeyboard(t *testing.T, root string) {
-	t.Helper()
-	body, err := os.ReadFile(filepath.Join("..", "..", "..", "modules", "windows-settings", "keyboard", "module.jsonc"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	putFile(t, filepath.Join(root, "modules", "windows-settings", "keyboard", "module.jsonc"), string(body))
 }
 
 // A save that names no system, and one in its archive, bring the same values.
