@@ -319,7 +319,7 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 		// persisted per-unit recovery evidence after any native mutation.
 		// A job that the person does not allow in macOS keeps the new config, because it goes on once they allow it.
 		var refused *schedule.RegistrationError
-		waits := errors.As(err, &refused) && refused.Reason == "NOT_STARTED"
+		waits := errors.As(err, &refused) && refused.Reason == dailyRunIdle
 		if !waits && reg.Availability(ctx, cfg).Backend != "systemd-user" {
 			var rollbackErr error
 			if hadPriorFile {

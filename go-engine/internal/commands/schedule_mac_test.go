@@ -95,3 +95,25 @@ func TestARunThatIsNotDue(t *testing.T) {
 		}
 	})
 }
+
+// The switch for the drift check while macOS does not allow the background item. macOS starts the job itself once the
+// person allows it, and the job then has to find its settings.
+func TestACheckThatThePersonStillHasToAllow(t *testing.T) {
+	before := schedulers
+	defer func() { schedulers = before }()
+	schedulers = map[string]func(*testing.T) scheduler{"launchd": aMacScheduler}
+	onEachScheduler(t, func(c *dailyPC) {
+		c.turnOff()
+		manifest := filepath.Join(c.TempDir(), "save.jsonc")
+		if err := os.WriteFile(manifest, []byte(`{"version": 1, "name": "save", "apps": []}`), 0o600); err != nil {
+			c.Fatal(err)
+		}
+		_, err := RunSchedule(ScheduleFlags{Subcommand: "enable", Manifest: manifest, Interval: "daily", Time: "10:00"})
+		if err == nil {
+			c.Fatal("it says that the check runs")
+		}
+		if cfg := c.config(c.folder); !cfg.Enabled || cfg.Manifest != manifest || cfg.Time != "10:00" {
+			c.Errorf("%v, and the job finds %+v", err, cfg)
+		}
+	})
+}
