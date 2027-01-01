@@ -173,6 +173,7 @@
     },
     "darwin": {
       "class": "exact",
+      "note": "Cursor is now called Grok Build on a Mac. It keeps the settings of Cursor.",
       "install": { "driver": "brew", "ref": "cask:grok-build-app" },
       "verify": [
         { "type": "command-exists", "command": "cursor" }
