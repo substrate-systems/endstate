@@ -66,11 +66,12 @@ func (p *page) additions(rows []AdditionRow, preview bool) (again, brought bool)
 	return again, brought
 }
 
-// readyAdditions are the names for --install-added of what a plan can install.
-func readyAdditions(rows []AdditionRow) string {
+// readyAdditions are the names for --install-added of what a plan can install: those whose source is known, or with
+// shopNext those whose name then goes to a public shop.
+func readyAdditions(rows []AdditionRow, shopNext bool) string {
 	var names []string
 	for _, row := range rows {
-		if row.isReady() {
+		if row.isReady() && (row.Reason == reasonShopNotAsked) == shopNext {
 			names = append(names, row.Kind+":"+row.Name)
 		}
 	}

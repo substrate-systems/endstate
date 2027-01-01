@@ -61,6 +61,9 @@ const (
 	WarningAdditionsPrograms  = "additions_are_programs"
 )
 
+// reasonShopNotAsked is why a preview does not know yet whether a tool can be installed.
+const reasonShopNotAsked = "shop_not_asked"
+
 // additionsBackend marks the record of what a run added to the apps.
 const additionsBackend = "additions"
 
@@ -266,7 +269,8 @@ func (s additionSetup) withoutTool(row *AdditionRow, module string, host additio
 	}
 }
 
-// confirm asks the public shop about the rows whose list does not say where they came from.
+// confirm asks the public shop about the rows whose list does not say where they came from. Such a tool can be a
+// private one, so its name goes out only after --install-added took it, in a preview as in a run.
 func (s additionSetup) confirm(rows []AdditionRow) (warnings []CommandWarning) {
 	var ask []manifest.Addition
 	var of []int
@@ -279,8 +283,9 @@ func (s additionSetup) confirm(rows []AdditionRow) (warnings []CommandWarning) {
 		switch {
 		case !additions.ValidVersion(row.Version):
 			row.say(additionByHand, "no_version", "The save does not name its version, so the public shop cannot say whether it has this one.")
-		case s.newComputer != "":
-			row.Reason, row.Message = "shop_not_asked", "The setup asks the public shop first, and installs it only when the shop has it in the saved version."
+		case !s.asked.given:
+			row.Reason = reasonShopNotAsked
+			row.Message = "Endstate asks the public shop about it only when you install it, and installs it only when the shop has it in the saved version."
 		default:
 			one := row.Addition
 			one.Source = additions.FromUnknown // no list of this kind knows it, whatever the save says

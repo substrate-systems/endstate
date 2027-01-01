@@ -244,7 +244,8 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 `features.additions` is the canonical gate for a screen with the extensions and tools that a person added. The GUI takes each row, its status and its texts from `additions[]` of [`plan` or `apply --dry-run`](cli-json-contract.md#what-a-person-added-to-an-app-additions), and gives the choice of the person to `--install-added` as `kind:name`.
 
-- Only a row with `can_install` has a tick. In a save of the person itself it is set. In a save from someone else none is set, because an extension or a tool is a program of its maker.
+- Only a row with `can_install` has a tick. In a save of the person itself it is set, but not in a row with the reason `shop_not_asked`: the name of that tool goes to a public shop once `--install-added` has it, so the person sets that tick, and the GUI shows the `message`. In a save from someone else none is set, because an extension or a tool is a program of its maker.
+- The GUI gives `--install-added` only names that the person left or put a tick at, in a preview too.
 - The GUI shows a `command` as text and never runs it.
 - The GUI shows the warnings `additions_shop_asked` and `additions_are_programs` beside the rows.
 - When `features.additions` is absent or false, the GUI shows no such rows and MUST NOT give `--install-added`.

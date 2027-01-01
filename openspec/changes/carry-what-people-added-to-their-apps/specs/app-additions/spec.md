@@ -85,6 +85,17 @@ For npm, pipx and uv the engine SHALL ask the public shop itself, and SHALL inst
 - **WHEN** the public shop does not answer
 - **THEN** nothing of that kind is installed, and each one is named as `by_hand`
 
+### Requirement: No name of a tool goes out before the person took that tool
+The engine SHALL ask a public shop only about a tool that `--install-added` names, or with `all` about those that can come, in a preview as in a run. Without the option, `plan` and a preview SHALL ask nobody, and SHALL show an `unknown` tool as one that can be installed and about which no shop was asked. A save, a scan and the daily look SHALL ask no shop about an addition.
+
+#### Scenario: A preview before the choice
+- **WHEN** a save holds an `unknown` tool and `plan`, or `apply --dry-run` without `--install-added`, runs
+- **THEN** no shop hears the name, and the row has the reason `shop_not_asked`
+
+#### Scenario: A preview of one of two tools
+- **WHEN** a save holds two `unknown` tools and a preview has `--install-added` with one of them
+- **THEN** the shop hears the name of that one only
+
 ### Requirement: A name from a save is never read as a command
 The engine SHALL accept only names in the form of their kind, and SHALL start programs with a list of arguments and without a shell. Another name SHALL be reported and SHALL NOT be installed.
 

@@ -288,13 +288,49 @@ func TestPlanOfAdditions(t *testing.T) {
 				t.Fatal(failure)
 			}
 			p := data.(*PlanResult)
-			wantAdded(t, p.Additions, "vscode:example.linter can_install", "uv:example-tool can_install",
-				"uv:private-tool by_hand not_confirmed", "uv:fetched-tool by_hand other_source")
-			wantWarnings(t, p.Warnings, WarningAdditionsShopAsked, WarningAdditionsPrograms)
+			wantAdded(t, p.Additions, "vscode:example.linter can_install", "uv:example-tool can_install shop_not_asked",
+				"uv:private-tool can_install shop_not_asked", "uv:fetched-tool by_hand other_source")
+			wantWarnings(t, p.Warnings, WarningAdditionsPrograms)
+			text := strings.ReplaceAll(p.String(), `"`, "") + "\n"
+			for _, want := range []string{"--install-added vscode:example.linter\n", "--install-added uv:example-tool,uv:private-tool\n", "only when you install it"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("the text does not have %q:\n%s", want, text)
+				}
+			}
 		})
 	})
-	if slices.ContainsFunc(w.log, func(line string) bool { return !strings.HasPrefix(line, "ask ") || strings.Contains(line, "fetched") }) {
-		t.Errorf("a plan started a program, or asked about a tool from elsewhere: %v", w.log)
+	if len(w.log) != 0 {
+		t.Errorf("a plan started a program, or asked a shop before the person took a tool: %v", w.log)
+	}
+}
+
+// Nobody took a tool yet, so its name stays here.
+func TestPreviewWithoutTheOptionAsksNobody(t *testing.T) {
+	w := newAddedWorld(t)
+	r, failure := applyAdded(t, ApplyFlags{Manifest: saveFile(t, addedSave), DryRun: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantAdded(t, r.Additions, "vscode:example.linter can_install", "uv:example-tool can_install shop_not_asked",
+		"uv:private-tool can_install shop_not_asked", "uv:fetched-tool by_hand other_source")
+	wantWarnings(t, r.Warnings, WarningAdditionsPrograms)
+	if len(w.log) != 0 {
+		t.Errorf("log = %v", w.log)
+	}
+}
+
+func TestPreviewOfAllAsksAboutEachUnknownTool(t *testing.T) {
+	w := newAddedWorld(t)
+	w.shop["example-tool/1.0.0"] = true
+	r, failure := applyAdded(t, ApplyFlags{Manifest: saveFile(t, addedSave), DryRun: true, InstallAdded: "all"})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantAdded(t, r.Additions, "vscode:example.linter can_install", "uv:example-tool can_install",
+		"uv:private-tool by_hand not_confirmed", "uv:fetched-tool by_hand other_source")
+	wantWarnings(t, r.Warnings, WarningAdditionsShopAsked, WarningAdditionsPrograms)
+	if !sameSet(w.log, []string{"ask /pypi/example-tool/1.0.0/json", "ask /pypi/private-tool/1.0.0/json"}) {
+		t.Errorf("log = %v", w.log)
 	}
 }
 
@@ -342,7 +378,7 @@ func TestAdditionWithoutItsProgram(t *testing.T) {
 
 func TestAdditionsThatNobodyCanInstall(t *testing.T) {
 	w := newAddedWorld(t)
-	setup := additionSetup{preview: true, catalog: addedCatalog(), list: []manifest.Addition{
+	setup := additionSetup{preview: true, catalog: addedCatalog(), asked: askedAdditions{given: true, all: true}, list: []manifest.Addition{
 		{Kind: "future", Name: "thing", Source: "shop"},
 		{Kind: "vscode", Name: "--install-extension", Source: "shop"},
 		{Kind: "cargo", Name: "example-tool", Source: "shop"},

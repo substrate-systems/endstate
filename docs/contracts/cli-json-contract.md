@@ -1364,7 +1364,7 @@ A save names the extensions of editors and the command-line tools that a person 
 | `no_tool` | `by_hand` | Endstate found no program of this kind, and the setup brings none |
 | `no_desktop_session` | `by_hand` | The editor needs a desktop, and nobody is signed in to one |
 | `no_version`, `not_confirmed`, `shop_no_answer` | `by_hand` | The list does not say where the tool came from, and the public shop does not have this name in this version, or gave no answer |
-| `shop_not_asked` | `can_install` | Only with `plan --target`. A run asks the shop first |
+| `shop_not_asked` | `can_install` | A tool of npm, pipx or uv that `--install-added` does not name yet. Endstate asks the shop about it only when it does, and installs it only when the shop has it in the saved version |
 | `list_unreadable` | `by_hand`, `failed` | The list of the program could not be read |
 | `too_slow`, `tool_failed`, `not_found_after` | `failed` | The program took too long, ended with an error, or said that it was done and its list does not have it |
 | `not_recorded` | `failed` | The history could not be written. Without it an undo would not know the addition, so it was not installed |
@@ -1373,12 +1373,12 @@ A save names the extensions of editors and the command-line tools that a person 
 
 - Without the option a run installs none.
 - A name that the save does not have, or an option without a value, is the error `MANIFEST_VALIDATION_ERROR` before anything starts.
-- `all` is everything that a preview shows as `can_install`. With `--only` it is only what belongs to an app that `--only` names.
+- `all` is everything that a preview with the same option shows as `can_install`. With `--only` it is only what belongs to an app that `--only` names.
 - An addition that fails stops no other one. When one that was asked for is `failed`, `not_in_shop` or `waiting_for_app`, the outcome is `partial`. `by_hand` and `refused` count only for an addition that the option names.
 - When this account cannot write in the global folder of npm, the tool goes into `~/.local`, and `message` says so. The settings of npm stay as they are.
 - The environment of a program has only what the program needs.
 
-**What leaves the computer.** A list of npm, pipx or uv does not prove that a tool came from the public shop. Before it is `can_install`, Endstate asks `registry.npmjs.org` or `pypi.org` for the name and the version, also in a preview. A name of a private package is in that question too. The warning `additions_shop_asked` says so. `plan --target` and a run without the option ask nobody.
+**What leaves the computer.** A list of npm, pipx or uv does not prove that a tool came from the public shop. So before Endstate installs one, it asks `registry.npmjs.org` or `pypi.org` for the name and the version. It asks only about the tools that `--install-added` names, or with `all` about each that can come, in a run and in a preview of one. A name of a private package is in that question too, and in a preview the warning `additions_shop_asked` says so. `plan` and a run or a preview without the option ask nobody: such a tool is `can_install` with the reason `shop_not_asked`.
 
 **Warnings**, all additive:
 
@@ -1389,7 +1389,7 @@ A save names the extensions of editors and the command-line tools that a person 
 | `additions_not_carried` | `capture` | What a save does not hold: global packages of pnpm, Yarn and Bun, packages that were put into a tool of pipx or uv, the features of a Cargo program and the extensions of other profiles of an editor |
 | `additions_refused` | `capture` | Names in no known form, which are not in the save |
 | `additions_limit` | `capture` | There are more than a save holds |
-| `additions_shop_asked` | `plan`, `apply` | A preview asked a public shop |
+| `additions_shop_asked` | `apply` | A preview with `--install-added` asked a public shop |
 | `additions_are_programs` | `plan`, `apply` | A preview has an addition that can be installed. It is a program of its maker and runs with the rights of the person |
 
 **The undo.** A run writes down each addition before it starts, and after it what the list has more than before, with the members of a pack of extensions. [`rollback`](#what-an-undo-does-with-the-additions) removes these.
