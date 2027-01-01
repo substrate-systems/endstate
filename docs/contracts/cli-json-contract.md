@@ -3481,7 +3481,7 @@ A run with a save ends with, for example:
 | | `disk_full` | |
 | | `installer_busy` | Windows was busy with another installation |
 | | `version_unchanged` | The package manager ended well, and the app still has its old version. Without `installedVersion`, nobody could read the version afterwards |
-| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way. Also for a Homebrew cask with a step that the engine does not know, without a note of Homebrew about what is installed, or where the password window would come only after Homebrew took the app away: nothing starts |
+| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way. Also for a Homebrew cask with a step that the engine does not know, without a note of Homebrew about what is installed, or where Homebrew could change the app before the password window comes: nothing starts |
 | | `version_not_read` | Endstate could not read which version is installed, so it started nothing |
 | | `update_failed` | Any other failure |
 | `not_started` | `stopped` | The run was stopped before this app |

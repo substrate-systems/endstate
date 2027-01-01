@@ -68,11 +68,16 @@ When the person goes on without the password, or does not answer within ten minu
 
 ### Requirement: A no never takes an app away
 
-An update SHALL NOT start when the window would come only after Homebrew took a part of the app away. Its row SHALL be `failed` with `update_by_hand`.
+An update SHALL NOT start when Homebrew could take away or move something of the installed app before the window comes. Homebrew's notes about the installed version SHALL decide that. The row SHALL be `failed` with `update_by_hand`.
 
 #### Scenario: The password is for the last step
 
 - **WHEN** Homebrew moves the old app away and then deletes a certificate as an administrator
+- **THEN** nothing starts, no window comes, and the app stays as it is
+
+#### Scenario: The uninstaller of the app comes first
+
+- **WHEN** Homebrew starts the app's own uninstaller without an administrator, and then deletes files as one
 - **THEN** nothing starts, no window comes, and the app stays as it is
 
 ### Requirement: The window says that a password was wrong

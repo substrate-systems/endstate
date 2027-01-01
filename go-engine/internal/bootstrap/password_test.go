@@ -37,7 +37,7 @@ func TestTheInstallerOfHomebrewGetsAWindow(t *testing.T) {
 		if err := realInstallWithIO(BackendBrew, nil, nil, nil); err != nil || (window != "") != can {
 			t.Errorf("a window can come: %v, and the installer got %q, %v", can, window, err)
 		}
-		if can && (!strings.Contains(text, "can ask again") || wait != "43200") {
+		if can && (!strings.Contains(text, "asks a second time") || wait != "43200") {
 			t.Errorf("the window waits %s seconds and says %q", wait, text)
 		}
 	}

@@ -41,13 +41,14 @@ type cask struct {
 	script    bool     // another program installs it, and nobody knows what
 	root      bool     // a step of it always runs as an administrator
 	first     bool     // one of these steps comes before Homebrew takes a part of it away
+	before    bool     // a program or a step that needs nobody comes first too, and can take something away
 	firsts    []Place  // the places of such steps, when this account may not change them
 	removes   []string // the files that it takes away as an administrator when they are there, with * as in a file name
 	replaces  []Place  // what Homebrew takes away as an administrator when this account may not
 	services  bool     // it ends services, and some of them can belong to an administrator
 	strange   bool     // it has a part or a step that Endstate does not know
 	loose     bool     // such a part lies where a person starts things, and is no app: a folder or a file of Java
-	receipt   bool     // Homebrew's own note says what is installed
+	installed *cask    // the same, only from Homebrew's own notes about what is installed. Without a note it is nil.
 }
 
 type item struct {
@@ -246,7 +247,7 @@ func (c *cask) addRemovals(value json.RawMessage) {
 			_ = json.Unmarshal(value, &what)
 			switch kind {
 			case "script", "early_script":
-				c.root, c.first = c.root || asRoot(value), c.first || asRoot(value)
+				c.root, c.first, c.before = c.root || asRoot(value), c.first || asRoot(value), c.before || !asRoot(value)
 			case "kext":
 				c.root, c.first = true, true
 			case "launchctl":
@@ -290,6 +291,7 @@ func (c *cask) addSteps(value json.RawMessage, first bool) {
 			if step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != "" {
 				c.root, c.first = true, c.first || first
 			}
+			c.before = c.before || first && step.Sudo != true && !slices.Contains([]string{"set_ownership", "set_permissions", "terminate_process"}, step.Type)
 			if !owns && step.Sudo != "if_needed" {
 				continue
 			}
@@ -321,9 +323,12 @@ func (l *List) AddInstalled(notes func(token string) [][]byte) {
 					continue
 				}
 				for _, artifact := range append(said.Artifacts, said.UninstallArtifacts...) {
-					one.receipt = true
+					if one.installed == nil {
+						one.installed = &cask{folder: one.folder}
+					}
 					known := len(one.replaces)
 					one.add(artifact)
+					one.installed.add(artifact)
 					for i := range one.replaces[known:] { // what was there and is gone needs nobody's password
 						one.replaces[known+i].Assumed = true
 					}
@@ -374,13 +379,14 @@ func (l *List) NeedsRoot(token string, there func(pattern string) bool, locked f
 	})
 }
 
-// AsksLate says that Homebrew can have taken a part of the cask with this token away before it asks for an
-// administrator. A person who then says no would lose that part: Homebrew puts nothing back there. NeedsRoot has to say
-// that it asks at all.
+// AsksLate says that Homebrew can have taken something of the cask with this token away before it asks for an
+// administrator. A person who then says no would lose it: Homebrew puts nothing back there. Only what is installed
+// counts, because Homebrew removes that one first. NeedsRoot has to say that it asks at all.
 func (l *List) AsksLate(token string, there func(pattern string) bool, locked func(Place) bool) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
-		asksFirst := one.first || len(one.receipts) > 0 || slices.ContainsFunc(one.removes, there) || slices.ContainsFunc(one.firsts, locked)
-		return slices.Contains(one.names, token) && !asksFirst && len(one.replaces) > 0
+		old := one.installed
+		return slices.Contains(one.names, token) && (old == nil || old.before ||
+			!old.first && len(old.receipts) == 0 && !slices.ContainsFunc(old.removes, there) && !slices.ContainsFunc(old.firsts, locked))
 	})
 }
 
@@ -394,7 +400,7 @@ func (l *List) MayNeedRoot(token string) bool {
 // what its own note names, and a cask can have a step that Homebrew does not show.
 func (l *List) KnowsSteps(token string) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
-		return slices.Contains(one.names, token) && one.receipt && !one.strange
+		return slices.Contains(one.names, token) && one.installed != nil && !one.strange
 	})
 }
 
