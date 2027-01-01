@@ -145,11 +145,12 @@ sources show why:
 ## 4. Which file of a save belongs to which entry
 
 Every save since 2.35 names its source system, and its restore entries hold the
-module, the place in the save and the target. The name says who made the save last. An
-update on Linux keeps the entries of an older save from Windows and writes `linux`. So the
-system of a file follows from its entry: a Windows path or a registry key is from Windows,
-and every other entry is from the system that the save names. The update itself needs no
-change, because each entry keeps its own target.
+module, the place in the save and the target. An update does not mix two systems:
+`capture --update` refuses a save that names another system. Only a save from before 2.35,
+which names no system, can be from Windows and get an update on Linux. That update keeps its
+entries and writes `linux`. So the system of a file follows from its entry: a Windows path or a
+registry key is from Windows, and every other entry is from the system that the save names. The
+update itself needs no change, because each entry keeps its own target.
 
 The host takes a declared file from a saved entry when all of this holds:
 
@@ -246,15 +247,32 @@ What counts as a place of the other system, in a text file of at most 1 MiB:
 **Between two computers with Linux** most of these places are right, so only what the new
 computer lacks counts:
 
-- a path below `/home/<another name>`, `/mnt`, `/media` or `/run/media` at which nothing is;
-- a program that this computer has nowhere and that the run does not bring: a shell of the table,
-  PowerShell or Nushell by name, and every program that a setting starts by a path in a `bin` or
-  `sbin` folder.
+- a path below `/home/<another name>`, `/mnt`, `/media` or `/run/media` at which Endstate finds nothing;
+- a shell of the table, PowerShell or Nushell by its name alone, when this computer has no such
+  program and the run does not bring it;
+- a program that a setting starts by a path, when Endstate does not find it at exactly that path.
+  This is a shell by any path, and every program in a `bin` or `sbin` folder.
+
+**A path is looked up, and its last name decides nothing.** When a file starts
+`/usr/local/bin/fish`, a `fish` in `/usr/bin` does not help, so the file is named. This holds
+between all systems. A link that leads nowhere is nothing. `~`, `$HOME`, `${HOME}` and
+`${env:HOME}` stand for the home folder. A path that starts in another way, such as `./fish` or
+`$TOOLS/fish`, leads to no place that Endstate knows, so the file is named too.
+
+A preview looks before the run. So a program also counts as there when the run installs it with Nix and the
+path is the one in Endstate's own Nix profile, where it lands. After a live run only the path itself counts.
 
 The parts of a file for Linux count here, because this computer reads them, and the parts for
-Windows and macOS do not. A path that cannot be looked at, such as one on a network drive that does not
-answer, counts as there. The message names "the old computer". A save with the ID of this
-computer gives no such warning. `plan --target linux` looks at no computer, so it follows the table
+Windows and macOS do not. The message names "the old computer" and says what Endstate does not find. So it is
+also true of a path at which nobody can look, such as one on a network drive that does not answer
+or in the closed home folder of another person.
+
+**The save of this computer is no exception.** The ID of the computer comes along when somebody
+copies a home folder, so it does not prove that the save is from here. The cost: a save that is
+opened on the computer that made it also gives the warning while a drive is not mounted or does not answer. It is one
+sentence for each app, and it does not change the outcome.
+
+`plan --target linux` looks at no computer, so it follows the table
 above for such a save, and says of a shell that the new computer may not have it.
 
 On the way to another system, the part of a file for the system that the save comes from gives no warning: the part for Windows
@@ -281,8 +299,11 @@ makes the next warning worth less, so the rule prefers the first. These are miss
 - a program of Linux that is no shell and has no path, because its name does not say that only Linux has
   it, or that it is a program;
 - PowerShell and Nushell in a file from Linux on Windows, because both systems can have them;
-- a place in the home folder that is written as `~/…` or `$HOME/…`, because every computer has a
-  home folder. What lies there can still be missing;
+- a place in the home folder that is written as `~/…` or `$HOME/…`, or as `/home/<name>/…` with the name
+  of the home folder here, because every computer has a home folder. What lies there can still be
+  missing. A program that a setting starts by such a path is not missed;
+- between two computers with Linux, a program by a path in another folder than `bin` or `sbin`, such as
+  `/opt/tool/tool`. The same setting can name a folder, and then nothing starts;
 - a path below another first folder of Linux, such as `/srv` or `/root`, and a first line of a
   script that names an interpreter which Windows does not have.
 

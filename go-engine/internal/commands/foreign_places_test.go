@@ -178,6 +178,10 @@ func TestAProgramOfWindowsIsFound(t *testing.T) {
 	if _, line := foreignIn("windows", "a.kdl", []byte("default_shell \"pwsh\"\ncopy_command \"clip.exe\""), hostLook{program: func(name string) bool { return name == "pwsh" }}); line != 2 {
 		t.Errorf("line %d, want 2", line)
 	}
+	// By its path it is not.
+	if _, line := foreignIn("windows", "a.toml", []byte(`shell = 'C:\Tools\pwsh'`), hostLook{program: func(name string) bool { return name == "pwsh" }}); line != 1 {
+		t.Errorf("a path of Windows: line %d, want 1", line)
+	}
 }
 
 func TestAShellOfLinuxIsFound(t *testing.T) {
@@ -203,6 +207,9 @@ func TestAShellOfLinuxIsFound(t *testing.T) {
 	}
 	if _, line := foreignIn("linux", "a.kdl", []byte("default_shell \"bash\""), hostLook{program: func(name string) bool { return name == "bash" }}); line != 0 {
 		t.Errorf("a shell that is there: line %d", line)
+	}
+	if _, line := foreignIn("linux", "a.kdl", []byte("default_shell \"/usr/bin/bash\""), hostLook{program: func(name string) bool { return name == "bash" }}); line != 1 {
+		t.Errorf("a shell at a path of Linux: line %d, want 1", line)
 	}
 }
 
@@ -342,7 +349,7 @@ func TestAPlaceThatAnotherLinuxComputerHasNotIsFound(t *testing.T) {
 	t.Setenv("HOME", "/home/ann")
 	t.Setenv("USERPROFILE", "/home/ann")
 	here := hostLook{goos: "linux", program: func(name string) bool { return name == "bash" }, place: func(path string) bool {
-		return slices.Contains([]string{"/mnt/big disk/one", "/home/ben/tools", "/home/ann", "/opt/one/bin/two"}, strings.TrimSuffix(path, "/"))
+		return slices.Contains([]string{"/mnt/big disk/one", "/home/ben/tools", "/home/ann", "/opt/one/bin/two", "/usr/bin/bash", "~/bin/one"}, strings.TrimSuffix(path, "/"))
 	}}
 	for _, test := range []struct {
 		file, text     string
@@ -367,6 +374,14 @@ func TestAPlaceThatAnotherLinuxComputerHasNotIsFound(t *testing.T) {
 		{"alacritty.toml", "[terminal.shell]\nprogram = \"fish\"", 0, 2},
 		{"alacritty.toml", `program = "/usr/bin/bash"`, 0, 0},
 		{"alacritty.toml", `program = "/usr/bin/fish"`, 0, 1},
+		// The shell is on this computer, and not at the place that the file names.
+		{"alacritty.toml", `program = "/usr/local/bin/bash"`, 0, 1},
+		{"alacritty.toml", `program = "~/.local/bin/bash"`, 0, 1},
+		{"alacritty.toml", `program = "$HOME/.local/bin/bash"`, 0, 1},
+		{"alacritty.toml", `program = "./bash"`, 0, 1}, // nobody knows from which folder
+		{"alacritty.toml", `program = "bash"`, 0, 0},
+		{"config.toml", `editor = "~/bin/one --wait"`, 0, 0},
+		{"config.toml", `editor = "$HOME/bin/gone --wait"`, 0, 1},
 		{"alacritty.toml", `program = "nu"`, 0, 1},
 		{"config.toml", `editor = "/opt/one/bin/two --wait"`, 0, 0},
 		{"config.toml", `editor = "/opt/one/bin/three --wait"`, 0, 1},
@@ -383,43 +398,90 @@ func TestAPlaceThatAnotherLinuxComputerHasNotIsFound(t *testing.T) {
 	}
 }
 
-// A drive that does not answer holds no run up.
-func TestAPlaceThatDoesNotAnswerCountsAsThere(t *testing.T) {
+// A drive that does not answer holds no run up, and what nobody can look at is not called there.
+func TestAPlaceThatNobodyCanLookAtIsNotFound(t *testing.T) {
 	look, slow := lookAt, slowPlace
 	t.Cleanup(func() { lookAt, slowPlace = look, slow })
-	wait := make(chan struct{})
+	t.Setenv("HOME", "/home/ann")
+	t.Setenv("USERPROFILE", "/home/ann")
+	wait, looked := make(chan struct{}), make(chan string, 20)
 	t.Cleanup(func() { close(wait) })
 	lookAt = func(path string) error {
-		if strings.HasPrefix(path, "/mnt/silent") {
+		looked <- path
+		switch {
+		case strings.HasPrefix(path, "/mnt/silent"):
 			<-wait
+		case strings.HasPrefix(path, "/home/eve"):
+			return os.ErrPermission
+		case path == "/mnt/one/file", path == "/home/ann/bin/tool":
+			return nil
 		}
 		return os.ErrNotExist
 	}
 	slowPlace = 20 * time.Millisecond
 	there := placesThere()
-	if there("/mnt/one") || !there("/mnt/silent/one") || !there("/mnt/silent/two") {
-		t.Error("a silent drive is missing, or a missing one is there")
+	for _, test := range []struct {
+		path string
+		want bool
+	}{
+		{"/mnt/silent/one", false},
+		{"/mnt/silent/two", false},
+		{"/mnt/one/file", true}, // another drive still answers
+		{"/mnt/one/file", true},
+		{"/mnt/one/gone", false},
+		{"/home/eve/file", false},
+		{"~/bin/tool", true},
+		{"$HOME/bin/tool", true},
+		{"${HOME}/bin/tool", true},
+		{"${env:HOME}/bin/tool", true},
+		{"$TOOLS/bin/tool", false},
+		{"bin/tool", false},
+	} {
+		if got := there(test.path); got != test.want {
+			t.Errorf("%s: %v, want %v", test.path, got, test.want)
+		}
+	}
+	close(looked)
+	var paths []string
+	for path := range looked {
+		paths = append(paths, path)
+	}
+	if want := []string{"/mnt/silent/one", "/mnt/one/file", "/mnt/one/gone", "/home/eve/file", "/home/ann/bin/tool"}; !slices.Equal(paths, want) {
+		t.Errorf("looked at %q, want %q", paths, want)
+	}
+}
+
+// A home folder that was copied can hold links to what the new computer does not have.
+func TestALinkThatLeadsNowhereIsNotThere(t *testing.T) {
+	folder := filepath.ToSlash(t.TempDir())
+	if err := os.Symlink(folder+"/gone", folder+"/shell"); err != nil {
+		t.Skip("this system makes no links here:", err)
+	}
+	if there := placesThere(); there(folder+"/shell") || !there(folder) {
+		t.Error("a link that leads nowhere counts as there, or a folder does not")
 	}
 }
 
 // A file of another computer with Linux can name what this one has not: a shell, or a place below the home
-// folder of another name. What is here gives no warning, and neither does a save of this computer.
+// folder of another name. What is here gives no warning. The computer that the save names changes nothing,
+// because its ID comes along with a home folder that somebody copies.
 func TestAFileOfAnotherLinuxComputerNamesWhatIsMissingHere(t *testing.T) {
 	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	const shell = "A settings file of Alacritty starts a program of the old computer that is not on this computer, in line 2 of alacritty.toml. The file comes unchanged. Alacritty may not start, or what this line runs may not work, until you change it."
+	const shell = "A settings file of Alacritty starts a program of the old computer that Endstate does not find on this computer, in line 2 of alacritty.toml. The file comes unchanged. Alacritty may not start, or what this line runs may not work, until you change it."
 	const theme = "A settings file of Zellij names a place of the old computer, in line 1 of config.kdl. The file comes unchanged, so correct the line there if Zellij needs it."
-	guess := strings.Replace(shell, "that is not on this computer", "which the new one may not have", 1)
+	guess := strings.Replace(shell, "that Endstate does not find on this computer", "which the new one may not have", 1)
 	for name, test := range map[string]struct {
 		has  bool // the shell and the theme
 		same bool // the computer of the save
 		want []string
 	}{
-		"both are missing":  {want: []string{shell, theme}},
-		"both are there":    {has: true},
-		"the same computer": {same: true},
+		"both are missing": {want: []string{shell, theme}},
+		"both are there":   {has: true},
+		"both are missing, and the save is from here": {same: true, want: []string{shell, theme}},
+		"both are there, and the save is from here":   {has: true, same: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			linuxWith(t, catalog, "alacritty", "zellij")
@@ -473,7 +535,7 @@ func TestAFileOfAnotherLinuxComputerNamesWhatIsMissingHere(t *testing.T) {
 					}
 				}
 				want := test.want
-				if command == "target" && !test.same { // nobody can look there
+				if command == "target" { // nobody can look there
 					want = []string{guess, theme}
 				}
 				if slices.Sort(said); !slices.Equal(said, want) {
@@ -575,6 +637,46 @@ func TestAnAppThatTheRunInstallsBringsItsPrograms(t *testing.T) {
 		if there.has("pwsh") != test.want || there.has("powershell") {
 			t.Errorf("%+v: pwsh %v, powershell %v", test.action, there.has("pwsh"), there.has("powershell"))
 		}
+	}
+}
+
+// A file that starts a program by its path needs it there. In a preview that is where the run puts it, and a run
+// that is over has put it there or not.
+func TestAProgramAtAPathIsLookedForThere(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	t.Setenv("ENDSTATE_NIX_PROFILE", filepath.Join(folder, "profile"))
+	t.Setenv("PATH", folder)
+	t.Setenv("PATHEXT", ".EXE")
+	for _, name := range []string{"pwsh", "pwsh.exe"} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte("test program"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apps := []manifest.App{{ID: "shell", Refs: map[string]string{"windows": catalog["apps.powershell-profile"].Matches.Winget[0]}}}
+	here, profile := filepath.ToSlash(folder)+"/pwsh", filepath.ToSlash(folder)+"/profile/bin/pwsh"
+	for _, test := range []struct {
+		name   string
+		action ApplyAction
+		has    []string
+	}{
+		{"no app", ApplyAction{ID: "other", Driver: "nix", Status: "to_install"}, []string{"pwsh", here}},
+		{"the run brings it", ApplyAction{ID: "shell", Driver: "nix", Status: "to_install"}, []string{"pwsh", here, profile}},
+		{"another installer brings it", ApplyAction{ID: "shell", Driver: "flatpak", Status: "to_install"}, []string{"pwsh", here}},
+		{"the run is over", ApplyAction{ID: "shell", Driver: "nix", Status: "installed"}, []string{"pwsh", here}},
+	} {
+		there := programsThere("linux", true, false, []ApplyAction{test.action}, apps, catalog)
+		for _, program := range []string{"pwsh", here, profile, "/usr/local/bin/pwsh"} {
+			if got := there.has(program); got != slices.Contains(test.has, program) {
+				t.Errorf("%s: %s is there: %v", test.name, program, got)
+			}
+		}
+	}
+	if programsThere("linux", false, false, nil, nil, nil).has(here) {
+		t.Error("a place of this computer counts for another one")
 	}
 }
 

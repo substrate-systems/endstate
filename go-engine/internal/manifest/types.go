@@ -695,8 +695,7 @@ type RestoreEntry struct {
 	// Place is the target as the module declares it, for a file whose place the catalogue decides:
 	// one that an across entry names. The engine sets it, and every other entry has none.
 	Place string `json:"-"`
-	// From is the system that the entry was saved on, when that was another computer. The engine sets
-	// it with Place.
+	// From is the system that the entry was saved on. The engine sets it with Place.
 	From string `json:"-"`
 	// Files are the files of a folder that this entry writes, by their path in it, with the
 	// folders that hold them. The engine sets it with Place. Without it the entry writes all.

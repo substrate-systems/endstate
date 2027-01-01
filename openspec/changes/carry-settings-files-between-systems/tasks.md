@@ -57,6 +57,6 @@ the settings of the computer that runs them.
 - [x] 3.14 Choose one copy of an app for its preferences and its files, by design part 9. Count the files and not the places. Test empty folders, the files of a first start, more files in the one copy and in the other, as many in both with one newer, and the sentence of each case.
 - [x] 3.15 Name in the answer of a save the apps of which it holds no settings or only a part, by design part 9. Test over the catalogue that each module with settings on Windows and an install on Linux is complete or named.
 - [x] 3.16 Find the places and the shells of Linux in a file that comes to Windows, by design part 5. Test a part for Linux and the first line of a script.
-- [x] 3.17 Name what a file of another Linux computer needs and this one lacks, by design part 5. Test a shell and a place below the home folder of another name, missing and there, and a save of the same computer.
+- [x] 3.17 Name what a file of another Linux computer needs and this one lacks, by design part 5. Test a shell and a place below the home folder of another name, missing and there, and the same for a save that names this computer. Test a program by a path that is missing while another folder has the name, and a path at which the run installs it.
 - [x] 3.18 Name the apps with settings on this computer and no package that Endstate knows, in one warning.
 - [x] 3.19 Give the outcome `partial` for a file that stays because its module names more than one place on Windows.

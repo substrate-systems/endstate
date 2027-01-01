@@ -298,13 +298,26 @@ A crossing file SHALL keep its bytes when it names a place of the system that it
 
 #### Scenario: A file of another Linux computer names what is missing here
 
-- **WHEN** a save from another computer with Linux has a file that starts a shell which this computer lacks and the run does not bring, or names a path below `/home/<another name>`, `/mnt`, `/media` or `/run/media` at which nothing is
+- **WHEN** a save from Linux has a file that starts a shell by its name which this computer lacks and the run does not bring, or names a path below `/home/<another name>`, `/mnt`, `/media` or `/run/media` at which Endstate finds nothing
 - **THEN** the file comes unchanged, and `file_names_other_system` names the line and the old computer
-- **AND** a shell or a path that is there gives no warning, and neither does a save that was made on this computer
+- **AND** a shell or a path that is there gives no warning
+- **AND** the rule is the same for a save that names this computer as the one that made it
+
+#### Scenario: A file starts a program by its path
+
+- **WHEN** a crossing file starts a shell by a path, and Endstate does not find it at that path
+- **THEN** `file_names_other_system` names the line, also when the host has a program with the same name in another folder
+- **AND** between two computers with Linux this holds for every program in a `bin` or `sbin` folder
+
+#### Scenario: A preview of a run that installs the program
+
+- **WHEN** a file starts a program by its path in Endstate's Nix profile, and the run installs that program with Nix
+- **THEN** the preview gives no `file_names_other_system` for it
+- **AND** the result of the live run looks at the path itself
 
 #### Scenario: A plan for Linux reads a save from Linux
 
-- **WHEN** `plan --target linux` reads a save from another computer with Linux
+- **WHEN** `plan --target linux` reads a save from Linux
 - **THEN** a place of Linux counts as for a save that goes to another system, because the plan looks at no computer
 
 #### Scenario: The host has the program

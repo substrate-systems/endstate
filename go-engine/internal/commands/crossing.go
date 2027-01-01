@@ -232,7 +232,7 @@ func leftToApply(mf *manifest.Manifest, catalog map[string]*modules.Module, rest
 	filter, left, kept := parseConfigRestoreFilter(restoreFilter), map[string]bool{}, map[string]bool{}
 	mf.Restore = slices.DeleteFunc(slices.Clone(mf.Restore), func(entry manifest.RestoreEntry) bool {
 		if entry.Place != "" {
-			left[entry.FromModule], from[systemName(cmp.Or(entry.From, goos))] = true, true
+			left[entry.FromModule], from[systemName(entry.From)] = true, true
 			return true
 		}
 		kept[entry.FromModule] = true
@@ -277,12 +277,6 @@ func leftToApply(mf *manifest.Manifest, catalog map[string]*modules.Module, rest
 			"rebuild": "Use rebuild --from with this save, and --confirm. It also installs the apps of the save.",
 		}[command],
 	})
-}
-
-// ofThisComputer reports a save that this person made on this computer.
-func ofThisComputer(mf *manifest.Manifest) bool {
-	computer, _ := readComputerID()
-	return computer != "" && strings.EqualFold(mf.ComputerID, computer)
 }
 
 // originOf gives the system that a saved entry is from: Windows for what only Windows has, and
@@ -445,16 +439,12 @@ func (o *restoreEntryOwners) take(mf *manifest.Manifest, saved *manifest.SavedEl
 					}
 					places[place] = true
 					look, asSaved := ofLoginRule(entry, module)
-					elsewhere := from
-					if from == goos && ofThisComputer(mf) {
-						elsewhere = ""
-					}
 					mf.Settings = slices.DeleteFunc(slices.Clone(mf.Settings), func(s manifest.PortableSetting) bool {
 						inside, ok := module.InCrossing(crossing, s.ID)
 						return ok && s.ModuleID == id && slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(name string) bool { return strings.EqualFold(name, inside) })
 					})
 					out[i].entry = &manifest.RestoreEntry{
-						Type: host.Type, Source: "./" + bundle.PortableSource(entry.Source), Target: placeHere(host.Target, goos), Place: host.Target, From: elsewhere,
+						Type: host.Type, Source: "./" + bundle.PortableSource(entry.Source), Target: placeHere(host.Target, goos), Place: host.Target, From: from,
 						Backup: host.Backup, Optional: host.Optional, Files: files, FromModule: id, LegacyCaptureID: entry.LegacyCaptureID,
 						LookFirst: look, AsSaved: asSaved,
 					}

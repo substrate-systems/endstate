@@ -111,7 +111,7 @@ func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegac
 					continue
 				}
 				if from = systemName(entry.From); entry.From == there.goos {
-					from, lacks = "the old computer", "that is not on this computer"
+					from, lacks = "the old computer", "that Endstate does not find on this computer"
 					if there.place == nil {
 						lacks = "which the new one may not have"
 					}
