@@ -4,12 +4,14 @@
 package commands
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/additions"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -320,4 +322,30 @@ func TestCaptureSaysWhatItCouldNotRead(t *testing.T) {
 	}
 	wantWarnings(t, captureAdded(t, CaptureFlags{}).Warnings, WarningAdditionsUnread, WarningAdditionsGone)
 	wantWarnings(t, captureAdded(t, CaptureFlags{}).Warnings, WarningAdditionsUnread)
+}
+
+// A variable names another folder of uv than on the day of the run.
+func TestUndoOfAToolUsesTheFolderOfTheRun(t *testing.T) {
+	w := newAddedWorld(t)
+	w.hasTool("example-tool", "9.0.0")
+	w.seedAdditions("run-1", "uv:example-tool@9.0.0")
+	today := filepath.Join(w.host.Home, "elsewhere")
+	w.host.Getenv = func(name string) string { return map[string]string{"UV_TOOL_DIR": today}[name] }
+	var folders []string
+	w.host.Run = func(ctx context.Context, c additions.Command) (string, int, error) {
+		for _, one := range c.Env {
+			if folder, ok := strings.CutPrefix(one, "UV_TOOL_DIR="); ok {
+				folders = append(folders, folder)
+			}
+		}
+		return w.run(ctx, c)
+	}
+	r, failure := rollBack(t, &fakeUninstaller{}, RollbackFlags{Confirm: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantUndo(t, r, "uv:example-tool removed")
+	if want := []string{filepath.Dir(w.toolFolder("x"))}; !slices.Equal(folders, want) {
+		t.Errorf("uv looked in %v, want %v", folders, want)
+	}
 }

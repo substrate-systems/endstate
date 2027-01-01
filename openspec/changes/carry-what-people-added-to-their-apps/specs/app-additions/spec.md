@@ -33,6 +33,21 @@ When the list says that an addition came from somewhere other than the public sh
 - **WHEN** a tool came from a private registry, npm does not say so, and the public shop does not have that name in that version
 - **THEN** the setup does not install the public one, and names the tool as `by_hand`
 
+### Requirement: What was not read counts as another source
+A tool of npm, pipx or uv SHALL count as possibly public only when the engine has read every settings file and variable of its installer that can name another index, for the computer and for the person, and none names one. A setting that the engine cannot read or does not understand SHALL make the tool one from somewhere else. Its name SHALL NOT go to a public shop.
+
+#### Scenario: Settings behind a link
+- **WHEN** the settings of npm are a link into a folder of the person, and name a private registry
+- **THEN** the save says that the tool came from somewhere else, and no preview asks the public shop about it
+
+#### Scenario: Settings that cannot be read
+- **WHEN** a settings file of npm, pip or uv is there and cannot be read
+- **THEN** the save says that the tools came from somewhere else
+
+#### Scenario: An extension without a source
+- **WHEN** the list of an editor does not say where an extension came from
+- **THEN** the setup names it as `by_hand`, and does not install the one in the shop
+
 ### Requirement: Additions are installed only when asked for
 `plan` SHALL list each addition with its kind, its source and its shop. `apply` SHALL install only the additions that `--install-added` names, or all that can be installed with `all`. Without the option it SHALL install none and name them as not asked for. A name that the save does not have SHALL be an error before anything starts.
 

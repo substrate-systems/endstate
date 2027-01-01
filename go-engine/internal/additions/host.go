@@ -22,6 +22,8 @@ type Host struct {
 	GOOS   string
 	Home   string
 	Getenv func(name string) string
+	// Environ gives every variable as NAME=value. Without it nobody knows whether one names another index.
+	Environ func() []string
 	// Root stands before each fixed folder, such as /usr/local. It is empty on a real computer.
 	Root string
 	// State is the folder of the engine's own state. Without it, no place is kept.
@@ -33,7 +35,7 @@ type Host struct {
 // ThisHost is this computer. state is the folder of the engine's own state.
 func ThisHost(state string) Host {
 	home, _ := os.UserHomeDir()
-	return Host{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, State: state}
+	return Host{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, Environ: os.Environ, State: state}
 }
 
 func (h Host) windows() bool { return h.GOOS == "windows" }

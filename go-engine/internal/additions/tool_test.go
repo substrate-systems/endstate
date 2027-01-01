@@ -341,3 +341,31 @@ func TestKindsThatAreNamedOnly(t *testing.T) {
 		t.Errorf("line for a bad name = %q", line)
 	}
 }
+
+// An undo works in the folder of its run, whatever a variable names today.
+func TestToolOfAnEarlierRun(t *testing.T) {
+	for kindName, variable := range map[string]string{Pipx: "PIPX_HOME", UV: "UV_TOOL_DIR"} {
+		h := testHost(t, "linux", map[string]string{variable: "/today"})
+		put(t, "", h.Home, ".local", "bin", kindName)
+		for place, want := range map[string]string{"": "/today", "/earlier": "/earlier"} {
+			runs := &recorder{}
+			h.Run = runs.run
+			tool, err := h.FindTool(kindName, place)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tool.Remove(context.Background(), "black"); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, one := range runs.commands[0].Env {
+				if strings.HasPrefix(one, variable+"=") {
+					got = append(got, one)
+				}
+			}
+			if !slices.Equal(got, []string{variable + "=" + want}) {
+				t.Errorf("%s, place %q: %v", kindName, place, got)
+			}
+		}
+	}
+}

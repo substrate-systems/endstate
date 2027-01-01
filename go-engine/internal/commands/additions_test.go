@@ -49,7 +49,7 @@ func newAddedWorld(t *testing.T) *addedWorld {
 	w := &addedWorld{t: t, shop: map[string]bool{}, extensions: map[string]string{}, packs: map[string][]string{},
 		missing: map[string]bool{}, broken: map[string]bool{}, kept: map[string]bool{}}
 	w.host = additions.Host{GOOS: "darwin", Home: filepath.Join(root, "home"), Root: filepath.Join(root, "system"), State: filepath.Join(root, "state"),
-		Getenv: func(string) string { return "" }, Run: w.run}
+		Getenv: func(string) string { return "" }, Environ: func() []string { return nil }, Run: w.run}
 	w.put("", w.host.Root, "opt", "homebrew", "bin", "code")
 	w.put("", w.host.Root, "opt", "homebrew", "bin", "uv")
 	oldHost, oldShops := additionsHostFn, additionsShopsFn
@@ -335,16 +335,22 @@ func TestAdditionsThatNobodyCanInstall(t *testing.T) {
 		{Kind: "cargo", Name: "example-tool", Source: "shop"},
 		{Kind: "cargo", Name: "fetched-tool", Source: "other"},
 		{Kind: "uv", Name: "no-version", Source: "unknown"},
+		{Kind: "vscode", Name: "example.silent", Version: "1.0.0", Source: "unknown"},
+		{Kind: "uv", Name: "later-source", Version: "1.0.0", Source: "future"},
 		{Kind: "uv", Name: "says-shop", Version: "1.0.0", Source: "shop"},
 	}}
 	rows, _, warnings := setup.look(w.host)
 	wantAdded(t, rows, "future:thing by_hand unknown_kind", "vscode:--install-extension refused invalid_name",
 		"cargo:example-tool by_hand not_installed_by_endstate", "cargo:fetched-tool by_hand other_source",
+		"vscode:example.silent by_hand unknown_source", "uv:later-source by_hand unknown_source",
 		"uv:no-version by_hand no_version", "uv:says-shop by_hand not_confirmed")
-	if rows[2].Command != "cargo install example-tool" || rows[1].Command+rows[3].Command+rows[4].Command != "" {
+	if rows[2].Command != "cargo install example-tool" || rows[1].Command+rows[3].Command+rows[4].Command+rows[5].Command+rows[5].Shop != "" {
 		t.Errorf("commands: %+v", rows)
 	}
 	wantWarnings(t, warnings, WarningAdditionsShopAsked)
+	if !slices.Equal(w.log, []string{"ask /pypi/says-shop/1.0.0/json"}) {
+		t.Errorf("the shop heard of more than one name: %v", w.log)
+	}
 }
 
 func TestApplyInstallsOnlyWhatWasAskedFor(t *testing.T) {

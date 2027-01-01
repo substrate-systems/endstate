@@ -66,7 +66,8 @@ var (
 // Tool is the program of one kind, ready to install and to remove.
 type Tool struct {
 	Kind string
-	// Place is the prefix of npm, or the folder with the list of the editor.
+	// Place is the prefix of npm, or the folder with the list of the editor. For pipx and uv it is the folder of an
+	// earlier run, and otherwise empty.
 	Place string
 	// Moved says that Place is not the prefix that npm has, because this account cannot write there.
 	Moved bool
@@ -77,8 +78,9 @@ type Tool struct {
 	env     []string
 }
 
-// FindTool finds the program of a kind. prefix is the one of an earlier run for npm, or "" for an installation.
-func (h Host) FindTool(kindName, prefix string) (*Tool, error) {
+// FindTool finds the program of a kind. place is where an earlier run of npm, pipx or uv put its tools, or "" for an
+// installation.
+func (h Host) FindTool(kindName, place string) (*Tool, error) {
 	tool := &Tool{Kind: kindName, host: h}
 	switch kindName {
 	case NPM:
@@ -87,7 +89,7 @@ func (h Host) FindTool(kindName, prefix string) (*Tool, error) {
 			return nil, ErrNoTool
 		}
 		tool.program, tool.before = node.node, []string{node.script}
-		if tool.Place = prefix; prefix == "" {
+		if tool.Place = place; place == "" {
 			tool.Place, tool.Moved = h.prefixFor(node)
 		}
 		if tool.Place == "" {
@@ -97,9 +99,15 @@ func (h Host) FindTool(kindName, prefix string) (*Tool, error) {
 	case Pipx:
 		// pip reads no settings of its own here, so no other index comes in. pipx can have uv do its work.
 		tool.env = []string{"PIP_CONFIG_FILE=" + h.nullFile(), "UV_NO_CONFIG=1", "USE_EMOJI=0"}
+		if tool.Place = place; place != "" {
+			tool.env = append(tool.env, "PIPX_HOME="+place)
+		}
 		tool.program = h.program(h.programFolders(), "pipx")
 	case UV:
 		tool.env = []string{"UV_NO_CONFIG=1", "UV_NO_PROGRESS=1"}
+		if tool.Place = place; place != "" {
+			tool.env = append(tool.env, "UV_TOOL_DIR="+place)
+		}
 		tool.program = h.program(h.programFolders(), "uv")
 	case VSCode, VSCodium, Cursor:
 		return h.findEditor(tool)
@@ -318,7 +326,8 @@ func (t *Tool) environment() []string {
 		env = append(env, "HOME="+h.Home)
 	}
 	for _, name := range slices.Concat(neededByAll, neededBy[t.Kind]) {
-		if value := h.Getenv(name); value != "" {
+		own := slices.ContainsFunc(t.env, func(one string) bool { return strings.HasPrefix(one, name+"=") })
+		if value := h.Getenv(name); value != "" && !own {
 			env = append(env, name+"="+value)
 		}
 	}
@@ -336,11 +345,7 @@ func (t *Tool) Reads() Reading {
 // ReadAt reads the list in one place.
 func (h Host) ReadAt(kindName, folder string) Reading {
 	reading := Reading{Refused: map[string]int{}, seen: map[string]bool{}}
-	var npm npmSettings
-	if kindName == NPM {
-		npm = h.npmSettings()
-	}
-	h.take(&reading, kindName, folder, npm)
+	h.take(&reading, kindName, folder, h.origins(kindName))
 	return reading
 }
 
