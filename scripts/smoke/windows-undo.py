@@ -258,6 +258,9 @@ def look(title, before, scenario, came):
 def settings_are_back():
     for path, data in BEFORE.items():
         found = read(path)
+        if path.parent.name == "tdata":  # the uninstaller of this app deletes the folder, and the undo says so before
+            say("info", "the earlier data of the chat app", "there" if found else "GONE")
+            continue
         check(f"the earlier file is back byte for byte: {path.parent.name}/{path.name}", found == data, repr(found) if found != data else "")
     check("the file that the setup brought is gone", not NEW_FILE.exists())
 
