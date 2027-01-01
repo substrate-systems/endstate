@@ -34,8 +34,8 @@ func kindOf(source, ref, name string, storePaths []string) string {
 		tool = tool || snapshot.IsRuntimePackage(ref)
 	case "chocolatey":
 		tool = tool || servesPackages.MatchString(ref)
-	case "brew": // Homebrew has apps as casks, and formulae are for the terminal
-		tool = tool || ref != "" && !isCaskRef(ref)
+	case "brew": // Homebrew has apps as casks, whatever their names say, and formulae are for the terminal
+		tool = !isCaskRef(ref) && (tool || ref != "")
 	case nixDriver:
 		tool = tool || nixToolFn(storePaths)
 	}
@@ -60,6 +60,9 @@ func kindOfSaved(app manifest.App) string {
 	source := strings.ToLower(app.Driver)
 	if source == "" {
 		source = map[string]string{"windows": "winget", "linux": nixDriver, "darwin": nixDriver}[goos]
+		if goos == "darwin" && isCaskRef(app.Refs[goos]) { // a setup gives it to Homebrew too
+			source = "brew"
+		}
 	}
 	return kindOf(source, app.Refs[goos], app.DisplayName, nil)
 }

@@ -61,9 +61,10 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 
 	actions := make([]ApplyAction, 0, len(entries))
 	presentCount, skippedRealizer, uncheckedCount := 0, 0, 0
+	mac := newMacLook()
 	for _, e := range entries {
 		if e.isManual {
-			a, envErr := planManualApp(e.app, e.name, flags.DryRun, emitter)
+			a, envErr := planManualApp(e.app, e.name, flags.DryRun, mac, emitter)
 			if envErr != nil {
 				return nil, envErr
 			}
@@ -174,11 +175,12 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	// --- Phase 3: Verify ---
 	emitter.EmitPhase("verify")
 	verifyPass, verifyFail := 0, 0
+	mac = newMacLook()
 	for _, e := range entries {
 		if !e.isManual {
 			continue
 		}
-		expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
+		expanded, exists, _, verifyPathErr := lookForManualApp(e.app, false, mac)
 		if verifyPathErr != nil {
 			return finish(validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr))
 		}

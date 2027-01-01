@@ -40,7 +40,7 @@ The release build SHALL take one line for each app from the public catalogues of
 
 ### Requirement: A missing description costs nothing else
 
-A catalogue file with descriptions that is absent or damaged SHALL change nothing but the descriptions. The engine SHALL read it once per run, and only for an answer that has descriptions.
+A catalogue file with descriptions that is absent or damaged SHALL change nothing but the descriptions. The engine SHALL read the descriptions once per run, and only for an answer that has descriptions.
 
 #### Scenario: A damaged file
 

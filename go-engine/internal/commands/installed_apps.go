@@ -49,6 +49,8 @@ type installedReading struct {
 	dependencies  []driver.InstalledPackage // formulae of Homebrew that no person asked for
 
 	provenance []CommandWarning // apps without an address that a save can hold
+	silent     []CommandWarning // casks whose apps nobody knows
+	mac        macLook          // what was asked about the apps of a Mac
 	unread     []place          // apps that are here and that their source could not read
 	unowned    []capturedApp    // uninstall entries that can belong to a package, and no source says it
 	closed     []place          // uninstall entries of a package that could not be opened
@@ -429,10 +431,10 @@ func (r *installedReading) unreadBeside(saved []capturedApp, earlier *manifest.M
 
 func placesBeside(places []place, saved []capturedApp, earlier *manifest.Manifest) []place {
 	return slices.DeleteFunc(slices.Clone(places), func(p place) bool {
-		return slices.ContainsFunc(saved, func(app capturedApp) bool { return p.canBe(app, nil) }) ||
+		return slices.ContainsFunc(saved, func(app capturedApp) bool { return p.canBe(app, nil) && !p.isFolderOf(app) }) ||
 			slices.ContainsFunc(earlier.LeftOut, func(left manifest.LeftOutApp) bool {
 				return slices.ContainsFunc(left.Names(), func(left manifest.LeftOutApp) bool {
-					return strings.EqualFold(p.ref, left.Ref) && p.source == left.Source || p.source == "uninstall_list" && strings.EqualFold(p.ref, left.Key)
+					return strings.EqualFold(p.ref, left.Ref) && p.source == left.Source || (p.source == "uninstall_list" || p.source == "other") && strings.EqualFold(p.ref, left.Key)
 				})
 			})
 	})

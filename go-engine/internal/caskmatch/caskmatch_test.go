@@ -1,0 +1,122 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package caskmatch
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The last two and kicad are entries of Homebrew's public list, without the parts that say nothing here. The others are
+// invented.
+const casks = `{"formulae":[],"casks":[
+	{"token":"player","name":["Player","Example Player"],"artifacts":[{"app":["Player.app"],"target":"/Applications/Player.app"},{"uninstall":[{"quit":"org.example.helper"}]}]},
+	{"token":"older","old_tokens":["oldest"],"artifacts":[{"app":["Older.app"]},{"app":["Old name.app",{"target":"New name.app"}]}]},
+	{"token":"call","artifacts":[{"pkg":["call.pkg"]},{"uninstall":[{"quit":"org.example.call","delete":["/Applications/Call.app","~/Applications/Call Home.app","$APPDIR/Call Tool*.app","/Library/Call"]}]}]},
+	{"token":"write","artifacts":[{"pkg":["write.pkg"]},7,{"uninstall":[{"quit":["org.example.Write","org.example.other.*"],"login_item":"Notes","launchctl":"org.example.notes"}]}]},
+	{"token":"kicad","artifacts":[{"suite":["KiCad"],"target":"/Applications/KiCad"},{"zap":[{"trash":["~/Library/Preferences/kicad"]}]}]},
+	{"token":"older-suite","artifacts":[{"suite":["Office"]}]},
+	{"token":"bad-suite","artifacts":[{"suite":["."],"target":"/Applications"}]},
+	{"token":"unity","artifacts":[{"pkg":["Unity.pkg"]},{"uninstall":[{"quit":"com.unity3d.UnityEditor5.x","pkgutil":"com.unity3d.UnityEditor5.x","delete":"/Applications/Unity"}]},
+		{"zap":[{"quit":"com.unity3d.unityhub","delete":"/Applications/Unity Hub.app","trash":["~/Library/Preferences/com.unity3d.unityhub.plist"]}]}]},
+	{"token":"mactex","artifacts":[{"pkg":["mactex.pkg"]},{"uninstall":[{"pkgutil":["org.tug.mactex.gui2026"],"delete":["/Applications/TeX"]}]},
+		{"zap":[{"trash":["~/Library/Preferences/TeXShop.plist","~/Library/Containers/TeXShop"]}]}]}]}`
+
+func TestToken(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	list, err := ReadInstalled(strings.NewReader(casks))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, b, c := list.Name("player"), list.Name("call"), list.Name("none"); a != "Player" || b != "" || c != "" {
+		t.Errorf("the names are %q, %q and %q", a, b, c)
+	}
+	for _, app := range []struct{ path, id, token, only string }{
+		{"/Applications/player.APP", "", "player", "player.app"},
+		{"/Applications/Older.app", "", "older", "older.app"},
+		{"/Applications/New name.app", "", "older", "new name.app"},
+		{"/Applications/Old name.app", "", "", ""},
+		{"/Applications/Helper.app", "org.example.helper", "", ""}, // the cask names its app, and this is another one
+		{"/Applications/Notes.app", "org.example.notes", "", ""},
+
+		{"/Applications/Call.app", "org.example.call", "call", ""},
+		{"/Applications/Call Tool 2.app", "", "call", ""},
+		{filepath.Join(home, "Applications", "Call Home.app"), "", "call", ""},
+		{"/Applications/Call Home.app", "", "", ""},
+		{"/Applications/Old/Call.app", "org.example.call", "", ""}, // a second copy, which the cask leaves where it is
+
+		{"/Applications/Any name.app", "org.example.write", "write", "org.example.write"},
+		{"/Applications/Any name.app", "org.example.other.one", "", ""}, // a pattern is no identifier
+		{"/Applications/Any name.app", "", "", ""},
+
+		{"/Applications/KiCad/PCB Editor.app", "org.kicad.pcbnew", "kicad", ""},
+		{"/applications/KiCad", "", "kicad", ""},
+		{"/Applications/KiCad 7/KiCad.app", "org.kicad.kicad", "", ""},
+		{"/Applications/Office/Letter.app", "", "older-suite", ""},
+
+		{"/Applications/Unity/Unity.app", "com.unity3d.UnityEditor5.x", "unity", "com.unity3d.unityeditor5.x"},
+		{"/Applications/Unity Hub.app", "com.unity3d.unityhub", "", ""},
+		{"/Applications/TeXShop.app", "TeXShop", "", ""},
+	} {
+		if token, only := list.Token(app.path, app.id); token != app.token || only != app.only {
+			t.Errorf("Token(%q, %q) = %q, %q, want %q, %q", app.path, app.id, token, only, app.token, app.only)
+		}
+	}
+	for token, want := range map[string]bool{"player": true, "oldest": true, "notes": false} {
+		if list.Has(token) != want {
+			t.Errorf("Has(%q) = %t", token, !want)
+		}
+	}
+
+	var asked []string
+	list.AskReceipts(func(ids []string) []string {
+		asked = append(asked, ids...)
+		if ids[0] == "org.tug.mactex.gui2026" {
+			return []string{"/Applications/TeX/TeXShop.app"}
+		}
+		return nil
+	})
+	if !slices.Equal(asked, []string{"com.unity3d.UnityEditor5.x", "org.tug.mactex.gui2026"}) {
+		t.Errorf("it asked for %q", asked)
+	}
+	if token, _ := list.Token("/Applications/TeX/TeXShop.app", "TeXShop"); token != "mactex" {
+		t.Errorf("the app of a receipt has the cask %q", token)
+	}
+	if token, _ := list.Token("/Applications/TeXShop.app", "TeXShop"); token != "" {
+		t.Errorf("the copy that a person put there has the cask %q", token)
+	}
+}
+
+func TestReadInstalledRefusesAnotherAnswer(t *testing.T) {
+	if list, err := ReadInstalled(strings.NewReader(`{"formulae":[],"casks":[]}`)); err != nil || list.Has("player") {
+		t.Errorf("a list without casks gives %v", err)
+	}
+	for _, text := range []string{"", "[]", "{}", "null", `{"casks":null}`, `{"casks":[`, "Error: x"} {
+		if _, err := ReadInstalled(strings.NewReader(text)); err == nil {
+			t.Errorf("%q is a list", text)
+		}
+	}
+}
+
+// endless is an answer that never ends.
+type endless struct{ given int }
+
+func (e *endless) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = ' '
+	}
+	e.given += len(p)
+	return len(p), nil
+}
+
+func TestReadInstalledEndsWithAnEndlessAnswer(t *testing.T) {
+	from := &endless{}
+	if _, err := ReadInstalled(from); err == nil || from.given > maxList+1<<20 {
+		t.Errorf("it took %d bytes: %v", from.given, err)
+	}
+}

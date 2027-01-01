@@ -541,13 +541,13 @@ func TestScanSaysWhichSourceFailed(t *testing.T) {
 			[]string{"winget succeeded", "msstore succeeded", "chocolatey succeeded", "uninstall_list failed/unreadable"}},
 		{"Homebrew fails", func(t *testing.T) {
 			recordMac(t, &fakeRealizer{currentSet: nixSetWithVersion("ripgrep", "14.1.0")}, broken)
-		}, []string{"nix ripgrep"}, []string{"brew failed/command_failed", "nix succeeded"}},
+		}, []string{"nix ripgrep"}, []string{"brew failed/command_failed", "nix succeeded", "other succeeded"}},
 		{"Nix fails on a Mac", func(t *testing.T) {
 			recordMac(t, &fakeRealizer{currentErr: broken}, nil)
-		}, []string{"brew hello", "brew cask:player"}, []string{"brew succeeded", "nix failed/command_failed"}},
+		}, []string{"brew hello", "brew cask:player"}, []string{"brew succeeded", "nix failed/command_failed", "other succeeded"}},
 		{"a Mac without Nix", func(t *testing.T) {
 			recordMac(t, &fakeRealizer{currentErr: &realizer.Error{Code: envelope.ErrRealizerUnavailable, Subcode: "spawn"}}, nil)
-		}, []string{"brew hello", "brew cask:player"}, []string{"brew succeeded", "nix not_available"}},
+		}, []string{"brew hello", "brew cask:player"}, []string{"brew succeeded", "nix not_available", "other succeeded"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.put(t)

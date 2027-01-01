@@ -118,6 +118,7 @@ func runApplyDriverLanes(
 	inventory := readARPInventoryFn()
 	planEntries := make([]packageAppPlan, 0, len(routed))
 	presentCount, toInstallCount, planSkipped, planFailed := 0, 0, 0, 0
+	mac := newMacLook()
 
 	for appIndex, app := range mf.Apps {
 		route, ok := routedByIndex[appIndex]
@@ -126,7 +127,7 @@ func runApplyDriverLanes(
 		}
 		entry := packageAppPlan{route: route}
 		if route.isManual {
-			action, envErr := planManualApp(app, app.DisplayName, flags.DryRun, emitter)
+			action, envErr := planManualApp(app, app.DisplayName, flags.DryRun, mac, emitter)
 			if envErr != nil {
 				return nil, envErr
 			}
@@ -367,6 +368,7 @@ func runApplyDriverLanes(
 			finalActions[i].Reason = result.Reason
 			finalActions[i].Message = result.Message
 			finalActions[i].RebootRequired = result.RebootRequired
+			finalActions[i].tap = result.Tap
 			switch result.Status {
 			case driver.StatusInstalled:
 				finalActions[i].Reason = ""
@@ -412,10 +414,11 @@ func runApplyDriverLanes(
 		looks.forget() // a check looks for itself
 		verifyDetections := detectPackageDriverLanes(lanes)
 		verifyPass, verifyFail, verifySkip := 0, 0, 0
+		mac := newMacLook()
 		for i, entry := range planEntries {
 			route := entry.route
 			if route.isManual {
-				expanded, exists, verifyPathErr := checkVerifyPathWithValidation(route.app.Manual.VerifyPath, currentValidationMode)
+				expanded, exists, _, verifyPathErr := lookForManualApp(route.app, false, mac)
 				if verifyPathErr != nil {
 					return finish(), validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
 				}

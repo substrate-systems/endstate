@@ -607,6 +607,9 @@ type App struct {
 	AllowUnfree    bool   `json:"-"`
 	PlaybackDevice string `json:"-"`
 	Substitute     bool   `json:"-"`
+	// ShownName is the name that a person reads for a package of a Homebrew tap when another app of the setup has
+	// its short name too.
+	ShownName string `json:"-"`
 	// StandsFor is the module that this app is a row for, when the file has its
 	// settings and names no app for them.
 	StandsFor string `json:"-"`
@@ -661,7 +664,13 @@ type ManualApp struct {
 	Launch       string `json:"launch,omitempty"`
 	Instructions string `json:"instructions,omitempty"`
 	Fallback     string `json:"fallback,omitempty"`
+	// Copies are all entries of the whole save with the identifier of this app on a Mac, this one too. The engine
+	// sets them when it reads the save, because a run with --only has a part of its apps.
+	Copies []MacCopy `json:"-"`
 }
+
+// MacCopy is an entry of a save for a copy of an app on a Mac, with its ID and its verifyPath.
+type MacCopy struct{ ID, Path string }
 
 // RestoreEntry describes a single configuration restore operation.
 //

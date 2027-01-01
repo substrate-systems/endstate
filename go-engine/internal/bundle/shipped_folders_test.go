@@ -346,6 +346,8 @@ var dataFilesWithASource = map[string]string{
 	"equalizer-apo *.txt":                    "Equalizer APO Editor/MainWindow.cpp: the filters. It is no folder of scripts",
 	"equalizer-apo *.csv":                    "Equalizer APO Editor: a frequency response for the filter GraphicEQ",
 	"fences *.xml":                           "medovanx/shelves crates/shelves-core/src/model/fences_import.rs: the snapshots of the desktop. It is no folder of scripts, and the licence is License.sig",
+	"geany *.conf":                           "geany/geany src/highlighting.c, add_color_scheme_items: a colour scheme. It is no folder of scripts, and Geany lists no other file there",
+	"prusaslicer *.ini":                      "prusa3d/PrusaSlicer src/libslic3r/Preset.cpp, load_presets: a filament or a resin. It is no folder of scripts, and PrusaSlicer reads no other file there",
 }
 
 // jetBrainsModules are the apps with the options and folders of the IntelliJ platform.

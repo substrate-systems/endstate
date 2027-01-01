@@ -96,8 +96,10 @@
         "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Renderer", "key": "Show Indentation Lines" }
       }
     },
+    // Kate takes the colour theme only while this is off, and off without one it no longer follows the system.
     "appearance.autoColorTheme": {
       "type": "boolean",
+      "with": "appearance.colorTheme",
       "targets": {
         "windows": { "format": "kconfig", "file": "AppData/Local/katerc", "section": "KTextEditor Renderer", "key": "Auto Color Theme Selection" },
         "linux": { "format": "kconfig", "file": ".var/app/org.kde.kate/config/katerc", "section": "KTextEditor Renderer", "key": "Auto Color Theme Selection" }
@@ -113,5 +115,5 @@
     }
   },
 
-  "notes": "Transfers selected indentation, wrapping, editor appearance and editing preferences between Windows and Linux. The color theme is limited to Dracula, Monokai and Nord. Start Kate and close it once before applying on Windows or Flatpak. Close Kate before applying."
+  "notes": "Transfers selected indentation, wrapping, editor appearance and editing preferences between Windows and Linux. The color theme is limited to Dracula, Monokai and Nord. Whether Kate chooses the theme itself travels only with one of them. Start Kate and close it once before applying on Windows or Flatpak. Close Kate before applying."
 }

@@ -4,63 +4,27 @@
 package brew
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/brew/fakebrew"
 )
 
-// ---------------------------------------------------------------------------
-// parseVersions (pure parser for `brew list --versions` output)
-// ---------------------------------------------------------------------------
-
-func TestParseVersions_SinglePackage(t *testing.T) {
-	got := parseVersions("node 20.11.0\n")
-	if v, ok := got["node"]; !ok || v != "20.11.0" {
-		t.Errorf("expected node→20.11.0, got %+v", got)
+// A row of `brew list --versions` can have several versions, and the first one counts, or none.
+func TestTheVersionsThatHomebrewLists(t *testing.T) {
+	d := &BrewDriver{ExecCommand: scriptedByVector(map[string]scriptedResponse{
+		"list --formula --versions": {stdout: "\n  \nnode 20.11.0\nopenssl@3 3.2.1 3.2.0\nsomepkg\n\n"},
+	})}
+	got, err := d.DetectBatch([]string{"node", "openssl@3", "somepkg"})
+	want := map[string]driver.DetectResult{
+		"node":      {Installed: true, DisplayName: "node", Version: "20.11.0"},
+		"openssl@3": {Installed: true, DisplayName: "openssl@3", Version: "3.2.1"},
+		"somepkg":   {Installed: true, DisplayName: "somepkg"},
 	}
-}
-
-func TestParseVersions_MultiplePackages(t *testing.T) {
-	output := "node 20.11.0\nripgrep 14.1.0\npython@3.11 3.11.7\n"
-	got := parseVersions(output)
-	want := map[string]string{
-		"node":        "20.11.0",
-		"ripgrep":     "14.1.0",
-		"python@3.11": "3.11.7",
-	}
-	for name, ver := range want {
-		if got[name] != ver {
-			t.Errorf("expected %s→%s, got %q (full=%+v)", name, ver, got[name], got)
-		}
-	}
-}
-
-func TestParseVersions_MultipleVersionsTakesFirst(t *testing.T) {
-	// brew can list several installed versions on one line; we capture the first.
-	got := parseVersions("openssl@3 3.2.1 3.2.0\n")
-	if got["openssl@3"] != "3.2.1" {
-		t.Errorf("expected first version 3.2.1, got %q", got["openssl@3"])
-	}
-}
-
-func TestParseVersions_NameOnlyLine(t *testing.T) {
-	// A name with no version is still "installed" (empty version).
-	got := parseVersions("somepkg\n")
-	v, ok := got["somepkg"]
-	if !ok || v != "" {
-		t.Errorf("expected somepkg present with empty version, got %q (ok=%v)", v, ok)
-	}
-}
-
-func TestParseVersions_BlankAndWhitespaceLines(t *testing.T) {
-	got := parseVersions("\n  \nnode 20.11.0\n\n")
-	if len(got) != 1 || got["node"] != "20.11.0" {
-		t.Errorf("expected only node→20.11.0, got %+v", got)
-	}
-}
-
-func TestParseVersions_Empty(t *testing.T) {
-	if got := parseVersions(""); len(got) != 0 {
-		t.Errorf("expected empty map, got %+v", got)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("found %+v, %v, want %+v", got, err, want)
 	}
 }
 
@@ -102,6 +66,81 @@ func TestDetectBatch_FormulaeVersionsAndMisses(t *testing.T) {
 	}
 	if listVersionCalls != 1 {
 		t.Errorf("expected exactly one list --versions call, got %d (%v)", listVersionCalls, calls)
+	}
+}
+
+// Homebrew keeps one package of a name. A reference with a tap means the one of this tap alone, in every question.
+func TestAReferenceWithATapMeansThePackageOfThatTap(t *testing.T) {
+	const own, mine, other = "homebrew", "example/tools", "example/other"
+	for _, kind := range []struct{ prefix, list, ownTap string }{{"", "--formula", "homebrew/core"}, {"cask:", "--cask", "homebrew/cask"}} {
+		for _, test := range []struct {
+			installed string            // its full name
+			unread    bool              // Homebrew cannot read it any more
+			down      bool              // Homebrew does not say the taps
+			want      map[string]string // yes, no, or unknown, by the tap of the reference
+		}{
+			{"viewer", false, false, map[string]string{"": "yes", own: "yes", mine: "no"}},
+			{"example/tools/viewer", false, false, map[string]string{"": "yes", own: "no", mine: "yes", other: "no"}},
+			{"viewer", true, false, map[string]string{"": "yes", own: "no", mine: "no"}},
+			{"viewer", false, true, map[string]string{"": "yes", own: "unknown", mine: "unknown", other: "unknown"}},
+		} {
+			homebrew := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: test.installed, Version: "3.4", Cask: kind.prefix != "", Unreadable: test.unread}}}
+			if test.down {
+				homebrew.Down = []string{"list " + kind.list + " --full-name"}
+			}
+			version := map[bool]string{false: "3.4"}[test.unread && kind.prefix != ""]
+			d := &BrewDriver{ExecCommand: homebrew.Command}
+			for tap, want := range test.want {
+				ref := kind.prefix + "viewer"
+				if tap == own {
+					ref = kind.prefix + kind.ownTap + "/Viewer"
+				} else if tap != "" {
+					ref = kind.prefix + tap + "/Viewer"
+				}
+				all, err := d.DetectBatch([]string{ref, kind.prefix + "example/tools/absent"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := map[bool]string{true: "yes", false: "no"}[all[ref].Installed]
+				if all[ref].Err != nil {
+					got = "unknown"
+				}
+				if got != want || all[ref].Version != map[bool]string{true: version}[want == "yes"] {
+					t.Errorf("%s with %+v: %+v, want %s", ref, test, all[ref], want)
+				}
+				if absent := all[kind.prefix+"example/tools/absent"]; absent.Installed || absent.Err != nil {
+					t.Errorf("a package that is not in the list: %+v", absent)
+				}
+				if tap == "" {
+					continue // Homebrew itself answers for a name alone
+				}
+				if one, _, err := d.Detect(ref); one != (want == "yes") || (err != nil) != (want == "unknown") {
+					t.Errorf("%s beside %q alone: %v, %v, want %s", ref, test.installed, one, err, want)
+				}
+			}
+		}
+	}
+}
+
+// Homebrew ends well when it finds the package of another tap in the place of the one to install, and it
+// would remove that one too.
+func TestThePackageOfAnotherTapIsNeitherInstalledNorRemoved(t *testing.T) {
+	for _, ref := range []string{"cask:example/tools/viewer", "example/tools/viewer"} {
+		for full, want := range map[string][2]string{
+			"viewer":               {driver.StatusFailed, driver.StatusLeft},
+			"example/tools/viewer": {driver.StatusPresent, driver.StatusUninstalled},
+		} {
+			homebrew := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: full, Version: "3.4", Cask: strings.HasPrefix(ref, caskPrefix)}}}
+			d := &BrewDriver{ExecCommand: homebrew.Command}
+			installed, err := d.Install(ref)
+			if err != nil || installed.Status != want[0] {
+				t.Errorf("install %s beside %s: %+v, %v", ref, full, installed, err)
+			}
+			removed, err := d.Uninstall(ref)
+			if err != nil || removed.Status != want[1] {
+				t.Errorf("uninstall %s beside %s: %+v, %v", ref, full, removed, err)
+			}
+		}
 	}
 }
 

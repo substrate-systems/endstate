@@ -38,8 +38,8 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\PrusaSlicer\\filament", "dest": "apps/prusaslicer/filament", "optional": true, "across": { "linux": "~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/filament" } },
-      { "source": "%APPDATA%\\PrusaSlicer\\sla_material", "dest": "apps/prusaslicer/sla_material", "optional": true, "across": { "linux": "~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/sla_material" } }
+      { "source": "%APPDATA%\\PrusaSlicer\\filament", "dest": "apps/prusaslicer/filament", "optional": true, "includeGlobs": ["*.ini"], "across": { "linux": "~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/filament" } },
+      { "source": "%APPDATA%\\PrusaSlicer\\sla_material", "dest": "apps/prusaslicer/sla_material", "optional": true, "includeGlobs": ["*.ini"], "across": { "linux": "~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/sla_material" } }
     ]
   },
 

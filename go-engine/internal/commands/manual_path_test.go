@@ -46,7 +46,7 @@ func TestManualAppInAFolderWithAVersion(t *testing.T) {
 			t.Errorf("%s: the plan says %s", test.path, plan.Actions[0].CurrentStatus)
 		}
 		for _, preview := range []bool{true, false} {
-			found, exists, onShare, err := lookForManualApp(path, preview)
+			found, exists, onShare, err := lookForManualApp(app, preview, newMacLook())
 			if err != nil || onShare || exists != (test.found != "") {
 				t.Errorf("%s, preview %v: exists %v, on a share %v, %v", test.path, preview, exists, onShare, err)
 			}

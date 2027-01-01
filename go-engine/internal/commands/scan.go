@@ -6,6 +6,7 @@ package commands
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -130,7 +131,12 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 			result.Warnings = append(result.Warnings, warning)
 		}
 	}
-	result.Warnings = append(result.Warnings, unowned...)
+	result.Warnings = slices.Concat(result.Warnings, reading.silent, unowned)
+	for _, app := range reading.unread {
+		if app.source == "other" {
+			result.Warnings = append(result.Warnings, unreadAppWarning(app))
+		}
+	}
 	if flags.Manifest == "" {
 		result.Changes = nil
 		for i := range apps {
@@ -168,14 +174,14 @@ func sayWhatIsKept(apps []ScanApp, save *manifest.Manifest, reading *installedRe
 	installed := map[[3]string]string{} // what the newest save says of each version here
 	for _, row := range rows {
 		if row.app != nil {
-			installed[[3]string{row.Source, row.Ref, row.Version}] = row.Change
+			installed[row.nameHere()] = row.Change
 		}
 	}
 	for i := range apps {
 		app := &apps[i]
 		switch app.Change {
 		case "new", "moved":
-			if change, there := installed[[3]string{app.Source, app.Ref, app.Version}]; there && change != "not_checked" {
+			if change, there := installed[app.nameHere()]; there && change != "not_checked" {
 				app.InNewestSave = new(change == "same")
 			}
 		case "gone":
@@ -185,6 +191,12 @@ func sayWhatIsKept(apps []ScanApp, save *manifest.Manifest, reading *installedRe
 			}
 		}
 	}
+}
+
+// nameHere names an installed app the same way whichever save it is compared with. The ID of an app of a Mac can
+// come from the save.
+func (row ScanApp) nameHere() [3]string {
+	return [3]string{row.Source, cmp.Or(row.app.macApp.saved, row.Ref), row.Version}
 }
 
 // isGoneFrom says whether newest has no longer the app that save has at was. The answer is nil when newest
@@ -215,8 +227,7 @@ func comparisonWith(save *manifest.Manifest, reading *installedReading, sources 
 	computer, _ := readComputerID()
 
 	c := saveComparison{catalog: moduleCatalog, save: save, computer: computer, sources: sources, listed: reading.listed, unread: slices.Concat(reading.unread, reading.closed, reading.unsaved, sourcePlaces(reading.unowned)), modules: manualModules(moduleCatalog), settings: map[string]bool{}, noCatalog: err != nil,
-		excluded: excluded, apps: reading.apps, owners: reading.owners, unowned: reading.unowned}
-	c.found = reading.withManualApps(c.modules)
+		excluded: excluded, owners: reading.owners, unowned: reading.unowned}
 	for _, id := range modulesWithFiles(save) {
 		c.settings[id] = true
 	}
@@ -224,12 +235,18 @@ func comparisonWith(save *manifest.Manifest, reading *installedReading, sources 
 		c.leftOut = append(c.leftOut, leftOutAppOf(packages, left))
 	}
 	c.waiting = waitingOf(save)
+	mac := reading.mac
+	if mac.copies == nil {
+		mac = newMacLook()
+	}
+	reading = reading.withTapsOf(save, c.waiting)
+	c.found, c.apps = reading.withManualApps(c.modules), reading.apps
 	for i, app := range save.Apps {
 		saved := savedAppOf(app)
 		saved.position = i
 		saved.mapped = inCatalog(packages, saved.capturedApp)
 		if saved.manualPath != "" {
-			if _, exists, onShare, err := lookForManualApp(saved.manualPath, true); err == nil && !onShare {
+			if _, exists, onShare, err := lookForManualApp(app, true, mac); err == nil && !onShare {
 				saved.pathExists = &exists
 			}
 		}
@@ -251,6 +268,48 @@ func comparisonWith(save *manifest.Manifest, reading *installedReading, sources 
 		}
 	}
 	return c
+}
+
+// withTapsOf gives each installed cask whose tap Homebrew does not name the reference that save has for its token.
+// It is that one when the save has exactly one of the token: as an app, as one that is left out or as one that waits.
+func (r *installedReading) withTapsOf(save *manifest.Manifest, waiting []waitingApp) *installedReading {
+	if !slices.ContainsFunc(r.apps, func(app capturedApp) bool { return app.tapUnknown }) {
+		return r
+	}
+	refs := map[string][]string{} // by token
+	add := func(ref string) {
+		if isCaskRef(ref) {
+			token := strings.ToLower(lastPart(caskToken(ref)))
+			refs[token] = append(refs[token], ref)
+		}
+	}
+	for _, app := range save.Apps {
+		add(app.Refs["darwin"])
+	}
+	for _, app := range waiting {
+		add(app.entry.Refs["darwin"])
+	}
+	for _, left := range save.LeftOut {
+		if left.Source == "brew" {
+			add(left.Ref)
+		}
+	}
+	known := *r
+	known.apps = slices.Clone(r.apps)
+	for i, app := range known.apps {
+		if !app.tapUnknown {
+			continue
+		}
+		var saved []string
+		for _, ref := range append([]string{app.Refs["darwin"]}, app.formerRefs...) {
+			saved = append(saved, refs[strings.ToLower(caskToken(ref))]...)
+		}
+		if len(saved) == 1 {
+			known.apps[i].Refs = maps.Clone(app.Refs)
+			known.apps[i].Refs["darwin"] = strings.TrimSpace(saved[0])
+		}
+	}
+	return &known
 }
 
 // takeSavedEntries takes the entries that the save has as programs of their own. Nobody knows whether a
@@ -290,6 +349,9 @@ func leftOutAppOf(packages *packagecatalog.Catalog, left manifest.LeftOutApp) le
 	}
 	if left.Name != "" {
 		app.ids = append(app.ids, strings.ToLower(left.Name))
+	}
+	if left.Source == "brew" && isCaskRef(left.Ref) { // its ID comes from the token, whatever its name is
+		app.ids = append(app.ids, strings.ToLower(caskToken(left.Ref)))
 	}
 	app.ids = append(app.ids, catalogIDs(packages, left)...)
 	return app

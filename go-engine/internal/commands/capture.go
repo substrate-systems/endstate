@@ -475,7 +475,13 @@ type capturedApp struct {
 	namesakes        []arp.Entry                  // programs of the save that only have the name of the package, see besideSave
 	storePaths       []string                     // of a Nix package
 	storePackage     string                       // as driver.InstalledPackage.StorePackage
+	macApp           macCopy                      // the app in a folder of this Mac
+	macCask          []macCopy                    // the apps there that this cask brings
+	macNames         []string                     // the IDs that a save has for the apps of macCask, see nameMacApps
 	seenRef          string                       // the name in SeenSource, when Refs has another
+	bareRef          string                       // as bareCaskRef: a save of an earlier engine has it for this app
+	formerRefs       []string                     // as driver.InstalledPackage.FormerRefs
+	tapUnknown       bool                         // as driver.InstalledPackage.TapUnknown
 	blind            bool                         // its source does not say which uninstall entries it has
 	exact            string                       // exactName, once forgetSeen took out its source
 	likeness         string                       // why an update followed a new uninstall entry

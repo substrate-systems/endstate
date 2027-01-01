@@ -33,8 +33,9 @@ type outdatedApp struct {
 // ListUpdates asks Homebrew which formulae and Casks have a newer version. Homebrew compares with
 // its own copy of the package lists, which is as old as the last `brew update` of the person.
 func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error) {
-	var chosen, caskVersions string
+	var chosen string
 	var outdated, greedy outdatedList
+	var casks installedList
 	var errs [4]error
 	var calls sync.WaitGroup
 	calls.Go(func() {
@@ -46,7 +47,11 @@ func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error)
 	// Casks that update themselves. --greedy would name them too, but it also downloads the whole
 	// installer of each Cask without a version, to compare it with the installed one.
 	calls.Go(func() { greedy, errs[2] = b.outdated(ctx, casksByThemselves...) })
-	calls.Go(func() { caskVersions, errs[3] = b.ask(ctx, "list", "--cask", "--versions") })
+	calls.Go(func() {
+		limited := *b
+		limited.ExecCommand = query.Within(ctx, b.ExecCommand)
+		casks, errs[3] = limited.installed(true, true, true)
+	})
 	calls.Wait()
 	// Without its list of packages, Homebrew fetches it, and two calls can then disturb each other.
 	if errs[0] == nil && mayAskAgain(ctx, errs[1]) {
@@ -55,7 +60,8 @@ func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error)
 	if errs[0] == nil && errs[1] == nil && mayAskAgain(ctx, errs[2]) {
 		greedy, errs[2] = b.outdated(ctx, casksByThemselves...)
 	}
-	if err := cmp.Or(errs[0], errs[1], errs[2], errs[3]); err != nil {
+	// To the list of casks, a command that ctx ended is one that failed.
+	if err := cmp.Or(errs[0], errs[1], errs[2], ctx.Err(), errs[3]); err != nil {
 		return driver.UpdateList{}, err
 	}
 
@@ -84,19 +90,26 @@ func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error)
 			offer(app.Name, app)
 		}
 	}
+	// The other answers have the token alone. A capture names a cask of another tap in full.
+	cask := func(token string) string {
+		one, _ := casks.of(token)
+		return caskPrefix + cmp.Or(one.name, token)
+	}
 	offered := make(map[string]bool)
 	for _, app := range outdated.Casks {
 		offered[app.Name] = true
-		offer(caskPrefix+app.Name, app)
+		offer(cask(app.Name), app)
 	}
 	for _, app := range greedy.Casks {
 		if !offered[app.Name] {
-			keep(list.Skip(driver.NotChecked{Ref: caskPrefix + app.Name, Reason: driver.UpdateByItself}))
+			offered[app.Name] = true
+			keep(list.Skip(driver.NotChecked{Ref: cask(app.Name), Reason: driver.UpdateByItself}))
 		}
 	}
-	for _, line := range strings.Split(caskVersions, "\n") {
-		if column := strings.Fields(line); len(column) > 1 && column[len(column)-1] == "latest" {
-			keep(list.Skip(driver.NotChecked{Ref: caskPrefix + column[0], Reason: driver.UpdateNoVersion}))
+	for _, one := range casks.inOrder() {
+		// A cask without any version is one that Homebrew cannot read, or whose version it did not say.
+		if one.version == "latest" || one.version == "" && !offered[one.token] {
+			keep(list.Skip(driver.NotChecked{Ref: cask(one.token), Reason: driver.UpdateNoVersion}))
 		}
 	}
 	if failed != nil {
@@ -124,13 +137,15 @@ func (b *BrewDriver) outdated(ctx context.Context, more ...string) (outdatedList
 	return list, nil
 }
 
-// ask runs a brew command that only reads. HOMEBREW_NO_AUTO_UPDATE keeps Homebrew itself as it is.
-// The other two variables are the settings of a person who wants --greedy on every call.
+// ask runs a brew command that only reads.
 func (b *BrewDriver) ask(ctx context.Context, args ...string) (string, error) {
-	out, code, err := query.Run(ctx, b.ExecCommand("brew", args...),
-		"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_UPGRADE_GREEDY=", "HOMEBREW_UPGRADE_GREEDY_CASKS=")
+	return b.askOther(ctx, "brew", args...)
+}
+
+func (b *BrewDriver) askOther(ctx context.Context, program string, args ...string) (string, error) {
+	out, code, err := query.Run(ctx, b.ExecCommand(program, args...), onlyReads...)
 	if err == nil && code != 0 {
-		err = fmt.Errorf("brew %s ended with exit code %d", args[0], code)
+		err = fmt.Errorf("%s %s ended with exit code %d", program, args[0], code)
 	}
 	return out, err
 }

@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/caskmatch"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/brew"
@@ -116,6 +118,9 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 	defer stop()
 	var brewErr error
 	var listBrew func() ([]driver.InstalledPackage, error) // nil when brew cannot list its packages
+	var listCasks func() (*caskmatch.List, error)
+	// A file without the paths of this computer has no room for an app that only its path proves.
+	macApps := selection.brew && !selection.explicit && captureGOOSFn() == "darwin" && currentValidationMode == nil && !flags.Sanitize && !flags.Portable
 	if selection.brew && captureGOOSFn() == "darwin" {
 		var d driver.Driver
 		d, brewErr = newBrewDriverFn()
@@ -128,6 +133,14 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 			if currentValidationMode == nil {
 				beside.Go(func() { _, _ = listBrew() })
 			}
+		}
+		if lister, ok := d.(caskLister); ok && brewErr == nil && macApps {
+			listCasks = sync.OnceValues(func() (*caskmatch.List, error) {
+				ctx, cancel := context.WithTimeout(all, sourceTimeout)
+				defer cancel()
+				return lister.InstalledCasks(ctx)
+			})
+			beside.Go(func() { _, _ = listCasks() })
 		}
 	}
 	cur := realizer.Set{Elements: map[string]realizer.Element{}}
@@ -228,6 +241,7 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 	// driver is resolved additively; a non-darwin host or an unavailable/non-
 	// enumerating brew yields no brew apps (the realizer set stands unchanged).
 	var dependencies []driver.InstalledPackage
+	var withoutTap []string
 	if selection.brew && captureGOOSFn() == "darwin" {
 		if brewErr == nil {
 			if listBrew != nil {
@@ -250,18 +264,38 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 							dependencies = append(dependencies, ba)
 							continue
 						}
+						id := deterministicCaptureID(name, "brew", usedIDs)
+						if short := nameOfTap(ba.Ref); short != "" {
+							name = short
+							if isCaskRef(ba.Ref) && listCasks != nil {
+								if casks, err := listCasks(); err == nil { // the reading of the apps below needs it too
+									name = cmp.Or(plainLine(casks.Name(short)), short)
+								}
+							}
+						}
 						app := capturedApp{
-							ID:               deterministicCaptureID(name, "brew", usedIDs),
+							ID:               id,
 							Refs:             map[string]string{"darwin": ba.Ref},
 							Driver:           "brew",
 							Name:             name,
 							Installed:        true,
 							InstalledVersion: ba.Version,
 							Backend:          "brew",
+							bareRef:          bareCaskRef(ba.Ref),
+							formerRefs:       ba.FormerRefs,
+							tapUnknown:       ba.TapUnknown,
 						}
 						app.saw(ba.Version, "brew")
 						captured = append(captured, app)
-						emitter.EmitItem(ba.Ref, "brew", "present", "detected", fmt.Sprintf("Detected %s", name), name)
+						if ba.TapUnknown {
+							withoutTap = append(withoutTap, app.shown())
+						}
+					}
+					tellTapsApart(captured, func(capturedApp) bool { return true })
+					for _, app := range captured {
+						if app.Driver == "brew" {
+							emitter.EmitItem(app.Refs["darwin"], "brew", "present", "detected", fmt.Sprintf("Detected %s", app.shown()), app.shown())
+						}
 					}
 				}
 				if eerr != nil && selection.explicit {
@@ -280,6 +314,23 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 				envelope.ErrCaptureFailed,
 				fmt.Sprintf("Explicit capture driver brew is unavailable: %v", brewErr),
 			)
+		}
+	}
+
+	// The apps in the folders of a Mac that neither of them brings.
+	var unreadMacApps []place
+	var casks []string
+	mac := newMacLook()
+	if macApps {
+		if listCasks != nil {
+			mac.casks = listCasks
+		}
+		first := len(captured)
+		var err error
+		captured, unreadMacApps, casks, err = readMacApps(mac, captured)
+		flags.answered("other", err)
+		for _, app := range captured[first:] {
+			emitter.EmitItem(app.ID, "other", "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
 		}
 	}
 
@@ -335,9 +386,9 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 	}
 	return &installedReading{
 		apps: captured, warnings: sourceWarnings, copies: copies,
-		realizer: r, backend: driverName, selection: selection, provenance: provenanceWarnings,
+		realizer: r, backend: driverName, selection: selection, provenance: provenanceWarnings, silent: unreadableCasks(casks, withoutTap), mac: mac,
 		inventory: sourceInventory, sections: inventorySections, inventoryRead: inventoryRead,
-		dependencies: dependencies, unread: unread, unsaved: unsaved,
+		dependencies: dependencies, unread: append(unread, unreadMacApps...), unsaved: unsaved,
 	}, nil
 }
 
@@ -366,6 +417,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 			return nil, updateErr
 		}
 		earlier = update.c.save
+		captured, onComputer = update.detected, slices.Clone(update.detected)
 		// A run that did not read the distribution manager (--only, --drivers
 		// without it, or a failed read) keeps the inventory it would truncate.
 		if !inventoryRead {
@@ -394,6 +446,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 	captured = selectedApps
 	if update != nil {
 		captured = update.join(selectedApps)
+		tellTapsApart(captured, func(app capturedApp) bool { return !app.ofSave })
 	}
 
 	merged := captured
@@ -456,7 +509,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 	}
 
 	// An inventory-only manifest names no apps, so a converging apply must never read it as the whole desired set.
-	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || len(reading.unread) > 0 || flags.Only != "" || flags.exclusion.partial() || update.partial() || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
+	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || slices.ContainsFunc(reading.unread, place.canBePackage) || flags.Only != "" || flags.exclusion.partial() || update.partial() || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
 	sourceWarnings = append(sourceWarnings, update.joined(captured, outManifest.LeftOut)...)
 	sourceWarnings = append(sourceWarnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
 	if flags.Pin {
@@ -601,7 +654,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		}
 		// The realizer path's ref and manifest id coincide, but both are emitted so
 		// clients can read manifestId uniformly across capture paths.
-		appsIncluded = append(appsIncluded, CaptureApp{Source: source, ID: ca.ID, ManifestID: ca.ID, Name: ca.Name})
+		appsIncluded = append(appsIncluded, CaptureApp{Source: source, ID: ca.ID, ManifestID: ca.ID, Name: shownNameOf(ca.Refs, ca.ID, ca.Name)})
 	}
 
 	// --- 10. Plan config capture and publish one canonical artifact ---
@@ -634,7 +687,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		appsIncluded[i].AppLook = looks.show(appsIncluded[i].ManifestID)
 	}
 
-	warnings := append(sourceWarnings, provenanceWarnings...)
+	warnings := slices.Concat(sourceWarnings, provenanceWarnings, reading.silent)
 	if finalization.CatalogUnavailable {
 		warnings = append(warnings, captureCatalogUnavailableWarning())
 	}
@@ -809,6 +862,26 @@ func recoverHomeDeclaration(flags CaptureFlags, r realizer.Realizer) (*manifest.
 // WarningCaptureSourceUnavailable reports a package source that could not be
 // read. Capture continues with the other sources.
 const WarningCaptureSourceUnavailable = "capture_source_unavailable"
+
+// WarningCaptureCaskUnreadable names the casks that Homebrew has and cannot read. Nothing is missing from the save.
+const WarningCaptureCaskUnreadable = "capture_cask_unreadable"
+
+// unreadableCasks warns about the casks whose apps nobody knows, and about those whose tap nobody knows.
+func unreadableCasks(withoutApps, withoutTap []string) []CommandWarning {
+	all := slices.Concat(withoutApps, withoutTap)
+	if len(all) == 0 {
+		return nil
+	}
+	slices.Sort(all)
+	message := fmt.Sprintf("Homebrew has these casks and could not read them: %s.", strings.Join(slices.Compact(all), ", "))
+	if len(withoutApps) > 0 {
+		message += " An app that one of them brings can stand in the list a second time, without a package."
+	}
+	if len(withoutTap) > 0 {
+		message += fmt.Sprintf(" Homebrew does not say from which tap these are: %s. An update keeps the tap that the save has. A save without the tap has only the name, so another Mac can get another app of the same name.", strings.Join(withoutTap, ", "))
+	}
+	return []CommandWarning{{Code: WarningCaptureCaskUnreadable, Driver: "brew", Message: message}}
+}
 
 func captureSourceUnavailable(source, message string) CommandWarning {
 	return CommandWarning{Code: WarningCaptureSourceUnavailable, Driver: source, Message: message}

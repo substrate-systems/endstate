@@ -4,55 +4,55 @@
 package brew
 
 import (
+	"cmp"
 	"errors"
+	"maps"
 	"os/exec"
-	"strings"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
 
-// ErrBrewNotAvailable is returned when the brew binary cannot be found on PATH.
+// ErrBrewNotAvailable is returned when the brew binary cannot be found.
 // Callers should surface this as a backend-unavailable condition in the JSON
 // envelope rather than treating it as a per-package failure (mirrors winget's
 // ErrWingetNotAvailable).
 var ErrBrewNotAvailable = errors.New("brew is not installed or not available on PATH")
 
-// Detect reports whether the package identified by ref is currently installed.
+// Detect reports whether the package identified by ref is currently installed. For a cask and for a package of a tap
+// it asks what DetectBatch asks, and an error means that nobody knows.
 //
-// It runs (ASSUMPTION: exit 0 == present, non-zero == absent — see brew.go #1):
+// A formula without a tap has a call of its own, because Homebrew then knows it by an alias too (ASSUMPTION: exit
+// 0 == present, non-zero == absent, see brew.go #1):
 //
-//	brew list <name>            (formula)
-//	brew list --cask <name>     (cask)
+//		brew list <name>
 //
-// and interprets the exit code:
-//   - 0        → installed (true, name, nil)
-//   - non-zero → not installed (false, "", nil)
-//   - binary not found → (false, "", ErrBrewNotAvailable)
+//	  - 0        → installed (true, name, nil)
+//	  - non-zero → not installed (false, "", nil)
+//	  - binary not found → (false, "", ErrBrewNotAvailable)
 //
 // The display name is simply the bare package name (brew's identifier is the
 // human-facing name); we keep this simple rather than parsing `brew info`.
 func (b *BrewDriver) Detect(ref string) (bool, string, error) {
 	name, isCask := parseRef(ref)
-
-	args := []string{"list"}
-	if isCask {
-		args = append(args, "--cask")
+	if isCask || withTap(name) {
+		one, err := b.findOne(name, isCask)
+		if err = cmp.Or(err, one.err); err != nil || !one.here {
+			return false, "", err
+		}
+		return true, name, nil
 	}
-	args = append(args, name)
-
-	cmd := b.reads(args...)
 
 	// brew list writes the package contents to stdout; we only need the exit
 	// code, so we discard output but still must not let a missing binary slip
 	// past as "not installed".
-	err := cmd.Run()
+	err := b.reads("list", name).Run()
 	if err == nil {
 		return true, name, nil
 	}
 
 	// Distinguish "brew not found" from "package not found".
-	var execErr *exec.Error
-	if errors.As(err, &execErr) && execErr.Err == exec.ErrNotFound {
+	if errors.Is(err, exec.ErrNotFound) {
 		return false, "", ErrBrewNotAvailable
 	}
 
@@ -60,112 +60,36 @@ func (b *BrewDriver) Detect(ref string) (bool, string, error) {
 	return false, "", nil
 }
 
-// DetectBatch checks multiple refs by parsing `brew list --versions` (formulae)
-// and `brew list --cask --versions` (casks). It runs at most two brew processes
-// total regardless of ref count (one per kind that appears in refs), each
-// parsed into name→version, then matches each ref against the right map.
+// DetectBatch checks multiple refs with one look at the formulae and one at the casks, regardless of ref count, and
+// with the questions of find about those that are not there. A kind that no ref has is not asked about.
 //
-// ASSUMPTION (see brew.go header #2): `brew list --versions` prints one package
-// per line as "<name> <version> [<version> ...]"; the first token is the name,
-// the second (if any) is the version we capture.
+// A ref with a tap means only the package of that tap, and homebrew/cask and homebrew/core are the taps of
+// Homebrew itself. A ref without a tap means the package of that name from any tap, because an earlier engine saved
+// the token alone. A former name means the package of today. When Homebrew did not finish an answer that the ref
+// needs, nobody knows whether its package is there, and the result has ErrListIncomplete or ErrNoAnswer.
 func (b *BrewDriver) DetectBatch(refs []string) (map[string]driver.DetectResult, error) {
-	// Determine which kinds we actually need to query.
-	needFormula, needCask := false, false
-	for _, ref := range refs {
-		if _, isCask := parseRef(ref); isCask {
-			needCask = true
-		} else {
-			needFormula = true
-		}
-	}
-
-	var formulaVersions, caskVersions map[string]string
-
-	if needFormula {
-		m, err := b.listVersions(false)
-		if err != nil && !errors.Is(err, ErrListIncomplete) {
-			return nil, err
-		}
-		formulaVersions = m
-	}
-	if needCask {
-		m, err := b.listVersions(true)
-		if err != nil && !errors.Is(err, ErrListIncomplete) {
-			return nil, err
-		}
-		caskVersions = m
-	}
-
 	results := make(map[string]driver.DetectResult, len(refs))
-	for _, ref := range refs {
-		name, isCask := parseRef(ref)
-		versions := formulaVersions
-		if isCask {
-			versions = caskVersions
+	for _, casks := range []bool{false, true} {
+		names := map[string]string{} // by ref
+		for _, ref := range refs {
+			if name, isCask := parseRef(ref); isCask == casks {
+				names[ref] = name
+			}
 		}
-		version, found := versions[strings.ToLower(name)]
-		results[ref] = driver.DetectResult{
-			Installed:   found,
-			DisplayName: name,
-			Version:     version,
+		if len(names) == 0 {
+			continue
+		}
+		all, err := b.find(casks, slices.Compact(slices.Sorted(maps.Values(names))), false, true)
+		if err != nil {
+			return nil, err
+		}
+		for ref, name := range names {
+			result := driver.DetectResult{DisplayName: name, Err: all[name].err}
+			if all[name].here {
+				result.Installed, result.Version = true, all[name].version
+			}
+			results[ref] = result
 		}
 	}
 	return results, nil
-}
-
-// listVersions runs `brew list --versions` (or with `--cask`) and parses the
-// output into a case-insensitive name→version map. A missing brew binary
-// surfaces as ErrBrewNotAvailable; a non-zero exit with output is still parsed
-// best-effort (brew may exit non-zero yet emit a usable list) and comes with
-// ErrListIncomplete. An empty map is returned when nothing parses.
-func (b *BrewDriver) listVersions(cask bool) (map[string]string, error) {
-	args := []string{"list", "--formula", "--versions"} // without the kind, casks can be in it
-	if cask {
-		// `brew list --cask --versions` — kind flag before the query flag,
-		// matching the install/detect ordering.
-		args = []string{"list", "--cask", "--versions"}
-	}
-
-	cmd := b.reads(args...)
-
-	var stdout strings.Builder
-	cmd.Stdout = &stdout
-
-	err := cmd.Run()
-	if err != nil {
-		var execErr *exec.Error
-		if errors.As(err, &execErr) && execErr.Err == exec.ErrNotFound {
-			return nil, ErrBrewNotAvailable
-		}
-		// Non-zero exit (not a missing binary): parse whatever was emitted.
-		err = ErrListIncomplete
-	}
-
-	return parseVersions(stdout.String()), err
-}
-
-// parseVersions parses `brew list --versions` output into a case-insensitive
-// name→version map. Each non-empty line is split on whitespace: token[0] is the
-// package name, token[1] (if present) is the version. A name-only line is
-// recorded with an empty version (still "installed"). Defensive: blank lines and
-// all-whitespace lines are skipped.
-func parseVersions(output string) map[string]string {
-	out := make(map[string]string)
-	for _, raw := range strings.Split(output, "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		name := fields[0]
-		version := ""
-		if len(fields) > 1 {
-			version = fields[1]
-		}
-		out[strings.ToLower(name)] = version
-	}
-	return out
 }

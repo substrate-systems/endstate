@@ -100,6 +100,7 @@ func readSaveToUpdate(flags *CaptureFlags, reading *installedReading) (*saveUpda
 	u.c.updating = true
 	u.matched = u.c.match()
 	u.findDoubles()
+	u.findBareRows()
 	u.findOwnedEntries()
 	u.translateOnly()
 	return u, nil
@@ -146,6 +147,15 @@ func (u *saveUpdate) findDoubles() {
 		} else if !namesOtherSystem(app) {
 			u.here[at] = cmp.Or(u.here[at], u.here[i])
 			u.twice[app.ID] = u.saved[at].ID
+		}
+	}
+}
+
+// findBareRows finds the rows of bareRowOf. They leave the save.
+func (u *saveUpdate) findBareRows() {
+	for i, app := range u.saved {
+		if row := u.c.bareRowOf(u.saved, i, u.found); row != nil && row == u.here[i] && u.twice[app.ID] == "" {
+			u.twice[app.ID] = u.entry(row.saved.ID)
 		}
 	}
 }
@@ -515,7 +525,7 @@ func (u *saveUpdate) settle(saved []capturedApp, leaving *excludedApps) (kept []
 			if joined && was.ID == one {
 				leaving.packageToo(saved[at], named)
 				if was.Fingerprint != nil && packageKey(was.capturedApp) != packageKey(saved[at]) { // two packages have the entry
-					leaving.packageToo(was.capturedApp, cmp.Or(named, titleOf(saved[at].Name, exactName(saved[at]))))
+					leaving.packageToo(was.capturedApp, cmp.Or(named, titleOf(saved[at].shown(), exactName(saved[at]))))
 				}
 			}
 			continue
@@ -530,7 +540,7 @@ func (u *saveUpdate) settle(saved []capturedApp, leaving *excludedApps) (kept []
 			leaving.like(saved[at], was.ID)
 			continue
 		}
-		u.warn(warningUncertainMatch, was.capturedApp, fmt.Sprintf("%s stays in the save as it was. It could be %s, and nothing proves it.", titleOf(was.Name, was.ID), titleOf(u.saved[j].Name, one)))
+		u.warn(warningUncertainMatch, was.capturedApp, fmt.Sprintf("%s stays in the save as it was. It could be %s, and nothing proves it.", titleOf(was.shown(), was.ID), titleOf(u.saved[j].shown(), one)))
 	}
 	return kept
 }
@@ -580,7 +590,26 @@ func (u *saveUpdate) update(was savedApp, now capturedApp, picked bool) (capture
 
 	app, goos := now, captureGOOSFn()
 	app.Name = cmp.Or(now.Name, was.Name)
+	switch ref, name := now.Refs["darwin"], was.nameOfCask(); {
+	case nameOfTap(ref) != "":
+		// The name of Homebrew takes the place of the reference that an earlier engine saved, and not of a name of a person.
+		if ownName(ref, was.ID, name) != "" || name != "" && name != was.ID && was.SeenSource != "brew" {
+			app.Name = name
+		}
+	case isCaskRef(ref) && now.Name == caskToken(ref) && name != was.ID:
+		app.Name = cmp.Or(name, now.Name) // a token takes the place of no name that says more
+	}
 	app.ID, app.Manual, app.Version, app.Refs = was.ID, was.Manual, was.Version, maps.Clone(was.Refs)
+	switch {
+	case now.Manual != nil && was.Manual != nil: // an app of a Mac can have moved
+		app.Manual = new(*was.Manual)
+		app.Manual.VerifyPath = now.Manual.VerifyPath
+		if own := app.Manual.Instructions; own == "" || own == fromAppStore { // no text of a person
+			app.Manual.Instructions = now.Manual.Instructions
+		}
+	case len(now.macCask) > 0 && was.SeenSource == "other":
+		app.Manual = nil // Homebrew brings it now
+	}
 	if app.Refs == nil {
 		app.Refs = map[string]string{}
 	}
@@ -676,13 +705,13 @@ func (u *saveUpdate) warnUncertain(row *computerApp) {
 	if u.unknownOwner(app) {
 		return // scan says that a source failed
 	}
-	now := titleOf(app.Name, app.detectedID)
+	now := titleOf(app.shown(), app.detectedID)
 	var could, out []string
 	for _, i := range row.couldBe {
 		if was := u.saved[i]; u.gone != nil && u.gone.has(u.entry(was.ID)) {
-			out = append(out, titleOf(was.Name, was.ID))
+			out = append(out, titleOf(was.shown(), was.ID))
 		} else {
-			could = append(could, titleOf(was.Name, was.ID))
+			could = append(could, titleOf(was.shown(), was.ID))
 		}
 	}
 	if len(could) > 0 {
@@ -691,7 +720,8 @@ func (u *saveUpdate) warnUncertain(row *computerApp) {
 		return
 	}
 	for _, n := range row.couldBeOut {
-		out = append(out, cmp.Or(u.c.leftOut[n].Name, u.c.leftOut[n].Ref))
+		left := u.c.leftOut[n]
+		out = append(out, cmp.Or(shownName(left.Ref, "", left.Name), left.Ref))
 	}
 	u.warn(warningUncertainLeftOut, app, fmt.Sprintf("%s on this computer can be %s, which you left out of the save, and nothing proves it. It stays out too.", now, strings.Join(out, " or ")))
 	u.warnings[len(u.warnings)-1].TerminalHint = fmt.Sprintf("To save it, run capture --update --only %[1]s. To leave it out for good, run capture --update --exclude %[1]s.", app.detectedID)
@@ -714,7 +744,7 @@ func (u *saveUpdate) warnNamesakes(row *computerApp) {
 	if len(programs) > 1 {
 		stays = "which stay"
 	}
-	u.warn(warningUncertainMatch, row.capturedApp, fmt.Sprintf("%s is new in the save. It only shares its name with %s, %s there too, because nothing proves that they are one app.", titleOf(row.Name, row.detectedID), strings.Join(programs, " and "), stays))
+	u.warn(warningUncertainMatch, row.capturedApp, fmt.Sprintf("%s is new in the save. It only shares its name with %s, %s there too, because nothing proves that they are one app.", titleOf(row.shown(), row.detectedID), strings.Join(programs, " and "), stays))
 	u.warnings[len(u.warnings)-1].TerminalHint = fmt.Sprintf("If they are one app, run capture --update --exclude %s to leave the package out.", excludeEscapes.Replace(exactName(row.capturedApp)))
 }
 
@@ -861,7 +891,7 @@ func (u *saveUpdate) leaveTogether(leaving *excludedApps, saved []capturedApp) (
 			switch {
 			case !slices.Contains(aside.partners, u.entry(app.ID)) || leaving.has(app.ID):
 			case aside.certain:
-				leaving.add(app.ID, titleOf(aside.Name, exactName(aside.capturedApp)))
+				leaving.add(app.ID, titleOf(aside.shown(), exactName(aside.capturedApp)))
 				together = append(together, app)
 			default:
 				leaving.like(aside.capturedApp, app.ID)
@@ -1238,7 +1268,7 @@ func (u *saveUpdate) joined(saved []capturedApp, stay []manifest.LeftOutApp) (wa
 		was := leftOutEntry(app)
 		warnings = append(warnings, CommandWarning{Code: warningLeftOutJoined, Driver: cmp.Or(app.Driver, app.Backend), Source: was.Source, Ref: was.Ref,
 			Message: fmt.Sprintf("Endstate found that these two are one app: %s, which the save has, and %s, which the save left out. The app stays in the save.",
-				cmp.Or(app.Name, app.ID), cmp.Or(entry.Name, entry.Ref)),
+				cmp.Or(app.shown(), app.ID), cmp.Or(shownName(entry.Ref, "", entry.Name), entry.Ref)),
 			TerminalHint: "Add --exclude " + app.ID + " to capture --update to leave it out."})
 	}
 	return warnings

@@ -2,7 +2,7 @@
 
 ### Requirement: A Mac without Nix can save its Homebrew packages
 
-On macOS without a trace of Nix, a capture without `--driver` SHALL save the Homebrew packages, and `readSources` SHALL NOT name `nix`. A trace is the `/nix` folder, a `nix` on the PATH, a profile of Nix or Endstate, also as a link that leads nowhere, or an `ENDSTATE_NIX_*` variable that names one. When there is no package and no setting to save, the capture SHALL fail with `CAPTURE_FAILED` and write nothing.
+On macOS without a trace of Nix, a capture without `--driver` SHALL save the Homebrew packages, and `readSources` SHALL NOT name `nix`. A trace is the `/nix` folder, a `nix` on the PATH, a profile of Nix or Endstate, also as a link that leads nowhere, or an `ENDSTATE_NIX_*` variable that names one. When there is no package, no app without a package and no setting to save, the capture SHALL fail with `CAPTURE_FAILED` and write nothing.
 
 #### Scenario: A Mac with Homebrew alone
 
@@ -11,8 +11,13 @@ On macOS without a trace of Nix, a capture without `--driver` SHALL save the Hom
 
 #### Scenario: Nothing to save
 
-- **WHEN** a Mac has no trace of Nix, and Homebrew gives no package
+- **WHEN** a Mac has no trace of Nix, Homebrew gives no package, and the folders of apps have no app of the person
 - **THEN** `capture` fails with `CAPTURE_FAILED`, and an earlier file at the destination stays as it is
+
+#### Scenario: A Mac with an app from a web page alone
+
+- **WHEN** a Mac has no trace of Nix and no Homebrew packages, and has an app that no package manager brings
+- **THEN** `capture` succeeds, and the save has this app
 
 #### Scenario: A person asks for Nix
 

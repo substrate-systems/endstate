@@ -251,16 +251,18 @@ func realDetect(b Backend) (bool, error) {
 	return realVerify(b)
 }
 
+var brewPaths = []string{
+	"/opt/homebrew/bin/brew",              // Apple Silicon macOS
+	"/usr/local/bin/brew",                 // Intel macOS
+	"/home/linuxbrew/.linuxbrew/bin/brew", // Linuxbrew
+}
+
 // knownBinPaths returns the well-known absolute binary locations for a backend,
 // covering the case where the backend is installed but not yet on PATH.
 func knownBinPaths(b Backend) []string {
 	switch b {
 	case BackendBrew:
-		return []string{
-			"/opt/homebrew/bin/brew",              // Apple Silicon macOS
-			"/usr/local/bin/brew",                 // Intel macOS
-			"/home/linuxbrew/.linuxbrew/bin/brew", // Linuxbrew
-		}
+		return brewPaths
 	case BackendNix:
 		return []string{installerNixPath}
 	case BackendChocolatey:
@@ -324,6 +326,10 @@ func NixBinary() string {
 	}
 	return resolveBin(BackendNix)
 }
+
+// BrewBinary returns the Homebrew client that the engine runs, or "" without one. A login service, ssh and a
+// terminal without the shell setup of Homebrew do not have it on the PATH.
+func BrewBinary() string { return resolveBin(BackendBrew) }
 
 // resolveBin returns a runnable path for a backend's binary: PATH first, then the
 // known default locations (a just-installed backend may not be on PATH yet).

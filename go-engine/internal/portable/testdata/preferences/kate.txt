@@ -16,5 +16,5 @@ linux kconfig .var/app/org.kde.kate/config/katerc
   view.dynamicWordWrap: boolean: [KTextEditor View] Dynamic Word Wrap
   view.minimap: boolean: [KTextEditor View] Scroll Bar MiniMap
   appearance.indentationGuides: boolean: [KTextEditor Renderer] Show Indentation Lines
-  appearance.autoColorTheme: boolean: [KTextEditor Renderer] Auto Color Theme Selection
+  appearance.autoColorTheme: boolean with appearance.colorTheme: [KTextEditor Renderer] Auto Color Theme Selection
   appearance.colorTheme: choice Dracula|Monokai|Nord: [KTextEditor Renderer] Color Theme

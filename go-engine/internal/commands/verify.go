@@ -322,6 +322,7 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 
 	var results []VerifyItem
 
+	mac := newMacLook()
 	for appIndex, app := range mf.Apps {
 		route, ok := routedByIndex[appIndex]
 		if !ok {
@@ -330,7 +331,7 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		}
 
 		if route.isManual {
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(app.Manual.VerifyPath, currentValidationMode)
+			expanded, exists, _, verifyPathErr := lookForManualApp(app, false, mac)
 			if verifyPathErr != nil {
 				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
 			}
@@ -597,6 +598,8 @@ func finishManifestLoad(path, host string, save bool, mf *manifest.Manifest, err
 	}
 
 	projectTransfer(mf, host)
+	noteCopies(mf)
+	noteNames(mf)
 	return mf, nil
 }
 

@@ -12,7 +12,7 @@ After "Save this computer", and when the app lists the apps of this computer, a 
 - `plan`, `apply` and `verify` say of a program without a package that it is here, when the uninstall list of this Windows computer has it. So a save opened on its own computer does not call its programs missing. The app of a module is also here with the entry of another installer: the change `save-settings-of-apps-without-a-package` gives its settings back there.
 - More apps have an icon: on Windows also from Windows Installer, the start menu, the folder of the program and the package of a Store app, on Linux also from desktop entries and the lists of apps on the computer. So a replacement has one before it is installed.
 - `capture` asks Winget once for the apps of both its sources. When that answer has no app of the Store, it asks once more for the Store alone, because a person can mark a source as one that Winget searches only when it is named.
-- `capture` works on a Mac that has Homebrew and no trace of Nix. A Nix that left a trace and cannot start stays an error, so no save lacks its packages unnoticed. The capture writes no empty save when Homebrew has nothing either.
+- `capture` works on a Mac that has Homebrew and no trace of Nix. A Nix that left a trace and cannot start stays an error, so no save lacks its packages unnoticed. The capture writes no empty save when Homebrew has nothing and there is no other app either.
 - The questions to Homebrew that only read run side by side.
 - A row says when it is a tool, a library, a runtime or a driver and no app that a person opens.
 - `scan` gives way when another command wants the package managers, as `updates` does.

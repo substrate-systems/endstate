@@ -314,11 +314,7 @@ func withLosses(warnings []CommandWarning, reading *installedReading, flags Capt
 		if flags.Only != "" {
 			break // the person asked for others
 		}
-		message := fmt.Sprintf("%s is installed, but %s could not read it, so it is missing from the save.", app.ref, app.source)
-		if app.source == "uninstall_list" {
-			message = fmt.Sprintf("Windows does not let Endstate read the entry %s of the uninstall list, so its app can be missing from the save.", app.ref)
-		}
-		warnings = append(warnings, CommandWarning{Code: "capture_app_unreadable", Message: message, Driver: app.source, Ref: app.ref})
+		warnings = append(warnings, unreadAppWarning(app))
 	}
 	lost := maps.Clone(finalization.LostSettings)
 	if lost == nil {
@@ -334,6 +330,19 @@ func withLosses(warnings []CommandWarning, reading *installedReading, flags Capt
 		}
 	}
 	return warnings
+}
+
+func unreadAppWarning(app place) CommandWarning {
+	message := fmt.Sprintf("%s is installed, but %s could not read it, so it is missing from the save.", app.ref, app.source)
+	switch path := strings.Replace(app.ref, "${home}", "~", 1); {
+	case app.source == "uninstall_list":
+		message = fmt.Sprintf("Windows does not let Endstate read the entry %s of the uninstall list, so its app can be missing from the save.", app.ref)
+	case app.source == "other" && app.isMacApp():
+		message = fmt.Sprintf("Endstate could not read the app %s, so it can be missing from the save.", path)
+	case app.source == "other":
+		message = fmt.Sprintf("Endstate could not read the folder %s, so apps in it can be missing from the save.", path)
+	}
+	return CommandWarning{Code: "capture_app_unreadable", Message: message, Driver: app.source, Ref: app.ref}
 }
 
 func moduleName(id string, catalog map[string]*modules.Module) string {

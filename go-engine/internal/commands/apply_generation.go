@@ -57,7 +57,7 @@ func writeProvisioningGeneration(history *runHistory, backend string, actions []
 		switch {
 		case a.Status == "installed" || a.AddedOnFailure:
 			ref := derefRef(a.Ref)
-			items = append(items, provision.ProvItem{ID: a.ID, Ref: ref, Status: "installed", Version: a.Version, Resolution: a.Resolution})
+			items = append(items, provision.ProvItem{ID: a.ID, Ref: ref, Status: "installed", Version: a.Version, Resolution: a.Resolution, Tap: a.tap})
 			if a.WasPresent {
 				changedExisting = true
 			} else {

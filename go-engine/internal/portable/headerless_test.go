@@ -56,3 +56,36 @@ func TestINIValueInASectionMayHaveBlanksAroundIt(t *testing.T) {
 		t.Errorf("captured %+v, issues %+v", values, issues)
 	}
 }
+
+// A choice with blanks around it is the same word. A write and its undo keep the blanks.
+func TestAChoiceInASectionMayHaveBlanksAroundIt(t *testing.T) {
+	const file, before = "AppData/Roaming/example/example.ini", "[View]\nTheme= \tdark \nSize=2\n"
+	catalog, home := Catalog{"apps.example": &modules.Module{ID: "apps.example", Matches: modules.MatchCriteria{Winget: []string{"Example.App"}},
+		PortableSettings: map[string]modules.PortableSettingDef{"view.theme": {Type: "choice", Values: []string{"dark", "light"},
+			Targets: map[string]modules.SettingTarget{"windows": {Format: "ini", File: file, Section: "View", Key: "Theme"}}}}}}, t.TempDir()
+	putSettings(t, home, file, before)
+	apps := []manifest.App{{ID: "app", Installed: true, Refs: map[string]string{"windows": "Example.App"}}}
+	values, issues := catalog.Capture(home, "windows", apps, nil)
+	if len(issues) != 0 || len(values) != 1 || string(values[0].Value) != `"dark"` {
+		t.Fatalf("captured %+v, issues %+v", values, issues)
+	}
+	if same := catalog.InspectAll(home, "windows", apps, values); len(same) != 1 || same[0].Status != "present" {
+		t.Errorf("the same word is a difference: %+v", same)
+	}
+	values[0].Value = json.RawMessage(`"light"`)
+	rows := catalog.InspectAll(home, "windows", apps, values)
+	if len(rows) != 1 || rows[0].Change == nil {
+		t.Fatalf("no change: %+v", rows)
+	}
+	for _, step := range []struct {
+		undo bool
+		want string
+	}{{false, strings.Replace(before, "dark", "light", 1)}, {true, before}} {
+		if err := catalog.Execute(home, "windows", *rows[0].Change, step.undo, false); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(filepath.Join(home, file)); err != nil || string(got) != step.want {
+			t.Errorf("undo %v: the file has %q (%v), want %q", step.undo, got, err, step.want)
+		}
+	}
+}

@@ -865,10 +865,15 @@ func runSideRollbackLane(runID string, lane sideRollbackLane, reverting string, 
 			out.failed = append(out.failed, ref)
 			continue
 		}
-		res, uerr := un.Uninstall(ref)
-		if uerr == nil && res != nil && (res.Status == driver.StatusUninstalled || res.Status == driver.StatusAbsent) {
+		res, uerr := un.Uninstall(refWithTap(ref, lane.addedBy[ref]))
+		switch {
+		case uerr != nil || res == nil:
+			out.failed = append(out.failed, ref)
+		case res.Status == driver.StatusUninstalled || res.Status == driver.StatusAbsent:
 			out.removed = append(out.removed, ref)
-		} else {
+		case res.Status == driver.StatusLeft:
+			out.left = append(out.left, otherPackageLeft(lane.backend, ref, res.Message))
+		default:
 			out.failed = append(out.failed, ref)
 		}
 	}
@@ -885,6 +890,30 @@ func runSideRollbackLane(runID string, lane sideRollbackLane, reverting string, 
 		}
 	}
 	return out
+}
+
+// refWithTap is ref with the tap that the run g got its package from. A record of an earlier engine has no tap, and
+// ref then means Homebrew's own.
+func refWithTap(ref string, g *provision.Generation) string {
+	if g == nil {
+		return ref
+	}
+	for _, item := range g.Items {
+		if item.Ref == ref && item.Status == "installed" && item.Tap != "" {
+			if isCaskRef(ref) {
+				return "cask:" + item.Tap + "/" + caskToken(ref)
+			}
+			return item.Tap + "/" + ref
+		}
+	}
+	return ref
+}
+
+// otherPackageLeft says that the installed package of the name ref is not the one that the run installed, or that
+// nobody can say so.
+func otherPackageLeft(backend, ref, reason string) CommandWarning {
+	return CommandWarning{Code: "package_left", Driver: backend, Ref: ref,
+		Message: fmt.Sprintf("Endstate leaves %s. %s So it can be one that you installed yourself. If you do not need it, remove it yourself.", ref, reason)}
 }
 
 // rollbackHomeConfig re-activates the home-manager config recorded by the target
@@ -1085,6 +1114,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	// exception is a single Winget lane whose infrastructure disappears: preserve
 	// WINGET_NOT_AVAILABLE for that established wire behavior.
 	var removed, failed []string
+	var left []CommandWarning
 	refused := false
 	runID := buildRunID("rollback")
 	newGen := 0
@@ -1109,13 +1139,15 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 			}
 			together.Together(refs)
 		}
+		groupLeft := len(left)
+		_, addedBy := addedRefs(selected, group.backend, nil)
 		for _, pkg := range group.packages {
 			var res *driver.UninstallResult
 			var uerr error
 			if sourceUninstaller, ok := groupUninstaller.(driver.SourceUninstaller); ok && group.backend == "winget" {
 				res, uerr = sourceUninstaller.UninstallSource(pkg.Ref, packagesource.ResolveWinget(pkg.Ref, pkg.Source))
 			} else {
-				res, uerr = groupUninstaller.Uninstall(pkg.Ref)
+				res, uerr = groupUninstaller.Uninstall(refWithTap(pkg.Ref, addedBy[pkg.Ref]))
 			}
 			if uerr != nil {
 				// What went before winget did is still recorded and listed below.
@@ -1133,6 +1165,8 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 			case driver.StatusUninstalled, driver.StatusAbsent:
 				groupRemoved = append(groupRemoved, pkg.Ref)
 				groupRemovedPackages = append(groupRemovedPackages, pkg)
+			case driver.StatusLeft:
+				left = append(left, otherPackageLeft(group.backend, pkg.Ref, res.Message))
 			default:
 				refused = refused || res.Refused
 				groupFailed = append(groupFailed, pkg.Ref)
@@ -1141,24 +1175,26 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 
 		removed = append(removed, groupRemoved...)
 		failed = append(failed, groupFailed...)
-		if len(groupRemoved) > 0 {
-			var reverting string
-			if group.backend == groups[len(groups)-1].backend && len(failed) == 0 {
-				reverting = flags.reverting
-			}
+		var reverting string
+		if group.backend == groups[len(groups)-1].backend && len(failed) == 0 {
+			reverting = flags.reverting
+		}
+		// An undo that only left packages still has to retire this run from history.
+		if len(groupRemoved) > 0 || reverting != "" && len(left) > groupLeft {
 			newGen, _ = appendRollbackGenerationRemoved(runID, group.backend, groupRemoved, len(groupFailed) > 0, reverting, groupRemovedPackages)
 		}
 	}
 
 	// Every targeted uninstall failed → a top-level failure.
 	var envErr *envelope.Error
-	if len(removed) == 0 {
+	if len(removed) == 0 && len(failed) > 0 {
 		envErr = noPackageUninstalled(failed)
 		if refused {
 			envErr = envErr.WithRemediation(rightsRefused + " Undo again and agree when Windows asks.")
 		}
 	}
 	return &RollbackResult{
+		Warnings:         left,
 		DryRun:           false,
 		Backend:          backend,
 		TargetGeneration: targetGen,

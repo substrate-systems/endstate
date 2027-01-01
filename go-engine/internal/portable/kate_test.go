@@ -4,9 +4,11 @@
 package portable
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -106,6 +108,52 @@ func TestKatePreferencesCrossBetweenWindowsAndLinux(t *testing.T) {
 			}
 			if data, err := os.ReadFile(path); err != nil || string(data) != existing {
 				t.Fatalf("undo left %q (%v)", data, err)
+			}
+		})
+	}
+}
+
+// Kate follows the theme of the system until the switch is off. Without the theme of the person, only the switch
+// would be off on the other computer.
+func TestTheSwitchForTheThemeOfKateGoesOnlyWithATheme(t *testing.T) {
+	const theme, automatic = "appearance.colorTheme", "appearance.autoColorTheme"
+	catalog := shippedCatalog(t)
+	apps := []manifest.App{{ID: "editor", Installed: true, Refs: map[string]string{"windows": "KDE.Kate"}}}
+	setting := func(id, value string) manifest.PortableSetting {
+		return manifest.PortableSetting{AppID: "editor", ModuleID: "apps.kate", ID: id, SourceOS: "windows", Value: json.RawMessage(value)}
+	}
+	both := []manifest.PortableSetting{setting(automatic, "false"), setting(theme, `"Nord"`)}
+	for name, tc := range map[string]struct {
+		file       string // empty: Kate has none
+		prior      []manifest.PortableSetting
+		want, told []string
+	}{
+		"a theme that travels": {"Auto Color Theme Selection=false\nColor Theme=Nord\n", nil, []string{automatic, theme}, nil},
+		"another theme":        {"Auto Color Theme Selection=false\nColor Theme=Sample\n", both, nil, []string{automatic, theme}},
+		"no theme":             {"Auto Color Theme Selection=false\n", both, nil, nil},
+		"only a theme":         {"Color Theme=Nord\n", nil, []string{theme}, nil},
+		"nothing to read":      {"", both, []string{automatic, theme}, []string{automatic, theme}},
+		"an earlier switch":    {"", both[:1], nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			if tc.file != "" {
+				putSettings(t, home, "AppData/Local/katerc", "[KTextEditor Renderer]\n"+tc.file)
+			}
+			values, notes := catalog.Capture(home, "windows", apps, tc.prior)
+			var got, told []string
+			for _, value := range values {
+				got = append(got, value.ID)
+			}
+			for _, note := range notes {
+				for _, id := range note.IDs {
+					if id == theme || id == automatic {
+						told = append(told, id)
+					}
+				}
+			}
+			if !slices.Equal(got, tc.want) || !slices.Equal(told, tc.told) {
+				t.Errorf("captured %q and told of %q, want %q and %q", got, told, tc.want, tc.told)
 			}
 		})
 	}

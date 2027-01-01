@@ -5,6 +5,7 @@ package brew
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -40,9 +41,36 @@ var noPackageFoundPattern = regexp.MustCompile(`(?i)(no such keg|not installed|n
 //   - already-absent output substring      → StatusAbsent (no-op)
 //   - other non-zero                       → StatusFailed
 //
+// Homebrew removes the package of this name from any tap. So the installed one stays, with StatusLeft, when it is
+// from another tap than the one of ref, which is Homebrew's own for a ref without a tap, or when Homebrew does not
+// name its tap. When Homebrew does not answer, the uninstall has failed, and a later one can do it.
+//
+// A former name and an alias mean the package that Homebrew has for them today, see find. The tap must be the one of
+// that package, and it goes by its name of today.
+//
 // If the brew binary is not found, Uninstall returns (nil, ErrBrewNotAvailable).
 func (b *BrewDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
 	name, isCask := parseRef(ref)
+	one, err := b.findOne(name, isCask)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case !one.there && one.unsure:
+		return &driver.UninstallResult{Status: driver.StatusFailed, Message: ErrNoAnswer.Error()}, nil
+	case one.err != nil, one.there && one.listErr != nil:
+		return &driver.UninstallResult{Status: driver.StatusFailed, Message: cmp.Or(one.err, one.listErr).Error()}, nil
+	case !one.there:
+		return &driver.UninstallResult{Status: driver.StatusAbsent, Message: "Package was not installed"}, nil
+	case one.name == "":
+		return &driver.UninstallResult{Status: driver.StatusLeft, Message: "Homebrew does not say which tap the installed one is from."}, nil
+	case one.isFrom(one.means, isCask):
+		name = one.name // ref can have a former one
+	case withTap(one.name):
+		return &driver.UninstallResult{Status: driver.StatusLeft, Message: fmt.Sprintf("The installed one is %s, from another tap.", one.name)}, nil
+	default:
+		return &driver.UninstallResult{Status: driver.StatusLeft, Message: "The installed one is from Homebrew's own tap."}, nil
+	}
 
 	args := []string{"uninstall"}
 	if isCask {

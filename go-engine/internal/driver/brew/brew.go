@@ -17,8 +17,9 @@
 // driver is trusted in production:
 //
 //  1. EXIT CODES — brew is assumed to follow the conventional shell contract:
-//     `brew list <name>` (and `brew list --cask <name>`) exits 0 when the
-//     formula/cask is installed and NON-ZERO (assumed 1) when it is not.
+//     `brew list <name>` exits 0 when the formula is installed and NON-ZERO
+//     (assumed 1) when it is not. A cask, and a package of a tap, is looked up
+//     in the lists of Homebrew instead (see installed.go).
 //     `brew install` exits 0 on success (both fresh install AND a no-op when the
 //     package is already present — see #3) and non-zero on failure.
 //     `brew uninstall` exits 0 when it removed something, and non-zero when
@@ -30,23 +31,25 @@
 //  2. `brew list --versions` FORMAT — assumed one package per line as
 //     "<name> <version> [<version> ...]", whitespace-separated, e.g.
 //     "node 20.11.0" or "python@3.11 3.11.7". A line with only a name and no
-//     version is tolerated (Installed=true, Version=""). Casks are queried with
-//     `brew list --cask --versions` and assumed to share the same shape.
+//     version is tolerated (Installed=true, Version=""). `brew list --cask
+//     --versions` has the same shape, but it gives nothing at all when there is
+//     one cask that Homebrew cannot read, so it never says what is installed
+//     (seen on a hosted Mac; see installed.go).
 //
 //  3. ALREADY-INSTALLED DETECTION — `brew install` of an already-present
 //     package is assumed to exit 0 (a successful no-op), so it is NOT
 //     distinguishable from a fresh install by exit code alone. We therefore
 //     detect-before-install (like winget): if Detect reports the package
 //     present we short-circuit to StatusPresent/ReasonAlreadyInstalled without
-//     spawning `brew install`. The assumed already-installed stdout substrings
-//     (e.g. "already installed") are also matched defensively as a fallback.
+//     spawning `brew install`. After it, the list says what it brought, because
+//     Homebrew has more texts than "already installed" for doing nothing.
 //
 //  4. ALREADY-ABSENT DETECTION (uninstall) — `brew uninstall` of a package that
 //     is not installed is assumed to exit non-zero with a message containing one
 //     of the assumed substrings in noPackageFoundPattern (e.g. "no such keg",
 //     "not installed", "no available formula"). Because the exit code alone is
-//     ambiguous (any failure is non-zero), the output substring is the primary
-//     "absent" signal — matching winget's cross-platform-reliable approach.
+//     ambiguous (any failure is non-zero), the output substring says "absent"
+//     when the package goes away after Uninstall found it in the list.
 //
 //  5. CASK vs FORMULA — selected by the engine via the `cask:` ref scheme (see
 //     parseRef), NOT auto-detected from brew output. A leading "cask:" marks a
@@ -61,12 +64,14 @@ package brew
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
 
@@ -85,14 +90,23 @@ var alreadyInstalledPattern = regexp.MustCompile(`(?i)(already installed|is alre
 // runner without spawning a real brew process. It mirrors winget's design.
 type BrewDriver struct {
 	// ExecCommand creates an *exec.Cmd for the named binary and args.
-	// Defaults to exec.Command; tests replace it with a helper-process shim.
+	// New gives one that runs the Homebrew of this computer; tests replace it with a helper-process shim.
 	ExecCommand func(name string, args ...string) *exec.Cmd
 }
+
+// brewBinary finds Homebrew also where its installer puts it, so that a run without it on the PATH does not take
+// its packages for apps that nobody manages.
+var brewBinary = bootstrap.BrewBinary
 
 // New returns a BrewDriver backed by the real exec.Command.
 func New() *BrewDriver {
 	return &BrewDriver{
-		ExecCommand: exec.Command,
+		ExecCommand: func(name string, args ...string) *exec.Cmd {
+			if name == "brew" {
+				name = cmp.Or(brewBinary(), name)
+			}
+			return exec.Command(name, args...)
+		},
 	}
 }
 
@@ -131,8 +145,9 @@ func parseRef(ref string) (name string, isCask bool) {
 //	brew install --cask <name>     (cask)
 //
 // Exit/output semantics:
-//   - 0              → StatusInstalled
-//   - already-installed stdout substring (defensive fallback) → StatusPresent
+//   - 0              → StatusInstalled when the package is there now and was not before
+//   - 0, and it was there, or the stdout says so → StatusPresent
+//   - 0, and a cask or a package of a tap is not there → StatusFailed / ReasonInstallFailed
 //   - other non-zero → StatusFailed / ReasonInstallFailed
 //
 // If the brew binary is not found, Install returns (nil, ErrBrewNotAvailable).
@@ -150,20 +165,26 @@ func (b *BrewDriver) Install(ref string) (*driver.InstallResult, error) {
 // the short-circuit is skipped so the install/reinstall actually runs.
 func (b *BrewDriver) install(ref, version string, force bool) (*driver.InstallResult, error) {
 	name, isCask := parseRef(ref)
+	// Homebrew answers for a formula without a tap itself, see Detect.
+	listed := isCask || withTap(name)
+	present := &driver.InstallResult{Status: driver.StatusPresent, Reason: driver.ReasonAlreadyInstalled, Message: "Already installed"}
 
 	// Detect-before-install (skipped on the force/reinstall path).
+	var before found
 	if !force {
-		present, _, derr := b.Detect(ref)
-		if derr != nil {
-			// Infrastructure failure (e.g. brew missing) — surface it.
-			return nil, derr
+		var err error
+		if listed {
+			before, err = b.findOne(name, isCask)
+			err = cmp.Or(err, before.err)
+		} else {
+			before.here, _, err = b.Detect(ref)
 		}
-		if present {
-			return &driver.InstallResult{
-				Status:  driver.StatusPresent,
-				Reason:  driver.ReasonAlreadyInstalled,
-				Message: "Already installed",
-			}, nil
+		if err != nil {
+			// Nobody knows whether it is there (e.g. brew is missing) — surface it.
+			return nil, err
+		}
+		if before.here {
+			return present, nil
 		}
 	}
 
@@ -214,18 +235,27 @@ func (b *BrewDriver) install(ref, version string, force bool) (*driver.InstallRe
 
 	switch {
 	case exitCode == 0:
-		// Defensive fallback: brew install of an already-present package is
-		// assumed to exit 0; if its output says so, report present rather than
-		// installed (the detect-before-install short-circuit usually catches
-		// this first).
-		if !force && alreadyInstalledPattern.MatchString(combined) {
-			return &driver.InstallResult{
-				Status:  driver.StatusPresent,
-				Reason:  driver.ReasonAlreadyInstalled,
-				Message: "Already installed",
-			}, nil
+		// Homebrew also ends well when it installs nothing. So the list says what this run brought: a package that was
+		// not there before and is there now.
+		after, err := b.findOne(name, isCask)
+		known := err == nil && after.err == nil && !after.unsure
+		_, was := before.list.packages[strings.ToLower(after.token)]
+		failed := func(message string) (*driver.InstallResult, error) {
+			return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonInstallFailed, Message: message}, nil
+		}
+		switch {
+		case force:
+		case listed && known && after.there && !after.here:
+			return failed("Homebrew already has a package of this name and does not say that it is from this tap. It keeps only one package of a name")
+		case listed && known && !after.there:
+			return failed("Homebrew ended without an error, but the package is not installed")
+		case listed && after.here && was, alreadyInstalledPattern.MatchString(combined):
+			return present, nil
+		case !known && before.unsure:
+			return failed(ErrNoAnswer.Error())
 		}
 		return &driver.InstallResult{
+			Tap:     tapOf(name, after),
 			Status:  driver.StatusInstalled,
 			Message: installedMessage(version),
 		}, nil
@@ -254,4 +284,13 @@ func failedMessage(exitCode int, version string) string {
 		return fmt.Sprintf("brew exited with code %d (requested version %s)", exitCode, version)
 	}
 	return fmt.Sprintf("brew exited with code %d", exitCode)
+}
+
+// tapOf gives the tap that Homebrew took the package name from. It is empty when name has its tap, when the tap is
+// Homebrew's own, and when Homebrew does not name it.
+func tapOf(name string, one found) string {
+	if withTap(name) {
+		return ""
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(one.name, one.token), "/")
 }

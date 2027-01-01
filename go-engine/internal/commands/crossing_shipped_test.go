@@ -108,7 +108,7 @@ var shippedCrossings = []struct{ app, names, windows, linux string }{
 
 // fileIn gives a name that the module saves from its folder.
 func fileIn(app, folder string) string {
-	return cmp.Or(map[string]string{"bitwig-studio/Controller Scripts/": "one.js", "claude-code/commands/": "one.md", "claude-code/output-styles/": "one.md", "dbeaver/Scripts/": "one.sql", "heidisql/Snippets/": "one.sql", "mpv/script-opts/": "osc.conf", "mpv/scripts/": "one.lua", "mpv/scripts-windows/": "one.dll", "mpv/shaders/": "one.glsl"}[app+"/"+folder], map[string]string{"Scripts/": "one.py", "agents/": "one.md", "autoload/": "one.nu", "basic/": "one.xba", "controllers/": "one.js", "libraries/": "one.scad", "lsp/": "one.lua", "lua/": "one.lua", "plugins/": "one.jpl", "queries/": "one.scm", "rules/": "one.md", "script_templates/": "one.gd", "seexpr_scripts/": "one.kse", "skills/": "one.md", "user-lisp/": "one.el"}[folder], "one")
+	return cmp.Or(map[string]string{"bitwig-studio/Controller Scripts/": "one.js", "claude-code/commands/": "one.md", "claude-code/output-styles/": "one.md", "dbeaver/Scripts/": "one.sql", "geany/colorschemes/": "one.conf", "heidisql/Snippets/": "one.sql", "prusaslicer/filament/": "one.ini", "prusaslicer/sla_material/": "one.ini", "mpv/script-opts/": "osc.conf", "mpv/scripts/": "one.lua", "mpv/scripts-windows/": "one.dll", "mpv/shaders/": "one.glsl"}[app+"/"+folder], map[string]string{"Scripts/": "one.py", "agents/": "one.md", "autoload/": "one.nu", "basic/": "one.xba", "controllers/": "one.js", "libraries/": "one.scad", "lsp/": "one.lua", "lua/": "one.lua", "plugins/": "one.jpl", "queries/": "one.scm", "rules/": "one.md", "script_templates/": "one.gd", "seexpr_scripts/": "one.kse", "skills/": "one.md", "user-lisp/": "one.el"}[folder], "one")
 }
 
 // These have a place on Windows only, or another file comes to their place.
@@ -340,7 +340,7 @@ func TestTheShippedModulesBringTheirFilesToLinux(t *testing.T) {
 		stays = append(stays, "configs/"+folder)
 	}
 	// Of a folder with a list of file types only these come.
-	for folder, listed := range map[string]string{"bitwig-studio/Controller Scripts": "one.js", "claude-code/agents": "one.md", "claude-code/commands": "one.md", "claude-code/rules": "one.md", "claude-code/skills": "one.md", "dbeaver/Scripts": "one.sql", "google-antigravity/agents": "one.md", "google-antigravity/rules": "one.md", "google-antigravity/skills": "one.md", "heidisql/Snippets": "one.sql", "joplin/plugins": "one.jpl", "krita/seexpr_scripts": "one.kse", "libreoffice/basic": "one.xba", "libreoffice/Scripts": "one.py"} {
+	for folder, listed := range map[string]string{"bitwig-studio/Controller Scripts": "one.js", "claude-code/agents": "one.md", "claude-code/commands": "one.md", "claude-code/rules": "one.md", "claude-code/skills": "one.md", "dbeaver/Scripts": "one.sql", "geany/colorschemes": "one.conf", "google-antigravity/agents": "one.md", "google-antigravity/rules": "one.md", "google-antigravity/skills": "one.md", "heidisql/Snippets": "one.sql", "joplin/plugins": "one.jpl", "krita/seexpr_scripts": "one.kse", "libreoffice/basic": "one.xba", "libreoffice/Scripts": "one.py", "prusaslicer/filament": "one.ini", "prusaslicer/sla_material": "one.ini"} {
 		for _, name := range []string{"own", "own.json", listed + ".bak", listed + "~", "deeper/own.json"} {
 			saved["configs/"+folder+"/"+name] = "stray"
 			stays = append(stays, "configs/"+folder+"/"+strings.TrimSuffix(name, "/own.json"))
@@ -656,6 +656,7 @@ func TestGeanyFilesCrossFromWindowsToLinux(t *testing.T) {
 	source := map[string]string{
 		`%APPDATA%\geany\keybindings.conf`:          keys,
 		`%APPDATA%\geany\colorschemes\sample.conf`:  scheme,
+		`%APPDATA%\geany\colorschemes\login.txt`:    "local-only",
 		`%APPDATA%\geany\geany.conf`:                "[geany]\npref_template_mail=local-only\n",
 		`%APPDATA%\geany\session.conf`:              "[geany]\ngeometry=local-only\n",
 		`%APPDATA%\geany\snippets.conf`:             "local-only",
@@ -663,7 +664,7 @@ func TestGeanyFilesCrossFromWindowsToLinux(t *testing.T) {
 		`%APPDATA%\geany\plugins\sample\login.conf`: "local-only",
 	}
 	want := map[string]string{"keybindings.conf": keys, "colorschemes/sample.conf": scheme}
-	linuxWith(t, catalog) // on a Windows machine %APPDATA% stays a name only for a Linux host
+	linuxWith(t, catalog) // skipped on a Windows machine, which would expand %APPDATA% itself
 	save, choices := shippedWindowsSave(t, catalog, []string{"geany"}, source)
 	if got := readTree(t, filepath.Join(filepath.Dir(save), "configs", "geany")); !maps.Equal(got, want) {
 		t.Fatalf("saved files: %v, want %v", got, want)
@@ -692,5 +693,28 @@ func TestGeanyFilesCrossFromWindowsToLinux(t *testing.T) {
 				t.Fatalf("restored files: %v, want %v", got, placed)
 			}
 		})
+	}
+}
+
+// A slicer reads the profiles in these folders and nothing else there.
+func TestPrusaSlicerSavesOnlyProfiles(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if catalog["apps.prusaslicer"] == nil {
+		t.Fatal("PrusaSlicer is missing from the catalog")
+	}
+	linuxWith(t, catalog) // skipped on a Windows machine, which would expand %APPDATA% itself
+	save, _ := shippedWindowsSave(t, catalog, []string{"prusaslicer"}, map[string]string{
+		`%APPDATA%\PrusaSlicer\filament\Sample.ini`:       "temperature = 200\n",
+		`%APPDATA%\PrusaSlicer\filament\login.txt`:        "local-only",
+		`%APPDATA%\PrusaSlicer\sla_material\Sample.ini`:   "exposure_time = 8\n",
+		`%APPDATA%\PrusaSlicer\sla_material\Sample.bak`:   "local-only",
+		`%APPDATA%\PrusaSlicer\physical_printer\Room.ini`: "local-only",
+	})
+	want := map[string]string{"filament/Sample.ini": "temperature = 200\n", "sla_material/Sample.ini": "exposure_time = 8\n"}
+	if got := readTree(t, filepath.Join(filepath.Dir(save), "configs", "prusaslicer")); !maps.Equal(got, want) {
+		t.Errorf("saved files: %v, want %v", got, want)
 	}
 }

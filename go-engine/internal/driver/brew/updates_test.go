@@ -25,6 +25,8 @@ const (
 	outdated        = "outdated --json=v2"
 	outdatedByApp   = "outdated --json=v2 --cask --greedy-auto-updates"
 	caskVersions    = "list --cask --versions"
+	allCasks        = "list --cask --full-name"
+	caskTokens      = "list --cask"
 	nothingOutdated = `{"formulae": [], "casks": []}`
 )
 
@@ -49,7 +51,9 @@ func answers() map[string]scriptedResponse {
     {"name": "example-browser", "installed_versions": ["10.0"], "current_version": "11.0", "pinned": false, "pinned_version": null}
   ]
 }`},
+		caskTokens:   {stdout: "example-browser\nexample-notes\nexample-paint\n"},
 		caskVersions: {stdout: "example-browser 10.0\nexample-notes 2.5.0\nexample-paint latest\n"},
+		allCasks:     {stdout: "example-browser\nexample-notes\nexample-user/tap/example-paint\n"},
 	}
 }
 
@@ -84,7 +88,7 @@ func TestListUpdates_SeparatesTheKindsOfApps(t *testing.T) {
 		},
 		NotChecked: []driver.NotChecked{
 			{Ref: "cask:example-browser", Reason: driver.UpdateByItself},
-			{Ref: "cask:example-paint", Reason: driver.UpdateNoVersion},
+			{Ref: "cask:example-user/tap/example-paint", Reason: driver.UpdateNoVersion},
 		},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -106,6 +110,9 @@ func TestListUpdates_HomebrewStaysAsItIsAndDownloadsNoApp(t *testing.T) {
 	for _, cmd := range ran {
 		_, args, _ := strings.Cut(strings.Join(cmd.Args, " "), " -- ")
 		calls = append(calls, args)
+		if strings.HasPrefix(args, caskTokens) {
+			continue // it runs as a copy with a time limit; TestReads_DoNotUpdateHomebrew looks at these calls
+		}
 		env := cmd.Environ() // the last value of each variable, as the program gets it
 		for _, want := range []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_UPGRADE_GREEDY=", "HOMEBREW_UPGRADE_GREEDY_CASKS="} {
 			if !slices.Contains(env, want) {
@@ -113,7 +120,7 @@ func TestListUpdates_HomebrewStaysAsItIsAndDownloadsNoApp(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{caskVersions, chosen, outdated, outdatedByApp}; !slices.Equal(slices.Sorted(slices.Values(calls)), want) {
+	if want := []string{caskTokens, allCasks, caskVersions, chosen, outdated, outdatedByApp}; !slices.Equal(slices.Sorted(slices.Values(calls)), want) {
 		t.Errorf("calls = %q, want %q", calls, want)
 	}
 }
@@ -128,7 +135,7 @@ func TestListUpdates_AnOlderHomebrewKnowsTheFormulaeThatNothingElseNeeds(t *test
 }
 
 func TestListUpdates_NoUpdatesIsAnAnswer(t *testing.T) {
-	got, _, err := listUpdates(t, map[string]scriptedResponse{chosen: {}, outdated: {stdout: nothingOutdated}, outdatedByApp: {stdout: nothingOutdated}, caskVersions: {}})
+	got, _, err := listUpdates(t, map[string]scriptedResponse{chosen: {}, outdated: {stdout: nothingOutdated}, outdatedByApp: {stdout: nothingOutdated}, caskTokens: {}, caskVersions: {}, allCasks: {}})
 	if err != nil || len(got.Updates)+len(got.NotChecked) != 0 {
 		t.Fatalf("list = %+v, %v; want an empty list", got, err)
 	}
@@ -150,10 +157,21 @@ func TestListUpdates_AsksOnceMoreWhenTheListsDisturbedEachOther(t *testing.T) {
 	}
 }
 
-// One failed call makes the whole answer doubtful: without the list of formulae an update would be
+// A cask whose version Homebrew does not say is not checked, as one that has none.
+func TestListUpdates_WithoutTheVersionsOfTheCasks(t *testing.T) {
+	want, _, _ := listUpdates(t, answers())
+	script := answers()
+	script[caskVersions] = scriptedResponse{exitCode: 1}
+	script[caskVersions+" example-browser example-notes example-paint"] = scriptedResponse{exitCode: 1}
+	if got, _, err := listUpdates(t, script); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("list = %+v, %v\nwant   %+v", got, err, want)
+	}
+}
+
+// One failed call of the others makes the whole answer doubtful: without the list of formulae an update would be
 // missing, and without the second list an app that updates itself.
 func TestListUpdates_ADoubtfulListIsNoAnswer(t *testing.T) {
-	for _, call := range []string{chosen, outdated, outdatedByApp, caskVersions} {
+	for _, call := range []string{chosen, outdated, outdatedByApp, caskTokens, allCasks} {
 		script := answers()
 		script[chosenBefore] = scriptedResponse{exitCode: 1}
 		script[call] = scriptedResponse{exitCode: 1, stdout: script[call].stdout}

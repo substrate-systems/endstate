@@ -101,7 +101,7 @@ type Unread struct {
 // earlier value stays when nothing was read for its preference, also because the
 // app has no settings file. A file that does not set it, or sets a value that
 // Endstate cannot carry, retires the earlier value, as does a catalogue that no
-// longer places it on this system.
+// longer places it on this system. A preference that needs another one goes only with it.
 func (catalog Catalog) Capture(home, platform string, apps []manifest.App, prior []manifest.PortableSetting) ([]manifest.PortableSetting, []Unread) {
 	return catalog.CaptureOf(home, platform, func(m *modules.Module) []manifest.App {
 		if platform != modules.PlatformWindows {
@@ -150,7 +150,13 @@ func (catalog Catalog) CaptureOf(home, platform string, copies func(*modules.Mod
 			}
 		}
 	}
-	for _, s := range prior {
+	values = catalog.withOthers(values, func(module, id, other string) {
+		if reason := reasons[key{module, other}]; reason != "" {
+			reasons[key{module, id}] = reason
+			add(module, reason, id)
+		}
+	})
+	for _, s := range catalog.withOthers(prior, nil) {
 		reason, placed := reasons[key{s.ModuleID, s.ID}]
 		switch {
 		case placed && (reason == "" || reason == ReasonNotCarried):
@@ -187,6 +193,25 @@ func (catalog Catalog) CaptureOf(home, platform string, copies func(*modules.Mod
 		return cmp.Or(strings.Compare(a.ModuleID, b.ModuleID), strings.Compare(a.Reason, b.Reason))
 	})
 	return values, notes
+}
+
+// withOthers gives the preferences whose module names no other one that they need, or that have it in settings.
+// alone hears of each one that is left out.
+func (catalog Catalog) withOthers(settings []manifest.PortableSetting, alone func(module, id, other string)) []manifest.PortableSetting {
+	return slices.DeleteFunc(slices.Clone(settings), func(s manifest.PortableSetting) bool {
+		m := catalog[s.ModuleID]
+		if m == nil || m.PortableSettings[s.ID].With == "" {
+			return false
+		}
+		other := m.PortableSettings[s.ID].With
+		if slices.ContainsFunc(settings, func(o manifest.PortableSetting) bool { return o.ModuleID == s.ModuleID && o.ID == other }) {
+			return false
+		}
+		if alone != nil {
+			alone(s.ModuleID, s.ID, other)
+		}
+		return true
+	})
 }
 
 // capturePreference reads one preference and names the app that it belongs to,

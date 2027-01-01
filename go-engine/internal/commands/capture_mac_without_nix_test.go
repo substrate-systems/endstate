@@ -102,7 +102,7 @@ func TestAMacWhoseNixFailsSavesNothing(t *testing.T) {
 func TestAMacWithoutNixKnowsANewPackage(t *testing.T) {
 	recordMac(t, noNix(), nil)
 	path := saveOf(t)
-	if _, sources, _ := savedRecord(t, path); !slices.Equal(sources, []string{"brew"}) {
+	if _, sources, _ := savedRecord(t, path); !slices.Equal(sources, []string{"brew", "other"}) {
 		t.Errorf("the save says that it read %q", sources)
 	}
 	newBrewDriverFn = func() (driver.Driver, error) {

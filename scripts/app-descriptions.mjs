@@ -1,4 +1,5 @@
-// Makes catalog/app-descriptions.json: one short line for each app of the public catalogues of Winget and Homebrew.
+// Makes catalog/app-descriptions.json: one short line for each app of the public catalogues of Winget and Homebrew, and
+// the name of each cask of Homebrew.
 //
 //   node scripts/app-descriptions.mjs --winget-pkgs FOLDER --brew-formulae FILE --brew-casks FILE --out FILE
 //
@@ -88,10 +89,13 @@ for (const letter of readdirSync(join(options['winget-pkgs'], 'manifests'))) wal
 
 // A cask is an app and a formula a program for the terminal. Both can have the same name.
 const brew = {};
+const caskNames = {}; // by the token, which is all that Homebrew lists on a computer
 for (const [file, refOf] of [['brew-formulae', (entry) => entry.name], ['brew-casks', (entry) => `cask:${entry.token}`]]) {
   for (const entry of JSON.parse(readFileSync(options[file], 'utf8'))) {
     const line = oneLine(entry.desc ?? '');
     if (line && !saysNothing(entry.token ?? entry.name, line)) brew[refOf(entry)] = line;
+    const name = entry.token && [entry.name].flat()[0]?.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+    if (name) caskNames[entry.token] = name;
   }
 }
 
@@ -100,7 +104,11 @@ for (const [name, lines, least] of [['winget', found, 10000], ['brew', brew, 100
   if (Object.keys(lines).length < least) throw new Error(`only ${Object.keys(lines).length} descriptions from ${name}`);
 }
 
-const block = (lines) => Object.keys(lines).sort().map((id) => `    ${JSON.stringify(id)}: ${JSON.stringify(lines[id])}`).join(',\n');
+// A release without the names is still a good one, so it only says that they are missing.
+if (Object.keys(caskNames).length < 5000) console.log(`::warning::Only ${Object.keys(caskNames).length} casks have a name.`);
+
+// The release workflow counts the descriptions by the four spaces before them, so the names have six.
+const block = (lines, indent = '    ') => Object.keys(lines).sort().map((id) => `${indent}${JSON.stringify(id)}: ${JSON.stringify(lines[id])}`).join(',\n');
 writeFileSync(options.out, `{
   "version": 1,
   "source": "https://github.com/microsoft/winget-pkgs and https://formulae.brew.sh",
@@ -110,7 +118,10 @@ ${block(found)}
   },
   "brew": {
 ${block(brew)}
+  },
+  "caskNames": {
+${block(caskNames, '      ')}
   }
 }
 `);
-console.log(`${packages} packages, ${Object.keys(found).length} with a line, ${withoutEnglish} without English; ${Object.keys(brew).length} from Homebrew`);
+console.log(`${packages} packages, ${Object.keys(found).length} with a line, ${withoutEnglish} without English; ${Object.keys(brew).length} from Homebrew, ${Object.keys(caskNames).length} names of casks`);

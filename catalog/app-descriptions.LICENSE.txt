@@ -22,7 +22,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE
 
-The lines under "brew" come from https://github.com/Homebrew/homebrew-core and
+The lines under "brew" and "caskNames" come from
+https://github.com/Homebrew/homebrew-core and
 https://github.com/Homebrew/homebrew-cask:
 
 BSD 2-Clause License

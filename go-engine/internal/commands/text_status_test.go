@@ -113,7 +113,7 @@ var (
 	plannedWords = strings.Fields("to_install planned drift")
 	otherWords   = strings.Fields(`
 		absent action_required added ambiguous available changed committed complete completed config_only configured configuring
-		current discarded dry-run error fail failed included incomplete install installing kept
+		current discarded dry-run error fail failed included incomplete install installing kept left
 		missing no_save none not_available not_checked not_in_profile nothing_to_save not_applicable partial
 		pending preview removed resolved reverted rollback_failed rolled_back running saved skip skipped
 		skipped_missing_source undone uninstalled unknown unresolved unsupported updated warn with_endstate would_export`)

@@ -477,7 +477,9 @@ type placedApp struct {
 	packages []string // as in moduleUsers.of
 }
 
-func (a placedApp) label() string { return cmp.Or(strings.TrimSpace(a.app.DisplayName), a.app.ID) }
+func (a placedApp) label() string {
+	return cmp.Or(shownNameIn(a.app), a.app.ID)
+}
 
 func (users moduleUsers) place(app manifest.App, packages ...string) placedApp {
 	return placedApp{app, users.of(app, packages...), packages}

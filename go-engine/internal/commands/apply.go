@@ -55,10 +55,13 @@ func checkVerifyPathWithValidation(verifyPath string, context *validationmode.Co
 	return verifyPath, statErr == nil, nil
 }
 
-// lookForManualApp looks for the verify path of a manual app. A preview does not look when
+// lookForManualApp looks for a manual app at its verify path, and on a Mac then for an app that moved.
+// Every command that asks whether a manual app is here asks this function. A preview does not look when
 // the path leads to a network share, because a look contacts the server. Behind a link that
-// cannot be followed there is nothing. A validation run confines the path itself.
-func lookForManualApp(verifyPath string, preview bool) (expanded string, exists, onShare bool, err error) {
+// cannot be followed there is nothing. A validation run confines the path itself. mac is one for a
+// whole pass over a save.
+func lookForManualApp(app manifest.App, preview bool, mac macLook) (expanded string, exists, onShare bool, err error) {
+	verifyPath := app.Manual.VerifyPath
 	if preview && currentValidationMode == nil {
 		expanded = planner.ExpandVerifyPath(verifyPath)
 		if share, err := safepath.LeadsToShare("", modules.WithoutWildcards(expanded)); err != nil || share != "" {
@@ -66,6 +69,11 @@ func lookForManualApp(verifyPath string, preview bool) (expanded string, exists,
 		}
 	}
 	expanded, exists, err = checkVerifyPathWithValidation(verifyPath, currentValidationMode)
+	if err == nil && !exists && currentValidationMode == nil && hostOSFn() == "darwin" {
+		if moved := movedMacApp(app, expanded, mac); moved != "" {
+			return moved, true, false, nil
+		}
+	}
 	return expanded, exists, false, err
 }
 
@@ -75,9 +83,9 @@ func networkPathNotCheckedMessage(path string) string {
 
 // planManualApp returns the plan row of a manual app and emits its item event.
 // The run looks at the verify path; a dry run leaves one on a network share.
-func planManualApp(app manifest.App, name string, dryRun bool, emitter *events.Emitter) (ApplyAction, *envelope.Error) {
+func planManualApp(app manifest.App, name string, dryRun bool, mac macLook, emitter *events.Emitter) (ApplyAction, *envelope.Error) {
 	action := ApplyAction{ID: app.ID, Driver: "manual", Name: name, Manual: app.Manual}
-	expanded, exists, onShare, err := lookForManualApp(app.Manual.VerifyPath, dryRun)
+	expanded, exists, onShare, err := lookForManualApp(app, dryRun, mac)
 	switch {
 	case err != nil:
 		return ApplyAction{}, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
@@ -522,6 +530,7 @@ type ApplyAction struct {
 	// checkFailed says why the check at the end of the run did not find the app. The text puts
 	// such an app under what failed.
 	checkFailed string
+	tap         string // as driver.InstallResult.Tap
 }
 
 // notFound records that the check at the end of the run did not find the app. Status keeps

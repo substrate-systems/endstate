@@ -182,7 +182,7 @@ func (p placement) read(home string, def modules.PortableSettingDef) (*document,
 			d.value = json.RawMessage(strings.Trim(entry.Value, " \t"))
 			if def.Type == "choice" {
 				// The file holds the bare word.
-				d.value = json.RawMessage(`"` + entry.Value + `"`)
+				d.value = json.RawMessage(`"` + string(d.value) + `"`)
 			}
 			if !def.Accepts(d.value) {
 				return nil, errUnsupportedValue

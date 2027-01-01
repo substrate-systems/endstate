@@ -96,6 +96,8 @@ func convert(file io.ReaderAt, size int64, index int) ([]byte, error) {
 		data, err = s.read(0, size)
 	case bytes.Equal(head, []byte{0, 0, 1, 0}):
 		data, err = icoPicture(s)
+	case string(head) == "icns":
+		data, err = icnsPicture(s)
 	case string(head[:2]) == "MZ":
 		data, err = programPicture(s, index)
 	default:

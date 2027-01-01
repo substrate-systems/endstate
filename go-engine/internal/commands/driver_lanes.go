@@ -260,11 +260,12 @@ func driverLanePlan(mf *manifest.Manifest, overrides map[string]driverLaneOverri
 		}
 	}
 
+	mac := newMacLook()
 	for _, route := range routed {
 		if !route.isManual {
 			continue
 		}
-		action, manualErr := manualPlanAction(route.app, look)
+		action, manualErr := manualPlanAction(route.app, look, mac)
 		if manualErr != nil {
 			return nil, nil, manualErr
 		}
@@ -294,13 +295,13 @@ func driverLanePlan(mf *manifest.Manifest, overrides map[string]driverLaneOverri
 // manualPlanAction is the plan row of an app that the person installs, in every lane.
 // Without look it counts as absent, and nothing on this computer or on a network share
 // is read. With look a path on a network share stays unread too.
-func manualPlanAction(app manifest.App, look bool) (planner.PlanAction, error) {
+func manualPlanAction(app manifest.App, look bool, mac macLook) (planner.PlanAction, error) {
 	action := planner.PlanAction{Type: "app", ID: app.ID, Driver: "manual", DisplayName: resolveItemDisplayName("", app, app.ID)}
 	path, exists := app.Manual.VerifyPath, false
 	if look {
 		var onShare bool
 		var err error
-		if path, exists, onShare, err = lookForManualApp(path, true); err != nil {
+		if path, exists, onShare, err = lookForManualApp(app, true, mac); err != nil {
 			if currentValidationMode != nil {
 				_ = validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", err)
 			}

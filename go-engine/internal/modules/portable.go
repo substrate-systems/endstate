@@ -19,10 +19,12 @@ import (
 // PortableSettingDef restricts the values a reviewed catalogue target may receive.
 // Free text needs its own sanitizer and does not belong in this scalar codec.
 type PortableSettingDef struct {
-	Type    string                   `json:"type"`
-	Minimum *int64                   `json:"minimum,omitempty"`
-	Maximum *int64                   `json:"maximum,omitempty"`
-	Values  []string                 `json:"values,omitempty"`
+	Type    string   `json:"type"`
+	Minimum *int64   `json:"minimum,omitempty"`
+	Maximum *int64   `json:"maximum,omitempty"`
+	Values  []string `json:"values,omitempty"`
+	// With is the ID of another preference of the module, without which this one means something else.
+	With    string                   `json:"with,omitempty"`
 	Targets map[string]SettingTarget `json:"targets"`
 }
 
@@ -103,6 +105,9 @@ func (m *Module) validatePortableSettings() error {
 		}
 		if def.Type == "choice" && !closedList(def.Values) || def.Type != "choice" && def.Values != nil {
 			return fmt.Errorf("%s: a choice needs distinct plain words in values, and no other type takes values", id)
+		}
+		if other, there := m.PortableSettings[def.With]; def.With != "" && (!there || other.With != "") {
+			return fmt.Errorf("%s: with needs to be another preference that needs none itself", id)
 		}
 		for os, target := range def.Targets {
 			key := [4]string{os, target.File, target.Section, target.Key}

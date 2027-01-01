@@ -689,7 +689,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Homebrew core and cask: descriptions of packages in catalog/app-descriptions.json
+Homebrew core and cask: descriptions of packages and names of casks in catalog/app-descriptions.json
 Licence: BSD-2-Clause
 ================================================================================
 

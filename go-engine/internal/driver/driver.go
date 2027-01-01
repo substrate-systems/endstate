@@ -64,6 +64,9 @@ type InstallResult struct {
 	Reason string
 	// Message is a human-readable description of what happened.
 	Message string
+	// Tap is the Homebrew tap that the package came from, when the reference has none and
+	// it is not Homebrew's own.
+	Tap string
 	// RebootRequired is true when the package manager completed successfully but
 	// reported that Windows must reboot before the change is fully effective.
 	RebootRequired bool
@@ -111,13 +114,16 @@ const (
 	// StatusAbsent means the package was already not installed (a successful
 	// no-op for rollback idempotency).
 	StatusAbsent = "absent"
+	// StatusLeft means that the installed package is not the one that the reference
+	// means, or that nobody can say so. It stays, and Message says why.
+	StatusLeft = "left"
 	// StatusFailed (defined above) is reused for an uninstall that failed.
 )
 
 // UninstallResult is returned by Uninstaller.Uninstall and carries the outcome
 // of a single package uninstall attempt.
 type UninstallResult struct {
-	// Status is one of StatusUninstalled, StatusAbsent, or StatusFailed.
+	// Status is one of StatusUninstalled, StatusAbsent, StatusLeft, or StatusFailed.
 	Status string
 	// Message is a human-readable description of what happened.
 	Message string
@@ -210,6 +216,11 @@ type InstalledPackage struct {
 	StorePackage string
 	// Dependency is true for a package that is there only because another one needs it.
 	Dependency bool
+	// TapUnknown is true for a Cask that Homebrew cannot read, so that it does not say which tap the Cask is from.
+	// DisplayName and Ref have the token alone then, and another computer can have another app under it.
+	TapUnknown bool
+	// FormerRefs are the references that a renamed Cask had before, each with the tap of Ref. A save can have one.
+	FormerRefs []string
 	// Unreadable is true for a package that is on the computer and that the manager could not read. Only
 	// its Ref is known then.
 	Unreadable bool

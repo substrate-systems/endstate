@@ -495,11 +495,12 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	actions := make([]ApplyAction, 0, len(entries))
 	rows := map[string][]int{} // package reference -> its actions
 	presentCount, toInstallCount, uncheckedCount := 0, 0, 0
+	mac := newMacLook()
 	for position, e := range entries {
 		entries[position].row = len(actions)
 		switch {
 		case e.isManual:
-			a, envErr := planManualApp(e.app, e.name, flags.DryRun, emitter)
+			a, envErr := planManualApp(e.app, e.name, flags.DryRun, mac, emitter)
 			if envErr != nil {
 				return nil, envErr
 			}
@@ -914,10 +915,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	emitter.EmitPhase("verify")
 	cur, _ := r.Current()
 	verifyPass, verifyFail := 0, 0
+	mac = newMacLook()
 	for _, e := range entries {
 		switch {
 		case e.isManual:
-			expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
+			expanded, exists, _, verifyPathErr := lookForManualApp(e.app, false, mac)
 			if verifyPathErr != nil {
 				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
 			}

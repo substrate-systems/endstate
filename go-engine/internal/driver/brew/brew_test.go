@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/brew/fakebrew"
 )
 
 // ---------------------------------------------------------------------------
@@ -77,9 +80,12 @@ type scriptedResponse struct {
 }
 
 func scriptedCommand(bySubcommand map[string]scriptedResponse, calls *[][]string) func(string, ...string) *exec.Cmd {
+	var several sync.Mutex
 	return func(name string, args ...string) *exec.Cmd {
 		if calls != nil {
+			several.Lock()
 			*calls = append(*calls, append([]string{name}, args...))
+			several.Unlock()
 		}
 		sub := ""
 		if len(args) > 0 {
@@ -173,34 +179,18 @@ func TestDetect_FormulaNotInstalled(t *testing.T) {
 }
 
 func TestDetect_CaskInstalled(t *testing.T) {
-	var calls [][]string
-	d := &BrewDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
-		"list": {exitCode: 0},
-	}, &calls)}
-	got, name, err := d.Detect("cask:firefox")
-	if err != nil {
-		t.Fatalf("Detect returned unexpected error: %v", err)
-	}
-	if !got {
-		t.Error("expected Detect to return true for installed cask")
-	}
-	if name != "firefox" {
-		t.Errorf("expected display name %q, got %q", "firefox", name)
-	}
-	joined := strings.Join(calls[0], " ")
-	if !strings.Contains(joined, "list --cask firefox") {
-		t.Errorf("cask detect must pass --cask: %q", joined)
+	homebrew := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: "firefox", Version: "122.0", Cask: true}}}
+	got, name, err := (&BrewDriver{ExecCommand: homebrew.Command}).Detect("cask:firefox")
+	if err != nil || !got || name != "firefox" {
+		t.Errorf("Detect = %v, %q, %v", got, name, err)
 	}
 }
 
 func TestDetect_CaskNotInstalled(t *testing.T) {
-	d := &BrewDriver{ExecCommand: fakeCommand(1, "", "Error: Cask 'firefox' is not installed.")}
-	got, _, err := d.Detect("cask:firefox")
-	if err != nil {
-		t.Fatalf("Detect returned unexpected error: %v", err)
-	}
-	if got {
-		t.Error("expected Detect to return false for absent cask")
+	homebrew := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: "firefox", Version: "122.0"}}} // a formula of this name
+	got, _, err := (&BrewDriver{ExecCommand: homebrew.Command}).Detect("cask:firefox")
+	if err != nil || got {
+		t.Errorf("Detect = %v, %v for an absent cask", got, err)
 	}
 }
 
@@ -251,26 +241,12 @@ func TestInstall_FreshFormula(t *testing.T) {
 }
 
 func TestInstall_FreshCask(t *testing.T) {
-	var calls [][]string
-	d := &BrewDriver{ExecCommand: scriptedCommand(map[string]scriptedResponse{
-		"list":    {exitCode: 1, stderr: "Error: Cask 'firefox' is not installed."},
-		"install": {exitCode: 0, stdout: "🍺  firefox was successfully installed!"},
-	}, &calls)}
-
-	res, err := d.Install("cask:firefox")
-	if err != nil {
-		t.Fatalf("Install returned unexpected error: %v", err)
+	homebrew := &fakebrew.Homebrew{}
+	res, err := (&BrewDriver{ExecCommand: homebrew.Command}).Install("cask:firefox")
+	if err != nil || res.Status != driver.StatusInstalled {
+		t.Fatalf("Install = %+v, %v", res, err)
 	}
-	if res.Status != driver.StatusInstalled {
-		t.Errorf("expected status %q, got %q", driver.StatusInstalled, res.Status)
-	}
-	sawCaskInstall := false
-	for _, c := range calls {
-		if len(c) > 1 && c[1] == "install" && strings.Contains(strings.Join(c, " "), "--cask firefox") {
-			sawCaskInstall = true
-		}
-	}
-	if !sawCaskInstall {
+	if calls := homebrew.Calls(); !slices.Contains(calls, "install --cask firefox") {
 		t.Errorf("expected `brew install --cask firefox`; calls=%v", calls)
 	}
 }
