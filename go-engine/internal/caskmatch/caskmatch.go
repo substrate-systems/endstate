@@ -56,8 +56,9 @@ type item struct {
 // Homebrew puts the part.
 type artifact map[string]json.RawMessage
 
-// The kinds of parts and steps that Endstate knows. An update with another one does not start: nobody can say what
-// Homebrew does there. Homebrew only puts a part in its place, and takes it away from there.
+// The kinds of parts and steps whose work Endstate knows: Homebrew puts a part in its place, takes one away, changes a
+// file of the cask, ends a service or a program, or starts a program of the cask. What such a program does is the matter
+// of the cask, as for anybody who uses Homebrew. An update with another kind does not start.
 var (
 	parts = []string{
 		"app", "suite", "artifact", "binary", "font", "zap", "manpage", "service", "dictionary", "colorpicker", "prefpane", "qlplugin", "screen_saver",
@@ -186,6 +187,8 @@ func (c *cask) add(a artifact) {
 			c.installer = true
 		case kind == "installer":
 			c.script, c.root = true, c.root || asRoot(value)
+			// Homebrew leaves such an installer to the person, and updates nothing.
+			c.strange = c.strange || strings.Contains(strings.Join(strings.Fields(string(value)), ""), `{"manual":`)
 		case kind == "keyboard_layout":
 			c.root = true
 		case kind == "uninstall":
@@ -250,7 +253,7 @@ func (c *cask) addSteps(value json.RawMessage) {
 	for _, list := range all {
 		for _, step := range list.Steps {
 			owns := step.Type == "set_ownership"
-			c.strange = c.strange || !slices.Contains(stepTypes, step.Type)
+			c.strange = c.strange || !slices.Contains(stepTypes, step.Type) || !slices.Contains([]any{nil, false, true, "if_needed"}, step.Sudo)
 			c.root = c.root || step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != ""
 			if !owns && step.Sudo != "if_needed" {
 				continue

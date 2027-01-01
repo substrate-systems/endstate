@@ -180,6 +180,9 @@ func TestWhatEndstateKnows(t *testing.T) {
 		`{"uninstall": "anything"}`:                                                           false,
 		`{"postflight_steps": [{"steps": [{"type": "copy"}]}]}`:                               true,
 		`{"postflight_steps": [{"steps": [{"type": "new_step"}]}]}`:                           false,
+		`{"installer": [{"manual": "Install Notes.app"}]}`:                                    false,
+		`{"installer": [{"script": {"executable": "install.sh"}}]}`:                           true,
+		`{"postflight_steps": [{"steps": [{"type": "run", "sudo": "perhaps"}]}]}`:             false,
 		`{"postflight_steps": "anything"}`:                                                    false,
 	} {
 		for where, files := range map[string][2]string{

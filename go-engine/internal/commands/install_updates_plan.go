@@ -336,7 +336,7 @@ func (f *updateFacts) permission(source string, state driver.AppState, entry arp
 	switch {
 	case f.administrator || source == "flatpak":
 		return permissionNotNeeded
-	case source == "brew" && state.MayNeedPermission:
+	case source == "brew" && (state.MayNeedPermission || f.failures[source] != nil):
 		return permissionUnknown
 	case source == "brew" && !state.NeedsPermission:
 		return permissionNotNeeded

@@ -60,7 +60,7 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 	}
 	mayInstall := sync.OnceValue(func() bool { return b.withoutTerminal(ctx) })
 	for _, one := range casks.inOrder() {
-		state := driver.AppState{Versions: one.versions()}
+		state := driver.AppState{Versions: one.versions(), MayNeedPermission: brought == nil}
 		if brought != nil {
 			state.Name, state.NeedsPermission = brought.Name(one.token), brought.NeedsRoot(one.token, isThere, isLocked)
 			state.ByHand = !brought.KnowsSteps(one.token)
@@ -247,8 +247,23 @@ func (b *BrewDriver) installedOne(ref string) (*installedPackage, error) {
 // lookTime ends a look at what is open, when the Mac gives no answer.
 const lookTime = time.Minute
 
-// errUnknownSteps: nobody can say beforehand what Homebrew does in an update.
-var errUnknownSteps = errors.New("the cask has a step that Endstate does not know, or Homebrew has no note of what it installed")
+var (
+	// errUnknownSteps: nobody can say beforehand what Homebrew does in an update.
+	errUnknownSteps = errors.New("the cask has a step that Endstate does not know, or Homebrew has no note of what it installed")
+	// errNobodyAllows: Homebrew could take parts of the app away before it fails.
+	errNobodyAllows = errors.New("the update needs an administrator, and nobody can give the password here")
+)
+
+// whyNotStarted is the reason of a row whose update did not start, because of what a look directly before it showed.
+func whyNotStarted(err error) string {
+	switch {
+	case errors.Is(err, errUnknownSteps):
+		return driver.ReasonUpdateByHand
+	case errors.Is(err, errNobodyAllows):
+		return driver.ReasonNeedsAdministrator
+	}
+	return driver.ReasonUpdateFailed
+}
 
 // Update implements driver.Updater.
 func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (driver.UpdateResult, error) {
@@ -296,22 +311,22 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 			if !casks.KnowsSteps(lastPart(name)) {
 				return runs{}, errUnknownSteps
 			}
+			if casks.NeedsRoot(lastPart(name), isThere, isLocked) && !b.withoutTerminal(ctx) {
+				return runs{}, errNobodyAllows
+			}
 			open, err := b.openCasks(ctx, casks)
 			return open[lastPart(name)], err
 		}
 		before, err := looks()
-		if errors.Is(err, errUnknownSteps) {
-			return fail(driver.ReasonUpdateByHand, err)
-		}
 		if err != nil {
-			return fail(driver.ReasonUpdateFailed, err)
+			return fail(whyNotStarted(err), err)
 		}
 		if text, code, err := query.Change(driver.UpdateWatch{}, b.ExecCommand("brew", "fetch", kind, name), updates...); err != nil || code != 0 {
 			return fail(whyNotUpdated(text), cmp.Or(err, fmt.Errorf("brew fetch ended with exit code %d", code)))
 		}
 		now, err := looks()
 		if err != nil {
-			return fail(driver.ReasonUpdateFailed, err)
+			return fail(whyNotStarted(err), err)
 		}
 		if now.app || now.part && !before.part {
 			return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonAppOpen, Version: old}, nil

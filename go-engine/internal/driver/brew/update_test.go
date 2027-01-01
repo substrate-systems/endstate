@@ -53,6 +53,24 @@ func TestTheInstalledAppHasAnotherName(t *testing.T) {
 	}
 }
 
+// The plan can miss an answer, so the driver asks again who gives the password, before the download and after it.
+func TestAnUpdateThatNobodyCanAllow(t *testing.T) {
+	t.Setenv("SUDO_ASKPASS", "")
+	for name, needs := range map[string]func(*fakebrew.Homebrew){
+		"before the download": func(homebrew *fakebrew.Homebrew) { homebrew.Has[1].Installer = "org.example.notes" },
+		"after the download": func(homebrew *fakebrew.Homebrew) {
+			homebrew.Fetched = func() { homebrew.Has[1].Installer = "org.example.notes" }
+		},
+	} {
+		homebrew := aMac(t)
+		needs(homebrew)
+		got, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).Update(context.Background(), driver.UpdateRequest{Ref: "cask:notes", Version: "2.6", Installed: []string{"2.5"}})
+		if calls := homebrew.Calls(); err == nil || got != (driver.UpdateResult{Status: "failed", Reason: "needs_administrator", Version: "2.5"}) || slices.Contains(calls, "upgrade --cask notes") {
+			t.Errorf("%s: %+v, %v after %q", name, got, err, calls)
+		}
+	}
+}
+
 // Nothing starts when nobody can say what Homebrew does.
 func TestAnUpdateWithAStepThatNobodyKnows(t *testing.T) {
 	for _, name := range []string{"odd", "noteless"} {
