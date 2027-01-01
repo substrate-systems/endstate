@@ -326,6 +326,24 @@
       "fingerprints": [
         "c6caa020f377b7fd7bcc867b84494deaafa9fb2a306c7ac6a3bbde3e557807dd"
       ]
+    },
+    {
+      "moduleId": "desktop.kde-key-repeat-delay",
+      "platform": "linux",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "6d2af1b4afafa1423998d0219d897e9aaa69aadf777852b2019711f32401f595"
+      ]
+    },
+    {
+      "moduleId": "desktop.kde-key-repeat-rate",
+      "platform": "linux",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "134a6101071e42d2f7784b1e2596f80d75ba04dfc859f832a3545c259a1f3a27"
+      ]
     }
   ]
 }

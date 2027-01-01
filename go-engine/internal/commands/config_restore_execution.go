@@ -766,9 +766,8 @@ func (session *configRestoreExecutionSession) stageAndMaterialize(
 			markConfigRestoreFailure(set, planner.ReasonStagingValidationFailed, planner.StatusFailed)
 			continue
 		}
-		stage, err := stageConfigRestoreSetFn(ctx, migration.StageRequest{
-			CaptureID: set.Source.CaptureID, PayloadRoot: source.payloadRoot,
-			PayloadManifest: source.payloadManifest, SourceGeneration: set.Source.Generation,
+		stage, err := source.stage(ctx, migration.StageRequest{
+			CaptureID: set.Source.CaptureID, SourceGeneration: set.Source.Generation,
 			TargetGeneration: set.TargetGenerationDef, MigrationEdges: set.MigrationEdges, Mapping: set.Mapping,
 			TempParent: stageParent,
 			Observer:   events.NewMigrationStageObserver(options.Emitter, set.Source.ConfigSetID),
@@ -962,6 +961,9 @@ func kdeAppliesLaterWarning(target desktopsettings.Target) string {
 	return "KDE applies this setting when " + reader + " next reloads its configuration or you log in again."
 }
 
+// nextSignInWarning is for a session that does not take a changed value while it runs.
+const nextSignInWarning = "This change comes at the next sign-in."
+
 // desktopChoiceRemovedWarning tells the user that the capture held no choice of its own
 // for a setting that this machine has one for. It reads true before and after the write.
 const desktopChoiceRemovedWarning = "Your own choice for this setting is removed, and the desktop's default applies."
@@ -1037,7 +1039,11 @@ func configRestoreResultsForSet(
 		}
 		item.Error = failure
 		if status == "restored" && !preview && action.DesktopTarget != nil && action.DesktopTarget.Backend() == "kconfig" {
-			item.Warnings = append(item.Warnings, kdeAppliesLaterWarning(*action.DesktopTarget))
+			if !kconfig.AnnouncesChange(action.DesktopTarget.File) {
+				item.Warnings = append(item.Warnings, kdeAppliesLaterWarning(*action.DesktopTarget))
+			} else if index < len(prepared) && prepared[index].WaitsForSignIn() {
+				item.Warnings = append(item.Warnings, nextSignInWarning)
+			}
 		}
 		if index < len(prepared) {
 			prior := prepared[index].Prior()

@@ -848,7 +848,11 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			v.Warnings = append(v.Warnings, owners(placementCatalog).foreignPlacesWithResults(configRuntime.inputs.legacyLanes, programsThere(placementGOOS(), true, flags.sideLanes.nixSetupAvailable, v.Actions, mf.Apps, placementCatalog), liveResults)...)
 		}
 		v.restoreOn = flags.EnableRestore
-		v.Staying = chosenStaying(mf.Staying, flags.RestoreFilter, only)
+		var sets []planner.ConfigResolution
+		if v.ConfigResultFields != nil {
+			sets = v.ConfigResolutions
+		}
+		v.Staying = chosenStaying(withoutPlaced(mf.Staying, placedByRun(sets)), flags.RestoreFilter, only)
 		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.EnableRestore, flags.DryRun, failed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {

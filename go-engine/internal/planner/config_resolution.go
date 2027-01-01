@@ -135,6 +135,8 @@ type SourceCapture struct {
 	PayloadIntegrityFailed     bool `json:"-"`
 	SourceSnapshotLinked       bool `json:"-"`
 	SourcePayloadVerified      bool `json:"-"`
+	// Message replaces the general one of a set that goes in.
+	Message string `json:"-"`
 }
 
 // TargetInstance is a current-catalog target candidate for one config set.

@@ -1035,6 +1035,7 @@ For one file and the same options, `plan` and `apply --dry-run` give the same ro
 | `module` | The module that the entry or the config set belongs to, as the engine's catalogue confirms it. For a config set, the catalogue has the module, whose definition decides what is written. For an entry, see *Which restore entries a filter selects*: the module confirms the place that is written, never the content. A `registry-import` entry writes the values that its source file holds. The row does not list them. |
 | `displayName` | The name of `module` for a person, from the engine's catalogue. It never comes from the setup or from a module definition in it. When another module has the target now, it is the name of that one, like `module`. Absent on a row without `module`, also when the setup has a name for its `claimedModule`. Additive in schema `1.0`. |
 | `claimedModule` | The module that the manifest names, when the catalogue does not confirm it. A row has at most one of `module` and `claimedModule`. A `config-set` row with a `claimedModule` is not restored, because this engine has no definition for it, and `_manifest` does not select it. |
+| `message` | One text for a person on a `config-set` row that the engine made from a saved Windows value (see *Windows settings in KDE Plasma*): the new value, the own value that it replaces, and whether it comes only at the next sign-in, or why it cannot come now. Absent on every other row. Additive in schema `1.0`. |
 | `selected` | `apply`, `restore`, `rebuild`, and `plan` with `--only` or `--restore-filter` or with settings that wait for the answer to a question: whether `--restore-filter` and `--only` both select the row, and it does not wait. It comes from the lists, the choices and the setup, never from what is installed, except that settings wait for no answer when this computer has the program of the saved entry itself. A captured set of a module that finds its app only by the installed package is not selected when `--only` leaves out each app that has the set, also when `--only` names the module: no run of these lists writes it. `selected` does not say that this run restores. With `--show-left-out` it does: see [there](#rows-that-the-lists-leave-out---show-left-out). |
 
 ### Paths on a network share
@@ -1632,12 +1633,14 @@ target or value, or a target with `subgroups`, uses version 3, so an engine that
 knows neither refuses it by its header; boolean intents stay version 2 and byte-identical. Existing intents
 retain version 1 unchanged.
 
-The catalog ships two desktop modules in the `desktop` tier, for Linux only:
+The catalog ships four desktop modules in the `desktop` tier, for Linux only:
 
 | Module | Setting |
 |--------|---------|
 | `desktop.gnome-clock-show-date` | `gsettings:/org/gnome/desktop/interface/clock-show-date` |
 | `desktop.kde-electric-border-maximize` | `kconfig:kwinrc[Windows]ElectricBorderMaximize` |
+| `desktop.kde-key-repeat-delay` | `kconfig:kcminputrc[Keyboard]RepeatDelay`, in milliseconds, 100 to 5000 |
+| `desktop.kde-key-repeat-rate` | `kconfig:kcminputrc[Keyboard]RepeatRate`, per second, a whole number from 1 to 200 |
 
 The `versionRange` in each `module.jsonc` is the one statement of the releases that a
 module supports. It starts at the oldest release with a live acceptance run and stays
@@ -1649,8 +1652,8 @@ capture passes over an unsupported release without a diagnostic. The diagnostic 
 of a capture that names the module, and the resolution `message` and `remediation` of
 apply and verify, name the desktop, its release, the supported releases and what the
 person can do. A value captured on a supported release and applied on an
-older, unsupported one is skipped that way, and nothing is written. No integer, string
-or nested KDE module ships yet.
+older, unsupported one is skipped that way, and nothing is written. No string or nested KDE
+module ships yet.
 
 A capture on Linux includes the settings of the desktop that runs, as it includes the
 other settings of the catalog, and `--sanitize` and `--portable` leave them out. Restore
@@ -1702,7 +1705,9 @@ through `kwriteconfig6` or `kwriteconfig5` for the proven Plasma major. Any othe
 is refused by name. Before a capture and an apply of a `kwinrc` target it checks the
 group, the key and the type in `config.kcfg/kwin.kcfg`, the description that KWin installs
 in a system data directory. A key that is not there, or that has another type, is
-`desktop_schema_unavailable`, and so is a missing description, with the file to install. A target in a file for which
+`desktop_schema_unavailable`, and so is a missing description, with the file to install. For a
+`kcminputrc` target it checks `keyboardmiscsettings.kcfg` in the same way when that file is there, and
+a missing one refuses nothing, because KWin does not need it. A target in a file for which
 the engine knows no description is refused with the same reason. Its
 refusals use the same stable reasons and cause text. The cause names a missing
 Plasma session or writer tool, a session that reads another configuration
@@ -1737,10 +1742,14 @@ default is refused for every change of the file. A lower layer the engine cannot
 read refuses an absence state too. The refusal comes when the set is prepared, in a
 preview as in a live run, so no write happens and `restoreItems[].error` names the
 lower file; the resolution reports the refusal as the paragraph above describes. A change between two values is not refused, and revert restores an absent
-state only while no lower layer defines the key. A restored KDE row in apply carries an item warning in
+state only while no lower layer defines the key. A `kcminputrc` target has the same rule, with the
+files of that name in the system directories as its lower layers. The engine tells the running
+session about a change of `kcminputrc`, also in a revert. On Wayland the change comes at once, and no
+warning about it is given. In another session the item carries the warning `This change comes at the
+next sign-in.` Any other restored KDE row in apply carries an item warning in
 `restoreItems[].warnings` that says KDE applies the value when the program that reads
 the file next reloads its configuration or the user logs in again, and names that
-program: KWin for `kwinrc`, `kscreenlockerrc`, and `kdeglobals`, and PowerDevil for
+program: KWin for `kwinrc`, `kscreenlockerrc`, `kcminputrc` and `kdeglobals`, and PowerDevil for
 `powerdevilrc`. Revert results carry no such note. When the capture holds no value for a setting
 and the user has one, the item, in a preview too, carries the warning
 `Your own choice for this setting is removed, and the desktop's default applies.`
@@ -2429,6 +2438,28 @@ One file has one writer. When the save brings a file, the preferences in this fi
 | `staying[].message` | The explanation for the person |
 
 A `kept_only` item comes on the same system and on another system, with restore enabled, disabled, or filtered. One item covers each matching declaration. Its path names a file and its message gives the directory in the save. It does not change `outcome` to `partial` or `modules[].files` to `partly`. `restore` leaves the files alone too, but its answer has no `staying[]` and gives no notice. The exclusion also travels in the restore entry of a new or updated save, because an engine without this rule reads it only there. Such an engine writes the files of a save that lacks it. Endstate 2.40.0 can open a new save and leave the files alone, and omits them when it captures the module again. Use 2.31.0 or later to restore these saves. Earlier versions treat the wildcard as text and can write the files. Revert puts back the directory from before setup and keeps the files it displaced in `backupLocation`.
+
+#### Windows settings in KDE Plasma
+
+Two values that `windows-settings.keyboard` saves come to KDE Plasma 6.6 or later: the wait before a held key repeats, and its speed. A module of the `desktop` tier names the registry value and a closed table of values in `fromWindows`. The form of the save does not change, and a save of an earlier engine brings the values too. The place in Plasma comes from the engine's catalogue only.
+
+`plan`, `apply`, `restore`, `rebuild` and `verify` make a config set of each such value. It has a `config-set` row with `message` in `restoreEntries[]` and a row in `configResolutions[]`. `module` is the Plasma module, and `--restore-filter` uses this one. `--enable-restore`, the check, the journal and `revert` work as for a setting that was saved on Plasma. Its source facts are those of the Plasma module here, because Windows has no such set.
+
+| The saved value | What happens |
+|-----------------|--------------|
+| is absent, or the save says that it did not exist | Nothing, and no item in `staying[]` |
+| has another type, is no whole number, is outside the table, or is there twice | No row. `staying[]` names it, and the other settings go on |
+| is there in Plasma already, also when nobody set the key and the default of Plasma equals it | No row, and no item |
+| is the one that Windows starts with, and the person has another value in Plasma | No row, nothing is written, and `staying[]` names it. `verify` counts no difference |
+| is another one | A row. It replaces the value in Plasma |
+
+A value stays in `staying[]`, with the `moduleId` of the Windows module, until a run sets it or a preview would. So it stays when restore is off, when the filter leaves its module out and when the set is `skipped`:
+
+- `desktop_change_refused`: the speed in Plasma has a fraction, a system file locks the key, or a system file sets it and the person has no value of their own.
+- `unknown_generation`: another release of Plasma.
+- `target_detection_failed`: Plasma is installed and its session does not run.
+
+On another desktop, on macOS and in `plan --target` there is no row, and `staying[]` names each saved value, also one that Windows starts with.
 
 `config_not_carried` names the apps of which neither a file nor a preference comes. A second form names no module: the setup has checks of its own or a Home Manager configuration for the other system. `restore` adapts a setup to this system as `apply` and `rebuild` do, and gives the same warnings. It looks at no app, so on Linux it writes no entry from Windows, and none from Linux at a place that `across` names, whatever system the save names. A third form of `config_not_carried` names the apps whose files `apply` would bring, or `rebuild` for a save in an archive, and its `terminalHint` names the options of that command and says that it also installs apps. With `--restore-filter` it names only the apps of the filter. The answer of `restore` has no `staying[]`, so a fourth form counts the entries without a module that stay in a save from another system.
 

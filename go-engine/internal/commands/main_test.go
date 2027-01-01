@@ -173,6 +173,8 @@ func TestMain(m *testing.M) {
 		removeRoot := cleanup
 		cleanup = func() { removeRoot(); _ = os.RemoveAll(home) }
 	}
+	// The desktop of this computer is not part of a test.
+	desktopShellInstalledFn = func(string) bool { return false }
 	// The brew driver lane (apply/capture/verify/plan) is darwin-only and resolves
 	// the REAL Homebrew driver via newBrewDriverFn when the host is darwin. On a
 	// macOS CI runner that would shell out to real `brew` — e.g. capture's

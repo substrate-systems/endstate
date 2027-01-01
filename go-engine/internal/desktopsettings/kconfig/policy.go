@@ -38,19 +38,24 @@ func (b *Backend) CheckPlan(ctx context.Context, target desktopsettings.Target, 
 	return s.checkWritePolicy(prior, desired)
 }
 
-// checkWritePolicy refuses a change of kdeglobals that the writer tool cannot
-// make faithfully. Deleting a key that a lower file defines makes the tool leave
+// checkWritePolicy refuses a change of kdeglobals or kcminputrc that the writer tool
+// cannot make faithfully. Deleting a key that a lower file defines makes the tool leave
 // a [$d] marker that the classifier reads as unsupported, so a prior or desired
 // absence is safe only when no lower layer defines the key. The tool resolves its
 // cascade from its own environment, so the scan covers the union of the
-// session's directories and the tool's, and a session that reads another
-// configuration root than the tool writes is refused outright. Every other
+// session's directories and the tool's, and for kdeglobals a session that reads
+// another configuration root than the tool writes is refused outright. Every other
 // file keeps its own cascade out of the policy: its tool writes the key it is given.
 func (s *session) checkWritePolicy(from, to desktopsettings.Value) error {
-	if s.target.File != "kdeglobals" {
+	kind := globalFile
+	switch s.target.File {
+	case "kdeglobals":
+	case keyboardFile:
+		kind = systemCopy
+	default:
 		return nil
 	}
-	if !sessionbus.SameDirectory(s.configRoot, filepath.Join(s.home, ".config")) {
+	if kind == globalFile && !sessionbus.SameDirectory(s.configRoot, filepath.Join(s.home, ".config")) {
 		return refuse(desktopsettings.ReasonScopeUnproven, "the desktop reads another configuration directory than the writer tool does, so the lower layers of "+s.target.File+" cannot be proven").
 			Fix("run the command from a session whose configuration directory is the default one")
 	}
@@ -66,7 +71,7 @@ func (s *session) checkWritePolicy(from, to desktopsettings.Value) error {
 			return refuse(desktopsettings.ReasonScopeUnproven, "cannot read "+s.label(layer)+" to prove that no lower layer defines "+s.target.Identity()).Because(err)
 		}
 		found := parse(data, s.tier, groupName(s.target), s.target.Key)
-		if len(found.entries) > 0 || found.hidden || found.backslashKey || found.locks(globalFile) {
+		if len(found.entries) > 0 || found.hidden || found.backslashKey || found.locks(kind) {
 			return refuse(desktopsettings.ReasonProfileUnsupported, s.label(layer)+" defines "+s.target.Identity()+", so a return to its default would leave a deletion marker that Endstate cannot read back").
 				Fix("remove that definition").Or("leave this setting unmanaged")
 		}
@@ -75,8 +80,9 @@ func (s *session) checkWritePolicy(from, to desktopsettings.Value) error {
 }
 
 // lowerLayers lists every file below the user's copy that the session or the
-// writer tool reads for kdeglobals, each once. The tool runs without
+// writer tool reads for kdeglobals or kcminputrc, each once. The tool runs without
 // KDE_SKIP_KDERC and with the default system directory, so those are always in.
+// Nothing reads kcminputrc together with the global files.
 func (s *session) lowerLayers() []string {
 	var layers []string
 	add := func(path string) {
@@ -84,11 +90,17 @@ func (s *session) lowerLayers() []string {
 			layers = append(layers, path)
 		}
 	}
-	add(s.host.SystemKderc)
 	dirs := slices.Clone(s.systemDirs)
 	if s.host.SystemConfigDir != "" {
 		dirs = append(dirs, s.host.SystemConfigDir)
 	}
+	if s.target.File == keyboardFile {
+		for _, dir := range dirs {
+			add(filepath.Join(dir, keyboardFile))
+		}
+		return layers
+	}
+	add(s.host.SystemKderc)
 	for _, dir := range dirs {
 		add(filepath.Join(dir, "kdeglobals"))
 		add(filepath.Join(dir, "system.kdeglobals"))

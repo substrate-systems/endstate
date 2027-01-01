@@ -25,6 +25,8 @@ type desktopSnapshot struct {
 	Target desktopsettings.Target `json:"target"`
 	Scope  string                 `json:"scope"`
 	Value  desktopsettings.Value  `json:"value"`
+	// nextSignIn is Observation.NextSignIn. No file has it.
+	nextSignIn bool
 }
 
 func (s desktopSnapshot) validate() error {
@@ -55,7 +57,7 @@ func readDesktopSnapshot(ctx context.Context, target desktopsettings.Target) (de
 	if err != nil {
 		return desktopSnapshot{Scope: observation.Scope}, err
 	}
-	return desktopSnapshot{Target: target.Clone(), Scope: observation.Scope, Value: observation.User}, nil
+	return desktopSnapshot{Target: target.Clone(), Scope: observation.Scope, Value: observation.User, nextSignIn: observation.NextSignIn}, nil
 }
 func decodeDesktopSnapshot(data []byte) (desktopSnapshot, error) {
 	if len(data) > maxDesktopSnapshotBytes {

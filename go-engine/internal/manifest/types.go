@@ -289,6 +289,9 @@ type Staying struct {
 	Reason string `json:"reason"`
 	// Message is one sentence for the person.
 	Message string `json:"message"`
+	// Crossing is the capture ID of the config set that can bring this value to another desktop,
+	// for a value that this run compared with it.
+	Crossing string `json:"-"`
 }
 
 // LegacyConfigLane identifies one explicitly isolated schema-v1 payload in a
@@ -313,6 +316,19 @@ type ConfigCapture struct {
 	CaptureModule               CaptureModuleProvenance `json:"captureModule"`
 	PayloadRoot                 string                  `json:"payloadRoot"`
 	PayloadManifest             []PayloadManifestEntry  `json:"payloadManifest"`
+	// Crossed is set for a value of another desktop that this run turned into a set. No save
+	// has such a set.
+	Crossed *CrossedSetting `json:"-"`
+}
+
+// CrossedSetting is the content of a config set that the engine made from a registry value.
+type CrossedSetting struct {
+	// Payload is the only file of the set.
+	Payload []byte
+	// Ready says that this computer can take the value now.
+	Ready bool
+	// Message says which value comes and which one it replaces, or why it cannot come now.
+	Message string
 }
 
 // ConfigSourceInstance records the source instance identity and its preserved

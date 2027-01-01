@@ -374,6 +374,7 @@ func readCatalog(repoRoot string) (map[string]*Module, []CatalogDiagnostic, erro
 			catalog[moduleID] = mod
 		}
 	}
+	diagnostics = append(diagnostics, refuseWindowsValues(catalog)...)
 	// Ordinary discovery emits pinned Nix identities even for native packages.
 	// Only the installed catalogue may join those identities to a Flatpak.
 	packages, err := packagecatalog.Load(filepath.Join(repoRoot, "catalog", "packages"))
@@ -415,6 +416,9 @@ func validateModule(mod *Module, filePath string) error {
 		return validationError(mod, filePath, DiagnosticInvalidPlatform, "portableSettings: %s", err)
 	}
 	if err := validateAcross(mod, filePath); err != nil {
+		return err
+	}
+	if err := validateFromWindows(mod, filePath); err != nil {
 		return err
 	}
 	if err := validateWithoutLogin(mod, filePath); err != nil {

@@ -25,6 +25,7 @@ type restoreEntryOwners struct {
 	folders restore.RestoreOptions // the folders that a restore reads a source from
 	archive func(path string) bool // whether the archive has path as a folder, for a setup in one
 	bundle  string                 // the archive of such a setup
+	away    bool                   // the setup is for another computer, so this one says nothing about it
 	targets map[string][]restore.WriteTarget
 	former  map[string][]*formerTarget // by the module that an older save names
 	index   *manifest.BundleIndex      // of bundle, after the first question
@@ -236,13 +237,7 @@ func (o *restoreEntryOwners) keysLeftIn(entry manifest.RestoreEntry) []manifest.
 		return nil
 	}
 	action := restore.RestoreAction{Type: entry.Type, Source: entry.Source, Target: entry.Target, LeaveOut: leaveOut}
-	data, err := restore.ReadLocalSource(action, o.folders)
-	if source, ok := restore.LocalSource(action); errors.Is(err, fs.ErrNotExist) && ok && o.bundle != "" {
-		var index *manifest.BundleIndex
-		if index, err = o.bundleIndex(); err == nil {
-			data, err = index.ReadFile(source)
-		}
-	}
+	data, err := o.savedFile(action)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
@@ -250,6 +245,18 @@ func (o *restoreEntryOwners) keysLeftIn(entry manifest.RestoreEntry) []manifest.
 		return leaveOut
 	}
 	return restore.RegistryKeysLeftOut(data, action)
+}
+
+// savedFile gives the content of the file that action reads in the setup.
+func (o *restoreEntryOwners) savedFile(action restore.RestoreAction) ([]byte, error) {
+	data, err := restore.ReadLocalSource(action, o.folders)
+	if source, ok := restore.LocalSource(action); errors.Is(err, fs.ErrNotExist) && ok && o.bundle != "" {
+		var index *manifest.BundleIndex
+		if index, err = o.bundleIndex(); err == nil {
+			data, err = index.ReadFile(source)
+		}
+	}
+	return data, err
 }
 
 // declaredTarget expands a target of the catalogue as a restore expands that of an entry.
