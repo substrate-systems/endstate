@@ -286,7 +286,7 @@ var (
 	// errNobodyAllows: Homebrew could take parts of the app away before it fails.
 	errNobodyAllows = errors.New("the update needs an administrator, and nobody can give the password here")
 	// errAsksLate: a no in the window would come when the app is already gone.
-	errAsksLate = errors.New("Homebrew asks for the password after it took a part of the app away")
+	errAsksLate = errors.New("the password is asked for only after a part of the app is gone")
 )
 
 // whyNotStarted is the reason of a row whose update did not start, because of what a look directly before it showed.

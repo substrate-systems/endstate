@@ -42,7 +42,7 @@ LAST=""
 # no_window N: everything that says why
 no_window() {
   screencapture -x "$SHOTS/$1-none.png" || true
-  echo "session $(launchctl managername), groups $(id -Gn)"; ls -la "${TMPDIR:-/tmp}" | grep endstate || echo "no folder of a window"
+  echo "session $(launchctl managername), groups $(id -Gn)"; find "${TMPDIR:-/tmp}" -maxdepth 1 -name "*endstate*" -ls
   ps -Axww -o pid=,ppid=,etime=,command= | grep -i -E "brew|sudo|osascript|installer|endstate" | grep -v grep | cut -c1-300 || true
   cat "$WORK"/*.json "$WORK"/*.err 2>/dev/null | cut -c1-3000
   SUDO_ASKPASS=/usr/bin/false limited 300 brew install --cask "$CASK" --verbose < /dev/null 2>&1 | tail -30 || true
@@ -122,7 +122,7 @@ run back "$SECRET" -- apply --manifest "$WORK/setup.jsonc"
 there || { cat "$WORK/back.json"; fail "it is not installed again"; }
 
 phase "an update that the person skips, and then not"
-now="$(ls "$(brew --caskroom)/$CASK" | grep -v '^\.' | head -1)"
+now="$(ls "$(brew --caskroom)/$CASK" | head -1)"
 mv "$(brew --caskroom)/$CASK/$now" "$(brew --caskroom)/$CASK/0.1"
 [ ! -d "$(brew --caskroom)/$CASK/.metadata/$now" ] || mv "$(brew --caskroom)/$CASK/.metadata/$now" "$(brew --caskroom)/$CASK/.metadata/0.1"
 "$ENGINE" updates --json > "$WORK/updates.json"
