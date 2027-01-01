@@ -19,8 +19,8 @@ import (
 	"strings"
 	"testing"
 
-	"filippo.io/age"
 	agetest "c2sp.org/CCTV/age"
+	"filippo.io/age"
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
 
