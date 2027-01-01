@@ -1,15 +1,22 @@
 ## ADDED Requirements
 
 ### Requirement: A save names what a person added to an app
-`capture` SHALL name each editor extension and each tool that was installed through npm, pipx, uv, Cargo, Go or .NET, in one list with the kind, the name and the version, also when no app row exists for the tool. It SHALL read the lists that those tools keep and SHALL NOT start them. A list that cannot be read, and an addition of pnpm, Yarn or Bun, SHALL give a warning that names it. So SHALL a place where an earlier save found additions and that is not readable now.
+`capture` SHALL name each editor extension and each tool that was installed through npm, pipx, uv, Cargo, Go or .NET, in one list with the kind, the name and the version, also when no app row exists for the tool. It SHALL read the lists that those tools keep and SHALL NOT start them.
 
 #### Scenario: Two tools from npm
 - **WHEN** a person installed two tools with `npm install -g` and saves the computer
 - **THEN** the save names both with the kind npm, and no program of npm was started
 
+### Requirement: A save says which additions are not in it
+A warning SHALL name each list that cannot be read, and once each place where an earlier save found additions and that is gone. A warning SHALL also name what a save does not carry: global packages of pnpm, Yarn and Bun, packages injected with pipx, `--with` and extras of uv, features of Cargo, and extensions of other profiles in an editor.
+
 #### Scenario: A list that cannot be read
 - **WHEN** the list of an editor is damaged
 - **THEN** the save is made, and a warning says that the extensions of this editor are not in it
+
+#### Scenario: A tool of pnpm
+- **WHEN** a person installed a tool with pnpm for the whole account
+- **THEN** the save is made, and a warning names pnpm
 
 ### Requirement: The address of another source stays out of the save
 When the list says that an addition came from somewhere other than the public shop, the save SHALL hold only its name, its version and that fact. `plan` and `apply` SHALL report it as `by_hand` and SHALL NOT install anything for it.
@@ -38,11 +45,15 @@ When the list says that an addition came from somewhere other than the public sh
 - **THEN** that one is installed and the other two are not
 
 ### Requirement: The shop that is asked is the shop that installs
-The engine SHALL ask the public shop of npm, pipx and uv itself. It SHALL install from that same shop, whatever the settings of the tool name. An addition without an answer of the shop SHALL be `by_hand`, also when `--install-added` names it.
+For npm, pipx and uv the engine SHALL ask the public shop itself, and SHALL install from that same shop, whatever the settings of the tool name. An addition that the shop does not confirm by name and version SHALL be `by_hand`, also when `--install-added` names it. An extension SHALL come from the shop of its editor, which the editor asks itself.
 
 #### Scenario: A private registry in the settings
 - **WHEN** the settings of npm name a private registry, and the person ticks a tool that the public shop has in the saved version
 - **THEN** the tool comes from the public shop
+
+#### Scenario: The shop has another version only
+- **WHEN** the public shop answers and does not have the saved version
+- **THEN** the tool is `by_hand`
 
 #### Scenario: No connection
 - **WHEN** the public shop does not answer

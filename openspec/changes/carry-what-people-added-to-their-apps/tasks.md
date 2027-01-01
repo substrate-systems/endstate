@@ -11,7 +11,7 @@
 - [ ] 2.3 `plan` and `apply --install-added`, the check, and the events.
 - [ ] 2.4 The journal and the undo, additions first. Test a pack of extensions of which one member was there before, on a real editor.
 - [ ] 2.5 The warning for what this change does not carry.
-- [ ] 2.6 Contracts, readme, the editor modules, and the catalogue entries of pipx and uv for all three systems.
+- [ ] 2.6 Contracts, readme, the editor modules, a module each for pipx and uv with `install` for all three systems, and `install` for macOS in the modules of Node and the three editors.
 
 ## 3. App
 
