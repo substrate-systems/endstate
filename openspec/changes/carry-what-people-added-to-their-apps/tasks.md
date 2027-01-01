@@ -13,7 +13,7 @@
 - [ ] 2.4a The same pack on a real editor.
 - [x] 2.5 The warning for what this change does not carry.
 - [x] 2.6 Contracts, readme, the editor modules, and a module each for pipx and uv. Uv installs on all three systems. No package of pipx for Windows is known, so there the person installs it.
-- [ ] 2.7 `install` for macOS in the modules of Node and the three editors.
+- [x] 2.7 `install` for macOS in the modules of Node and the three editors.
 
 ## 3. App
 
