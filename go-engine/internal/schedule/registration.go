@@ -29,6 +29,8 @@ type DailyRun struct {
 	Interval string   // daily or weekly
 	Time     string   // as 09:00, or empty when the system does not say it
 	Idle     bool     // it is there, and the system does not start it
+	// Remedy is the step that makes the system start an idle one, when only the person can take it.
+	Remedy string
 	// LostLetters says that the system could not show a letter of the command. So the daily run is there,
 	// and nobody knows its paths.
 	LostLetters bool

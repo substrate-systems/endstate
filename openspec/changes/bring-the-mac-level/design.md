@@ -13,52 +13,41 @@ The rules compare what a save says with what the computer says. They already kno
 | Question | Answer |
 |---|---|
 | Which version? | The one that the person saw. The run asks Homebrew again without fetching a list. When the offer differs from the row, the row is `failed` with `not_offered`, and nothing starts |
-| Who refreshes the list? | `updates`, before it asks. `HOMEBREW_FORCE_API_AUTO_UPDATE` fetches the list and leaves Homebrew itself as it is. Without a connection Homebrew uses the list that it has, as today |
-| An open app? | Skipped with `app_open`. Homebrew would end it, and unsaved work with it. The run also sets `HOMEBREW_NO_UPGRADE_QUIT_CASKS`, for an app that opens after the look |
-| How does Endstate know that it is open? | The path of each app of a cask is in the list of installed casks. `ps` names the program of each process with its path. One that lies in the app is open. When either does not answer, `open` is missing and the event before the update says to close the app first |
+| Who refreshes the list? | `updates`, before it asks. `HOMEBREW_FORCE_API_AUTO_UPDATE` fetches Homebrew's own list when it is some minutes old, and leaves Homebrew itself as it is. Without a connection Homebrew uses the list that it has |
+| Other taps? | Only `brew update` fetches their lists, and that also updates Homebrew. So a package of another tap is offered when its list names an update, and is `list_not_refreshed` otherwise |
+| An open app? | Skipped with `app_open`. Homebrew puts new files under an app, and quits it first when the cask says so. Either can lose work |
+| How does Endstate know that it is open? | The list of installed casks names the apps of most casks, and macOS says what an installer package brought. `ps` names the program of each process with its path. Only the main program in `Contents/MacOS` of the app counts: a helper or a widget can run while the app is closed, and would hold the update back for ever. When nobody knows the app, `open` is missing and the event before the update says to close the app first |
+| And an app that opens meanwhile? | The download takes the longest. So the run downloads first, looks again, and then updates. Some seconds stay. `HOMEBREW_NO_UPGRADE_QUIT_CASKS` keeps Homebrew from quitting the app in them. A script of a cask or of an installer package can still end an app, and Endstate does not see that before |
+| macOS refuses? | Since macOS 13, a program may change the apps of others only with the permission App Management. Homebrew names it in its error. The row is `needs_app_permission`, and its message says where the person allows Endstate |
 | Packages that come along? | Homebrew also updates what the package needs, and what would break without it. `alsoChanged` names those of the save, as today |
-| A pinned package? | `held_by_manager`, as `updates` already says |
+| A pinned package? | `held_by_package_manager`, as `updates` already says |
 | What proves it? | The list of installed versions after the run, never the exit code alone |
 
 A command-line package has no open program to lose work in, so it is never held back.
 
-### 3. The password window
-
-Homebrew passes `SUDO_ASKPASS` on and then calls `sudo -A`. `sudo` starts that program, shows nothing itself and reads the password from its output.
-
-- The program is a short script that calls `osascript` with a dialog that hides what is typed. The dialog names Endstate and the app.
-- It stands in a new folder that only the person can read, and goes with the run. It holds no secret. What the dialog returns goes to `sudo` through a pipe. Endstate does not read it, write it or log it. The name of the app is an argument and never a part of the script.
-- It is set only when all of this holds: macOS, no terminal, a desktop session, an account that may administer the computer, and no `SUDO_ASKPASS` of the person.
-- `Skip this app` and ten minutes without an answer end the question. The app is `cancelled_by_user` and the others go on. After a wrong password the window says so, at most three times, because `sudo` stops then.
-- An account that may not administer the computer gets no window, because its password would not help. The row says that an administrator has to install the app.
-
-**Alternatives.** `do shell script … with administrator privileges` shows the window of macOS, but it would run Homebrew as root, which Homebrew refuses. A helper that runs as root all the time would keep a right that is needed for minutes. Opening a terminal is what this avoids.
-
-**What it costs.** A window that is not from macOS asks for the password of the person. So it says which app it is for and that Endstate does not keep the password, and it never comes outside a run that the person started.
-
-### 4. The daily run
+### 3. The daily run
 
 - One file, `~/Library/LaunchAgents/com.substratesystems.endstate.daily.plist`, written whole from the intent. Endstate touches only a file that has this label and starts `schedule run`. A link, or a file of somebody else, stays, and the answer says so.
 - `launchctl bootstrap` and `bootout` in the domain of the person's desktop session. The daily run needs no administrator.
-- `launchd` makes up for a time that the Mac slept through, and not for one at which it was off. So the job also starts at login, with `--if-due`: the run ends at once unless the last one is from before the last planned time.
-- The person can switch it off in the system settings of macOS. Then `registered` is false with `NOT_STARTED`, and Endstate does not switch it on again by itself.
+- `launchd` makes up for a time that the Mac slept through, and not for one at which it was off. So the job also starts at each login, and every start has `--if-due`. Such a run ends at once when another one ended since the last planned time. Without any run yet, the time counts from the registration, so the switch itself starts nothing. A weekly run is on Monday, as on Linux.
+- The person can switch the background item off in the system settings. A test on macOS 26 shows what follows: the job is gone from `launchctl print`, and its file stays. So a file without a job in a desktop session means that it does not start, and `daily` says `NOT_STARTED`. A job that failed to load looks the same, and the same switch brings both back.
+- Endstate does not start such a job again. `bootstrap` would work, but macOS keeps the item as not allowed, and leaves it out at the next login. So the remedy names the place in the system settings, also when the person presses the switch in Endstate.
 
 ## What is checked, and by whom
 
 | What | How |
 |---|---|
-| Each rule above | Tests with a pretended Homebrew, `ps`, `sudo` and `launchctl` |
-| The real Homebrew | The hosted Mac of each pull request: an old version is installed, updated and seen |
-| The password window | A hosted Mac whose account gets a password and loses its free `sudo`: a real installer package with a right password, a wrong one and no answer |
-| The daily run | The same Mac: registered, started, seen in the kept save, switched off |
+| Each rule above | Tests with a pretended Homebrew, `ps` and `launchctl` |
+| What macOS and Homebrew answer | A test on a hosted Mac came before the code, for `launchctl`, the system settings and an update |
+| The real Homebrew and the daily run | The same Mac with the engine: an old version is updated, and a run is registered, started, seen in the kept save and ended |
 | The app | A walk through the desktop app there, with pictures: save, set up, history, undo, updates |
-| The code | Two reviews by others, one of them for the password alone |
+| The code | A review by somebody else |
 
 ## What nobody knows yet
 
 - How a person's own Mac differs from a hosted one: years of settings, other folders, an older macOS. A tester with their own Mac finds that out before the word "preview" goes.
-- Whether macOS shows its own note about a background item for a program without a signature, and with which name. The hosted Mac shows it.
+- When macOS asks for the permission App Management. The hosted Mac let Homebrew change an app without it, also after its permissions were reset. So only Homebrew's own words are known, and the release says so.
 
 ## When it is done
 
-Pages that appear prove nothing. It is done when an app with an installer package came from the desktop app with a typed password, an old version was updated, and the history took a change back, each on a real macOS.
+Pages that appear prove nothing. It is done when an old version was updated, the daily run saved a new app, and the history took a change back, each on a real macOS.

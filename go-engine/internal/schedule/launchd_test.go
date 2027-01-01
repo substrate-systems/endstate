@@ -146,8 +146,13 @@ func TestLaunchdWithoutADesktopSession(t *testing.T) {
 		t.Errorf("availability = %+v", there)
 	}
 	mac.LoggedOut = false
-	if run, err := launchd.Registered(ctx); err != nil || !run.Idle {
+	if run, err := launchd.Registered(ctx); err != nil || !run.Idle || run.Remedy == "" {
 		t.Errorf("the person switched it off, and the answer is %+v, %v", run, err)
+	}
+	// Endstate could start it only until the next login.
+	var failure *schedule.RegistrationError
+	if err := launchd.Enable(ctx, daily(nil), &schedule.Config{}, saved); !errors.As(err, &failure) || failure.Reason != "NOT_STARTED" || len(mac.Jobs) != 0 {
+		t.Errorf("enable = %v, and the jobs are %v", err, mac.Jobs)
 	}
 }
 

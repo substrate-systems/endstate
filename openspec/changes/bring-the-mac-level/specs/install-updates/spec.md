@@ -16,23 +16,47 @@ On macOS, `install-updates` SHALL update formulae and casks through Homebrew. It
 
 ### Requirement: An open app of a Mac is not updated
 
-On macOS, `install-updates` SHALL skip an open app of a cask with `app_open`, and SHALL never let Homebrew end an app. When nobody can say whether it is open, the event before the update SHALL say to close it first.
+On macOS, `install-updates` SHALL skip an open app of a cask with `app_open`, and SHALL look again between the download and the update. It SHALL tell Homebrew not to quit an app. Only the main program of an app SHALL count, because a helper can run while the app is closed. When nobody can say whether the app is open, the event before the update SHALL say to close it first.
 
 #### Scenario: The app is open
 
-- **WHEN** a program inside the app of the cask runs
+- **WHEN** the main program of the app of a cask runs
 - **THEN** the row is `skipped` with `app_open`, `canRetry` is true, and the app goes on running
 
-#### Scenario: The app opens after the look
+#### Scenario: The app opens during the download
 
 - **WHEN** the person opens the app while Homebrew downloads the update
-- **THEN** Homebrew does not end it
+- **THEN** the update does not start, and the row is `skipped` with `app_open`
+
+#### Scenario: Only a helper runs
+
+- **WHEN** the person has closed the app, and its helper from the login still runs
+- **THEN** the app is updated
+
+#### Scenario: A cask does not name its app
+
+- **WHEN** the cask has an installer package, and nobody knows which app it brings
+- **THEN** `open` is missing, and the message says to close the app first
+
+### Requirement: The row says when macOS refuses
+
+When macOS does not let Endstate change an app, the row SHALL be `failed` with `needs_app_permission`, and `canRetry` SHALL be true. Its message SHALL name the place in the system settings. An undo that fails for the same cause SHALL name it too.
+
+#### Scenario: The permission is missing
+
+- **WHEN** Homebrew says that App Management is not allowed
+- **THEN** the message names App Management in Privacy & Security, and the next app goes on
 
 ### Requirement: The list of Homebrew is fresh
 
-`updates` SHALL let Homebrew fetch its list of packages before it asks for updates, and SHALL leave Homebrew itself as it is. Without a connection it SHALL answer from the list that is there.
+`updates` SHALL let Homebrew fetch its own list of packages before it asks for updates, and SHALL leave Homebrew itself as it is. Without a connection it SHALL answer from the list that is there. An installed package from another tap for which that answer has no update SHALL be in `notChecked` with `list_not_refreshed`.
 
 #### Scenario: Nobody uses a terminal
 
 - **WHEN** Homebrew last fetched its list a month ago, and an app has a new version since
 - **THEN** `updates` names it
+
+#### Scenario: A package from another tap
+
+- **WHEN** a cask is from another tap, and its old list has no newer version
+- **THEN** `updates` has it in `notChecked`, and does not call it up to date

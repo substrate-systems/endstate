@@ -284,7 +284,7 @@ func dailyRunState(ctx context.Context, switches saves.Switches, cfg *schedule.C
 	case err != nil && ctx.Err() != nil:
 		return noDailyRun(err)
 	case run != nil && run.Idle && (switches.On() || cfg.Enabled):
-		return DailyRunState{Reason: dailyRunIdle, Remedy: "Run 'endstate schedule set --save-changes on'."}
+		return DailyRunState{Reason: dailyRunIdle, Remedy: cmp.Or(run.Remedy, "Run 'endstate schedule set --save-changes on'.")}
 	case run != nil && run.Idle:
 		return DailyRunState{}
 	case run != nil && switches.On() && whyNothingIsSaved(run, switches) != "":

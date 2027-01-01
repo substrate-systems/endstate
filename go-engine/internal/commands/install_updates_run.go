@@ -249,7 +249,7 @@ func (a *UpdatedApp) finish(result driver.UpdateResult, before []string, goos st
 	}
 	a.CanRetry = slices.Contains([]string{
 		driver.ReasonCancelledByUser, driver.ReasonInstallerClosed, driver.ReasonClosedOrNotAllowed, driver.ReasonVersionNotRead, driver.ReasonAppOpen, driver.ReasonUnreachable, driver.ReasonDiskFull, driver.ReasonInstallerBusy,
-		driver.ReasonRebootRequired, driver.ReasonVersionUnchanged, driver.ReasonUpdateFailed,
+		driver.ReasonRebootRequired, driver.ReasonVersionUnchanged, driver.ReasonUpdateFailed, driver.ReasonNeedsAppPermission,
 	}, a.Reason)
 	a.Message = a.explain(goos)
 }
@@ -306,7 +306,12 @@ func (a *UpdatedApp) explain(goos string) string {
 		return "The source no longer has this version of " + a.title() + ". Look for updates again." + stays
 	case driver.ReasonUnreachable:
 		return "The source of " + a.title() + " did not answer. Check the connection to the internet, then try again." + stays
+	case driver.ReasonNeedsAppPermission:
+		return "macOS does not let Endstate change " + a.title() + ". Allow Endstate in System Settings, Privacy & Security, App Management, then try again." + stays
 	case driver.ReasonNeedsAdministrator:
+		if goos == "darwin" {
+			return "The update of " + a.title() + " needs the password of an administrator, and nobody gave it." + stays
+		}
 		return "Your account may not update " + a.title() + "." + stays
 	case driver.ReasonBlockedByPolicy:
 		return "A rule of your organisation does not allow the update of " + a.title() + "." + stays

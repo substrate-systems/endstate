@@ -98,9 +98,16 @@ func (r *LaunchdRegistrar) Registered(ctx context.Context) (*DailyRun, error) {
 		if run.Idle, err = r.works(ctx, "print", r.session()); err != nil {
 			return nil, registrationError("inspect", "INSPECTION_FAILED", err)
 		}
+		if run.Idle {
+			run.Remedy = allowInBackground
+		}
 	}
 	return run, nil
 }
+
+// allowInBackground is the one way back for a job that the person switched off there. Endstate could start it, and
+// macOS would leave it out again at the next login.
+const allowInBackground = "Open System Settings, General, Login Items & Extensions, and allow endstate to run in the background."
 
 // file gives the file of the job, or nil when there is none.
 func (r *LaunchdRegistrar) file() ([]byte, error) {
@@ -128,11 +135,15 @@ func foreignJob(why string) error {
 		Remedy: "The folder Library/LaunchAgents has a file " + name + " that Endstate did not make. Move it away, then try again."}
 }
 
-// Enable writes the whole job from the intent. A job that is as it should be stays.
+// Enable writes the whole job from the intent. A job that is as it should be stays, and so does one that the person
+// switched off in macOS.
 func (r *LaunchdRegistrar) Enable(ctx context.Context, intent Intent, cfg *Config, save func() error) error {
 	run, err := r.Registered(ctx)
 	if err != nil {
 		return err
+	}
+	if run != nil && run.Idle {
+		return &RegistrationError{Phase: "enable", Reason: "NOT_STARTED", Detail: "the background item is switched off in macOS", Remedy: run.Remedy}
 	}
 	before, err := r.file()
 	if err != nil {
@@ -168,7 +179,7 @@ func (r *LaunchdRegistrar) Enable(ctx context.Context, intent Intent, cfg *Confi
 	// The job before comes back. Its failure would say nothing new.
 	if before == nil {
 		_ = os.Remove(r.path())
-	} else if safepath.AtomicWriteFile(r.path(), before, 0o644) == nil && !run.Idle {
+	} else if safepath.AtomicWriteFile(r.path(), before, 0o644) == nil {
 		_ = r.start(ctx)
 	}
 	return failure
@@ -200,7 +211,7 @@ func (r *LaunchdRegistrar) start(ctx context.Context) error {
 		}
 	}
 	return &RegistrationError{Phase: "enable", Reason: "NATIVE_OPERATION_FAILED", Detail: said,
-		Remedy: "Open System Settings, General, Login Items & Extensions, allow Endstate to run in the background, and try again."}
+		Remedy: allowInBackground}
 }
 
 // end takes the job from launchd, and leaves its file.
