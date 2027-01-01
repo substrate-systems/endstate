@@ -7,8 +7,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -101,11 +103,27 @@ func (b *BrewDriver) InstalledCasks(ctx context.Context) (*caskmatch.List, error
 	if err != nil {
 		return nil, err
 	}
+	folder, err := b.ask(ctx, "--caskroom")
+	if folder, err = caskroom([]byte(folder), err); err == nil {
+		list.AddInstalled(func(token string) [][]byte { return notesAbout(filepath.Join(folder, token, ".metadata"), token) })
+	}
 	ctx, cancel := context.WithTimeout(ctx, receiptTime)
 	defer cancel()
 	left := maxReceipts
 	list.AskReceipts(func(ids []string) []string { return b.appsOfReceipts(ctx, ids, &left) })
 	return list, nil
+}
+
+// notesAbout are the notes of Homebrew in folder about the installed cask with this token: its receipt, and the
+// definition that it kept, which counts when the two differ.
+func notesAbout(folder, token string) (notes [][]byte) {
+	kept, _ := filepath.Glob(filepath.Join(folder, "*", "*", "Casks", token+".json"))
+	for _, file := range append(kept, filepath.Join(folder, "INSTALL_RECEIPT.json")) {
+		if note, err := os.ReadFile(file); err == nil {
+			notes = append(notes, note)
+		}
+	}
+	return notes
 }
 
 // macOS keeps a receipt of each installer package. These bound what is asked of all of them together.

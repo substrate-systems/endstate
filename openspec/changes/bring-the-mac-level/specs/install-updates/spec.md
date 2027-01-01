@@ -14,6 +14,20 @@ On macOS, `install-updates` SHALL update formulae and casks through Homebrew. It
 - **WHEN** the person saw version 2.6, and Homebrew offers 2.7 now
 - **THEN** nothing starts, and the row is `failed` with `not_offered`
 
+### Requirement: An update of a cask starts only when each step is known
+
+Endstate SHALL have a list of the parts and steps of a cask that it knows. `install-updates` SHALL start nothing for a cask with another one, and nothing for a cask without a readable note of Homebrew about what is installed. The row SHALL be `failed` with `update_by_hand`. For what is installed those notes SHALL count, and not the newest definition alone.
+
+#### Scenario: A step that Homebrew does not show
+
+- **WHEN** the cask has a step in Ruby, or a kind of step that Endstate does not know
+- **THEN** nothing of the app is downloaded, stopped or removed, and the next app goes on
+
+#### Scenario: The new version has another name
+
+- **WHEN** the installed app is "Maps 4.0.app" and open, and the newest definition names "Maps 4.1.app"
+- **THEN** the row is `skipped` with `app_open`
+
 ### Requirement: An open app of a Mac is not updated
 
 On macOS, `install-updates` SHALL skip an open app of a cask with `app_open`, SHALL look again between the download and the update, and SHALL start nothing when that look has no answer. It SHALL tell Homebrew not to quit an app. An app is open when macOS names it among the open apps, or its main program runs. Login helpers, widgets and services SHALL NOT count. When only another part runs, or nobody knows the app, the event before the update SHALL say to close it first.
@@ -81,14 +95,14 @@ When an update certainly needs the password of an administrator, and nobody can 
 - **WHEN** the account of the person may not replace the app, or a link of it that is there
 - **THEN** the same holds as for an installer package
 
-#### Scenario: Homebrew does not show a step
+#### Scenario: The cask only ends a service
 
-- **WHEN** the cask has a step that Homebrew does not show, or only ends a service
+- **WHEN** the service can belong to an administrator
 - **THEN** the update starts, and `permission` is `unknown`
 
 #### Scenario: The update of a cask fails after its start
 
-- **WHEN** Homebrew reports an error, and its list has the old version
+- **WHEN** Homebrew had begun the update when something failed, for whatever reason, and its list has the old version
 - **THEN** the message names the version in Homebrew's list and asks the person to check that the app opens
 
 ### Requirement: Homebrew and its lists are fresh

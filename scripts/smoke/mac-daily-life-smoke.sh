@@ -68,7 +68,7 @@ xattr -dr com.apple.quarantine "/Applications/$APP.app" # else macOS asks whethe
 limited 60 open -g -a "/Applications/$APP.app"; sleep 5
 pgrep -x "$APP" >/dev/null || fail "the app did not open"
 ask dry install-updates --from "$WORK/updates.json" --only "brew:$FORMULA,brew:cask:$CASK" --dry-run
-check dry "row('cask:$CASK')['reason'] == 'app_open' and row('$FORMULA')['status'] == 'to_update'"
+check dry "row('cask:$CASK')['reason'] == 'app_open' and row('cask:$CASK')['permission'] == 'not_needed' and row('$FORMULA')['status'] == 'to_update'"
 ask first install-updates --from "$WORK/updates.json" --only "brew:$FORMULA,brew:cask:$CASK"
 grep -q '"status":"failed"' "$WORK/first.json" && { brew upgrade --formula "$FORMULA" --verbose || true; } # says why
 check first "row('cask:$CASK')['reason'] == 'app_open' and row('$FORMULA')['status'] == 'updated'"
@@ -79,6 +79,45 @@ kill "$(pgrep -x "$APP")"; sleep 3 # it opens with a question of its own, so it 
 ask second install-updates --from "$WORK/updates.json" --only "brew:cask:$CASK"
 check second "row('cask:$CASK')['status'] == 'updated' and d['save']['status'] == 'saved'"
 brew list --cask --versions "$CASK"
+
+phase "a cask whose app has its version in its name, and one with a step that Homebrew does not show"
+TAP="$(brew --repository)/Library/Taps/endstate/homebrew-smoke"
+mkdir -p "$TAP/Casks"
+# offer VERSION: the tap has both casks in this version
+offer() {
+  local name app zip sum
+  for name in maps odd; do
+    app="Smoke $name $1.app"; zip="$WORK/$name-$1.zip"
+    mkdir -p "$WORK/$1/$app/Contents/MacOS"
+    printf '#!/bin/sh\nwhile sleep 2; do :; done\n' > "$WORK/$1/$app/Contents/MacOS/smoke"; chmod +x "$WORK/$1/$app/Contents/MacOS/smoke"
+    cat > "$WORK/$1/$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.example.smoke-$name</string><key>CFBundleName</key><string>Smoke $name</string><key>CFBundleExecutable</key><string>smoke</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$1</string></dict></plist>
+PLIST
+    (cd "$WORK/$1" && zip -qr "$zip" "$app"); sum="$(shasum -a 256 "$zip" | cut -d' ' -f1)"
+    { echo "cask \"smoke-$name\" do"; echo "  version \"$1\""; echo "  sha256 \"$sum\""
+      echo "  url \"file://$WORK/$name-#{version}.zip\""; echo "  name \"Smoke $name\""; echo "  desc \"App for a test\""; echo "  homepage \"https://example.org/\""
+      echo "  app \"Smoke $name #{version}.app\""
+      [ "$name" = maps ] || printf '  postflight do\n    puts "a step in Ruby"\n  end\n'
+      echo end; } > "$TAP/Casks/smoke-$name.rb"
+  done
+}
+offer 1.0
+brew trust endstate/smoke || true
+brew install --cask endstate/smoke/smoke-maps endstate/smoke/smoke-odd
+cat "$(brew --caskroom)/smoke-maps/.metadata/INSTALL_RECEIPT.json"; find "$(brew --caskroom)/smoke-maps" "$(brew --caskroom)/smoke-odd" | head -40
+offer 2.0
+xattr -dr com.apple.quarantine "/Applications/Smoke maps 1.0.app"
+limited 60 open -g -a "/Applications/Smoke maps 1.0.app"; sleep 4
+ask names updates
+MAPS=cask:endstate/smoke/smoke-maps; ODD=cask:endstate/smoke/smoke-odd
+ask open install-updates --from "$WORK/names.json" --only "brew:$MAPS,brew:$ODD"
+check open "row('$MAPS')['reason'] == 'app_open' and row('$ODD')['reason'] == 'update_by_hand'"
+[ -d "/Applications/Smoke maps 1.0.app" ] || fail "the open app is gone"
+pkill -f "Smoke maps 1.0.app/Contents/MacOS/smoke"; sleep 2
+ask closed install-updates --from "$WORK/names.json" --only "brew:$MAPS"
+check closed "row('$MAPS')['status'] == 'updated' and row('$MAPS')['permission'] == 'not_needed'"
+[ -d "/Applications/Smoke maps 2.0.app" ] && [ ! -d "/Applications/Smoke maps 1.0.app" ] || fail "not the new app alone"
 
 phase "the daily run"
 ask on schedule set --save-changes on

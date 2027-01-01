@@ -6,7 +6,6 @@
 package caskmatch
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -42,7 +41,8 @@ type cask struct {
 	removes   []string // the files that it takes away as an administrator when they are there, with * as in a file name
 	replaces  []Place  // what Homebrew takes away as an administrator when this account may not
 	services  bool     // it ends services, and some of them can belong to an administrator
-	blocks    bool     // it has steps that Homebrew does not show
+	strange   bool     // it has a part or a step that Endstate does not know
+	receipt   bool     // Homebrew's own note says what is installed
 }
 
 type item struct {
@@ -52,32 +52,57 @@ type item struct {
 	Artifacts []artifact
 }
 
-type artifact struct {
-	App, Suite, Pkg json.RawMessage
-	Installer       json.RawMessage // a program or a script that brings the app
-	Target          string          // where it goes, with the name that the cask gives it
-	Uninstall       []step
+// artifact is one part of a cask, or one list of its steps. The key says which kind it is. Beside it is target, where
+// Homebrew puts the part.
+type artifact map[string]json.RawMessage
 
-	KeyboardLayout      json.RawMessage `json:"keyboard_layout"`
-	Preflight           json.RawMessage
-	Postflight          json.RawMessage
-	UninstallPreflight  json.RawMessage `json:"uninstall_preflight"`
-	UninstallPostflight json.RawMessage `json:"uninstall_postflight"`
+// The kinds of parts and steps that Endstate knows. An update with another one does not start: nobody can say what
+// Homebrew does there. Homebrew only puts a part in its place, and takes it away from there.
+var (
+	parts = []string{
+		"app", "suite", "artifact", "binary", "font", "zap", "manpage", "service", "dictionary", "colorpicker", "prefpane", "qlplugin", "screen_saver",
+		"input_method", "internet_plugin", "audio_unit_plugin", "vst_plugin", "vst3_plugin", "mdimporter", "app_image", "stage_only",
+		"bash_completion", "zsh_completion", "fish_completion", "pwsh_completion", "generate_completions_from_executable", "command_wrapper", "generated_script",
+		"installer", "pkg", "keyboard_layout", "uninstall", "target",
+	}
+	lists     = []string{"preflight_steps", "postflight_steps", "uninstall_preflight_steps", "uninstall_postflight_steps"}
+	removals  = []string{"quit", "signal", "login_item", "trash", "rmdir", "launchctl", "on_upgrade", "pkgutil", "kext", "delete", "script", "early_script"}
+	stepTypes = []string{
+		"mkdir", "mkdir_p", "touch", "write", "move", "move_children", "move_contents", "copy", "symlink", "remove", "inreplace", "change_dylib_id", "link_dir",
+		"link_children", "run", "set_permissions", "set_ownership", "terminate_process", "delete_keychain_certificate",
+	}
+)
 
-	PreflightSteps           []listed `json:"preflight_steps"`
-	PostflightSteps          []listed `json:"postflight_steps"`
-	UninstallPreflightSteps  []listed `json:"uninstall_preflight_steps"`
-	UninstallPostflightSteps []listed `json:"uninstall_postflight_steps"`
+// target is where the part of a goes. A receipt, and an older Homebrew, say it only beside the name.
+func (a artifact) target() string {
+	var target, file string
+	if json.Unmarshal(a["target"], &target); target != "" {
+		return target
+	}
+	for kind, value := range a {
+		var words []json.RawMessage
+		if kind == "uninstall" || kind == "zap" || slices.Contains(lists, kind) || json.Unmarshal(value, &words) != nil {
+			continue
+		}
+		for _, word := range words {
+			var renamed struct{ Target string }
+			if json.Unmarshal(word, &renamed) == nil && renamed.Target != "" {
+				return renamed.Target
+			}
+			if file == "" {
+				_ = json.Unmarshal(word, &file)
+			}
+		}
+	}
+	return file
 }
 
-// listed are steps that a cask describes without a program of its own.
-type listed struct {
-	Steps []struct {
-		Type, User, Group string
-		Sudo              any // true, or "if_needed"
-		Paths             []struct{ Base, Path string }
-		Link              string `json:"symlink_target_contains"`
-	}
+// step is one step of a list that a cask describes without a program of its own.
+type step struct {
+	Type, User, Group string
+	Sudo              any // true, or "if_needed"
+	Paths             []struct{ Base, Path string }
+	Link              string `json:"symlink_target_contains"`
 }
 
 // Place is a file, a folder or a link of a cask.
@@ -87,58 +112,9 @@ type Place struct {
 	Link    string // not empty: only a link counts, and only to a path with this text
 }
 
-// target is where the app or the suite of a goes. An older Homebrew says it only beside the name.
-func (a artifact) target() string {
-	name := cmp.Or(string(a.App), string(a.Suite))
-	if name == "" || a.Target != "" {
-		return a.Target
-	}
-	var parts []json.RawMessage
-	_ = json.Unmarshal([]byte(name), &parts)
-	var file string
-	for _, part := range parts {
-		var renamed struct{ Target string }
-		if json.Unmarshal(part, &renamed) == nil && renamed.Target != "" {
-			return renamed.Target
-		}
-		if file == "" {
-			_ = json.Unmarshal(part, &file)
-		}
-	}
-	return file
-}
-
-type step struct {
-	Quit, Trash, Delete, Pkgutil, Launchctl, Kext texts
-	Script                                        json.RawMessage
-	EarlyScript                                   json.RawMessage `json:"early_script"`
-}
-
-// asRoot says that a step runs one of scripts with sudo.
-func asRoot(scripts ...json.RawMessage) bool {
-	return slices.ContainsFunc(scripts, func(script json.RawMessage) bool {
-		return strings.Contains(strings.Join(strings.Fields(string(script)), ""), `"sudo":true`)
-	})
-}
-
-// asks says whether one of steps always runs as an administrator, and gives the places where one is needed when this
-// account may not change them.
-func asks(steps []listed) (always bool, places []Place) {
-	for _, list := range steps {
-		for _, step := range list.Steps {
-			owns := step.Type == "set_ownership"
-			always = always || step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != ""
-			if !owns && step.Sudo != "if_needed" {
-				continue
-			}
-			for _, place := range step.Paths {
-				if place.Base == "" { // the other ones lie in the app or belong to Homebrew
-					places = append(places, Place{Path: place.Path, Pattern: true, Link: step.Link})
-				}
-			}
-		}
-	}
-	return always, places
+// asRoot says that a step runs script with sudo.
+func asRoot(script json.RawMessage) bool {
+	return strings.Contains(strings.Join(strings.Fields(string(script)), ""), `"sudo":true`)
 }
 
 // texts is one text or a list of them. Anything else is nothing.
@@ -179,43 +155,136 @@ func read(one item) *cask {
 		found.title = one.Name[0]
 	}
 	for _, artifact := range one.Artifacts {
-		found.installer = found.installer || artifact.Pkg != nil
-		found.script = found.script || artifact.Installer != nil
-		always, places := asks(slices.Concat(artifact.PreflightSteps, artifact.PostflightSteps, artifact.UninstallPreflightSteps, artifact.UninstallPostflightSteps))
-		found.root = found.root || always || artifact.KeyboardLayout != nil || asRoot(artifact.Installer)
-		found.blocks = found.blocks || artifact.Preflight != nil || artifact.Postflight != nil || artifact.UninstallPreflight != nil || artifact.UninstallPostflight != nil
-		found.replaces = append(found.replaces, places...)
-		if path.IsAbs(artifact.Target) {
-			found.replaces = append(found.replaces, Place{Path: artifact.Target})
-		}
-		if place := strings.ToLower(artifact.target()); artifact.Suite != nil {
-			if !path.IsAbs(place) && !filepath.IsAbs(place) {
-				place = "/applications/" + place
-			}
-			if place = path.Clean(place); path.Base(place) != "applications" && path.Dir(place) != "/" {
-				found.folders = append(found.folders, place)
-			}
-		} else if file := path.Base(place); path.Ext(file) == ".app" {
-			found.files = append(found.files, file)
-		}
-		for _, step := range artifact.Uninstall {
-			found.root = found.root || len(step.Kext) > 0 || asRoot(step.Script, step.EarlyScript)
-			found.services = found.services || len(step.Launchctl) > 0
-			for _, place := range step.Delete {
-				found.removes = append(found.removes, strings.Replace(place, "$APPDIR/", "/Applications/", 1))
-			}
-			for _, id := range step.Quit {
-				found.quits = append(found.quits, strings.ToLower(id))
-			}
-			for _, place := range slices.Concat(step.Trash, step.Delete) {
-				if place = strings.ToLower(place); path.Ext(place) == ".app" {
-					found.deletes = append(found.deletes, strings.Replace(place, "$appdir/", "/applications/", 1))
-				}
-			}
-			found.receipts = append(found.receipts, step.Pkgutil...)
-		}
+		found.add(artifact)
 	}
 	return found
+}
+
+// add takes one more part or list of steps into what is known about c.
+func (c *cask) add(a artifact) {
+	_, app := a["app"]
+	_, suite := a["suite"]
+	target := a.target()
+	if path.IsAbs(target) {
+		c.replaces = append(c.replaces, Place{Path: target})
+	} else if app || suite {
+		c.replaces = append(c.replaces, Place{Path: "/Applications/" + target})
+	}
+	if place := strings.ToLower(target); suite {
+		if !path.IsAbs(place) && !filepath.IsAbs(place) {
+			place = "/applications/" + place
+		}
+		if place = path.Clean(place); path.Base(place) != "applications" && path.Dir(place) != "/" {
+			c.folders = append(c.folders, place)
+		}
+	} else if file := path.Base(place); app && path.Ext(file) == ".app" {
+		c.files = append(c.files, file)
+	}
+	for kind, value := range a {
+		switch {
+		case kind == "pkg":
+			c.installer = true
+		case kind == "installer":
+			c.script, c.root = true, c.root || asRoot(value)
+		case kind == "keyboard_layout":
+			c.root = true
+		case kind == "uninstall":
+			c.addRemovals(value)
+		case slices.Contains(lists, kind):
+			c.addSteps(value)
+		case !slices.Contains(parts, kind):
+			c.strange = true
+		}
+	}
+}
+
+// addRemovals takes what Homebrew does before it removes the cask.
+func (c *cask) addRemovals(value json.RawMessage) {
+	var all []map[string]json.RawMessage
+	if json.Unmarshal(value, &all) != nil {
+		c.strange = true
+	}
+	for _, one := range all {
+		for kind, value := range one {
+			var what texts
+			_ = json.Unmarshal(value, &what)
+			switch kind {
+			case "script", "early_script":
+				c.root = c.root || asRoot(value)
+			case "kext":
+				c.root = true
+			case "launchctl":
+				c.services = true
+			case "pkgutil":
+				for _, id := range what {
+					if !slices.Contains(c.receipts, id) { // the installed definition mostly has the same ones
+						c.receipts = append(c.receipts, id)
+					}
+				}
+			case "quit":
+				for _, id := range what {
+					c.quits = append(c.quits, strings.ToLower(id))
+				}
+			case "trash", "delete":
+				for _, place := range what {
+					if kind == "delete" {
+						c.removes = append(c.removes, strings.Replace(place, "$APPDIR/", "/Applications/", 1))
+					}
+					if place = strings.ToLower(place); path.Ext(place) == ".app" {
+						c.deletes = append(c.deletes, strings.Replace(place, "$appdir/", "/applications/", 1))
+					}
+				}
+			default:
+				c.strange = c.strange || !slices.Contains(removals, kind)
+			}
+		}
+	}
+}
+
+// addSteps takes the steps before or after the cask comes or goes.
+func (c *cask) addSteps(value json.RawMessage) {
+	var all []struct{ Steps []step }
+	if json.Unmarshal(value, &all) != nil {
+		c.strange = true
+	}
+	for _, list := range all {
+		for _, step := range list.Steps {
+			owns := step.Type == "set_ownership"
+			c.strange = c.strange || !slices.Contains(stepTypes, step.Type)
+			c.root = c.root || step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != ""
+			if !owns && step.Sudo != "if_needed" {
+				continue
+			}
+			for _, place := range step.Paths {
+				if place.Base == "" { // the other ones lie in the app or belong to Homebrew
+					c.replaces = append(c.replaces, Place{Path: place.Path, Pattern: true, Link: step.Link})
+				}
+			}
+		}
+	}
+}
+
+// AddInstalled takes the notes of Homebrew about what is installed: the receipt of each cask and the definition that it
+// kept. The list of ReadInstalled has the newest definitions, and an app can have another name there. notes gives them
+// for a token that the cask has or had.
+func (l *List) AddInstalled(notes func(token string) [][]byte) {
+	for _, one := range l.casks {
+		for _, name := range one.names {
+			for _, note := range notes(name) {
+				var said struct {
+					Artifacts          []artifact
+					UninstallArtifacts []artifact `json:"uninstall_artifacts"`
+				}
+				if json.Unmarshal(note, &said) != nil {
+					continue
+				}
+				for _, artifact := range append(said.Artifacts, said.UninstallArtifacts...) {
+					one.receipt = true
+					one.add(artifact)
+				}
+			}
+		}
+	}
 }
 
 // silent says that c does not name what it installs, as one with an installer.
@@ -259,11 +328,17 @@ func (l *List) NeedsRoot(token string, there func(pattern string) bool, locked f
 	})
 }
 
-// MayNeedRoot says that an update or the removal of the cask with this token can need an administrator: for a service,
-// without which Homebrew goes on, or in a step that Homebrew does not show.
+// MayNeedRoot says that an update or the removal of the cask with this token can need an administrator, for a service.
+// Homebrew goes on without one.
 func (l *List) MayNeedRoot(token string) bool {
+	return slices.ContainsFunc(l.casks, func(one *cask) bool { return slices.Contains(one.names, token) && one.services })
+}
+
+// KnowsSteps says that Endstate knows what Homebrew does in an update of the cask with this token. Homebrew removes
+// what its own note names, and a cask can have a step that Homebrew does not show.
+func (l *List) KnowsSteps(token string) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
-		return slices.Contains(one.names, token) && (one.services || one.blocks)
+		return slices.Contains(one.names, token) && one.receipt && !one.strange
 	})
 }
 

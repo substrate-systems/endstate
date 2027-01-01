@@ -159,11 +159,46 @@ func TestWhoNeedsAnAdministrator(t *testing.T) {
 		"files of root for itself":    {`{"uninstall_preflight_steps": [{"steps": [{"paths": [{"path": "/Library/Of Root"}], "type": "set_ownership"}]}]}`, true, false},
 		"links where root has to":     {`{"uninstall_postflight_steps": [{"steps": [{"paths": [{"path": "/usr/local/bin/{note,notes}"}], "sudo": "if_needed", "symlink_target_contains": "/Notes.app/", "type": "remove"}]}]}`, true, false},
 		"links of this account":       {`{"uninstall_postflight_steps": [{"steps": [{"paths": [{"path": "/usr/local/bin/{note,notes}"}], "symlink_target_contains": "/Notes.app/", "type": "remove"}]}]}`, false, false},
-		"steps that nobody shows":     {`{"uninstall_preflight": null}`, false, true},
 	} {
 		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [{"app": ["Notes.app"]}, ` + test.artifact + `]}]}`))
 		if err != nil || list.NeedsRoot("notes", there, locked) != test.needs || list.MayNeedRoot("notes") != test.may {
 			t.Errorf("%s: needs %v, may need %v, %v", name, list.NeedsRoot("notes", there, locked), list.MayNeedRoot("notes"), err)
+		}
+	}
+}
+
+// Each kind that is not in the list could be anything, and so is a cask without a note about what is installed.
+func TestWhatEndstateKnows(t *testing.T) {
+	for artifact, want := range map[string]bool{
+		`{"app": ["Notes.app"]}`:        true,
+		`{"binary": ["notes"]}`:         true,
+		`{"uninstall_preflight": null}`: false,
+		`{"preflight": null}`:           false,
+		`{"new_kind": ["Notes"]}`:       false,
+		`{"uninstall": [{"quit": "org.example.notes", "launchctl": ["org.example.helper"]}]}`: true,
+		`{"uninstall": [{"new_way": "org.example.notes"}]}`:                                   false,
+		`{"uninstall": "anything"}`:                                                           false,
+		`{"postflight_steps": [{"steps": [{"type": "copy"}]}]}`:                               true,
+		`{"postflight_steps": [{"steps": [{"type": "new_step"}]}]}`:                           false,
+		`{"postflight_steps": "anything"}`:                                                    false,
+	} {
+		for where, files := range map[string][2]string{
+			"installed": {`{"app": ["Notes.app"]}`, artifact},
+			"new":       {artifact, `{"app": ["Notes.app"]}`},
+		} {
+			list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "old_tokens": ["pad"], "artifacts": [` + files[0] + `]}]}`))
+			if err != nil || list.KnowsSteps("notes") {
+				t.Fatalf("%s: no note, and %v, %v", artifact, list.KnowsSteps("notes"), err)
+			}
+			list.AddInstalled(func(token string) [][]byte {
+				if token != "pad" { // Homebrew did not move the folder yet
+					return [][]byte{[]byte("damaged"), []byte(`{"uninstall_artifacts": []}`)}
+				}
+				return [][]byte{[]byte(`{"uninstall_artifacts": [` + files[1] + `]}`)}
+			})
+			if got := list.KnowsSteps("notes"); got != want {
+				t.Errorf("%s, %s: %v", where, artifact, got)
+			}
 		}
 	}
 }

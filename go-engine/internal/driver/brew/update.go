@@ -63,6 +63,7 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 		state := driver.AppState{Versions: one.versions()}
 		if brought != nil {
 			state.Name, state.NeedsPermission = brought.Name(one.token), brought.NeedsRoot(one.token, isThere, isLocked)
+			state.ByHand = !brought.KnowsSteps(one.token)
 			state.MayNeedPermission = !state.NeedsPermission && brought.MayNeedRoot(one.token)
 			state.NoPermission = state.NeedsPermission && !mayInstall()
 			state.Open = open[one.token].app
@@ -246,6 +247,9 @@ func (b *BrewDriver) installedOne(ref string) (*installedPackage, error) {
 // lookTime ends a look at what is open, when the Mac gives no answer.
 const lookTime = time.Minute
 
+// errUnknownSteps: nobody can say beforehand what Homebrew does in an update.
+var errUnknownSteps = errors.New("the cask has a step that Endstate does not know, or Homebrew has no note of what it installed")
+
 // Update implements driver.Updater.
 func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (driver.UpdateResult, error) {
 	old := ""
@@ -289,10 +293,16 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 			if err != nil {
 				return runs{}, err
 			}
+			if !casks.KnowsSteps(lastPart(name)) {
+				return runs{}, errUnknownSteps
+			}
 			open, err := b.openCasks(ctx, casks)
 			return open[lastPart(name)], err
 		}
 		before, err := looks()
+		if errors.Is(err, errUnknownSteps) {
+			return fail(driver.ReasonUpdateByHand, err)
+		}
 		if err != nil {
 			return fail(driver.ReasonUpdateFailed, err)
 		}
@@ -306,6 +316,9 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 		if now.app || now.part && !before.part {
 			return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonAppOpen, Version: old}, nil
 		}
+	}
+	fail = func(reason string, err error) (driver.UpdateResult, error) {
+		return driver.UpdateResult{Status: driver.StatusFailed, Reason: reason, Version: old, Begun: cask}, err
 	}
 	text, code, err := query.Change(request.Watch, b.ExecCommand("brew", "upgrade", kind, name), updates...)
 	if err != nil {

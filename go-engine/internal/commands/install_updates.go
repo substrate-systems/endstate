@@ -91,6 +91,8 @@ type UpdatedApp struct {
 	NewVersionPresent bool  `json:"newVersionPresent,omitempty"`
 	InSave            *bool `json:"inSave,omitempty"` // whether the newest save has this app with InstalledVersion
 	CanRetry          bool  `json:"canRetry"`
+
+	begun bool // the package manager had begun to change the app when something failed
 }
 
 // RunSave says what a run did with the save of this computer.

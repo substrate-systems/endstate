@@ -3430,7 +3430,7 @@ A run with a save ends with, for example:
 | `apps[].status` | string | Yes | See below |
 | `apps[].reason` | string | No | A stable word, see below |
 | `apps[].message` | string | No | A text for the person. It never holds text of a package manager, and names no version that the engine did not see. On Windows and for a Homebrew cask, a `to_update` row without `open` always has one: Endstate cannot tell whether the app is open, and the update can close an open app. In a run, the event `updating` of the app has this text |
-| `apps[].permission` | string | Yes | Whether the system asks: `needed` for a Chocolatey package, for a Homebrew cask that certainly needs an administrator and for a Winget app of the computer, `not_needed` for a Winget app of the user, for a Homebrew package without such a step, for Flatpak and for everything when Endstate has the rights already, and `unknown` for a Winget app without an entry in the uninstall list. `unknown` also for a Homebrew cask that only ends a service, or has a step that Homebrew does not show |
+| `apps[].permission` | string | Yes | Whether the system asks: `needed` for a Chocolatey package, for a Homebrew cask that certainly needs an administrator and for a Winget app of the computer, `not_needed` for a Winget app of the user, for a Homebrew package without such a step, for Flatpak and for everything when Endstate has the rights already, and `unknown` for a Winget app without an entry in the uninstall list. `unknown` also for a Homebrew cask that only ends a service |
 | `apps[].ask` | number | No | The number of the window that covers the app |
 | `apps[].open` | boolean | No | Whether the app is open now. Absent when the engine does not know its program. It is also absent when it knows only the program of the uninstall icon, which is closed, and another program in the same folder runs: the icon can be of one that only starts the app. The same holds when Endstate cannot compare the folder of the icon. `false` can be wrong when the app runs from another folder than its icon. For a Homebrew cask it is `true` when macOS names the app among the open ones, or its main program runs, and `false` when nothing of it runs except a login helper, a widget or a service. It is absent when another part runs, when macOS gives no answer, for a cask whose app nobody knows and for one with an installer of its own |
 | `apps[].rebootRequired` | boolean | No | `true`: the new version works after a restart of the computer. Until then `installedVersion` can still be the old one, and the save has that one |
@@ -3468,7 +3468,7 @@ A run with a save ends with, for example:
 | | `disk_full` | |
 | | `installer_busy` | Windows was busy with another installation |
 | | `version_unchanged` | The package manager ended well, and the app still has its old version. Without `installedVersion`, nobody could read the version afterwards |
-| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way |
+| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way. Also for a Homebrew cask with a step that the engine does not know, or without a note of Homebrew about what is installed: nothing starts |
 | | `version_not_read` | Endstate could not read which version is installed, so it started nothing |
 | | `update_failed` | Any other failure |
 | `not_started` | `stopped` | The run was stopped before this app |

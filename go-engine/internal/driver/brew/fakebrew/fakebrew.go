@@ -29,14 +29,16 @@ import (
 type Package struct {
 	Name, Version string
 	Cask          bool
-	Title         string // the name that a cask gives its app
-	App           string // the file of the app that a cask brings
-	Installer     string // the identifier of the installer package of a cask
-	Newer         string // the version that Homebrew can bring
-	Dependency    bool   // a formula that nobody asked for
-	Unreadable    bool   // its file is damaged or gone, in the tap too
-	Untrusted     bool   // a cask of a tap that is not trusted: it has its whole name, and no version of any cask comes
-	Former        string // the token that a cask had before, with a link in the folder of the casks
+	Title         string           // the name that a cask gives its app
+	App           string           // the file of the app that a cask brings
+	OldApp        string           // the file of the installed app, when the new version has another one
+	Installer     string           // the identifier of the installer package of a cask
+	Strange       []map[string]any // more parts in the receipt of a cask
+	Newer         string           // the version that Homebrew can bring
+	Dependency    bool             // a formula that nobody asked for
+	Unreadable    bool             // its file is damaged or gone, in the tap too
+	Untrusted     bool             // a cask of a tap that is not trusted: it has its whole name, and no version of any cask comes
+	Former        string           // the token that a cask had before, with a link in the folder of the casks
 }
 
 // Homebrew is a Homebrew with packages. A test can change it between two commands.
@@ -94,7 +96,22 @@ func (h *Homebrew) MakeCaskroom(dir string) error {
 		if !one.Cask {
 			continue
 		}
-		if err := os.Mkdir(filepath.Join(dir, one.token()), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, one.token(), ".metadata"), 0o755); err != nil {
+			return err
+		}
+		installed := one
+		if one.OldApp != "" {
+			installed.App = one.OldApp
+		}
+		parts := append(installed.artifacts(), one.Strange...)
+		if len(parts) == 0 {
+			parts = []map[string]any{{"font": []string{"Example.ttf"}}}
+		}
+		note, err := json.Marshal(map[string]any{"uninstall_artifacts": parts})
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, one.token(), ".metadata", "INSTALL_RECEIPT.json"), note, 0o600); err != nil {
 			return err
 		}
 		if one.Former != "" {

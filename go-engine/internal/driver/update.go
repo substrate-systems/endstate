@@ -101,6 +101,9 @@ type UpdateResult struct {
 	Reason         string
 	Version        string // the version that the app was seen with last, empty when a program ran and nobody could look after it
 	RebootRequired bool
+	// Begun says that the package manager had begun to change the app when something failed. Its list can then name a
+	// version that is not there any more.
+	Begun bool
 }
 
 // StateReader is an optional interface of a package driver. States reads the installed apps, by
@@ -120,6 +123,8 @@ type AppState struct {
 	// NoPermission says that nobody can give them here. The package manager could take parts of the app away before it
 	// fails, so such an update does not start.
 	NoPermission bool
+	// ByHand says that the engine does not know what an update of the app does, so none starts.
+	ByHand bool
 	// MayNeedPermission says that nobody knows beforehand whether the update asks for them.
 	MayNeedPermission bool
 }

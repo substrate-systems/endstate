@@ -136,12 +136,8 @@ func (b *BrewDriver) installed(casks, names, versions bool) (installedList, erro
 // one, and no cask. One that leads to nothing goes from the list, as `brew cleanup` does with it. Without the folder, and
 // with a link to anything else, the list stays as it is.
 func (b *BrewDriver) takeFormerTokens(list *installedList) {
-	out, err := b.reads("--caskroom").Output()
-	folder := strings.TrimSpace(string(out))
-	if err != nil || !filepath.IsAbs(folder) {
-		return
-	}
-	if folder, err = filepath.EvalSymlinks(folder); err != nil {
+	folder, err := caskroom(b.reads("--caskroom").Output())
+	if err != nil {
 		return
 	}
 	list.former = map[string]string{}
@@ -168,6 +164,18 @@ func (b *BrewDriver) takeFormerTokens(list *installedList) {
 	for key := range list.former {
 		delete(list.packages, key)
 	}
+}
+
+// caskroom is the folder of the casks, from the answer of Homebrew.
+func caskroom(answer []byte, err error) (string, error) {
+	folder := strings.TrimSpace(string(answer))
+	if err == nil && !filepath.IsAbs(folder) {
+		err = errors.New("Homebrew does not say where its casks are")
+	}
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(folder)
 }
 
 // inOrder gives the packages by their token.
