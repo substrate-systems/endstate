@@ -402,8 +402,8 @@ func TestAPlaceThatAnotherLinuxComputerHasNotIsFound(t *testing.T) {
 func TestAPlaceThatNobodyCanLookAtIsNotFound(t *testing.T) {
 	look, slow := lookAt, slowPlace
 	t.Cleanup(func() { lookAt, slowPlace = look, slow })
-	t.Setenv("HOME", "/home/ann")
-	t.Setenv("USERPROFILE", "/home/ann")
+	t.Setenv("HOME", "/people/ann")
+	t.Setenv("USERPROFILE", "/people/ann")
 	wait, looked := make(chan struct{}), make(chan string, 20)
 	t.Cleanup(func() { close(wait) })
 	lookAt = func(path string) error {
@@ -411,9 +411,9 @@ func TestAPlaceThatNobodyCanLookAtIsNotFound(t *testing.T) {
 		switch {
 		case strings.HasPrefix(path, "/mnt/silent"):
 			<-wait
-		case strings.HasPrefix(path, "/home/eve"):
+		case strings.HasPrefix(path, "/people/eve"):
 			return os.ErrPermission
-		case path == "/mnt/one/file", path == "/home/ann/bin/tool":
+		case path == "/mnt/one/file", path == "/people/ann/bin/tool":
 			return nil
 		}
 		return os.ErrNotExist
@@ -429,7 +429,7 @@ func TestAPlaceThatNobodyCanLookAtIsNotFound(t *testing.T) {
 		{"/mnt/one/file", true}, // another drive still answers
 		{"/mnt/one/file", true},
 		{"/mnt/one/gone", false},
-		{"/home/eve/file", false},
+		{"/people/eve/file", false},
 		{"~/bin/tool", true},
 		{"$HOME/bin/tool", true},
 		{"${HOME}/bin/tool", true},
@@ -446,7 +446,7 @@ func TestAPlaceThatNobodyCanLookAtIsNotFound(t *testing.T) {
 	for path := range looked {
 		paths = append(paths, path)
 	}
-	if want := []string{"/mnt/silent/one", "/mnt/one/file", "/mnt/one/gone", "/home/eve/file", "/home/ann/bin/tool"}; !slices.Equal(paths, want) {
+	if want := []string{"/mnt/silent/one", "/mnt/one/file", "/mnt/one/gone", "/people/eve/file", "/people/ann/bin/tool"}; !slices.Equal(paths, want) {
 		t.Errorf("looked at %q, want %q", paths, want)
 	}
 }
@@ -741,7 +741,7 @@ func TestAProgramAtAPathIsLookedForThere(t *testing.T) {
 		}
 	}
 	apps := []manifest.App{{ID: "shell", Refs: map[string]string{"windows": catalog["apps.powershell-profile"].Matches.Winget[0]}}}
-	here, profile := filepath.ToSlash(folder)+"/pwsh", filepath.ToSlash(folder)+"/profile/bin/pwsh"
+	here, profile, elsewhere := filepath.ToSlash(folder)+"/pwsh", filepath.ToSlash(folder)+"/profile/bin/pwsh", filepath.ToSlash(folder)+"/elsewhere/pwsh"
 	for _, test := range []struct {
 		name   string
 		action ApplyAction
@@ -753,7 +753,7 @@ func TestAProgramAtAPathIsLookedForThere(t *testing.T) {
 		{"the run is over", ApplyAction{ID: "shell", Driver: "nix", Status: "installed"}, []string{"pwsh", here}},
 	} {
 		there := programsThere("linux", true, false, []ApplyAction{test.action}, apps, catalog)
-		for _, program := range []string{"pwsh", here, profile, "/usr/local/bin/pwsh"} {
+		for _, program := range []string{"pwsh", here, profile, elsewhere} {
 			if got := there.has(program); got != slices.Contains(test.has, program) {
 				t.Errorf("%s: %s is there: %v", test.name, program, got)
 			}

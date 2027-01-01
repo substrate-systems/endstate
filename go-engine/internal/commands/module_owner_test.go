@@ -80,7 +80,10 @@ func TestTheSettingsOfEachAppArriveWithIt(t *testing.T) {
 					continue
 				}
 				for _, app := range ownPackages(catalog[id], goos) {
-					if count++; !played(count, 4) {
+					// A Mac plays each app with files of its own: they are few, and one of four can miss them all.
+					p := catalog[id].PlatformFor(goos)
+					own := goos == modules.PlatformDarwin && p != nil && len(p.Restore) > 0
+					if count++; !played(count, 4) && !own {
 						continue
 					}
 					suffix := suffixes[count%len(suffixes)]

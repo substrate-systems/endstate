@@ -139,7 +139,7 @@ func (w *addedWorld) run(_ context.Context, c additions.Command) (string, int, e
 	}
 	switch {
 	case w.broken[name]:
-		return "failed at https://someone:private@example.com/x", 1, nil
+		return "failed at https://someone:s3cret@example.com/x", 1, nil
 	case w.kept[name] && !install:
 		return "", 0, nil
 	case w.missing[name]:
@@ -488,7 +488,7 @@ func TestOneFailedAdditionStopsNoOther(t *testing.T) {
 	if r.Outcome != "partial" {
 		t.Errorf("outcome = %s", r.Outcome)
 	}
-	if strings.Contains(fmt.Sprintf("%+v %+v", r.Additions, r.Warnings), "private") || strings.Contains(r.String(), "private") {
+	if strings.Contains(fmt.Sprintf("%+v %+v", r.Additions, r.Warnings), "s3cret") || strings.Contains(r.String(), "s3cret") {
 		t.Error("the answer has what the program wrote")
 	}
 	history, _ := provision.List()
