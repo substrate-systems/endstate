@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # scripts/smoke/mac-password-smoke.sh
 #
-# The password window with the real Homebrew, sudo and macOS: a right password, a wrong one, "Skip this app" for an
-# installation and an update, and a Mac without Homebrew. Afterwards it looks for the password in everything that Endstate wrote, and in
-# the list of processes while the window was open.
+# The password window with the real Homebrew, sudo and macOS: a right password, a wrong one, a no for an installation,
+# a removal and an update, and a Mac without Homebrew. Afterwards it looks for the password in everything that Endstate
+# wrote, and in the list of processes while the window was open.
 #
 # It changes the rules of sudo and the password of root, so it runs on a hosted Mac alone.
 #
@@ -91,6 +91,11 @@ run() {
 has() { grep -q "\"reason\": *\"$2\"" "$WORK/$1.json" || { cat "$WORK/$1.json"; fail "$1 does not say $2"; }; }
 there() { brew list --cask --versions "$CASK" 2>/dev/null | grep -q .; }
 
+# The version that the undo goes back to
+printf '{"version":1,"name":"smoke","apps":[{"id":"hello","driver":"brew","refs":{"darwin":"hello"}}]}\n' > "$WORK/first.jsonc"
+"$ENGINE" apply --manifest "$WORK/first.jsonc" --json > "$WORK/first.json" < /dev/null
+brew list --versions hello || fail "the first app did not come"
+
 phase "an installation that the person skips"
 run skipped skip -- apply --manifest "$WORK/setup.jsonc"
 has skipped cancelled_by_user; if there; then fail "it is installed"; fi
@@ -102,6 +107,15 @@ has wrong needs_administrator; if there; then fail "it is installed"; fi
 phase "a wrong password and then the right one"
 run right no "$SECRET" -- apply --manifest "$WORK/setup.jsonc"
 there || { cat "$WORK/right.json"; fail "it is not installed"; }
+
+phase "an undo that the person skips, and then not"
+run undo-no skip -- rollback --to 1 --confirm
+grep -q "needed the password of this Mac" "$WORK/undo-no.json" || { cat "$WORK/undo-no.json"; fail "the undo does not say that the password is missing"; }
+there || fail "the app is gone although the person said no"
+run undo "$SECRET" -- rollback --to 1 --confirm
+if there; then cat "$WORK/undo.json"; fail "the app is still there"; fi
+run back "$SECRET" -- apply --manifest "$WORK/setup.jsonc"
+there || { cat "$WORK/back.json"; fail "it is not installed again"; }
 
 phase "an update that the person skips, and then not"
 now="$(ls "$(brew --caskroom)/$CASK" | grep -v '^\.' | head -1)"
@@ -120,8 +134,9 @@ printf '{"version":1,"name":"smoke","apps":[{"id":"tree","driver":"brew","refs":
 run new-no skip -- apply --manifest "$WORK/new.jsonc" --bootstrap-backends
 [ ! -e "$PREFIX/bin/brew" ] || fail "Homebrew came although the person said no"
 # sudo gives up after five minutes in a terminal, and here the person is away for longer.
-# The installer writes its path from a shell of its own at the end, and sudo asks there again.
-SLOW=330 run new "$SECRET" "$SECRET" -- apply --manifest "$WORK/new.jsonc" --bootstrap-backends
+# The installer writes its path from a shell of its own at the end, and sudo asks there again, also when the third
+# password was the right one.
+SLOW=330 run new one two "$SECRET" "$SECRET" -- apply --manifest "$WORK/new.jsonc" --bootstrap-backends
 "$PREFIX/bin/brew" list --versions tree || { cat "$WORK/new.json"; tail -20 "$WORK/new.err"; fail "the new Mac has no app"; }
 
 phase "nobody else has the password"

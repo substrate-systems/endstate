@@ -35,7 +35,7 @@ The password SHALL go from the window to `sudo` alone. Endstate SHALL NOT read i
 
 ### Requirement: A Mac without Homebrew gets it from the desktop app
 
-When the person agreed to the setup of Homebrew, and the run has no terminal, the installer of Homebrew SHALL get its password from a window that says so. The window SHALL say that the installer can ask again. After a no, Endstate SHALL install no app of Homebrew in that run, and a later run SHALL be able to ask again.
+When the person agreed to the setup of Homebrew, and the run has no terminal, the installer of Homebrew SHALL get its password from a window that says so. The first window SHALL say that the installer can ask again, and each later one that it is not finished yet. After a no, Endstate SHALL install no app of Homebrew in that run, and a later run SHALL be able to ask again.
 
 #### Scenario: A new Mac
 
@@ -49,7 +49,7 @@ When the person agreed to the setup of Homebrew, and the run has no terminal, th
 
 ### Requirement: A no leaves one app
 
-When the person goes on without the password, or does not answer within ten minutes, no further window SHALL come in that run of Homebrew. When Homebrew then fails, the row SHALL have the reason `cancelled_by_user`. The run SHALL go on with the next app. The list of installed packages SHALL decide whether an app is updated or removed.
+When the person goes on without the password, or does not answer the first question within ten minutes, no further window SHALL come in that run of Homebrew. When Homebrew then fails, the row SHALL have the reason `cancelled_by_user`. The run SHALL go on with the next app. The list of installed packages SHALL decide whether an app is updated or removed.
 
 #### Scenario: The second of three apps is skipped
 
@@ -68,7 +68,7 @@ When the person goes on without the password, or does not answer within ten minu
 
 ### Requirement: A no never takes an app away
 
-An update SHALL NOT start when Homebrew could take away or move something of the installed app before the window comes. Homebrew's notes about the installed version SHALL decide that. The row SHALL be `failed` with `update_by_hand`.
+An update SHALL NOT start when Homebrew could take away or move a file of the installed app or of the person before the first window comes. Homebrew's notes about the installed version SHALL decide that. The row SHALL be `failed` with `update_by_hand`.
 
 #### Scenario: The password is for the last step
 
@@ -82,7 +82,21 @@ An update SHALL NOT start when Homebrew could take away or move something of the
 
 ### Requirement: The window says that a password was wrong
 
-After a wrong password the window SHALL say so and ask again, at most three times in all. After the third one no further window SHALL come in that run of Homebrew. The row SHALL have the reason `needs_administrator` and say that the right password did not come.
+After a wrong password the window SHALL say so and ask again, at most three times for one step of Homebrew. When Homebrew then fails, the row SHALL have the reason `needs_administrator` and say that the right password did not come.
+
+#### Scenario: The third try is right
+
+- **WHEN** two passwords are wrong and the third is right, and Homebrew asks once more for a later step
+- **THEN** a window comes for that step too
+
+### Requirement: A later window says what a no costs
+
+When Homebrew asks again for a later step in the same run, the window SHALL say that it asks once more. For an update or a removal it SHALL say what can already be gone. It SHALL wait twelve hours for an answer. After a no there, the row of an update SHALL tell the person to check that the app opens.
+
+#### Scenario: A large app on a slow computer
+
+- **WHEN** an update takes so long that `sudo` has forgotten the password, and the old version is gone
+- **THEN** the second window says that without the password the app can be missing
 
 #### Scenario: The second try is right
 

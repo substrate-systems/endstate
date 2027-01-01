@@ -1390,8 +1390,9 @@ When routed package entries qualify for the runtime ownership advisory described
 Some casks have an installer package, which Homebrew runs with `sudo`. When `install`, `upgrade` or `uninstall` of a cask gets no terminal, Endstate gives `sudo` a window of macOS that asks for the password. It names Homebrew, the app, and what happens with it.
 
 - It comes only in the desktop session of an account in the group `admin`, and not when the person has set `SUDO_ASKPASS`. An update always runs without a terminal, so there it comes for a command in a terminal too.
-- It comes once for each app that needs it. When the person goes on without the password, or gives no answer in ten minutes, no other one comes for this app, and the reason is `cancelled_by_user`. After a wrong password it asks again and says so, three times in all. Then the reason is `needs_administrator`.
-- With `--bootstrap-backends`, the installer of Homebrew gets such a window too on a Mac without Homebrew. It can come twice, and it waits twelve hours.
+- It comes for each app that needs it, mostly once. When the person goes on without the password, or gives no answer in ten minutes, no other one comes for this app, and the reason is `cancelled_by_user`. After a wrong password it asks again and says so, three times for one step. When Homebrew then fails, the reason is `needs_administrator`.
+- It comes again for the same app when `sudo` has forgotten the password before Homebrew is done. That window says what can already be gone, and waits twelve hours. After a no there, the `message` of an update says to check that the app opens.
+- With `--bootstrap-backends`, the installer of Homebrew gets such a window too on a Mac without Homebrew. It comes more than once, and each one waits twelve hours.
 - The engine does not have the password. It goes from the window to `sudo`. No event, log, argument, variable or file has it.
 - Homebrew can leave out a step that needs the password and still update or remove the app, for example when only a service belongs to root. The list of installed packages decides what a row says. So an app can be `updated`, or gone after an undo, without the password. The undo then has a `warning` that parts of an app can still be there.
 - No event says that the window is open. A client says before a run that macOS can ask.

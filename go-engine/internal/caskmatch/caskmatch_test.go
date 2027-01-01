@@ -171,7 +171,7 @@ func TestWhoNeedsAnAdministrator(t *testing.T) {
 // A no has to come before Homebrew takes anything away. The casks have the entries of Homebrew's public list. Each list is
 // what is installed, and true says that the person would be asked too late.
 func TestWhenHomebrewAsks(t *testing.T) {
-	nothing := func(string) bool { return false }
+	nothing := func(place string) bool { return place == "~/Library/LaunchAgents/org.example.helper.plist" }
 	for artifacts, want := range map[string]bool{
 		`{"app": ["Proxy.app"]}, {"uninstall_postflight_steps": [{"steps": [{"name": "Proxy", "type": "delete_keychain_certificate"}]}]}`: true,
 		`{"keyboard_layout": ["Notes.bundle"], "target": "/Library/Keyboard Layouts/Notes.bundle"}`:                                       true,
@@ -183,6 +183,9 @@ func TestWhenHomebrewAsks(t *testing.T) {
 		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"script": {"executable": "$APPDIR/Notes.app/gone", "args": ["uninstall"]}, "pkgutil": "org.example.notes"}]}`: true,
 		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"early_script": "/Library/Notes/gone", "pkgutil": "org.example.notes"}]}`:                                     true,
 		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"trash": "/Applications/Notes.app"}]}`:                                                                        true,
+		// The file that starts a helper of the app lies in the folder of the person, so it goes without a question.
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"launchctl": "org.example.helper", "pkgutil": "org.example.notes"}]}`: true,
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"launchctl": "org.example.other", "pkgutil": "org.example.notes"}]}`:  false,
 		// What the person has made lies in another folder until the new version is there.
 		`{"pkg": ["Notes.pkg"]}, {"uninstall_preflight_steps": [{"steps": [{"source": {"base": "caskroom_path", "path": "base/envs"}, "type": "move"}]}]}, {"uninstall": [{"pkgutil": "org.example.notes"}]}`: true,
 		`{"pkg": ["Notes.pkg"]}, {"uninstall_preflight_steps": [{"steps": [{"name": "Notes", "type": "terminate_process"}]}]}, {"uninstall": [{"pkgutil": "org.example.notes"}]}`:                             false,

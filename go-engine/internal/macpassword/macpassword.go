@@ -65,34 +65,45 @@ func Helps(detached bool) bool {
 }
 
 // Open prepares the window for one run of Homebrew, which does action with the app. The window comes only when sudo
-// asks. Call End after the run.
+// asks, and again when sudo has forgotten the password. Call End after the run.
 func Open(action, app string) (*Window, error) {
-	text, without := "Homebrew needs the password of this Mac to "+action+" "+plain(app)+".", "Skip this app"
-	if action != Install {
-		// Homebrew asks also for a step that it can leave out, and then goes on with the others.
-		text, without = text+" Without it, the app or parts of it can stay as they are.", "Go on without it"
+	app = plain(app)
+	first, again, without := " to "+action+" "+app+".", "", "Go on without it"
+	switch action {
+	case Update: // Homebrew asks also for a step that it can leave out, and then goes on with the others
+		first += " Without it, " + app + " can stay on the version that you have."
+		again = " It can have taken the old version away already, so without the password " + app + " can be missing."
+	case Remove:
+		first += " Without it, parts of " + app + " can stay, and it may not open any more."
+		again = " Parts of it can be gone already, so without the password it may not open any more."
+	default:
+		without = "Skip this app"
 	}
-	return open(text, without, 10*time.Minute)
+	const needs = "Homebrew needs the password of this Mac"
+	return open(needs+first, needs+" once more to "+action+" "+app+"."+again, without, 10*time.Minute)
 }
 
-// OpenSetup prepares the window for the installer of Homebrew itself. On a Mac without the tools of Apple it loads
-// them first, and sudo can have forgotten the password by then. So this window waits longer.
+// OpenSetup prepares the window for the installer of Homebrew itself. It asks in several shells, and sudo remembers a
+// password for one of them alone. On a Mac without the tools of Apple a long download comes in between.
 func OpenSetup() (*Window, error) {
-	return open("Endstate installs apps with Homebrew, and Homebrew needs the password of this Mac to set itself up. It asks a second time after its download.", "Not now", 12*time.Hour)
+	return open("Endstate installs apps with Homebrew, and Homebrew needs the password of this Mac to set itself up. It can ask again, also after its download.",
+		"Homebrew is not finished yet. It needs the password of this Mac once more to set itself up.", "Not now", 12*time.Hour)
 }
 
-func open(text, without string, wait time.Duration) (*Window, error) {
+// open writes the script and what it says: text at first, and again when Homebrew asks once more in the same run. That
+// one waits long, because Homebrew stands in the middle of its work.
+func open(text, again, without string, wait time.Duration) (*Window, error) {
 	folder, err := os.MkdirTemp("", safepath.Mine("endstate-ask-")) // only for this person
 	if err != nil {
 		return nil, err
 	}
 	w := &Window{folder}
-	text += "\n\nEndstate does not see it or keep it."
+	const nobody = "\n\nEndstate does not see it or keep it."
 	for _, file := range []struct {
 		name string
 		data []byte
 		mode os.FileMode
-	}{{"ask", ask, 0o500}, {"window.applescript", window, 0o400}, {"text", []byte(text), 0o400}, {"without", []byte(without), 0o400}, {"wait", []byte(strconv.Itoa(int(wait.Seconds()))), 0o400}} {
+	}{{"ask", ask, 0o500}, {"window.applescript", window, 0o400}, {"text", []byte(text + nobody), 0o600}, {"again", []byte(again + nobody), 0o400}, {"without", []byte(without), 0o400}, {"wait", []byte(strconv.Itoa(int(wait.Seconds()))), 0o600}} {
 		if err = os.WriteFile(filepath.Join(folder, file.name), file.data, file.mode); err != nil {
 			w.End()
 			return nil, err
@@ -122,16 +133,19 @@ func (w *Window) Give(cmd *exec.Cmd) {
 	}
 }
 
-// End takes the window away. refused says that the person went on without the password or gave no answer. It does not
-// say what Homebrew did then: only its list of packages does.
-func (w *Window) End() (refused bool) {
+// End takes the window away. refused says that the person went on without the password or gave no answer, and late that
+// Homebrew had asked more than once. What Homebrew did then, only its list of packages says.
+func (w *Window) End() (refused, late bool) {
 	if w == nil {
-		return false
+		return false, false
 	}
-	_, err := os.Lstat(filepath.Join(w.folder, "no"))
-	refused = err == nil
+	is := func(name string) bool {
+		_, err := os.Lstat(filepath.Join(w.folder, name))
+		return err == nil
+	}
+	refused, late = is("no"), is("late")
 	_ = os.RemoveAll(w.folder)
-	return refused
+	return refused, late
 }
 
 // Missed says that sudo stopped in this output of Homebrew because it did not get the right password of somebody who

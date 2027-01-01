@@ -292,7 +292,7 @@ func (a *UpdatedApp) explain(goos string) string {
 	}
 	switch a.Reason {
 	case driver.ReasonCancelledByUser:
-		if a.InstalledVersion != "" {
+		if !a.begun && a.InstalledVersion != "" {
 			stays = " The app stays on version " + a.InstalledVersion + "."
 		}
 		system := "Endstate"

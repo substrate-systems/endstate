@@ -89,7 +89,7 @@ func (b *BrewDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
 	cmd.Stderr = &stderr
 
 	runErr := driver.RunToEnd(cmd)
-	refused := window.End()
+	refused, _ := window.End()
 
 	// Detect missing binary before inspecting exit code.
 	if runErr != nil {

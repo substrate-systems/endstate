@@ -43,6 +43,7 @@ type cask struct {
 	first     bool     // one of these steps comes before Homebrew takes a part of it away
 	before    bool     // a program or a step that needs nobody comes first too, and can take something away
 	firsts    []Place  // the places of such steps, when this account may not change them
+	agents    []string // files of its services in the folder of the person. They go before all of these steps.
 	removes   []string // the files that it takes away as an administrator when they are there, with * as in a file name
 	replaces  []Place  // what Homebrew takes away as an administrator when this account may not
 	services  bool     // it ends services, and some of them can belong to an administrator
@@ -252,6 +253,12 @@ func (c *cask) addRemovals(value json.RawMessage) {
 				c.root, c.first = true, true
 			case "launchctl":
 				c.services = true
+				for _, service := range what {
+					c.agents = append(c.agents, "~/Library/LaunchAgents/"+service+".plist")
+					if strings.Contains(service, "/") { // the file itself
+						c.agents = append(c.agents, service)
+					}
+				}
 			case "pkgutil":
 				for _, id := range what {
 					if !slices.Contains(c.receipts, id) { // the installed definition mostly has the same ones
@@ -385,7 +392,7 @@ func (l *List) NeedsRoot(token string, there func(pattern string) bool, locked f
 func (l *List) AsksLate(token string, there func(pattern string) bool, locked func(Place) bool) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
 		old := one.installed
-		return slices.Contains(one.names, token) && (old == nil || old.before ||
+		return slices.Contains(one.names, token) && (old == nil || old.before || slices.ContainsFunc(old.agents, there) ||
 			!old.first && len(old.receipts) == 0 && !slices.ContainsFunc(old.removes, there) && !slices.ContainsFunc(old.firsts, locked))
 	})
 }

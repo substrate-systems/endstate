@@ -36,7 +36,7 @@ func anAskingHomebrew(t *testing.T, answers ...string) *homebrew {
 			t.Fatal(err)
 		}
 	}
-	program := "#!/bin/sh\ncd '" + h.dir + "'\nn=$(($(cat n 2>/dev/null || echo 0) + 1)); echo $n > n\nprintf '%s|%s|%s|%s\\n' \"$1\" \"$2\" \"$3\" \"$4\" >> seen\n[ -s answer$n ] || { echo 'execution error: User canceled. (-128)' >&2; exit 1; }\n[ \"$(cat answer$n)\" != broken ] || { echo 'syntax error: Expected expression. (-2741)' >&2; exit 1; }\ncat answer$n; echo\n"
+	program := "#!/bin/sh\ncd '" + h.dir + "'\nn=$(($(cat n 2>/dev/null || echo 0) + 1)); echo $n > n\nprintf '%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" >> seen\n[ -s answer$n ] || { echo 'execution error: User canceled. (-128)' >&2; exit 1; }\n[ \"$(cat answer$n)\" != broken ] || { echo 'syntax error: Expected expression. (-2741)' >&2; exit 1; }\ncat answer$n; echo\n"
 	fake := filepath.Join(h.dir, "osascript")
 	if err := os.WriteFile(fake, []byte(program), 0o700); err != nil {
 		t.Fatal(err)
@@ -87,8 +87,8 @@ func TestARightPasswordReachesSudo(t *testing.T) {
 	if info, err := os.Stat(h.window.folder); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("others can open the folder: %v, %v", info, err)
 	}
-	if h.window.End() {
-		t.Error("nobody refused")
+	if no, late := h.window.End(); no || late {
+		t.Errorf("one right password: refused %v, late %v", no, late)
 	}
 	if _, err := os.Stat(h.window.folder); !os.IsNotExist(err) {
 		t.Errorf("the folder is still there: %v", err)
@@ -106,8 +106,8 @@ func TestANoHoldsForTheWholeRun(t *testing.T) {
 	if seen := h.windows(); len(seen) != 1 {
 		t.Errorf("%d windows came: %q", len(seen), seen)
 	}
-	if !h.window.End() {
-		t.Error("nobody knows of the no")
+	if no, late := h.window.End(); !no || late {
+		t.Errorf("a no at the first window: refused %v, late %v", no, late)
 	}
 }
 
@@ -120,7 +120,7 @@ func TestAWindowThatDoesNotWorkIsNoAnswer(t *testing.T) {
 	if !h.sudo() {
 		t.Error("the next step of Homebrew did not ask again")
 	}
-	if h.window.End() {
+	if no, _ := h.window.End(); no {
 		t.Error("the person never said no")
 	}
 }
@@ -136,16 +136,28 @@ func TestTheWindowSaysThatAPasswordWasWrong(t *testing.T) {
 	}
 }
 
-func TestThreeWrongPasswordsEndTheQuestions(t *testing.T) {
-	h := anAskingHomebrew(t, "a", "b", "c", secret)
-	if h.sudo() || h.sudo() {
-		t.Error("sudo got a right one")
+// The third password can be the right one, and the script does not learn that. So the next step of Homebrew asks again.
+func TestTheThirdPasswordCanBeRight(t *testing.T) {
+	h := anAskingHomebrew(t, "a", "b", secret, secret)
+	if !h.sudo() || !h.sudo() {
+		t.Error("sudo did not get it")
 	}
-	if seen := h.windows(); len(seen) != 3 {
-		t.Errorf("%d windows came", len(seen))
-	}
-	if h.window.End() {
+	if no, _ := h.window.End(); no {
 		t.Error("the person did not skip the app")
+	}
+}
+
+// sudo forgets a password after some minutes. Homebrew stands in the middle of its work then, and the window says so.
+func TestALaterQuestionSaysWhatANoCosts(t *testing.T) {
+	h := anAskingHomebrew(t, secret, "", secret)
+	if !h.sudo() || h.sudo() || h.sudo() {
+		t.Error("a yes, a no, and then nothing more")
+	}
+	if seen := h.windows(); len(seen) != 2 || !strings.Contains(seen[0], "|600\n") || !strings.Contains(seen[1], "once more to install") || !strings.Contains(seen[1], "|43200\n") {
+		t.Errorf("the windows: %q", seen)
+	}
+	if no, late := h.window.End(); !no || !late {
+		t.Errorf("refused %v, late %v", no, late)
 	}
 }
 

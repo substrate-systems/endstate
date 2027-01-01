@@ -371,7 +371,7 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	window := b.passwordWindow(macpassword.Update, name, cask, true)
 	window.Give(upgrade)
 	text, code, err := query.Change(request.Watch, upgrade, updates...)
-	refused := window.End()
+	refused, late := window.End()
 	if err != nil {
 		return fail(driver.ReasonUpdateFailed, err)
 	}
@@ -383,7 +383,7 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	}
 	switch {
 	case code != 0 && refused:
-		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: old}, nil
+		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: old, Begun: late}, nil
 	case code != 0:
 		return fail(whyNotUpdated(text), fmt.Errorf("brew upgrade ended with exit code %d", code))
 	case readErr != nil || now == nil:
