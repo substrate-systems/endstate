@@ -147,7 +147,7 @@ func emitUpdateSummary(emitter *events.Emitter, s InstallUpdatesSummary) {
 
 // emitUpdatedApp says of an app what its row in the answer says, also that a restart is needed.
 func emitUpdatedApp(emitter *events.Emitter, app UpdatedApp) {
-	emitter.EmitUpdate(app.Ref, app.Source, app.Status, app.Reason, app.Message, app.Name, app.RebootRequired, app.NewVersionPresent)
+	emitter.EmitUpdate(app.Ref, app.Source, app.Status, app.Reason, app.Message, app.Name, app.RebootRequired, app.NewVersionPresent, app.CheckApp)
 }
 
 func countUpdatedApps(apps []UpdatedApp) InstallUpdatesSummary {

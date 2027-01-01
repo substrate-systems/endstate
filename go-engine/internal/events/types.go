@@ -91,6 +91,8 @@ type ItemEvent struct {
 	RebootRequired bool   `json:"rebootRequired,omitempty"`
 	// NewVersionPresent is only for install-updates: a new version is there, and the status is not updated.
 	NewVersionPresent bool `json:"newVersionPresent,omitempty"`
+	// CheckApp is only for install-updates: an error came after the package manager had begun to change the app.
+	CheckApp bool `json:"checkApp,omitempty"`
 }
 
 // DiscoverySourceEvent projects one normalized Linux source outcome.

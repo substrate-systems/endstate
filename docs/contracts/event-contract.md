@@ -322,6 +322,7 @@ Tracks progress of individual items (apps, configs, etc.).
 **Note on `user_denied`:** Detection is heuristic and unreliable. Winget provides no standardized exit code for user cancellation. Pattern matching on output text may misclassify some user cancellations as `install_failed`. It remains the weaker fallback for cancellations **not** covered by the `cancelled_by_user` allowlist.
 - `message` (string, optional): Human-readable message
 - `rebootRequired` (boolean, optional): `true` when a successful package operation requires a reboot; omitted otherwise. This is a success fact, not a warning or failure.
+- `checkApp` (boolean, optional): only in `install-updates`. `true` when the package manager had begun to change the app and did not end well; omitted otherwise. It is the field of the same name in the answer.
 - `newVersionPresent` (boolean, optional): only in `install-updates`. `true` when the row is not `updated` and a new version is there all the same; omitted otherwise. It is the field of the same name in the answer.
 
 **Guarantees:**

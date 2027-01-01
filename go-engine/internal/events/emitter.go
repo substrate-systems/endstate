@@ -247,7 +247,7 @@ func (e *Emitter) Closed() bool {
 // when no reason is available — here we use empty string). name is the
 // optional human-readable display name; when empty it is omitted from JSON.
 func (e *Emitter) EmitItem(id, driver, status, reason, message, name string) {
-	e.emitItem(id, driver, "", status, reason, message, name, false, false)
+	e.emitItem(id, driver, "", status, reason, message, name, false, false, false)
 }
 
 // EmitPackage is EmitItem for a package that its reference identifies. The event
@@ -260,16 +260,16 @@ func (e *Emitter) EmitPackage(ref, driver, status, reason, message, name string)
 // reboot fact when one was reported. False is omitted from the wire shape for
 // backwards compatibility.
 func (e *Emitter) EmitItemWithReboot(ref, driver, status, reason, message, name string, rebootRequired bool) {
-	e.EmitUpdate(ref, driver, status, reason, message, name, rebootRequired, false)
+	e.EmitUpdate(ref, driver, status, reason, message, name, rebootRequired, false, false)
 }
 
 // EmitUpdate is EmitItemWithReboot for the result of an update. newVersionPresent says that the new version is
 // there although the status is another one than updated.
-func (e *Emitter) EmitUpdate(ref, driver, status, reason, message, name string, rebootRequired, newVersionPresent bool) {
-	e.emitItem(ref, driver, packagesource.Other(driver, ref), status, reason, message, name, rebootRequired, newVersionPresent)
+func (e *Emitter) EmitUpdate(ref, driver, status, reason, message, name string, rebootRequired, newVersionPresent, checkApp bool) {
+	e.emitItem(ref, driver, packagesource.Other(driver, ref), status, reason, message, name, rebootRequired, newVersionPresent, checkApp)
 }
 
-func (e *Emitter) emitItem(id, driver, otherSource, status, reason, message, name string, rebootRequired, newVersionPresent bool) {
+func (e *Emitter) emitItem(id, driver, otherSource, status, reason, message, name string, rebootRequired, newVersionPresent, checkApp bool) {
 	if !e.enabled {
 		return
 	}
@@ -292,6 +292,7 @@ func (e *Emitter) emitItem(id, driver, otherSource, status, reason, message, nam
 		RebootRequired: rebootRequired,
 
 		NewVersionPresent: newVersionPresent,
+		CheckApp:          checkApp,
 	})
 }
 
