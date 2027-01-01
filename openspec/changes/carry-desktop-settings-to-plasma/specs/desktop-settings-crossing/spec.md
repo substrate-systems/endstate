@@ -44,14 +44,24 @@ The value that Windows starts with SHALL NOT replace another value that the pers
 - **WHEN** the saved wait is 1 or the saved speed is 31, and nobody set the key in Plasma
 - **THEN** the value crosses as any other, with a row
 
-### Requirement: The repeat of keys changes at once
+#### Scenario: A check after the setup
 
-The engine SHALL tell the running session about a change of the two keyboard settings, also in an undo.
+- **WHEN** a person runs `verify` or `rebuild`, and the value that Windows starts with did not replace their own
+- **THEN** that setting is no difference, and the run reports none for it
+
+### Requirement: The repeat of keys changes at once on Wayland
+
+The engine SHALL tell the running session about a change of the two keyboard settings, also in an undo. Under X11 the row SHALL say that the change comes at the next sign-in.
 
 #### Scenario: A session runs
 
-- **WHEN** a setup or its undo changes the wait or the speed in a running session
+- **WHEN** a setup or its undo changes the wait or the speed in a running Wayland session
 - **THEN** it takes effect without a sign-in
+
+#### Scenario: The session uses X11
+
+- **WHEN** a setup changes the wait or the speed in an X11 session
+- **THEN** the row says that the change comes at the next sign-in
 
 #### Scenario: The speed on the computer has a fraction
 
@@ -60,8 +70,13 @@ The engine SHALL tell the running session about a change of the two keyboard set
 
 #### Scenario: A system file sets the key
 
-- **WHEN** a system file sets the wait or the speed
+- **WHEN** a system file sets the wait or the speed, and the person has no value of their own
 - **THEN** nothing is written for it, and the row is `skipped` with `desktop_change_refused` and names the file
+
+#### Scenario: A system file sets the key and the person has their own value
+
+- **WHEN** a system file sets the wait or the speed, and the person has another value of their own
+- **THEN** the value crosses as any other, and an undo brings the person's own value back
 
 ### Requirement: A person sees only the settings that would change
 
@@ -115,7 +130,7 @@ A capture on a supported Plasma SHALL save these settings from the same modules.
 - **WHEN** the person saves on Plasma and sets up another Plasma
 - **THEN** the other Plasma has the same wait and the same speed
 
-#### Scenario: The speed has a fraction
+#### Scenario: A value cannot travel
 
-- **WHEN** the person's speed in Plasma is not a whole number, and the person saves
+- **WHEN** the person's speed in Plasma has a fraction, or the wait is outside 100 to 5000 or the speed outside 1 to 200, and the person saves
 - **THEN** the save holds every other setting, and the warning `settings_not_saved` names the module
