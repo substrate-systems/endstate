@@ -229,7 +229,7 @@ func (a UpdatedApp) title() string { return cmp.Or(a.Name, a.Ref) }
 
 // finish writes what the package manager did into the row.
 func (a *UpdatedApp) finish(result driver.UpdateResult, before []string, goos string) {
-	a.Status, a.Reason, a.InstalledVersion, a.RebootRequired, a.begun = result.Status, result.Reason, result.Version, result.RebootRequired, result.Begun
+	a.Status, a.Reason, a.InstalledVersion, a.RebootRequired, a.CheckApp = result.Status, result.Reason, result.Version, result.RebootRequired, result.Begun
 	cancelled := a.Status == driver.StatusSkipped && slices.Contains([]string{driver.ReasonCancelledByUser, driver.ReasonInstallerClosed, driver.ReasonClosedOrNotAllowed}, a.Reason)
 	is := func(version string) bool { return sameVersion(a.Source, version, a.InstalledVersion) }
 	changed := !slices.ContainsFunc(before, is)
@@ -269,10 +269,10 @@ func sameVersion(source, a, b string) bool {
 // stays names the version of an app that was not updated, when somebody saw it.
 func (a *UpdatedApp) stays() string {
 	switch {
-	case a.begun && a.InstalledVersion != "":
+	case a.CheckApp && a.InstalledVersion != "":
 		// Homebrew keeps the old version in its list, also when it could not put the app back.
 		return " Homebrew still lists version " + a.InstalledVersion + ". Check that the app opens."
-	case a.begun:
+	case a.CheckApp:
 		return " Check that the app opens."
 	case a.InstalledVersion == "":
 		return ""
@@ -292,7 +292,7 @@ func (a *UpdatedApp) explain(goos string) string {
 	}
 	switch a.Reason {
 	case driver.ReasonCancelledByUser:
-		if !a.begun && a.InstalledVersion != "" {
+		if !a.CheckApp && a.InstalledVersion != "" {
 			stays = " The app stays on version " + a.InstalledVersion + "."
 		}
 		system := "Endstate"

@@ -8,13 +8,14 @@ Homebrew runs the installer package of an app such as Zoom with `sudo`, and `sud
 - The password goes from that window to `sudo`. Endstate never has it.
 - A no holds for everything that Homebrew still asks for this app. The other apps go on.
 - **Some apps are not updated through the window.** For them Homebrew would take something away before it asks, and a no would lose it. Nothing starts, and the row says to update the app in the app itself or with Homebrew.
+- **A second window can come in one update, and a no there can lose the app.** macOS forgets a password after some minutes. When a large app takes longer, Homebrew asks again, and the old version can be gone by then. The window says so and waits twelve hours. The row and the desktop app then tell the person to check the app.
 - **A no during an undo can leave an app partly gone.** The window says so before, and the row says so afterwards.
 - A Mac without Homebrew gets it from the desktop app too, once the person agrees. The installer of Homebrew takes the password from the same kind of window.
 - An account that may not administer the Mac gets no window, and the row says that the password of an administrator is missing.
 
 ## Out of scope
 
-- One password for a whole setup. `sudo` remembers it for one run of Homebrew, and Endstate runs Homebrew once for each app, so that each app has its own row and can be skipped. So the person types the password once for each app that needs it. One run for several apps would save that, and would lose the two.
+- One password for a whole setup. `sudo` remembers it for one run of Homebrew, and Endstate runs Homebrew once for each app, so that each app has its own row and can be skipped. So the person types the password for each app that needs it, mostly once. One run for several apps would save that, and would lose the two.
 - Touch ID. `sudo` offers it only when the person has set it up for `sudo`.
 
 ## Impact

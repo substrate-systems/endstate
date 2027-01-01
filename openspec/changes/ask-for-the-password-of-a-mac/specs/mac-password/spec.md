@@ -68,7 +68,7 @@ When the person goes on without the password, or does not answer the first quest
 
 ### Requirement: A no never takes an app away
 
-An update SHALL NOT start when Homebrew could take away or move a file of the installed app or of the person before the first window comes. Homebrew's notes about the installed version SHALL decide that. The row SHALL be `failed` with `update_by_hand`.
+An update that cannot finish without the password SHALL NOT start when Homebrew could take away or move a file of the installed app or of the person before the first window comes. Homebrew's notes about the installed version SHALL decide that. The row SHALL be `failed` with `update_by_hand`.
 
 #### Scenario: The password is for the last step
 
@@ -91,7 +91,7 @@ After a wrong password the window SHALL say so and ask again, at most three time
 
 ### Requirement: A later window says what a no costs
 
-When Homebrew asks again for a later step in the same run, the window SHALL say that it asks once more. For an update or a removal it SHALL say what can already be gone. It SHALL wait twelve hours for an answer. After a no there, the row of an update SHALL tell the person to check that the app opens.
+When Homebrew asks again for a later step in the same run, the window SHALL say that it asks once more. It SHALL say what can be gone or not whole. It SHALL wait twelve hours for an answer. When an update fails after Homebrew began, or the person says no there, the row SHALL have `checkApp` and tell the person to check that the app opens. The desktop app SHALL show this.
 
 #### Scenario: A large app on a slow computer
 

@@ -459,6 +459,9 @@ func TestInstallUpdates_WhatARowSaysAfterItsUpdate(t *testing.T) {
 			if got := fmt.Sprint(test.app.Status, " ", test.app.Reason, " ", test.app.CanRetry); test.app.NewVersionPresent != (test.says == itIsThere) || got != test.want || test.app.Message != test.says {
 				t.Errorf("got %q %q\nwant %q %q", got, test.app.Message, test.want, test.says)
 			}
+			if test.app.CheckApp != strings.HasSuffix(test.says, "Check that the app opens.") {
+				t.Errorf("checkApp %v beside %q", test.app.CheckApp, test.says)
+			}
 		})
 	}
 }

@@ -11,4 +11,5 @@
 - [ ] 2.1 The real window on a hosted Mac, and the search for the password
 - [x] 2.2 `cli-json-contract.md`, `event-contract.md`
 - [ ] 2.3 The release names what nobody has seen, from the list in the design
-- [ ] 2.4 A walk through the desktop app
+- [ ] 2.4 The desktop app shows `checkApp`, with a test for a late no
+- [ ] 2.5 A walk through the desktop app

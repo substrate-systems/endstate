@@ -90,9 +90,10 @@ type UpdatedApp struct {
 	// NewVersionPresent says of a row that is not updated that a new version is there now.
 	NewVersionPresent bool  `json:"newVersionPresent,omitempty"`
 	InSave            *bool `json:"inSave,omitempty"` // whether the newest save has this app with InstalledVersion
-	CanRetry          bool  `json:"canRetry"`
-
-	begun bool // the package manager had begun to change the app when something failed
+	// CheckApp says of a row that is not updated that the package manager had begun to change the app, so the app can
+	// be missing or not whole.
+	CheckApp bool `json:"checkApp,omitempty"`
+	CanRetry bool `json:"canRetry"`
 }
 
 // RunSave says what a run did with the save of this computer.

@@ -77,7 +77,7 @@ func Open(action, app string) (*Window, error) {
 		first += " Without it, parts of " + app + " can stay, and it may not open any more."
 		again = " Parts of it can be gone already, so without the password it may not open any more."
 	default:
-		without = "Skip this app"
+		again, without = " Without it, parts of "+app+" can be on this Mac, and it may not open.", "Skip this app"
 	}
 	const needs = "Homebrew needs the password of this Mac"
 	return open(needs+first, needs+" once more to "+action+" "+app+"."+again, without, 10*time.Minute)
