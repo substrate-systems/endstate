@@ -492,7 +492,6 @@ func endDailyRun(flagRoot string, switches saves.Switches) DailyRunState {
 	return DailyRunState{}
 }
 
-// saveByTheDailyRun is "Save what changed" without Winget and without the internet.
 // scheduledRunIsDue says that no run came to its end since the last planned time. Without a run at all, the time
 // counts from the registration, so a daily run that somebody just turned on waits for its time. What nobody can read
 // makes a run due: one too many changes nothing, and one too few loses a day.
@@ -519,6 +518,7 @@ func scheduledRunIsDue(stateDir string, now time.Time) bool {
 	return err != nil || at.Before(planned)
 }
 
+// saveByTheDailyRun is "Save what changed" without Winget and without the internet.
 func saveByTheDailyRun() *schedule.LastRunSave {
 	answer, err := RunSaves(SavesFlags{Subcommand: "refresh", LocalOnly: true})
 	if err != nil {
