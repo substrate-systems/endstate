@@ -8,6 +8,7 @@ package manifest
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 )
@@ -104,6 +105,9 @@ type CaptureRecord struct {
 	// UnreadSettings holds the modules whose settings the capture could not read. AllSettings
 	// stands for all of them.
 	UnreadSettings []string `json:"unreadSettings,omitempty"`
+	// MissingSettings has the apps that the answer of a capture on Linux named as without their settings.
+	// Nil says that the capture wrote no such list, and an empty list that it named none.
+	MissingSettings *MissingSettings `json:"missingSettings,omitempty"`
 	// UnreadApps holds the apps that are on the computer and that the save has not, because their
 	// source could not read them, or because an app of a source that failed can own them.
 	UnreadApps []LeftOutApp `json:"unreadApps,omitempty"`
@@ -113,6 +117,30 @@ type CaptureRecord struct {
 	WaitingApps []WaitingApp `json:"waitingApps,omitempty"`
 	// ComputerID is a random ID, the same in each save of one user on one computer.
 	ComputerID string `json:"computerId,omitempty"`
+}
+
+// MissingSettings holds the IDs of modules, and nothing else of the computer. An engine that does not know it
+// reads the save without it.
+type MissingSettings struct {
+	// All are the modules of which the save has no settings, and Some those of which it has a part.
+	All  []string `json:"all,omitempty"`
+	Some []string `json:"some,omitempty"`
+	// Partly says that an included file has no such list. No file holds this.
+	Partly bool `json:"-"`
+}
+
+// Merge adds the modules of other. A module that is in both lists has a part.
+func (m *MissingSettings) Merge(other MissingSettings) {
+	m.Some = sortedIDs(m.Some, other.Some)
+	m.All = slices.DeleteFunc(sortedIDs(m.All, other.All), func(id string) bool {
+		_, part := slices.BinarySearch(m.Some, id)
+		return part
+	})
+	m.Partly = m.Partly || other.Partly
+}
+
+func sortedIDs(lists ...[]string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(lists...))))
 }
 
 // WaitingApp is an app that waits outside apps and leftOut. App is its whole entry, as the save had it

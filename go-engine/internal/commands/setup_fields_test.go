@@ -162,6 +162,8 @@ var setupFields = map[string]fieldClass{
 	"leftOut[].also[].version":                          noFileOfSave,
 	"readSources[]":                                     noFileOfSave,
 	"unreadSettings[]":                                  noFileOfSave,
+	"missingSettings.all[]":                             noFileOfSave,
+	"missingSettings.some[]":                            noFileOfSave,
 	"unreadApps[].source":                               noFileOfSave,
 	"unreadApps[].ref":                                  noFileOfSave,
 	"unreadApps[].name":                                 noFileOfSave,

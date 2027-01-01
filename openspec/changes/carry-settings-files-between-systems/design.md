@@ -426,12 +426,31 @@ without the field stays out, as today.
   module. So the warning and the documentation say that the list can lack an app. When the list is empty,
   no warning comes, also when such an app is there.
 - **The same names when the save opens.** The person who opens a save did not always make it. So `plan`,
-  `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux give the warning too, on each
-  system. They ask the catalogue about the apps and the packages of the save, and not this computer.
-  Settings in the save count as a part: files, config sets, preferences, and the Home Manager part. A
-  Home Manager configuration that the person wrote can have settings of every program that the registry
-  lists, so the save counts as having a part for each of these. With `--only`, the warning names only what
-  this option takes. `verify` has no such warning, because it checks what the save has.
+  `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux name each such app again, on each
+  system. The rule: each app that a capture on Linux names as without its settings, or with only a part, is
+  named again from the save alone. The reason does not count: no place on Linux, no known copy, a second
+  copy, or a file that could not be read. With `--only`, the warning names only what this option takes.
+  `verify` has no such warning, because it checks what the save has.
+- **The list in the save.** The capture writes the module IDs that its warnings name into `missingSettings`.
+  `all` has those of which the save has nothing, and `some` those of which it has a part. Opening reads this
+  list, so the two answers cannot differ. An empty list says that the capture named no app. To ask at opening
+  which apps have nothing in the save would also name the apps that nobody configured.
+  - *What it holds.* Only IDs of modules: no path and no name of a person. So `--share` and `--portable` keep
+    it. An answer shows only the name that the catalogue has for an ID. It ignores an ID that the catalogue
+    does not have, so a changed save can only make Endstate name an app of the catalogue.
+  - *What it does not hold.* Settings that `--share` leaves out on purpose, and a login that the capture took
+    out of a file. A save from Windows or macOS has no such list.
+  - *An update.* An update judges each app that is on this computer anew. It keeps the earlier name of an app
+    that it cannot judge: one that `--only` does not choose, or one from a save of another computer. Without
+    `--only`, and on the same computer, it keeps the name only while the save has the app.
+  - *A save without the list.* An older Endstate made it, or `capture --sanitize`, or one of the files that it
+    includes has none. Then the catalogue decides, from the apps and the packages of the save. Settings in the
+    save count as a part: files, config sets, preferences, and the Home Manager part. A Home Manager
+    configuration that the person wrote can have settings of every program that the registry lists, so the
+    save counts as having a part for each of these. This way misses an app that the capture named only
+    because no known copy reads its settings.
+  - *An older Endstate* ignores the field and opens the save as before.
+  - *A limit.* An app that the person takes out of the save later is still named, because the list stays.
 - **Settings that no known copy reads.** A copy that Endstate knows can be there unused, beside the one
   in use: the package of the vendor, a snap, an AppImage or a program from cargo. So a known copy ends
   no search. For each module with a place on Linux, a save looks at every place where a copy can have
@@ -448,7 +467,9 @@ without the field stays out, as today.
   these apps again.
 - **What the search costs, and what it misses.** The folder of an app that is gone is named at every
   save, until the person removes it. A folder that the person chose for a program, such as one beside an
-  AppImage, is not found.
+  AppImage, is not found. The search reads the `across` places and the preferences of a module. A module of
+  version 3, such as the one of GIMP 3, has its places in its own search for instances instead. So this
+  search does not look for the files of such a module, and a capture does not name the snap of GIMP 3.
 - **Logins.** The rules of a save hold. A path in `secrets.files` or a pattern below a
   declared folder counts at the same place below its Linux folder.
 - **The target in the save** is the declared place, whatever copy was read. So a save
@@ -499,8 +520,9 @@ restore backs up what it replaces, and `two_copies_installed` says where it writ
 | `plan --target`, `modules[].files` | `restored` when all files of the module cross, `stays` when none does |
 | | New: `partly`, with `modules[].staying[]` in the same form |
 | `file_names_other_system` | New warning, part 5: `moduleId`, `files`, `path`, `line` |
-| `settings_files_in_part` | New warning, part 9: one for all apps, without a `moduleId`. It names in its message those without settings in the save, and those with only a part. `capture` on Linux gives it, and `plan`, `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux. It does not change the outcome, because the save does not hold these settings |
+| `settings_files_in_part` | New warning, part 9: one for all apps, without a `moduleId`. It names in its message those without settings in the save, and those with only a part. `capture` on Linux gives it for what Endstate cannot save there. `plan`, `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux give it for each app that the capture named, for any reason. It does not change the outcome, because the save does not hold these settings |
 | `setting_owner_unavailable` | A new form in `capture`, part 9: one for all apps with settings that no copy known to Endstate reads, without a `moduleId` |
+| `missingSettings` | New field of a save from Linux, part 9: the modules that the answer of the capture names as without their settings (`all`) or with a part (`some`) |
 | Undo | `revert` for files, as today. The record holds the place that was written |
 
 A desktop app reads `config_not_carried` as "these settings do not come" and leaves the

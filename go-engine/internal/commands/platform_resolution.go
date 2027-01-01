@@ -959,7 +959,7 @@ func projectTransfer(m *manifest.Manifest, host string) {
 	// No run acts on an app that waits. It names it, also here.
 	out.WaitingApps = m.WaitingApps
 	// Capture gaps still describe the source setup after its install and settings are projected.
-	out.UnreadApps, out.UnreadSettings, out.UnreadSources = m.UnreadApps, m.UnreadSettings, m.UnreadSources
+	out.UnreadApps, out.UnreadSettings, out.UnreadSources, out.MissingSettings = m.UnreadApps, m.UnreadSettings, m.UnreadSources, m.MissingSettings
 	if len(m.UnreadApps)+len(m.UnreadSources) > 0 {
 		out.Elsewhere.Apps, out.Elsewhere.LeftOut = m.Apps, m.LeftOut
 	}

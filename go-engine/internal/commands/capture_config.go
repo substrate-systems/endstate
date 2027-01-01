@@ -280,6 +280,8 @@ type captureConfigPreparation struct {
 	OutputPath         string
 	CatalogUnavailable bool
 	Warnings           []CommandWarning // about copies of apps
+	Missing            manifest.MissingSettings
+	Here               map[string]bool // see settingsAnswer
 	ValidationContext  *validationmode.Context
 	// ValidationPreflightComplete is set only by the command gate after it has
 	// checked this exact pinned preparation. It prevents a second declaration
@@ -373,7 +375,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 	if err != nil {
 		return nil, err
 	}
-	placed, waiting, copyWarnings := copiedFiles(request, everything, catalog)
+	placed, waiting, answer := copiedFiles(request, everything, catalog)
 	planning := planCaptureConfigWithValidation(catalog, request.Apps, diagnostics, request.ValidationContext, request.Selection)
 	planning.withCopiedFiles(placed)
 	maps.Copy(catalog, placed)
@@ -396,7 +398,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 	}
 	return &captureConfigPreparation{
 		RepoRoot: repoRoot, Catalog: catalog, Everything: everything, Planning: planning,
-		OutputPath: outputPath, CatalogUnavailable: repoRoot == "", ValidationContext: request.ValidationContext, Warnings: copyWarnings,
+		OutputPath: outputPath, CatalogUnavailable: repoRoot == "", ValidationContext: request.ValidationContext, Warnings: answer.warnings, Missing: answer.missing, Here: answer.here,
 	}, nil
 }
 
@@ -727,6 +729,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		LooksAtEnd:             request.Looks,
 		OnStage:                request.OnStage,
 		Keep:                   request.Keep.from(prepared, request.Flags.exclusion, request.Flags.owners),
+		Record:                 request.noteMissing(prepared),
 		ValidationContext:      validationContext,
 	})
 	if err != nil {

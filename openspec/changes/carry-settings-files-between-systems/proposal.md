@@ -49,7 +49,9 @@ The change ships in this order:
   answer of the save names the apps of which it has no settings or only a part for this reason,
   and so does each command that plans, applies or restores the save. The list can lack an app that
   the catalogue does not know. The answer of the save also names the apps with settings that no
-  copy known to Endstate reads. More files for Linux alone are a later change.
+  copy known to Endstate reads. The save lists all these apps in the new field
+  `missingSettings`, so each of those commands names them again. More files for Linux alone
+  are a later change.
 
 ## What a person has to do
 

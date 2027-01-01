@@ -205,12 +205,22 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 		return flags.owners.of(m).read
 	}, prior)
 	out.Settings = values
+	var missing manifest.MissingSettings // what the warnings name
 	for _, note := range unread {
 		if m := catalog[note.ModuleID]; flags.exclusion.modules[note.ModuleID] ||
 			note.Reason == portable.ReasonNoCopy && flags.owners != nil && m != nil && flags.owners.of(m).similar != "" { // see warnNotRead
 			continue
 		}
 		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
+		switch note.Reason {
+		case portable.ReasonNoCopy, portable.ReasonNoFile: // the save keeps what it has of them
+		case portable.ReasonTwoCopies:
+			if !note.Alone {
+				missing.Some = append(missing.Some, note.ModuleID)
+			}
+		default:
+			missing.All = append(missing.All, note.ModuleID)
+		}
 		switch note.Reason {
 		case portable.ReasonUnreadable, portable.ReasonMigrationPending, portable.ReasonVersion, portable.ReasonCopyUnknown:
 			if !flags.Share && !flags.Portable && !flags.Sanitize && !slices.Contains(out.UnreadSettings, note.ModuleID) {
@@ -219,6 +229,9 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 		}
 	}
 	slices.Sort(out.UnreadSettings)
+	if platform == modules.PlatformLinux && len(missing.All)+len(missing.Some) > 0 {
+		out.MissingSettings = &missing // noteMissing adds the rest
+	}
 	return warnings
 }
 

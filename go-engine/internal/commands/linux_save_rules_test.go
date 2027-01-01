@@ -157,7 +157,8 @@ func TestEachCommandNamesTheAppsOfASaveWithoutTheirSettings(t *testing.T) {
 	if len(said) != 1 || !strings.HasPrefix(said[0], lists) {
 		t.Fatalf("the capture says %q, want %q", said, lists)
 	}
-	elsewhere := strings.NewReplacer("from this computer", "from the computer that it was made on", "of them yourself.", "of them yourself from there.")
+	elsewhere := strings.NewReplacer("from this computer", "from the computer that it was made on",
+		"Endstate cannot save the missing ones on Linux.", "The capture on Linux did not save the missing ones.", "of them yourself.", "of them yourself from there.")
 	_, next, _ := strings.Cut(said[0], "GNU Emacs. ")
 	save := unpacked(t, captured.OutputPath)
 	mf, err := manifest.LoadManifest(save)
@@ -180,43 +181,7 @@ func TestEachCommandNamesTheAppsOfASaveWithoutTheirSettings(t *testing.T) {
 		"an app without them":      {file: save, only: row("linux:flatpak:org.blender.Blender"), want: elsewhere.Replace("The save has no settings of these apps from this computer: Blender. " + next)},
 		"a save from Windows":      {file: fromWindows},
 	} {
-		commands := map[string]func() ([]CommandWarning, *envelope.Error){
-			"apply, not a preview": func() ([]CommandWarning, *envelope.Error) {
-				raw, e := RunApply(ApplyFlags{Manifest: test.file, Only: test.only})
-				if e != nil {
-					return nil, e
-				}
-				return raw.(*ApplyResult).Warnings, nil
-			},
-		}
-		for _, target := range []string{"", "linux", "windows"} {
-			commands["plan "+target] = func() ([]CommandWarning, *envelope.Error) {
-				raw, e := RunPlan(PlanFlags{Manifest: test.file, Target: target, Only: test.only})
-				if e != nil {
-					return nil, e
-				}
-				return raw.(*PlanResult).Warnings, nil
-			}
-		}
-		for label, settings := range map[string]bool{"apply": false, "apply with settings": true} {
-			commands[label] = func() ([]CommandWarning, *envelope.Error) {
-				raw, e := RunApply(ApplyFlags{Manifest: test.file, Only: test.only, EnableRestore: settings, DryRun: true})
-				if e != nil {
-					return nil, e
-				}
-				return raw.(*ApplyResult).Warnings, nil
-			}
-		}
-		if test.only == "" {
-			commands["restore"] = func() ([]CommandWarning, *envelope.Error) {
-				raw, e := RunRestore(RestoreFlags{Manifest: test.file, EnableRestore: true, DryRun: true})
-				if e != nil {
-					return nil, e
-				}
-				return raw.(*RestoreData).Warnings, nil
-			}
-		}
-		for command, run := range commands {
+		for command, run := range commandsThatOpen(test.file, test.only) {
 			t.Run(name+", "+command, func(t *testing.T) {
 				linuxHost{catalog: catalog, present: []string{"bat"}}.use(t)
 				warnings, e := run()
@@ -229,6 +194,47 @@ func TestEachCommandNamesTheAppsOfASaveWithoutTheirSettings(t *testing.T) {
 			})
 		}
 	}
+}
+
+// commandsThatOpen gives each command that reads the save file, by its name. Only the first changes something.
+func commandsThatOpen(file, only string) map[string]func() ([]CommandWarning, *envelope.Error) {
+	commands := map[string]func() ([]CommandWarning, *envelope.Error){
+		"apply, not a preview": func() ([]CommandWarning, *envelope.Error) {
+			raw, e := RunApply(ApplyFlags{Manifest: file, Only: only})
+			if e != nil {
+				return nil, e
+			}
+			return raw.(*ApplyResult).Warnings, nil
+		},
+	}
+	for _, target := range []string{"", "linux", "windows"} {
+		commands["plan "+target] = func() ([]CommandWarning, *envelope.Error) {
+			raw, e := RunPlan(PlanFlags{Manifest: file, Target: target, Only: only})
+			if e != nil {
+				return nil, e
+			}
+			return raw.(*PlanResult).Warnings, nil
+		}
+	}
+	for label, settings := range map[string]bool{"apply": false, "apply with settings": true} {
+		commands[label] = func() ([]CommandWarning, *envelope.Error) {
+			raw, e := RunApply(ApplyFlags{Manifest: file, Only: only, EnableRestore: settings, DryRun: true})
+			if e != nil {
+				return nil, e
+			}
+			return raw.(*ApplyResult).Warnings, nil
+		}
+	}
+	if only == "" {
+		commands["restore"] = func() ([]CommandWarning, *envelope.Error) {
+			raw, e := RunRestore(RestoreFlags{Manifest: file, EnableRestore: true, DryRun: true})
+			if e != nil {
+				return nil, e
+			}
+			return raw.(*RestoreData).Warnings, nil
+		}
+	}
+	return commands
 }
 
 // What a save has of an app decides what its warning says, in whichever part of the save that is.
@@ -490,27 +496,36 @@ func TestEveryModuleIsCompleteOrNamed(t *testing.T) {
 			}
 		}
 		withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil }, fakeHostPackages{manager: distro.DNF})
-		ask := func(apps ...manifest.App) []CommandWarning {
+		ask := func(apps ...manifest.App) settingsAnswer {
 			request := captureConfigFinalizeRequest{Platform: modules.PlatformLinux, Apps: apps, Copies: &installedCopies{listing: discovery.SourceSucceeded, flatpaks: map[string]string{app.Refs["linux"]: "1"}}}
-			_, _, warnings := copiedFiles(request, catalog, modules.FilterCatalogForPlatform(catalog, modules.PlatformLinux))
-			return warnings
+			_, _, answer := copiedFiles(request, catalog, modules.FilterCatalogForPlatform(catalog, modules.PlatformLinux))
+			return answer
 		}
 		name := resolveModuleDisplayName(m)
-		said := strings.Join(missingIn(ask(app), WarningSettingsFilesInPart), " ")
+		said := strings.Join(missingIn(ask(app).warnings, WarningSettingsFilesInPart), " ")
 		got := listWith(said, name)
 		if got != want && !(want != "complete" && sharesItsApp(catalog, m)) {
 			t.Errorf("%s: %s, want %s: %q", id, got, want, said)
 		}
+		opens := func(answer settingsAnswer) string { // who opens a save of this answer, whatever else it holds
+			save := manifest.Manifest{CaptureOS: "linux", Apps: []manifest.App{app}, CaptureRecord: manifest.CaptureRecord{MissingSettings: &answer.missing}}
+			return listWith(strings.Join(missingIn(missingFromSave(&save, &save, nil, nil, catalog), WarningSettingsFilesInPart), " "), name)
+		}
+		if opened := opens(ask(app)); opened != got {
+			t.Errorf("%s: %s, but who opens the save reads that it is %s", id, got, opened)
+		}
+		// A save of an older Endstate has no list, and the catalogue answers.
 		save := manifest.Manifest{CaptureOS: "linux", Apps: []manifest.App{app}}
 		if got == "part" {
 			save.ConfigModules = []string{id}
 		}
 		if opened := strings.Join(missingIn(missingFromSave(&save, &save, nil, nil, catalog), WarningSettingsFilesInPart), " "); listWith(opened, name) != got {
-			t.Errorf("%s: %s, but who opens the save reads %q", id, got, opened)
+			t.Errorf("%s: %s, but who opens a save without the list reads %q", id, got, opened)
 		}
 		if m.EffectiveSchemaVersion() != 3 && len(placed) > 0 {
-			if said := missingIn(ask(), "setting_owner_unavailable"); len(said) != 1 || !strings.Contains(said[0], name) {
-				t.Errorf("%s: its files without a package are not named: %q", id, said)
+			answer := ask()
+			if said := missingIn(answer.warnings, "setting_owner_unavailable"); len(said) != 1 || !strings.Contains(said[0], name) || opens(answer) == "complete" {
+				t.Errorf("%s: its files without a package are not named: %q, and who opens the save reads that it is %s", id, said, opens(answer))
 			}
 		}
 
@@ -525,8 +540,9 @@ func TestEveryModuleIsCompleteOrNamed(t *testing.T) {
 		}
 		// One that the Flatpak takes over at its first start has the warning about that start.
 		if unused && !portable.OlderFileWaits(home, m, true) {
-			if said := missingIn(ask(app), "setting_owner_unavailable"); len(said) != 1 || !strings.Contains(said[0], name) {
-				t.Errorf("%s: the files of another copy beside an unused Flatpak are not named: %q", id, said)
+			answer := ask(app)
+			if said := missingIn(answer.warnings, "setting_owner_unavailable"); len(said) != 1 || !strings.Contains(said[0], name) || opens(answer) == "complete" {
+				t.Errorf("%s: the files of another copy beside an unused Flatpak are not named: %q, and who opens the save reads that it is %s", id, said, opens(answer))
 			}
 		}
 	}

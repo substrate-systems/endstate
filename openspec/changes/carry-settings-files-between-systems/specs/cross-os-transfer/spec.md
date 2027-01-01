@@ -168,8 +168,21 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 #### Scenario: A save from Linux without all settings opens
 
 - **WHEN** `plan`, `plan --target`, `apply`, `rebuild` or `restore` opens a save from Linux
-- **THEN** its answer names the same apps in one `settings_files_in_part` as the answer of that save, and says that the settings stayed on the computer that the save comes from
+- **THEN** its answer names in one `settings_files_in_part` each app that the answer of that save named as without its settings or with a part, and says that the settings stayed on the computer that the save comes from
 - **AND** with `--only` it names only apps that this option takes
+
+#### Scenario: The capture named an app because no known copy reads its settings
+
+- **WHEN** a capture on Linux names an app of which Endstate can save all settings, because a copy that Endstate does not know has them, and a command opens that save
+- **THEN** the answer of the command names the app too, from the list `missingSettings` in the save
+- **AND** it names no app only because the save has no settings of it
+- **AND** this holds for a save of `--share` and of `--portable`, and after an update that does not judge the app
+
+#### Scenario: The list in the save is missing or names an unknown module
+
+- **WHEN** a save from Linux has no `missingSettings`
+- **THEN** the catalogue decides which apps the answer names, from the apps and the packages of the save
+- **AND** an ID in the list that the catalogue does not have is ignored
 
 #### Scenario: Settings are there that no known copy of the app reads
 
@@ -181,6 +194,7 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 
 - **WHEN** the folder of a snap or of a Flatpak below the home folder has a settings file at the path that a module declares, and no installed copy that Endstate knows reads it
 - **THEN** the same warning names the app, whatever the ID of the snap or the Flatpak is
+- **AND** the search leaves out the files of a module of version 3
 
 #### Scenario: The copy of an installed app is not known
 
