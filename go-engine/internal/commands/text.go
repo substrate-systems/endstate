@@ -442,6 +442,7 @@ func (r *PlanResult) String() string {
 		files.add(cmp.Or(planModuleFileWords[m.Files], m.Files), m.DisplayName)
 	}
 	p.list("Saved files of the apps", nil, &files)
+	p.additions(r.Additions, true)
 	p.list("Left out by your options", notChosen, &open)
 	p.warnings(r.Warnings)
 
@@ -593,6 +594,10 @@ func (r *PlanResult) next(p *page, setup string, settings bool) {
 		check.NoRestore = f.RestoreFilter == NoIDs
 		p.command("To check the setup", check.command(goos))
 	}
+	if added := readyAdditions(r.Additions); added != "" {
+		apply.InstallAdded = added
+		p.command("To install the extensions and tools too, or only those of them that you name", apply.command(goos))
+	}
 }
 
 // restorePlace says of one row what it writes, or what it deletes.
@@ -697,6 +702,7 @@ func (r *CaptureResult) String() string {
 			counted = append(counted, fmt.Sprintf("%d %s", row.n, row.what))
 		}
 	}
+	p.savedAdditionsText(r.Additions)
 	p.names("Not in the save", counted)
 	if r.namesLeftOut {
 		p.section("The file names the apps that your options leave out. For somebody else, make one with --share: it names only what you selected.")

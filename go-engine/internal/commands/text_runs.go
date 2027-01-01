@@ -339,6 +339,8 @@ func (r *ApplyResult) body(p *page, stopped bool) (left leftToDo) {
 			left.again = true
 		}
 	}
+	again, brought := p.additions(r.Additions, r.DryRun)
+	left.again, left.apps = left.again || again, left.apps || brought
 	p.list("Left out by your options", notChosen, &open)
 	p.names("Restart the computer to finish", restart)
 	p.warnings(r.Warnings)

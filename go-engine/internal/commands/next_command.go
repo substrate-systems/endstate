@@ -102,7 +102,7 @@ func (p *page) fileWord() {
 }
 
 func (f ApplyFlags) command(goos string) *nextCommand {
-	return newCommand(goos, "apply").with("--manifest", f.Manifest).with("--choices", f.Choices).with("--only", f.Only).
+	return newCommand(goos, "apply").with("--manifest", f.Manifest).with("--choices", f.Choices).with("--only", f.Only).with("--install-added", f.InstallAdded).
 		on("--enable-restore", f.EnableRestore).with("--restore-filter", f.RestoreFilter).with("--restore-target", f.RestoreTargets...).with("--export", f.Export).
 		on("--prune", f.Prune).on("--repin", f.Repin).on("--confirm", f.Confirm).
 		on("--bootstrap-backends", f.BootstrapBackends).on("--no-bootstrap", f.NoBootstrap).
@@ -141,7 +141,7 @@ func (f ApplyFlags) restore() RestoreFlags {
 }
 
 func (f RebuildFlags) command(goos string) *nextCommand {
-	return newCommand(goos, "rebuild").with("--from", f.From).with("--choices", f.Choices).with("--only", f.Only).
+	return newCommand(goos, "rebuild").with("--from", f.From).with("--choices", f.Choices).with("--only", f.Only).with("--install-added", f.InstallAdded).
 		with("--restore-filter", f.RestoreFilter).with("--restore-target", f.RestoreTargets...).on("--no-restore", f.NoRestore).
 		on("--confirm", f.Confirm).on("--bootstrap-backends", f.BootstrapBackends).on("--no-bootstrap", f.NoBootstrap).
 		on("--dry-run", f.DryRun).with("--events", f.Events)

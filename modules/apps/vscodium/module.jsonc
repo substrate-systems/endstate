@@ -6,6 +6,7 @@
   "id": "apps.vscodium",
   "displayName": "VSCodium",
   "sensitivity": "low",
+  "additions": ["vscodium"],
   
   "matches": {
     "winget": ["VSCodium.VSCodium"],
@@ -58,10 +59,7 @@
       { "source": "%APPDATA%\\VSCodium\\User\\tasks.json", "dest": "apps/vscodium/tasks.json", "optional": true, "across": { "linux": "~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json" } },
 
       // Snippets directory
-      { "source": "%APPDATA%\\VSCodium\\User\\snippets", "dest": "apps/vscodium/snippets", "optional": true, "across": { "linux": "~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets" } },
-
-      // Extension manifest (readable list of installed extensions)
-      { "source": "%USERPROFILE%\\.vscode-oss\\extensions\\extensions.json", "dest": "apps/vscodium/extensions.json", "optional": true }
+      { "source": "%APPDATA%\\VSCodium\\User\\snippets", "dest": "apps/vscodium/snippets", "optional": true, "across": { "linux": "~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets" } }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -168,7 +166,7 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; the extensions are in the list of the save, and a setup installs those that you choose",
       "install": { "ref": "com.vscodium.codium", "driver": "flatpak" },
       // Names from the project's package repository (vscodium-deb-rpm-repo) and
       // from the AUR.
@@ -177,7 +175,7 @@
     }
   },
 
-  "notes": "Captures VSCodium user configuration (settings, keybindings, snippets, tasks). VSCodium has NO built-in settings sync (unlike VS Code), making config restoration especially valuable. Extension list is captured via extensions.json manifest; to reinstall extensions on a fresh machine: codium --install-extension <id> for each line from `codium --list-extensions`. Extension state databases are explicitly excluded - they may contain tokens. A save from Windows brings the four files to Linux, to VSCodium/User in the configuration folder of the app (https://github.com/VSCodium/vscodium/blob/822731d026/docs/migration.md#L14-L24). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. What it makes beside them (globalStorage, workspaceStorage) stays behind. The list of extensions stays behind. Config at %APPDATA%\\VSCodium\\User\\, extensions at %USERPROFILE%\\.vscode-oss\\extensions\\. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
+  "notes": "Captures VSCodium user configuration (settings, keybindings, snippets, tasks). VSCodium has NO built-in settings sync (unlike VS Code), making config restoration especially valuable. The module captures no list of extensions. The save names them in its own list, and a setup installs those that you choose. Extension state databases are explicitly excluded - they may contain tokens. A save from Windows brings the four files to Linux, to VSCodium/User in the configuration folder of the app (https://github.com/VSCodium/vscodium/blob/822731d026/docs/migration.md#L14-L24). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. What it makes beside them (globalStorage, workspaceStorage) stays behind. Config at %APPDATA%\\VSCodium\\User\\, extensions at %USERPROFILE%\\.vscode-oss\\extensions\\. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
   
   "curation": {
     "seed": {

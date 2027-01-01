@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.windsurf",
-  "moduleRevision": "3b25daf3bd9800c46d95f283a2d26d47632496b1a0c8dd00d701b21324717bb1",
+  "moduleRevision": "b312106cb26d5f3f97c94623f102f73186d075a848a186645fb3ac6d73a6f11f",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "non-restorable-inventory",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the Windsurf extension inventory, which has no executable extension-install restore contract and is intentionally inventory-only."
+          "evidence": "At the review the module captured the Windsurf extension inventory, which no restore could execute. The save now names the extensions in its own list and the module captures no inventory. The scenario stays one-way until the ledger of known failures authorizes its removal."
         }
       }
     ]

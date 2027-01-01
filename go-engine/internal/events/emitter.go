@@ -150,7 +150,7 @@ func (e *Emitter) base(eventType string) BaseEvent {
 }
 
 // EmitPhase emits a phase event. Valid phase values are:
-// "plan" | "apply" | "verify" | "capture" | "restore" | "updates" | "install-updates"
+// "plan" | "apply" | "verify" | "capture" | "restore" | "additions" | "updates" | "install-updates"
 func (e *Emitter) EmitPhase(phase string) {
 	if !e.enabled {
 		return

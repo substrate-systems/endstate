@@ -1,0 +1,34 @@
+{
+  // Config Module: uv
+  // Install-only. The save names the tools that uv installed, and a setup installs those that a person chooses.
+
+  "id": "apps.uv",
+  "displayName": "uv",
+  "sensitivity": "none",
+  "additions": ["uv"],
+
+  "matches": {
+    "winget": ["astral-sh.uv"],
+    "exe": ["uv.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "uv" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "uv" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "ref": "uv", "driver": "brew" }
+    }
+  },
+
+  "notes": "Install-only. The module captures no settings file of uv."
+}

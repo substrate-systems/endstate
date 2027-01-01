@@ -74,6 +74,7 @@ Per-command flags:
   --dry-run            Preview changes without applying them (apply, rebuild, restore, revert, rollback, native, export-config)
   --expect-manifest-hash <hash>
                        Start only when the setup file has this manifest.hash, as plan gives it (apply)
+  --install-added <l>  Install these extensions and command-line tools of the save, for example npm:example-tool, or all (apply, rebuild)
   --show-left-out      List also what --only and --restore-filter leave out (plan, apply --dry-run)
   --enable-restore     Enable restore operations during apply, and the undo of app preferences or of the
                        home-manager configuration during rollback (opt-in)
@@ -220,6 +221,8 @@ type parsedArgs struct {
 	onlyNamesNothing   bool   // the last --only had a value, and it names nothing
 	expectHash         string // apply --expect-manifest-hash: start only with this setup file
 	expectHashMissing  bool   // --expect-manifest-hash present but has no value
+	installAdded       string // apply, rebuild --install-added: what to add to the apps
+	addedMissing       bool   // --install-added present but has no value
 	showLeftOut        bool   // plan, apply --dry-run --show-left-out: list what the lists leave out too
 	exclude            string // capture --exclude: comma-separated app and module ids to leave out
 	excludeMissing     bool
@@ -336,6 +339,8 @@ func parseArgs(args []string) parsedArgs {
 				p.target, p.targetMissing = value, p.targetMissing || value == ""
 			case "--expect-manifest-hash":
 				p.expectHash, p.expectHashMissing = value, p.expectHashMissing || value == ""
+			case "--install-added":
+				p.installAdded, p.addedMissing = value, p.addedMissing || strings.TrimSpace(value) == ""
 			case "--dry-run":
 				p.dryRun = p.dryRun || !strings.EqualFold(value, "false")
 			case "--show-left-out":
@@ -437,6 +442,13 @@ func parseArgs(args []string) parsedArgs {
 				// Set the missing-value flag so dispatch can return a proper
 				// validation error instead of silently no-oping.
 				p.onlyMissingValue, p.onlyNamesNothing = true, false
+			}
+		case "--install-added":
+			if i+1 < len(args) && strings.TrimSpace(args[i+1]) != "" && !strings.HasPrefix(args[i+1], "--") {
+				i++
+				p.installAdded = args[i]
+			} else {
+				p.addedMissing = true
 			}
 		case "--expect-manifest-hash":
 			if i+1 < len(args) && args[i+1] != "" && !strings.HasPrefix(args[i+1], "--") {
@@ -688,6 +700,8 @@ func unusableFlag(p parsedArgs) string {
 		return "--show-left-out"
 	case (p.expectHash != "" || p.expectHashMissing) && p.command != "apply":
 		return "--expect-manifest-hash"
+	case (p.installAdded != "" || p.addedMissing) && p.command != "apply" && p.command != "rebuild":
+		return "--install-added"
 	case (p.target != "" || p.targetMissing) && p.command != "plan":
 		return "--target"
 	}
@@ -740,9 +754,9 @@ func commandUsage(cmd string) string {
 	case "capabilities":
 		return "Usage: endstate capabilities [--json]\n\nReport CLI capabilities for GUI handshake.\n"
 	case "apply":
-		return "Usage: endstate apply [--choices <path>] [--manifest <path>] [--expect-manifest-hash <hash>] [--dry-run] [--show-left-out] [--enable-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--only <id[,id...]>] [--prune] [--repin] [--confirm] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nExecute provisioning plan. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. With --only, limit the run to the comma-separated list of row ids that plan lists, of apps and of packages from a source list, or of modules with settings in the file, such as desktop.clock (filtering happens before planning so only the selected apps are installed, restored, and verified). What the setup writes itself belongs to no app: restore entries of no module, and the homeManager configuration. With --only it runs only when --restore-filter has the word _manifest. With --dry-run and --show-left-out, list also what --only and --restore-filter leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --prune, converge the engine-managed set to exactly the manifest by removing installed-but-undeclared packages (realizer backends only, e.g. Nix on Linux/macOS). With --repin, reinstall a declared app version when the installed version has drifted from it (supported versioned drivers). --prune and --repin both require --confirm to execute; use --dry-run to preview what would change. --only and --prune cannot be combined. When a selected optional package backend is absent, --bootstrap-backends authorizes the engine to install it via its official installer; --no-bootstrap forces skipping it. Without either flag the engine skips the lane and requests consent.\n"
+		return "Usage: endstate apply [--choices <path>] [--manifest <path>] [--expect-manifest-hash <hash>] [--dry-run] [--show-left-out] [--enable-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--only <id[,id...]>] [--install-added <kind:name[,...]|all>] [--prune] [--repin] [--confirm] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nExecute provisioning plan. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. With --only, limit the run to the comma-separated list of row ids that plan lists, of apps and of packages from a source list, or of modules with settings in the file, such as desktop.clock (filtering happens before planning so only the selected apps are installed, restored, and verified). What the setup writes itself belongs to no app: restore entries of no module, and the homeManager configuration. With --only it runs only when --restore-filter has the word _manifest. With --dry-run and --show-left-out, list also what --only and --restore-filter leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --install-added, also install the named extensions and command-line tools that the person added to the apps of the save, or all of them. They are programs of other people and run with your rights. They come after the apps and the settings. Without it, none is installed. With --prune, converge the engine-managed set to exactly the manifest by removing installed-but-undeclared packages (realizer backends only, e.g. Nix on Linux/macOS). With --repin, reinstall a declared app version when the installed version has drifted from it (supported versioned drivers). --prune and --repin both require --confirm to execute; use --dry-run to preview what would change. --only and --prune cannot be combined. When a selected optional package backend is absent, --bootstrap-backends authorizes the engine to install it via its official installer; --no-bootstrap forces skipping it. Without either flag the engine skips the lane and requests consent.\n"
 	case "rebuild":
-		return "Usage: endstate rebuild --from <bundle.endstate|manifest.jsonc> [--choices <path>] [--only <id[,id...]>] [--dry-run] [--confirm] [--no-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nRebuild a machine from a capture bundle (.endstate, or the legacy .zip) or a bare manifest (.jsonc): install the declared apps, restore configuration, then verify. With --only, limit the rebuild to the listed ids, as for apply, so a recipient can take part of a shared setup; the selection scopes installs, config restore, and verification alike. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. Restore is ON by default, so a live run (not --dry-run, not --no-restore) requires --confirm. Use --dry-run to preview the plan without changing anything, or --no-restore to install and verify without touching configuration. Backend-bootstrap flags are propagated to apply. Overwritten files are backed up first and can be undone with 'endstate revert'. Local file input only — URL input is not supported.\n"
+		return "Usage: endstate rebuild --from <bundle.endstate|manifest.jsonc> [--choices <path>] [--only <id[,id...]>] [--install-added <kind:name[,...]|all>] [--dry-run] [--confirm] [--no-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nRebuild a machine from a capture bundle (.endstate, or the legacy .zip) or a bare manifest (.jsonc): install the declared apps, restore configuration, then verify. With --only, limit the rebuild to the listed ids, as for apply, so a recipient can take part of a shared setup; the selection scopes installs, config restore, and verification alike. With --install-added, also install the named extensions and command-line tools that the person added to the apps of the save, or all of them. They are programs of other people and run with your rights. They come after the apps and the settings. Without it, none is installed. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. Restore is ON by default, so a live run (not --dry-run, not --no-restore) requires --confirm. Use --dry-run to preview the plan without changing anything, or --no-restore to install and verify without touching configuration. Backend-bootstrap flags are propagated to apply. Overwritten files are backed up first and can be undone with 'endstate revert'. Local file input only — URL input is not supported.\n"
 	case "import":
 		return "Usage: endstate import --from unigetui --path <file> [--out <path>] [--pin] [--json]\n\nImport an external package list into an Endstate manifest. The only supported source is 'unigetui' (a UniGetUI .ubundle backup/bundle, JSON). Winget-source packages become manifest apps; every non-winget package (chocolatey, scoop, pip, ...) and every incompatible entry is reported, never silently dropped. With --pin, the app version is recorded (a package's InstallationOptions.Version pin wins over the observed version). Output defaults to manifests/local/imported-unigetui.jsonc (gitignored). This is a pure transform: no installs, no network. Scope: the package list only — UniGetUI's own settings are not imported; Endstate's module catalog restores app config on plan/apply.\n"
 	case "verify":
@@ -766,7 +780,7 @@ func commandUsage(cmd string) string {
 	case "report":
 		return "Usage: endstate report [--latest] [--last <n>] [--run-id <id>] [--json]\n\nRetrieve run history.\n"
 	case "rollback":
-		return "Usage: endstate rollback [--to <generation> | --run-id <id>] [--enable-restore] [--confirm] [--dry-run] [--json] [--events jsonl]\n\nRoll back selected provisioning generations using each recorded backend: native generation rollback for Nix and best-effort uninstall for Winget, Chocolatey, and Homebrew. With --to, targets that engine generation number (see 'endstate generations'); without it, rolls back the newest non-rollback run group. With --enable-restore, ALSO undoes the app preferences of the selected run or, with --to, reverts the home-manager configuration recorded in that generation (symmetric with 'apply --enable-restore'). Whole files and desktop settings are undone by 'endstate revert'. Requires --confirm; use --dry-run to preview without changing anything.\n"
+		return "Usage: endstate rollback [--to <generation> | --run-id <id>] [--enable-restore] [--confirm] [--dry-run] [--json] [--events jsonl]\n\nRoll back selected provisioning generations using each recorded backend: native generation rollback for Nix and best-effort uninstall for Winget, Chocolatey, and Homebrew. With --to, targets that engine generation number (see 'endstate generations'); without it, rolls back the newest non-rollback run group. With --enable-restore, ALSO undoes the app preferences of the selected run or, with --to, reverts the home-manager configuration recorded in that generation (symmetric with 'apply --enable-restore'). Whole files and desktop settings are undone by 'endstate revert'. Extensions and command-line tools that the run added go before the packages. Requires --confirm; use --dry-run to preview without changing anything.\n"
 	case "doctor":
 		return "Usage: endstate doctor [--json]\n\nRun system diagnostics.\n"
 	case "scan":
@@ -1017,6 +1031,11 @@ func renderCLIResult(p parsedArgs, data interface{}, cmdErr *envelope.Error, val
 	return 0
 }
 
+func addedWithoutValue() *envelope.Error {
+	return envelope.NewError(envelope.ErrManifestValidationError, "--install-added requires a value: no extension or tool was named.").
+		WithRemediation("Name them as plan lists them, for example --install-added vscode:example.linter,npm:example-tool, or write --install-added all.")
+}
+
 func printError(w io.Writer, err *envelope.Error) {
 	fmt.Fprintf(w, "Error [%s]: %s\n", err.Code, terminal.Line(err.Message))
 	if err.Remediation != "" {
@@ -1191,7 +1210,11 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.expectHashMissing {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--expect-manifest-hash requires a value: the manifest.hash that plan gives.")
 		}
+		if p.addedMissing {
+			return nil, addedWithoutValue()
+		}
 		return runApplyFn(commands.ApplyFlags{
+			InstallAdded:       p.installAdded,
 			Choices:            p.choices,
 			Manifest:           p.manifest,
 			DryRun:             p.dryRun,
@@ -1218,7 +1241,11 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 				"--only requires a value: no app id was provided").
 				WithRemediation("Provide one or more comma-separated app ids, e.g. --only git-git.")
 		}
+		if p.addedMissing {
+			return nil, addedWithoutValue()
+		}
 		return runRebuildFn(commands.RebuildFlags{
+			InstallAdded:      p.installAdded,
 			Choices:           p.choices,
 			From:              p.from,
 			DryRun:            p.dryRun,

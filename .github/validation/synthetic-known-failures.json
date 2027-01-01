@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "inventory": {
-    "moduleCount": 411,
-    "scenarioCount": 424,
-    "sha256": "9502d6a9521897b48a34c387346dbaab01d5d2fc622fc20b0ba1641f4cd86d09",
+    "moduleCount": 413,
+    "scenarioCount": 426,
+    "sha256": "3c75c3254d357a470723488e2cba527a97411dc3638a2e36b14baa529cab14f7",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -1346,6 +1346,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.pipx",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.playnite",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -1869,6 +1874,11 @@
         "moduleId": "apps.unity-hub",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
+      },
+      {
+        "moduleId": "apps.uv",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.vagrant",
