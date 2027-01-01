@@ -88,6 +88,8 @@ def setup(engine, folder):
 
     applied = endstate(engine, "apply", *args)
     after = {key(row): row for row in applied["additions"]}
+    for action in applied.get("actions") or []:
+        print("app ", action.get("id"), action.get("status"), action.get("reason") or "", action.get("message") or "")
     for name in wanted:
         check(f"{name} is installed", after[name]["status"] == "installed", json.dumps(after[name]))
     others = [name for name, row in after.items() if name not in wanted and row["status"] not in ("not_asked", "present", "refused", "by_hand")]
