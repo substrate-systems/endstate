@@ -279,6 +279,8 @@ jobs:
           brew install rage
       - *locked-files
       - *locked-open
+      - name: Keep a second account of the Mac out of an opened save
+        run: bash scripts/smoke/locked-save-two-accounts.sh "$RUNNER_TEMP/distribution/endstate"
 
   # Also after a failure: the password must not be in the output then either.
   locked-save-log:
