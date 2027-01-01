@@ -257,7 +257,7 @@ When a module declares `across` on a file that holds its single preferences, the
 
 ### Requirement: A file that names a place of the other system is reported
 
-A crossing file SHALL keep its bytes when it names a place of the system that it comes from, or a program of Windows that is not on this system. One warning `file_names_other_system` for each app SHALL give the number of such files, and the first file with its line. The part of a file for Windows SHALL NOT count. The answer SHALL NOT hold text of the file.
+A crossing file SHALL keep its bytes when it names a place of the system that it comes from, or a program of that system that is not on this one. One warning `file_names_other_system` for each app SHALL give the number of such files, and the first file with its line. The part of a file for the system that it comes from SHALL NOT count. The answer SHALL NOT hold text of the file.
 
 #### Scenario: A configuration has one path of the old computer
 

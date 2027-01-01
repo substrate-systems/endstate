@@ -143,7 +143,7 @@ When the new computer has an `init.vim` already, Neovim reads only the restored 
 The files of Emacs go to `~/.emacs.d`. When that folder is there, Emacs does not read `~/.config/emacs`. This holds for an empty folder too, and `endstate revert` takes away the files but not the folder. So move your files to one of the two folders, and delete the other one.
 `init.lua` of Yazi stays, because it loads plugins that a save does not hold, and Yazi does not start without them. Install them with `ya pkg`, and then copy the file yourself.
 When a configuration of Nushell loads a file that stays behind, Nushell starts without that whole configuration and names the line.
-A file can name a place of the old computer, such as the path of a tool, or start a program of Windows, such as `powershell`. It comes as it is, and the answer says how many files of the app do, and names the first file and line. Change these lines yourself. Until then, a terminal such as Alacritty or Zellij may open no shell.
+A file can name a place of the old computer, such as the path of a tool, or start a program that only the old system has, such as `powershell`, or `fish` on the way to Windows. It comes as it is, and the answer says how many files of the app do, and names the first file and line. Change these lines yourself. Until then, a terminal such as Alacritty or Zellij may open no shell.
 A login that you typed into one of these files comes with it, for example the address of a proxy with its password in `settings.json`. [What can still hold a login](#what-can-still-hold-a-login) names these files.
 A save of an earlier version can have files that Endstate leaves out today. They do not come to Linux, and the answer names them.
 
