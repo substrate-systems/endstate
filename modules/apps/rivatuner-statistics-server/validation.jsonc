@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.rivatuner-statistics-server",
-  "moduleRevision": "f2b6e21d916542d78ec6ae738611df044251285994fd796a36f8a72796d23ac2",
+  "moduleRevision": "31879c3e32971eb18fda46583a03372009aee02ab510ce85d93cf2ce33db1327",
   "synthetic": {
     "scenarios": [
       {

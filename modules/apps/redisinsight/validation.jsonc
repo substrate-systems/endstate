@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.redisinsight",
-  "moduleRevision": "1d85f15496379f2ea2b183e3b08718fda09da950e2ec31a882952cf41bffe72b",
+  "moduleRevision": "b8227a69e433c421d9a120ce50f876e9a16d39684e3c38a46fd62cc669ca1d56",
   "synthetic": {
     "scenarios": [
       {

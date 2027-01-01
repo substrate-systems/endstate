@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.mullvad-vpn",
-  "moduleRevision": "70970d752c5dcde734f493a6fe1ef691d261f6dc1679da1ac1958f9b0b8cf9ca",
+  "moduleRevision": "e898cf91403711d22826d7b06d513d2cc049791bcc5ee47cc7fed73ebc49fa51",
   "synthetic": {
     "scenarios": [
       {

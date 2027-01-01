@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.mariadb-server",
-  "moduleRevision": "2f44b844146b4611f79b4bcc5ca2b9e06a1bab533e6981bfe5b3f5c71ecd8ef0",
+  "moduleRevision": "ec160fb4e209001c2ece8e2cf223761e155a52f34ebb7d2cb32f557b72a100fb",
   "synthetic": {
     "scenarios": [
       {

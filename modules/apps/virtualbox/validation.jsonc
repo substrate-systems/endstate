@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.virtualbox",
-  "moduleRevision": "b889d3f2cd9e0246e0b456bcb80426737d0e068cf606ccacec1052dc95170deb",
+  "moduleRevision": "4c981ca266526c79a5debd9e007e01f5e27c304ec1726e055923d43b569be74c",
   "synthetic": {
     "scenarios": [
       {

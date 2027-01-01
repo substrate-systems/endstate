@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.resilio-sync",
-  "moduleRevision": "20ccfc5a31a8531a156288b35e8817eb80dcff53516aed81236d32c12f349f53",
+  "moduleRevision": "a09e6f1be2240bac682828551b7a8624e3e90c82355172924a95ec8f87c83499",
   "synthetic": {
     "scenarios": [
       {

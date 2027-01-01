@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.terraform",
-  "moduleRevision": "8d513bdf9088b5b373334132ccff887a19a99e2278978d88f45799eb7760ad06",
+  "moduleRevision": "4e12ebecaafa44255fb54168eb38206e21cff2f51b30ca12696573cd10f3102f",
   "synthetic": {
     "scenarios": [
       {
