@@ -319,6 +319,41 @@ func TestReadGo(t *testing.T) {
 	}
 }
 
+// Most names of tools have a hyphen, and the version must not take a part of the name.
+func TestANameWithAHyphenKeepsItsVersion(t *testing.T) {
+	const name, version = "example-tool", "1.2.3"
+	home := func(names ...string) func(Host) []string {
+		return func(h Host) []string { return append([]string{h.Home}, names...) }
+	}
+	uv := func(folder string) map[string]string {
+		return map[string]string{"uv-receipt.toml": "[tool]\nrequirements = [{ name = \"example-tool\" }]\n",
+			"lib/python3.12/site-packages/" + folder + ".dist-info/METADATA":         "",
+			"lib/python3.12/site-packages/example-9.0.0.dist-info/METADATA":          "",
+			"lib/python3.12/site-packages/example_tool_kit-8.0.0.dist-info/METADATA": ""}
+	}
+	for _, test := range []struct {
+		kind, name string
+		at         func(Host) []string
+		files      map[string]string
+	}{
+		{VSCode, "example-maker.example-tool", home(".vscode", "extensions"), map[string]string{"extensions.json": extensions(extension("example-maker.example-tool", version, "gallery"))}},
+		{NPM, name, home(".local", "lib", "node_modules", name), map[string]string{"package.json": `{"name":"example-tool","version":"1.2.3"}`}},
+		{Pipx, name, home(".local", "share", "pipx", "venvs", name), map[string]string{"pipx_metadata.json": `{"main_package":{"package":"example-tool","package_or_url":"example-tool","package_version":"1.2.3","pip_args":[],"suffix":""},"injected_packages":{},"pipx_metadata_version":"0.5"}`}},
+		{UV, name, home(".local", "share", "uv", "tools", name), uv("example_tool-1.2.3")},
+		{UV, name, home(".local", "share", "uv", "tools", name), uv("example-tool-1.2.3")},
+		{Cargo, name, home(".cargo"), map[string]string{".crates2.json": `{"installs":{"example-tool 1.2.3 (registry+https://github.com/rust-lang/crates.io-index)":{"features":[]}}}`}},
+		{DotNet, name, home(".dotnet", "tools", ".store", name, version), map[string]string{"example-tool/1.2.3/.nupkg.metadata": "{}"}},
+	} {
+		h := testHost(t, "linux", nil)
+		for file, text := range test.files {
+			put(t, text, append(test.at(h), file)...)
+		}
+		if found := h.Read().Additions(); len(found) != 1 || found[0].Kind != test.kind || found[0].Name != test.name || found[0].Version != version {
+			t.Errorf("%s: %+v", test.kind, found)
+		}
+	}
+}
+
 func TestNotCarried(t *testing.T) {
 	h := testHost(t, "linux", nil)
 	put(t, "{}", h.Home, ".local", "share", "pnpm", "global", "5", "node_modules", "typescript", "package.json")

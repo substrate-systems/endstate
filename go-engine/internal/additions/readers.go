@@ -332,7 +332,8 @@ func (l *list) readUV(root *os.Root, elsewhere bool) error {
 	return nil
 }
 
-// versionIn reads the version of a tool from the name of its .dist-info folder. uv keeps it nowhere else.
+// versionIn reads the version of a tool from the name of its .dist-info folder. uv keeps it nowhere else. The name
+// of the tool can have a hyphen there, as old packages write it, and a version has none.
 func versionIn(root *os.Root, tool, name string) string {
 	folders := []string{tool + "/Lib/site-packages"}
 	if inner, err := listIn(root, tool+"/lib"); err == nil {
@@ -349,8 +350,8 @@ func versionIn(root *os.Root, tool, name string) string {
 		}
 		for _, entry := range entries {
 			if about, ok := strings.CutSuffix(entry.Name(), ".dist-info"); ok {
-				if of, version, ok := strings.Cut(about, "-"); ok && Same(UV, of, name) {
-					return version
+				if at := strings.LastIndex(about, "-"); at > 0 && Same(UV, about[:at], name) {
+					return about[at+1:]
 				}
 			}
 		}
