@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.45.1](https://github.com/substrate-systems/endstate/compare/v2.45.0...v2.45.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **engine:** find commands that a setup just installed, and close gaps of saves from a Mac ([#333](https://github.com/substrate-systems/endstate/issues/333)) ([c19fcc9](https://github.com/substrate-systems/endstate/commit/c19fcc9a1ef3040f80163a2ea109f4552c82dfbb))
+
 ## [2.45.0](https://github.com/substrate-systems/endstate/compare/v2.44.0...v2.45.0) (2027-01-01)
 
 
