@@ -1,0 +1,323 @@
+// Copyright 2027 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/provision"
+)
+
+// seedAdditions writes the record of a run that added these, as kind:name@version.
+func (w *addedWorld) seedAdditions(run string, list ...string) {
+	w.t.Helper()
+	g := &provision.Generation{Backend: additionsBackend, RunID: run, Items: []provision.ProvItem{}}
+	for _, one := range list {
+		id, version, _ := strings.Cut(one, "@")
+		kind, name, _ := strings.Cut(id, ":")
+		place := filepath.Join(w.host.Home, ".vscode", "extensions")
+		if kind == "uv" {
+			place = filepath.Dir(w.toolFolder("x"))
+		}
+		g.AddedRefs = append(g.AddedRefs, id)
+		g.Additions = append(g.Additions, provision.AdditionRecord{Kind: kind, Name: name, Version: version, Place: place})
+	}
+	if err := provision.Write(g); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func rollBack(t *testing.T, d driver.Driver, flags RollbackFlags) (*RollbackResult, *envelope.Error) {
+	t.Helper()
+	var result *RollbackResult
+	var failure *envelope.Error
+	withDriverOnly(d, func() {
+		var data interface{}
+		data, failure = RunRollback(flags)
+		result, _ = data.(*RollbackResult)
+	})
+	return result, failure
+}
+
+func wantUndo(t *testing.T, r *RollbackResult, want ...string) {
+	t.Helper()
+	if r == nil {
+		t.Fatal("there is no answer")
+	}
+	var got []string
+	for _, row := range r.Additions {
+		got = append(got, strings.TrimSpace(row.Kind+":"+row.Name+" "+row.Status+" "+row.Reason))
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("undo\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestUndoOfAdditionsComesBeforeTheApps(t *testing.T) {
+	w := newAddedWorld(t)
+	w.has("example.linter", "2.0.0") // the editor updated it by itself
+	w.has("example.mine", "1.0.0")
+	w.hasTool("example-tool", "9.0.0")
+	w.hasTool("newer-tool", "9.1.0")
+	if err := provision.Write(&provision.Generation{Backend: "winget", RunID: "run-1", AddedRefs: []string{"Microsoft.VisualStudioCode"}}); err != nil {
+		t.Fatal(err)
+	}
+	w.seedAdditions("run-1", "vscode:example.linter@1.0.0", "vscode:example.gone@1.0.0", "uv:example-tool@9.0.0", "uv:newer-tool@9.0.0")
+	apps := &fakeUninstaller{}
+
+	if _, failure := rollBack(t, apps, RollbackFlags{}); failure == nil || failure.Code != envelope.ErrConfirmationRequired || len(w.log)+len(apps.calls) != 0 {
+		t.Fatalf("without a word of the person: %v, %v %v", failure, w.log, apps.calls)
+	}
+	r, failure := rollBack(t, apps, RollbackFlags{DryRun: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantUndo(t, r, "vscode:example.linter planned", "vscode:example.gone removed already_gone", "uv:example-tool planned", "uv:newer-tool left another_version")
+	if len(w.log)+len(apps.calls) != 0 {
+		t.Fatalf("a preview removed something: %v %v", w.log, apps.calls)
+	}
+
+	r, failure = rollBack(t, apps, RollbackFlags{Confirm: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantUndo(t, r, "vscode:example.linter removed", "vscode:example.gone removed already_gone", "uv:example-tool removed", "uv:newer-tool left another_version")
+	if w.extensions["example.linter"] != "" || w.extensions["example.mine"] == "" || w.toolIsThere("example-tool") || !w.toolIsThere("newer-tool") {
+		t.Errorf("extensions %v", w.extensions)
+	}
+	if !slices.Equal(apps.calls, []string{"Microsoft.VisualStudioCode"}) {
+		t.Errorf("apps = %v", apps.calls)
+	}
+	if _, failure = rollBack(t, apps, RollbackFlags{Confirm: true}); failure == nil || failure.Code != envelope.ErrGenerationNotFound {
+		t.Errorf("the run is undone, and a second undo says %v", failure)
+	}
+}
+
+// One member of the pack was there before the run. The editor removes it with the pack.
+func TestUndoOfAPackPutsBackWhatWasThereBefore(t *testing.T) {
+	w := newAddedWorld(t)
+	w.packs["example.pack"] = []string{"example.mine", "example.member"}
+	w.has("example.mine", "1.0.0")
+	save := saveFile(t, `{"version": 1, "name": "example", "apps": [{"id": "code", "refs": {"windows": "Microsoft.VisualStudioCode"}}],
+	  "additions": [{"kind": "vscode", "name": "example.pack", "source": "shop"}]}`)
+	if _, failure := applyAdded(t, ApplyFlags{Manifest: save, InstallAdded: "all"}); failure != nil {
+		t.Fatal(failure)
+	}
+	if len(w.extensions) != 3 {
+		t.Fatalf("extensions = %v", w.extensions)
+	}
+	r, failure := rollBack(t, &fakeUninstaller{}, RollbackFlags{Confirm: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantUndo(t, r, "vscode:example.pack removed", "vscode:example.member removed", "vscode:example.mine put_back")
+	if len(w.extensions) != 1 || w.extensions["example.mine"] == "" {
+		t.Errorf("extensions = %v", w.extensions)
+	}
+	if r.Backend != additionsBackend || r.NewGeneration == 0 {
+		t.Errorf("result = %+v", r)
+	}
+}
+
+func TestUndoNamesWhatItCouldNotPutBack(t *testing.T) {
+	w := newAddedWorld(t)
+	w.packs["example.pack"] = []string{"example.mine"}
+	w.has("example.mine", "1.0.0")
+	w.has("example.pack", "9.0.0")
+	w.missing["example.mine"] = true
+	w.seedAdditions("run-1", "vscode:example.pack@9.0.0")
+	r, failure := rollBack(t, &fakeUninstaller{}, RollbackFlags{Confirm: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantUndo(t, r, "vscode:example.pack removed", "vscode:example.mine not_put_back")
+	at := slices.IndexFunc(r.Additions, func(row RollbackAddition) bool { return row.Status == undoNotPutBack })
+	if at < 0 || r.Additions[at].Command != "code --install-extension example.mine" {
+		t.Errorf("rows = %+v", r.Additions)
+	}
+}
+
+func TestAnAdditionThatStaysKeepsItsApp(t *testing.T) {
+	w := newAddedWorld(t)
+	w.has("example.linter", "1.0.0")
+	w.hasTool("example-tool", "9.0.0")
+	w.kept["example.linter"] = true
+	if err := provision.Write(&provision.Generation{Backend: "winget", RunID: "run-1", AddedRefs: []string{"Microsoft.VisualStudioCode"}}); err != nil {
+		t.Fatal(err)
+	}
+	w.seedAdditions("run-1", "vscode:example.linter@1.0.0", "uv:example-tool@9.0.0")
+	apps := &fakeUninstaller{}
+	r, failure := rollBack(t, apps, RollbackFlags{Confirm: true})
+	if failure == nil || failure.Code != envelope.ErrRollbackFailed || len(apps.calls) != 0 {
+		t.Fatalf("failure %v, apps %v", failure, apps.calls)
+	}
+	wantUndo(t, r, "vscode:example.linter failed still_there", "uv:example-tool removed")
+	if !r.Partial {
+		t.Error("the answer does not say that the undo is not complete")
+	}
+
+	w.kept["example.linter"] = false
+	r, failure = rollBack(t, apps, RollbackFlags{Confirm: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantUndo(t, r, "vscode:example.linter removed")
+	if len(apps.calls) != 1 {
+		t.Errorf("apps = %v", apps.calls)
+	}
+}
+
+// The list of the editor cannot be read, so nobody knows what is there, and nothing is removed.
+func TestUndoWithAnUnreadableList(t *testing.T) {
+	w := newAddedWorld(t)
+	w.put("damaged", w.host.Home, ".vscode", "extensions", "extensions.json")
+	w.seedAdditions("run-1", "vscode:example.linter@1.0.0")
+	r, failure := rollBack(t, &fakeUninstaller{}, RollbackFlags{Confirm: true})
+	if failure == nil || failure.Code != envelope.ErrRollbackFailed {
+		t.Fatalf("failure = %v", failure)
+	}
+	wantUndo(t, r, "vscode:example.linter failed list_unreadable")
+	if len(w.log) != 0 {
+		t.Errorf("log = %v", w.log)
+	}
+}
+
+func TestUndoWithoutTheProgram(t *testing.T) {
+	w := newAddedWorld(t)
+	w.has("example.linter", "1.0.0")
+	w.seedAdditions("run-1", "vscode:example.linter@1.0.0")
+	if err := os.Remove(filepath.Join(w.host.Root, "opt", "homebrew", "bin", "code")); err != nil {
+		t.Fatal(err)
+	}
+	r, failure := rollBack(t, &fakeUninstaller{}, RollbackFlags{Confirm: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantUndo(t, r, "vscode:example.linter left no_tool")
+}
+
+// The preferences of the run need a word of their own. Until then no addition goes either.
+func TestUndoRefusesBeforeItRemoves(t *testing.T) {
+	w := newAddedWorld(t)
+	w.has("example.linter", "1.0.0")
+	if err := provision.Write(&provision.Generation{Backend: settingsBackend, RunID: "run-1"}); err != nil {
+		t.Fatal(err)
+	}
+	w.seedAdditions("run-1", "vscode:example.linter@1.0.0")
+	if _, failure := rollBack(t, &fakeUninstaller{}, RollbackFlags{Confirm: true}); failure == nil || failure.Code != envelope.ErrConfirmationRequired {
+		t.Fatalf("failure = %v", failure)
+	}
+	if w.extensions["example.linter"] == "" || len(w.log) != 0 {
+		t.Errorf("log = %v", w.log)
+	}
+}
+
+func captureAdded(t *testing.T, flags CaptureFlags) *CaptureResult {
+	t.Helper()
+	withCaptureEnumerators(t, twoAppEnumerator(), nil)
+	if flags.Out == "" {
+		flags.Out = filepath.Join(t.TempDir(), "captured.jsonc")
+	}
+	var result *CaptureResult
+	withMockCatalog(addedCatalog(), nil, func() {
+		data, failure := RunCapture(flags)
+		if failure != nil {
+			t.Fatal(failure)
+		}
+		result = data.(*CaptureResult)
+	})
+	return result
+}
+
+func names(list []manifest.Addition) (got []string) {
+	for _, one := range list {
+		got = append(got, one.Kind+":"+one.Name)
+	}
+	return got
+}
+
+func TestCaptureNamesWhatThePersonAdded(t *testing.T) {
+	w := newAddedWorld(t)
+	w.has("example.linter", "1.0.0")
+	w.hasTool("example-tool", "1.0.0")
+	out := filepath.Join(t.TempDir(), "captured.jsonc")
+	r := captureAdded(t, CaptureFlags{Out: out})
+	want := []manifest.Addition{
+		{Kind: "vscode", Name: "example.linter", Version: "1.0.0", Source: "shop", App: "apps.vscode"},
+		{Kind: "uv", Name: "example-tool", Version: "1.0.0", Source: "unknown", App: "apps.uv"},
+	}
+	if !slices.Equal(r.Additions, want) && !slices.Equal(r.Additions, []manifest.Addition{want[1], want[0]}) {
+		t.Errorf("additions = %+v", r.Additions)
+	}
+	saved, err := manifest.LoadManifest(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(saved.Additions, r.Additions) {
+		t.Errorf("the file has %+v", saved.Additions)
+	}
+	if len(w.log) != 0 {
+		t.Errorf("a save started or asked %v", w.log)
+	}
+
+	// An update keeps what went away since, and takes the version that is there now.
+	w.has("example.linter", "1.1.0")
+	_ = os.RemoveAll(w.toolFolder("example-tool"))
+	r = captureAdded(t, CaptureFlags{Manifest: out, Update: true})
+	if !sameSet(names(r.Additions), []string{"vscode:example.linter", "uv:example-tool"}) ||
+		!slices.ContainsFunc(r.Additions, func(a manifest.Addition) bool { return a.Version == "1.1.0" }) {
+		t.Errorf("after the update: %+v", r.Additions)
+	}
+}
+
+func TestCaptureLeavesAdditionsOut(t *testing.T) {
+	w := newAddedWorld(t)
+	w.has("example.linter", "1.0.0")
+	w.hasTool("example-tool", "1.0.0")
+	for _, test := range []struct {
+		name  string
+		flags CaptureFlags
+		want  []string
+	}{
+		{"an app that is left out", CaptureFlags{Exclude: "microsoft-visualstudiocode"}, []string{"uv:example-tool"}},
+		{"a module that is left out", CaptureFlags{Exclude: "apps.vscode"}, []string{"uv:example-tool"}},
+		{"another app that is chosen", CaptureFlags{Only: "git-git"}, nil},
+		{"its app that is chosen", CaptureFlags{Only: "microsoft-visualstudiocode"}, []string{"vscode:example.linter"}},
+		{"a file for everybody", CaptureFlags{Sanitize: true}, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := names(captureAdded(t, test.flags).Additions); !slices.Equal(got, test.want) {
+				t.Errorf("additions = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestCaptureSaysWhatItCouldNotRead(t *testing.T) {
+	w := newAddedWorld(t)
+	w.put("damaged", w.host.Home, ".vscode", "extensions", "extensions.json")
+	w.hasTool("example-tool", "1.0.0")
+	w.put("[tool", w.toolFolder("--private"), "uv-receipt.toml")
+	r := captureAdded(t, CaptureFlags{})
+	if got := names(r.Additions); !slices.Equal(got, []string{"uv:example-tool"}) {
+		t.Errorf("one damaged list stopped another one: %v", got)
+	}
+	wantWarnings(t, r.Warnings, WarningAdditionsUnread, WarningAdditionsRefused)
+
+	// The folder of uv goes away: the next save says it, and the one after that does not.
+	if err := os.RemoveAll(filepath.Dir(w.toolFolder("x"))); err != nil {
+		t.Fatal(err)
+	}
+	wantWarnings(t, captureAdded(t, CaptureFlags{}).Warnings, WarningAdditionsUnread, WarningAdditionsGone)
+	wantWarnings(t, captureAdded(t, CaptureFlags{}).Warnings, WarningAdditionsUnread)
+}

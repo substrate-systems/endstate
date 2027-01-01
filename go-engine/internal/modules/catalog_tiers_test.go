@@ -6,7 +6,10 @@ package modules
 import (
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/additions"
 )
 
 // productionRepoRoot is the repository root relative to this test file.
@@ -52,6 +55,39 @@ func TestGetCatalogLoadsEveryShippedModuleFile(t *testing.T) {
 	for index := range want {
 		if loaded[index] != want[index] {
 			t.Fatalf("loaded module file %s, shipped file %s", loaded[index], want[index])
+		}
+	}
+}
+
+// Each kind of addition has one module, except .NET, which the catalogue does not have. The list that an editor
+// keeps has full paths, so no module saves it.
+func TestOneShippedModuleForEachKindOfAddition(t *testing.T) {
+	catalog, err := GetCatalog(productionRepoRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners := map[string][]string{}
+	for id, mod := range catalog {
+		if mod.Additions == "" {
+			continue
+		}
+		owners[mod.Additions] = append(owners[mod.Additions], id)
+		if mod.Capture == nil {
+			continue
+		}
+		for _, file := range mod.Capture.Files {
+			if strings.Contains(file.Source, "extensions.json") {
+				t.Errorf("%s saves %s", id, file.Source)
+			}
+		}
+	}
+	for _, kind := range additions.Kinds() {
+		want := 1
+		if kind == additions.DotNet {
+			want = 0
+		}
+		if len(owners[kind]) != want {
+			t.Errorf("modules of %s = %v, want %d", kind, owners[kind], want)
 		}
 	}
 }

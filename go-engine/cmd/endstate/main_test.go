@@ -1743,3 +1743,44 @@ func TestApplyTakesTheHashOfTheShownFile(t *testing.T) {
 		}
 	}
 }
+
+// apply and rebuild take the names of additions, also after an equals sign. An option without a name stops the run.
+func TestInstallAdded(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	data, err := commands.RunCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const flag = "--install-added"
+	for name, command := range data.(commands.CapabilitiesData).Commands {
+		if got, want := slices.Contains(command.Flags, flag), name == "apply" || name == "rebuild"; got != want || strings.Contains(commandUsage(name), "["+flag+" ") != want {
+			t.Errorf("%s offers %s: %t, want %t", name, flag, got, want)
+		}
+	}
+	manifest := filepath.Join(t.TempDir(), "setup.jsonc")
+	if err := os.WriteFile(manifest, []byte(`{"version":1,"name":"fixture","apps":[{"id":"one","manual":{"verifyPath":"none"}}],"additions":[{"kind":"future","name":"thing","source":"shop"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		args []string
+		want envelope.ErrorCode
+	}{
+		{[]string{flag, "all"}, ""}, {[]string{flag + "=future:thing"}, ""},
+		{[]string{flag, "future:other"}, envelope.ErrManifestValidationError},
+		{[]string{flag}, envelope.ErrManifestValidationError}, {[]string{flag, ""}, envelope.ErrManifestValidationError}, {[]string{flag + "="}, envelope.ErrManifestValidationError},
+		{[]string{flag, "--json"}, envelope.ErrManifestValidationError},
+	} {
+		_, eerr := dispatch(parseArgs(append([]string{"apply", "--dry-run", "--manifest", manifest}, test.args...)))
+		if (eerr == nil) != (test.want == "") || eerr != nil && eerr.Code != test.want {
+			t.Errorf("%q: %+v, want %q", test.args, eerr, test.want)
+		}
+	}
+	keepRealRunsOut(t)
+	for _, command := range []string{"capture", "restore", "revert", "plan", "verify"} {
+		for _, args := range [][]string{{flag, "all"}, {flag}, {flag + "=all"}} {
+			if _, eerr := dispatch(parseArgs(append([]string{command, "--dry-run"}, args...))); eerr == nil || !strings.Contains(eerr.Message, `has no option "`+flag+`"`) {
+				t.Errorf("%s %q: %+v, want a refusal that names the option", command, args, eerr)
+			}
+		}
+	}
+}
