@@ -263,9 +263,11 @@ func TestWhichSavedKeyboardValueComes(t *testing.T) {
 				t.Errorf("apply: staying %+v, want %v", applied.Staying, state.stays)
 			}
 			var refused []string
-			for _, set := range applied.ConfigResolutions {
-				if set.Status != planner.StatusRestored && set.Reason != nil {
-					refused = append(refused, string(*set.Reason))
+			if applied.ConfigResultFields != nil { // a run that no desktop setting is for has none
+				for _, set := range applied.ConfigResolutions {
+					if set.Status != planner.StatusRestored && set.Reason != nil {
+						refused = append(refused, string(*set.Reason))
+					}
 				}
 			}
 			if strings.Join(refused, " ") != state.reason {

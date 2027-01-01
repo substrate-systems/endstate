@@ -127,8 +127,8 @@ func TestShippedDesktopModulesServeTheirReleases(t *testing.T) {
 // versionedDesktop is a desktop of one release that holds no user value.
 type versionedDesktop string
 
-func (v versionedDesktop) Read(context.Context, desktopsettings.Target) (desktopsettings.Observation, error) {
-	return desktopsettings.Observation{User: desktopsettings.Value{Type: "boolean"}, Scope: "test", Version: string(v)}, nil
+func (v versionedDesktop) Read(_ context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
+	return desktopsettings.Observation{User: desktopsettings.Value{Type: target.Type}, Scope: "test", Version: string(v)}, nil
 }
 
 func (versionedDesktop) Write(context.Context, desktopsettings.Target, string, desktopsettings.Value) error {
