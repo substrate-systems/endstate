@@ -207,7 +207,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Flags:     []string{"--from", "--only", "--dry-run", "--stop-file", "--json", "--events"},
 			},
 			"saves": {
-				Supported: runtime.GOOS != "darwin",
+				Supported: true,
 				Flags:     []string{"--from", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
 			},
 			"profile": {

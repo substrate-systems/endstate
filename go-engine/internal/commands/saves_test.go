@@ -263,8 +263,6 @@ func TestKeepRefusesAFile(t *testing.T) {
 	if err := os.Remove(filepath.Join(os.Getenv("LOCALAPPDATA"), "Endstate", "computer-id")); err == nil {
 		c.refused(SavesFlags{Subcommand: "keep", From: file(func(s *manifest.Manifest) { s.Name = "later" })}, envelope.ErrManifestValidationError)
 	}
-	hostOSFn = func() string { return "darwin" }
-	c.refused(SavesFlags{Subcommand: "keep", From: good}, envelope.ErrNotSupported)
 }
 
 // The app shows what it found, and the person can press Save long after that.
