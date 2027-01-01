@@ -389,6 +389,7 @@ func readCatalog(repoRoot string) (map[string]*Module, []CatalogDiagnostic, erro
 	} else if !errors.Is(err, os.ErrNotExist) {
 		diagnostics = append(diagnostics, CatalogDiagnostic{Code: DiagnosticInvalidPlatform, Severity: "error", Message: "Package catalogue unavailable for Linux identity resolution."})
 	}
+	diagnostics = append(diagnostics, attachPrograms(catalog, packages, repoRoot)...)
 	attachOwners(catalog, repoRoot)
 	diagnostics = append(diagnostics, attachFormerTargets(catalog, repoRoot)...)
 	diagnostics = append(diagnostics, PlatformClaimConflicts(catalog)...)

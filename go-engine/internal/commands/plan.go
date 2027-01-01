@@ -248,6 +248,12 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		mf, only = limited, &settings
 		unattributed = append(ownEntries(settings.entries(runs)), settings.warnings...)
 	}
+	var named map[string]bool
+	if only != nil {
+		named = only.named
+	}
+	missing := missingFromSave(whole, mf, named, declaredHome, catalog)
+	defer func() { appendCommandWarnings(result, missing) }()
 	notCarried := notCarriedOn(mf, catalog, placementGOOS())
 	defer func() { appendCommandWarnings(result, notCarried) }()
 	var placement *hostPlacement
@@ -317,6 +323,10 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		return result, runErr
 	}
 
+	if hostOSFn() == modules.PlatformWindows {
+		flags.sideLanes.catalog = catalog
+		filesOutsideRun(crossing, mf.Apps, placement, catalog)
+	}
 	planned, planErr := planDriverLanes(flags, mf, nil, emitter)
 	if planErr != nil {
 		return nil, planErr

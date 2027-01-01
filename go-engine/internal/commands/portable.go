@@ -98,14 +98,20 @@ type installedCopies struct {
 // With selected the person chose apps, and no other app gets a row. hidden is
 // the failure that hides whether a Flatpak in rows has a second copy.
 func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp, inventory map[string][]string, selected bool) (rows []manifest.App, hidden error) {
+	return copies.rowsOf(catalog, buildModuleMatchApps(apps), inventory, selected, func(m *modules.Module) bool { return len(m.PortableSettings) > 0 })
+}
+
+// rowsOf is rows for apps that have their module match view, and for the modules that wanted names.
+func (copies installedCopies) rowsOf(catalog map[string]*modules.Module, apps []manifest.App, inventory map[string][]string, selected bool, wanted func(*modules.Module) bool) (rows []manifest.App, hidden error) {
 	const linux = modules.PlatformLinux
-	rows = buildModuleMatchApps(apps)
+	rows = slices.Clone(apps)
 	var known []manifest.App // by module: what installs its app on Linux
 	for _, id := range slices.Sorted(maps.Keys(catalog)) {
-		if p := catalog[id].PlatformFor(linux); len(catalog[id].PortableSettings) > 0 && p != nil && p.Install != nil {
+		if p := catalog[id].PlatformFor(linux); wanted(catalog[id]) && p != nil && p.Install != nil {
 			known = append(known, manifest.App{ID: id, DisplayName: catalog[id].DisplayName, Driver: p.Install.Driver, Refs: map[string]string{linux: p.Install.Ref}, Equivalents: p.Equivalents})
 		}
 	}
+	nameNativePackages(known)
 	// A system without a supported package manager has no package to name.
 	packages, manager, err := distributionCopies(known)
 	unanswered := err != nil && !errors.Is(err, distro.ErrUnavailable)
@@ -147,8 +153,14 @@ func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp,
 		}
 		carried := slices.ContainsFunc(inventory[string(manager)], func(name string) bool {
 			id := modules.InventoryIdentity(string(manager), name)
-			return packaged && app.Copy.Package == id || !packaged && unanswered && slices.Contains(names, id)
+			return packaged && (app.Copy.Package == id || app.Driver == modules.NativeDriver && slices.Contains(app.Equivalents[string(manager)], name)) || !packaged && unanswered && slices.Contains(names, id)
 		})
+		if app.Driver == modules.NativeDriver && packaged {
+			// The list of packages has a label of its own for this package, so the row does not name the module.
+			carried = carried || slices.ContainsFunc(apps, func(row manifest.App) bool {
+				return row.Installed && modules.PackageIdentity(linux, row.Driver, row.Refs[linux]) == modules.PackageIdentity(linux, nixDriver, app.Refs[linux])
+			})
+		}
 		if !seen && !selected && carried {
 			app.ID, app.Installed = modules.InventoryAppID(app.ID), true
 			if copies.listing != discovery.SourceSucceeded {
@@ -193,12 +205,22 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 		return flags.owners.of(m).read
 	}, prior)
 	out.Settings = values
+	var missing manifest.MissingSettings // what the warnings name
 	for _, note := range unread {
 		if m := catalog[note.ModuleID]; flags.exclusion.modules[note.ModuleID] ||
 			note.Reason == portable.ReasonNoCopy && flags.owners != nil && m != nil && flags.owners.of(m).similar != "" { // see warnNotRead
 			continue
 		}
 		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
+		switch note.Reason {
+		case portable.ReasonNoCopy, portable.ReasonNoFile: // the save keeps what it has of them
+		case portable.ReasonTwoCopies:
+			if !note.Alone {
+				missing.Some = append(missing.Some, note.ModuleID)
+			}
+		default:
+			missing.All = append(missing.All, note.ModuleID)
+		}
 		switch note.Reason {
 		case portable.ReasonUnreadable, portable.ReasonMigrationPending, portable.ReasonVersion, portable.ReasonCopyUnknown:
 			if !flags.Share && !flags.Portable && !flags.Sanitize && !slices.Contains(out.UnreadSettings, note.ModuleID) {
@@ -207,6 +229,9 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 		}
 	}
 	slices.Sort(out.UnreadSettings)
+	if platform == modules.PlatformLinux && len(missing.All)+len(missing.Some) > 0 {
+		out.MissingSettings = &missing // noteMissing adds the rest
+	}
 	return warnings
 }
 
@@ -274,7 +299,7 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 		warning.Message = "This computer has no settings file with the preferences of " + name + ", so they were not read." + kept + " To leave them out, capture without --update."
 	case note.Reason == portable.ReasonTwoCopies:
 		warning.Code = WarningTwoCopiesInstalled
-		warning.Message = fmt.Sprintf("%s is installed as a Flatpak and as %s, and both have a settings file. The transfer carries the preferences of the Flatpak. To carry the other copy's, uninstall the Flatpak and capture again.", name, cmp.Or(note.Copy.Name, "its Nix package"))
+		warning.Message = twoCopiesMessage(name, note.Used, note.Beside, note.Alone)
 	case note.Reason == portable.ReasonOtherCopy:
 		warning.Message = name + " is installed from a source that Endstate does not know. Endstate does not read the preferences of that copy." + kept + " Install the Flatpak of " + name + ", set it up there and capture again."
 	case note.Reason == portable.ReasonCopyUnknown && note.Copy.Name != "":

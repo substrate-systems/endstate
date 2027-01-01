@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1425,6 +1426,13 @@ func buildPackageModuleMap(matchedModules []*modules.Module) map[string][]string
 	result := make(map[string][]string)
 	chocolateyOwners := make(map[string]map[string]struct{})
 	for _, mod := range matchedModules {
+		if mod.IsSavedOn() { // its package here, and not those of Windows
+			if p := mod.PlatformFor(mod.Platform); p != nil && p.Install != nil {
+				key := cmp.Or(p.Install.Driver, "nix") + ":" + p.Install.Ref
+				result[key] = append(result[key], mod.ID)
+			}
+			continue
+		}
 		for _, ref := range mod.Matches.Winget {
 			key := "winget:" + ref
 			result[key] = append(result[key], mod.ID)
@@ -1453,6 +1461,9 @@ func buildPackageModuleMap(matchedModules []*modules.Module) map[string][]string
 func buildConfigModuleMap(matchedModules []*modules.Module) map[string]string {
 	m := make(map[string]string, len(matchedModules))
 	for _, mod := range matchedModules {
+		if mod.IsSavedOn() {
+			continue // the map has packages of Windows only
+		}
 		if len(mod.Matches.Winget) > 0 {
 			for _, wingetRef := range mod.Matches.Winget {
 				m[wingetRef] = mod.ID

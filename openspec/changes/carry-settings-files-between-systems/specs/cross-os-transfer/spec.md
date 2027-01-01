@@ -120,15 +120,116 @@ An entry with a Windows path or a registry key SHALL count as from Windows, what
 - **WHEN** the folder of a module in a save from Windows holds a file that no restore entry reads
 - **THEN** `staying[]` names it
 
-### Requirement: No settings file goes to Windows yet
+### Requirement: A save on Linux holds the declared files and brings them to Windows
 
-Until a save on Linux holds the declared files, `plan --target windows` and a run on Windows SHALL bring no settings file of a save from Linux, and SHALL name each one.
+A save on Linux SHALL hold the files for which a version 1 module names a place on Linux, when the save has an installed app whose package the module names. It SHALL read them from the copy that is there, and keep the declared place as their target. On Windows, such a file SHALL go to its place there when the app is there after the install step. On Linux, it SHALL take every step that the same file from Windows takes: the same checks, place and reasons.
+
+#### Scenario: A save from Linux on another Linux computer
+
+- **WHEN** a save from Linux holds a file at the place that its module declares, and the app is missing, runs although it has to be closed, or has to start first
+- **THEN** nothing is written for the module, and the reason is the one that the same file from Windows gets
+
+#### Scenario: `restore` opens a save from Linux
+
+- **WHEN** `restore` on Linux opens a save from Linux with such a file
+- **THEN** the file is not written, and `config_not_carried` names the app and the command that brings it
+
+#### Scenario: A module matches by its package only
+
+- **WHEN** the settings files of an app are on Linux and no installed package is one that its module names
+- **THEN** the save has none of them
+
+#### Scenario: Two copies have settings files
+
+- **WHEN** an app is there as a Flatpak and as a distribution package, and both have settings files of their own
+- **THEN** the save has the preferences and the files of one copy: the one with more settings files, then the one whose newest settings file is newer, then the Flatpak
+- **AND** each file that a save takes counts once, a folder counts by the files in it, and an empty folder counts for nothing
+- **AND** one `two_copies_installed` names the copy whose settings the save has and the copy whose settings stay behind, and says to remove the copy that is not used and to save again
+
+#### Scenario: Only one of two copies has settings
+
+- **WHEN** an app is there as a Flatpak and as a distribution package, and one of them has only empty folders or nothing
+- **THEN** the save has the settings of the other one
+- **AND** one `two_copies_installed` says that only this copy has settings
+
+#### Scenario: A save has not all settings of an app
+
+- **WHEN** a save on Linux has an app whose module carries settings on another system, and names no place on Linux for some or all of them
+- **THEN** the answer has one warning `settings_files_in_part`, which names each app of which the save has no settings, and each of which it has only a part
+- **AND** it names no app whose settings are all in the save, and none whose module carries no settings on any system
+- **AND** it says that the list can lack an app that Endstate does not know
+
+#### Scenario: The catalogue cannot install an app on Linux
+
+- **WHEN** the module of an app has no package on Linux, and the package catalogue or an alternative with the name of the app knows one
+- **THEN** a save on Linux with that package names the app in `settings_files_in_part`
+- **AND** no command installs or restores the app because of that package
+
+#### Scenario: A save from Linux without all settings opens
+
+- **WHEN** `plan`, `plan --target`, `apply`, `rebuild` or `restore` opens a save from Linux
+- **THEN** its answer names in one `settings_files_in_part` each app that the answer of that save named as without its settings or with a part, and says that the settings stayed on the computer that the save comes from
+- **AND** with `--only` it names only apps that this option takes
+
+#### Scenario: The capture named an app because no known copy reads its settings
+
+- **WHEN** a capture on Linux names an app of which Endstate can save all settings, because a copy that Endstate does not know has them, and a command opens that save
+- **THEN** the answer of the command names the app too, from the list `missingSettings` in the save
+- **AND** it names no app only because the save has no settings of it
+- **AND** this holds for a save of `--share` and of `--portable`, and after an update that does not judge the app
+
+#### Scenario: An app comes into the save after its capture
+
+- **WHEN** `saves keep` takes over an app that the save before names, because the source of the app gave no answer, or `saves refresh`, the daily run or `install-updates` adds a new app whose settings no save from Linux has or only in part
+- **THEN** the list `missingSettings` of the new save has the app too, and the answer of a command that opens this save names it
+- **AND** a refresh adds no name for an app of which the save had a package before
+- **AND** a save without the list stays without it
+
+#### Scenario: The list in the save is missing or names an unknown module
+
+- **WHEN** a save from Linux has no `missingSettings`
+- **THEN** the catalogue decides which apps the answer names, from the apps and the packages of the save
+- **AND** an ID in the list that the catalogue does not have is ignored
+
+#### Scenario: Settings are there that no known copy of the app reads
+
+- **WHEN** a save on Linux finds settings files of an app that no copy known to Endstate reads
+- **THEN** one `setting_owner_unavailable` without a `moduleId` names all such apps and says that these settings are not in the save
+- **AND** this holds for an app without a known copy, and for one of which a known copy is there too, used or not
+
+#### Scenario: A snap or a Flatpak keeps its settings in its own folder
+
+- **WHEN** the folder of a snap or of a Flatpak below the home folder has a settings file at the path that a module declares, and no installed copy that Endstate knows reads it
+- **THEN** the same warning names the app, whatever the ID of the snap or the Flatpak is
+- **AND** the search leaves out the files of a module of version 3
+
+#### Scenario: The copy of an installed app is not known
+
+- **WHEN** an app is installed from a source that Endstate does not know
+- **THEN** its `setting_owner_unavailable` with the `moduleId` says that the source is not known
+- **AND** no warning says that this computer has no package of the app
+
+#### Scenario: A computer with another configuration folder
+
+- **WHEN** a save from Linux has a file at `~/.config`, its module declares `${xdg.config}`, and the host has another `XDG_CONFIG_HOME`
+- **THEN** the file goes below `XDG_CONFIG_HOME`, and its row names the module
+
+#### Scenario: A file has more than one place on Windows
+
+- **WHEN** a save from Linux holds a file for which its module names one place on Linux and more than one on Windows, and the save opens on Windows
+- **THEN** the file is not written, and `staying[]` names it with the reason `several_places_on_this_system`
+- **AND** its `message` says that Endstate does not know which of these folders the app uses there
+- **AND** the outcome is `partial`
 
 #### Scenario: A plan for Windows
 
 - **WHEN** a save from Linux holds a file at the place that its module declares
-- **THEN** `plan --target windows` gives `stays` for the module
-- **AND** `staying[]` says that Endstate does not bring files from Linux to Windows yet
+- **THEN** `plan --target windows` gives `restored` for the module, or `unknown` when this plan does not install the app
+
+#### Scenario: The app is not on Windows
+
+- **WHEN** a run on Windows restores a save from Linux and the app is not there after the install step
+- **THEN** nothing is written for the module, and the reason is `target_not_detected`
 
 #### Scenario: A save from Windows was updated on Linux
 
@@ -216,7 +317,7 @@ When a module declares `across` on a file that holds its single preferences, the
 
 ### Requirement: A file that names a place of the other system is reported
 
-A crossing file SHALL keep its bytes when it names a place of the system that it comes from, or a program of Windows that is not on this system. One warning `file_names_other_system` for each app SHALL give the number of such files, and the first file with its line. The part of a file for Windows SHALL NOT count. The answer SHALL NOT hold text of the file.
+A crossing file SHALL keep its bytes when it names a place of the system that it comes from, or a program of that system that is not on this one. One warning `file_names_other_system` for each app SHALL give the number of such files, and the first file with its line. The part of a file for the system that it comes from SHALL NOT count. The answer SHALL NOT hold text of the file.
 
 #### Scenario: A configuration has one path of the old computer
 
@@ -230,6 +331,40 @@ A crossing file SHALL keep its bytes when it names a place of the system that it
 - **WHEN** the options of a terminal name `powershell` as the shell, and the host has no such program
 - **THEN** the file is written unchanged
 - **AND** the preview and the result name the file and the line, and say that the app may not start, or what the line runs may not work, until the line is changed
+
+#### Scenario: A terminal starts a shell of Linux
+
+- **WHEN** a save from Linux opens on Windows, and a setting that runs its value names a shell of Linux such as `fish`, which is not there
+- **THEN** the file comes unchanged, and `file_names_other_system` names the line and says that the app may not start
+
+#### Scenario: A file from Linux has a part for Linux
+
+- **WHEN** a file from Linux comes to Windows and names a path in its part for Linux, or in the first line of a script
+- **THEN** that line gives no warning
+
+#### Scenario: A file of another Linux computer names what is missing here
+
+- **WHEN** a save from Linux has a file that starts a shell by its name which this computer lacks and the run does not bring, or names a path below `/home/<another name>`, `/mnt`, `/media` or `/run/media` at which Endstate finds nothing
+- **THEN** the file comes unchanged, and `file_names_other_system` names the line and the old computer
+- **AND** a shell or a path that is there gives no warning
+- **AND** the rule is the same for a save that names this computer as the one that made it
+
+#### Scenario: A file starts a program by its path
+
+- **WHEN** a crossing file starts a shell by a path, and Endstate does not find it at that path
+- **THEN** `file_names_other_system` names the line, also when the host has a program with the same name in another folder
+- **AND** between two computers with Linux this holds for every program in a `bin` or `sbin` folder
+
+#### Scenario: A preview of a run that installs the program
+
+- **WHEN** a file starts a program by its path in Endstate's Nix profile, and the run installs that program with Nix
+- **THEN** the preview gives no `file_names_other_system` for it
+- **AND** the result of the live run looks at the path itself
+
+#### Scenario: A plan for Linux reads a save from Linux
+
+- **WHEN** `plan --target linux` reads a save from Linux
+- **THEN** a place of Linux counts as for a save that goes to another system, because the plan looks at no computer
 
 #### Scenario: The host has the program
 
@@ -271,7 +406,7 @@ A crossing file SHALL keep its bytes when it names a place of the system that it
 
 ### Requirement: The outcome says whether the person can act on what stays
 
-The reasons `save_again`, `in_earlier_save`, `not_compared` and `for_another_system` SHALL give the outcome `partial`, unless the person left that module or the restore out. The reasons `no_place_on_this_system` and `not_saved` and the warning `config_not_carried` SHALL NOT change the outcome.
+The reasons `save_again`, `in_earlier_save`, `not_compared`, `for_another_system` and `several_places_on_this_system` SHALL give the outcome `partial`, unless the person left that module or the restore out. The reasons `no_place_on_this_system` and `not_saved` and the warning `config_not_carried` SHALL NOT change the outcome.
 
 #### Scenario: A new save would bring more
 
@@ -306,6 +441,7 @@ On Linux, the engine SHALL save the declared files of the apps that it finds as 
 - **THEN** each file that the module copies has its first bytes again
 - **AND** each file that the module merges has its first values again
 - **AND** a file that stayed behind is not changed
+- **AND** a file with more than one place on Windows stays in the save
 
 #### Scenario: A file that holds a login lies in a declared folder
 

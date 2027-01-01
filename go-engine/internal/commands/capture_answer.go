@@ -316,20 +316,23 @@ func withLosses(warnings []CommandWarning, reading *installedReading, flags Capt
 		}
 		warnings = append(warnings, unreadAppWarning(app))
 	}
-	lost := maps.Clone(finalization.LostSettings)
-	if lost == nil {
-		lost = map[string]bool{}
-	}
-	for _, id := range flags.linuxUnreadSettings {
-		lost[id] = !flags.exclusion.modules[id]
-	}
-	for _, id := range slices.Sorted(maps.Keys(lost)) {
-		if lost[id] {
-			warnings = append(warnings, CommandWarning{Code: "settings_not_saved", ModuleID: id,
-				Message: fmt.Sprintf("Not all settings of %s could be saved.", moduleName(id, finalization.Catalog))})
-		}
+	for _, id := range slices.Sorted(maps.Keys(flags.unsaved(finalization.LostSettings))) {
+		warnings = append(warnings, CommandWarning{Code: "settings_not_saved", ModuleID: id,
+			Message: fmt.Sprintf("Not all settings of %s could be saved.", moduleName(id, finalization.Catalog))})
 	}
 	return warnings
+}
+
+// unsaved adds to lost, the modules of lostSettings, those with a file that discovery could not take.
+func (flags CaptureFlags) unsaved(lost map[string]bool) map[string]bool {
+	all := map[string]bool{}
+	maps.Copy(all, lost)
+	for _, id := range flags.linuxUnreadSettings {
+		if all[id] = true; flags.exclusion.modules[id] {
+			delete(all, id)
+		}
+	}
+	return all
 }
 
 func unreadAppWarning(app place) CommandWarning {

@@ -57,6 +57,8 @@ var setupLists = map[string]struct {
 	"waitingApps[].mayBe.also": {rows: 20_000, field: "waitingApps[].mayBe.also[].ref"},
 	"readSources":              {rows: 20_000, field: "readSources[]"},
 	"unreadSettings":           {rows: 20_000, field: "unreadSettings[]"},
+	"missingSettings.all":      {rows: 20_000, field: "missingSettings.all[]"},
+	"missingSettings.some":     {rows: 20_000, field: "missingSettings.some[]"},
 	"unreadApps":               {rows: 20_000, field: "unreadApps[].ref"},
 	"unreadApps[].also":        {rows: 20_000, field: "unreadApps[].also[].ref"},
 

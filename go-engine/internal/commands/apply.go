@@ -717,6 +717,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 
 	// Phase 1b: --only filter — runs on the fully-expanded app list (including
 	// synthesized apps) and returns a copy, so mf keeps the whole manifest.
+	save := mf
 	var chosen onlySettings
 	var only *onlySettings
 	owners := func(catalog map[string]*modules.Module) *restoreEntryOwners {
@@ -734,6 +735,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			placementWarnings = append(placementWarnings, chosen.warnings...)
 		}
 	}
+	notes.add(missingFromSave(save, mf, chosen.named, declaredHome, placementCatalog)...)
 	if mf.DroppedConfig {
 		placementWarnings = append(placementWarnings, projectHostConfig(mf, placementCatalog)...)
 	}
@@ -1004,6 +1006,10 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		return result, runErr
 	}
 
+	if hostOSFn() == modules.PlatformWindows {
+		flags.sideLanes.catalog = placementCatalog
+		filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, placement, placementCatalog)
+	}
 	return runApplyDriverLanes(flags, mf, emitter, runID, configModuleMap, packageModuleMap, restoreScope)
 }
 
@@ -1016,6 +1022,9 @@ func matchApplyModuleOwnership(catalog map[string]*modules.Module, apps []manife
 	configMatched := modules.MatchModulesForApps(catalog, apps)
 	configMap := make(map[string]string, len(configMatched))
 	for _, mod := range configMatched {
+		if mod.IsSavedOn() {
+			continue // the map has packages of Windows only
+		}
 		if len(mod.Matches.Winget) > 0 {
 			for _, wingetRef := range mod.Matches.Winget {
 				configMap[wingetRef] = mod.ID

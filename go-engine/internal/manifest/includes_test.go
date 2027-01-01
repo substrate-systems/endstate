@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"testing"
@@ -74,6 +75,41 @@ func TestLoaderNamesIncludesOutsideTheFolder(t *testing.T) {
 			}
 			if got := mf.OutsideIncludes; !slices.Equal(got, c.want) {
 				t.Errorf("outside = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A file with includes says of which apps it lacks settings when one of the files says it. Without the word of
+// each file the list is not whole.
+func TestTheListOfMissingSettingsComesFromEachFile(t *testing.T) {
+	const list = `"missingSettings":{"all":["apps.b","apps.c"],"some":["apps.a"]}`
+	for name, test := range map[string]struct {
+		parent, child string
+		want          *MissingSettings
+	}{
+		"none":            {},
+		"both":            {parent: `"missingSettings":{"all":["apps.a","apps.b"]}`, child: list, want: &MissingSettings{All: []string{"apps.b", "apps.c"}, Some: []string{"apps.a"}}},
+		"only the parent": {parent: list, want: &MissingSettings{All: []string{"apps.b", "apps.c"}, Some: []string{"apps.a"}, Partly: true}},
+		"only the child":  {child: list, want: &MissingSettings{All: []string{"apps.b", "apps.c"}, Some: []string{"apps.a"}, Partly: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder := t.TempDir()
+			for file, text := range map[string][2]string{"parent.jsonc": {`"includes":["./child.jsonc"]`, test.parent}, "child.jsonc": {`"name":"child"`, test.child}} {
+				members := `{"version":1,"apps":[],` + text[0]
+				if text[1] != "" {
+					members += "," + text[1]
+				}
+				if err := os.WriteFile(filepath.Join(folder, file), []byte(members+"}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			save, err := LoadManifest(filepath.Join(folder, "parent.jsonc"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(save.MissingSettings, test.want) {
+				t.Errorf("the list is %+v, want %+v", save.MissingSettings, test.want)
 			}
 		})
 	}

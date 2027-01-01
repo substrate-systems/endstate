@@ -5,7 +5,7 @@ on:
       run:
         description: What to try
         type: choice
-        options: [transfer, windows-updates, jetbrains-first-start]
+        options: [transfer, settings-from-linux, windows-updates, jetbrains-first-start]
         default: transfer
   schedule:
     - cron: '17 5 * * 0'
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   source:
-    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
-    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -131,6 +131,65 @@ jobs:
         run: |
           Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
           ./scripts/smoke/cross-os-transfer.ps1 return
+
+  # Only by hand, and no required check. Real apps on Linux, a setting changed, and a save. Then the save is
+  # restored on a second clean Linux and on Windows, each with the undo.
+  settings-save:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'settings-from-linux'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - &linux
+        name: Prepare Linux distribution, Flatpak and bat
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends flatpak bat
+          CGO_ENABLED=0 go build -C go-engine -o "$RUNNER_TEMP/endstate" ./cmd/endstate
+          bash scripts/package-unix.sh "$RUNNER_TEMP/endstate"
+          mkdir "$RUNNER_TEMP/distribution"
+          tar -xzf "$RUNNER_TEMP/endstate.tar.gz" -C "$RUNNER_TEMP/distribution"
+      - name: Install an editor from a source that Endstate does not know
+        run: sudo snap install sublime-text --classic
+      - shell: pwsh
+        run: ./scripts/smoke/settings-from-linux.ps1 save
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-from-linux
+          path: |
+            ${{ runner.temp }}/settings.endstate
+            ${{ runner.temp }}/named.endstate
+          retention-days: 1
+          if-no-files-found: error
+
+  settings-to-linux:
+    needs: settings-save
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - *linux
+      - &settings
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: settings-from-linux
+          path: ${{ runner.temp }}
+      - shell: pwsh
+        run: ./scripts/smoke/settings-from-linux.ps1 linux
+
+  settings-to-windows:
+    needs: settings-save
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - *settings
+      - shell: pwsh
+        run: ./scripts/smoke/settings-from-linux.ps1 windows
 
   # Only by hand, and no required check. It is in this file because GitHub starts a workflow by hand on a
   # branch only when the default branch has its file. See docs/testing/windows-updates.md.

@@ -54,6 +54,13 @@ func assertCommandCatalogPlatformContracts(t *testing.T, load func(string) (map[
 				// Legacy platform entries resolve packages. Only v3 owns per-platform capture.
 				present := source.EffectiveSchemaVersion() <= 2 && platform == "windows" || source.EffectiveSchemaVersion() == 3 && variantExists
 				got := catalog[id]
+				if form := source.SavedOn(platform); form != nil { // the files that a version 1 module names a place for
+					if got == nil || !got.IsSavedOn() || len(got.Capture.Files) != len(form.Capture.Files) || got.Revision != source.Revision {
+						t.Errorf("%s lost its files on %s", id, platform)
+					}
+					expectedCount++
+					continue
+				}
 				if !present {
 					if got != nil {
 						t.Errorf("unsupported module %s became executable", id)

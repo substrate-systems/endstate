@@ -75,6 +75,8 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\AIMP\\Skins"}
     ],
     "apps.alacritty": [
+      {"on":["linux"],"type":"copy","target":"~/.config/alacritty/alacritty.toml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/alacritty/themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\alacritty\\alacritty.toml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\alacritty\\alacritty.yml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\alacritty\\themes"}
@@ -106,6 +108,10 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\AntiDupl.NET\\user\\profiles"}
     ],
     "apps.antigravity-ide": [
+      {"on":["linux"],"type":"copy","target":"~/.config/Antigravity IDE/User/keybindings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.config/Antigravity IDE/User/settings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.config/Antigravity IDE/User/snippets"},
+      {"on":["linux"],"type":"copy","target":"~/.config/Antigravity IDE/User/tasks.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Antigravity IDE\\User\\keybindings.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Antigravity IDE\\User\\settings.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Antigravity IDE\\User\\snippets"},
@@ -141,6 +147,7 @@
     "apps.arduino-ide": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.arduinoIDE\\arduino-cli.yaml","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.arduinoIDE\\keymaps.json"},
+      {"on":["linux"],"type":"copy","target":"~/.arduinoIDE/keymaps.json"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.arduinoIDE\\settings.json"}
     ],
     "apps.aria2": [
@@ -190,6 +197,9 @@
       {"on":["windows","linux","darwin"],"type":"copy","target":"~/.zshrc"}
     ],
     "apps.bat": [
+      {"on":["linux"],"type":"copy","target":"~/.config/bat/config"},
+      {"on":["linux"],"type":"copy","target":"~/.config/bat/syntaxes"},
+      {"on":["linux"],"type":"copy","target":"~/.config/bat/themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\bat\\config"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\bat\\syntaxes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\bat\\themes"}
@@ -210,6 +220,7 @@
     ],
     "apps.bitwig-studio": [
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Bitwig Studio\\prefs","last":"2.38.1"},
+      {"on":["linux"],"type":"copy","target":"~/Bitwig Studio/Controller Scripts"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\Bitwig Studio\\Controller Scripts"}
     ],
     "apps.blender": [
@@ -231,6 +242,7 @@
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\Cakewalk Music Software","last":"2.38.1"}
     ],
     "apps.calibre": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.calibre_ebook.calibre/config/calibre/shortcuts"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\calibre\\dynamic.pickle","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\calibre\\global.py","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\calibre\\gui.json"},
@@ -252,6 +264,7 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Cemu\\settings.xml"}
     ],
     "apps.cherrytree": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/net.giuspen.cherrytree/config/cherrytree/styles"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\cherrytree\\config.cfg","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\cherrytree\\lang"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\cherrytree\\language-specs"},
@@ -265,13 +278,20 @@
     ],
     "apps.claude-code": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\agents"},
+      {"on":["linux"],"type":"copy","target":"~/.claude/agents"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\CLAUDE.md"},
+      {"on":["linux"],"type":"copy","target":"~/.claude/CLAUDE.md"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\commands"},
+      {"on":["linux"],"type":"copy","target":"~/.claude/commands"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\keybindings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.claude/keybindings.json"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\output-styles"},
+      {"on":["linux"],"type":"copy","target":"~/.claude/output-styles"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\rules"},
+      {"on":["linux"],"type":"copy","target":"~/.claude/rules"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\settings.json","last":"2.36.0"},
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\skills"}
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.claude\\skills"},
+      {"on":["linux"],"type":"copy","target":"~/.claude/skills"}
     ],
     "apps.claude-desktop": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Claude\\claude_desktop_config.json","last":"2.36.0"},
@@ -336,6 +356,7 @@
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\ConEmu\\.Vanilla"}
     ],
     "apps.copyq": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.github.hluk.copyq/config/copyq/themes"},
       {"on":["windows"],"type":"merge-ini","target":"%APPDATA%\\copyq\\copyq.ini"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\copyq\\themes"}
     ],
@@ -363,6 +384,9 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Steinberg\\Cubase 14_64\\UserPreferences.xml"}
     ],
     "apps.cursor": [
+      {"on":["linux"],"type":"copy","target":"~/.config/Cursor/User/keybindings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.config/Cursor/User/settings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.config/Cursor/User/snippets"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.cursor\\mcp.json","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.cursor\\rules"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Cursor\\User\\keybindings.json"},
@@ -370,6 +394,10 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Cursor\\User\\snippets"}
     ],
     "apps.darktable": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.darktable.Darktable/config/darktable/lua"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.darktable.Darktable/config/darktable/luarc"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.darktable.Darktable/config/darktable/shortcutsrc"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.darktable.Darktable/config/darktable/user.css"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\darktable\\darktablerc","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\darktable\\data.db"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\darktable\\lua"},
@@ -402,6 +430,8 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Blackmagic Design\\DaVinci Resolve\\Presets"}
     ],
     "apps.dbeaver": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/settings/global-settings.ini"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6/General/Scripts"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\DBeaverData\\settings\\global-settings.ini"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\data-sources.json","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\DBeaverData\\workspace6\\General\\Scripts"}
@@ -448,6 +478,9 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Docker\\settings.json","last":"2.36.0"}
     ],
     "apps.dolphin-emulator": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GameSettings"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Styles"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Dolphin Emulator\\Config","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Dolphin Emulator\\Config\\DSUClient.ini"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Dolphin Emulator\\Config\\FreeLook.ini"},
@@ -506,6 +539,9 @@
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\eM Client","last":"2.38.1"}
     ],
     "apps.emacs": [
+      {"on":["linux"],"type":"copy","target":"~/.emacs.d/abbrev_defs"},
+      {"on":["linux"],"type":"copy","target":"~/.emacs.d/early-init.el"},
+      {"on":["linux"],"type":"copy","target":"~/.emacs.d/user-lisp"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\.emacs","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\.emacs.d","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\.emacs.d\\abbrev_defs"},
@@ -522,6 +558,8 @@
       {"on":["windows"],"type":"registry-set","key":"HKCU\\Software\\EqualizerAPO\\Configuration Editor","valueName":"language"}
     ],
     "apps.espanso": [
+      {"on":["linux"],"type":"copy","target":"~/.config/espanso/config"},
+      {"on":["linux"],"type":"copy","target":"~/.config/espanso/match"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\espanso\\config"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\espanso\\match"}
     ],
@@ -536,10 +574,12 @@
     ],
     "apps.eza": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\eza\\theme.yml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/eza/theme.yml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\eza\\theme.yml"}
     ],
     "apps.fastfetch": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\fastfetch\\config.jsonc"},
+      {"on":["linux"],"type":"copy","target":"~/.config/fastfetch/config.jsonc"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\fastfetch\\config.jsonc"}
     ],
     "apps.fastrawviewer": [
@@ -612,6 +652,9 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\FreeFileSync\\LastRun.ffs_gui"}
     ],
     "apps.freeplane": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.freeplane.App/config/freeplane/1.12.x/accelerator.properties"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.freeplane.App/config/freeplane/1.12.x/accelerators"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.freeplane.App/config/freeplane/1.12.x/formats.xml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Freeplane","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Freeplane\\1.11.x\\accelerator.properties"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Freeplane\\1.11.x\\accelerators"},
@@ -652,11 +695,15 @@
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.frostwire5\\intent.props"}
     ],
     "apps.gajim": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.gajim.Gajim/config/gajim/shortcuts.json"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.gajim.Gajim/config/gajim/theme"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Gajim\\pluginsconfig","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Gajim\\shortcuts.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Gajim\\theme"}
     ],
     "apps.geany": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.geany.Geany/config/geany/colorschemes"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.geany.Geany/config/geany/keybindings.conf"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\geany\\colorschemes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\geany\\keybindings.conf"}
     ],
@@ -693,13 +740,16 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\mintty\\config"}
     ],
     "apps.github-cli": [
-      {"on":["linux"],"type":"copy","target":"~/.config/gh/config.yml","last":"2.39.0"},
+      {"on":["linux"],"type":"copy","target":"~/.config/gh/config.yml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\GitHub CLI\\config.yml"}
     ],
     "apps.glazewm": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.glzr\\glazewm\\config.yaml"}
     ],
     "apps.godot": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.godotengine.Godot/config/godot/feature_profiles"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.godotengine.Godot/config/godot/script_templates"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.godotengine.Godot/config/godot/text_editor_themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Godot","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Godot\\editor_layouts.cfg"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Godot\\feature_profiles"},
@@ -730,12 +780,19 @@
     ],
     "apps.google-antigravity": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\AGENTS.md"},
+      {"on":["linux"],"type":"copy","target":"~/.gemini/AGENTS.md"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\agents"},
+      {"on":["linux"],"type":"copy","target":"~/.gemini/config/agents"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\AGENTS.md"},
+      {"on":["linux"],"type":"copy","target":"~/.gemini/config/AGENTS.md"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\GEMINI.md"},
+      {"on":["linux"],"type":"copy","target":"~/.gemini/config/GEMINI.md"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\rules"},
+      {"on":["linux"],"type":"copy","target":"~/.gemini/config/rules"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\config\\skills"},
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\GEMINI.md"}
+      {"on":["linux"],"type":"copy","target":"~/.gemini/config/skills"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.gemini\\GEMINI.md"},
+      {"on":["linux"],"type":"copy","target":"~/.gemini/GEMINI.md"}
     ],
     "apps.gpg4win": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\gnupg\\common.conf"},
@@ -760,14 +817,19 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Greenshot\\Greenshot.ini","last":"2.36.0"}
     ],
     "apps.handbrake": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/fr.handbrake.ghb/config/ghb/presets.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\HandBrake\\presets.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\HandBrake\\settings.json"}
     ],
     "apps.heidisql": [
+      {"on":["linux"],"type":"copy","target":"~/.config/heidisql/Snippets"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\HeidiSQL\\tabs.ini","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\HeidiSQL\\Snippets"}
     ],
     "apps.helix": [
+      {"on":["linux"],"type":"copy","target":"~/.config/helix/config.toml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/helix/languages.toml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/helix/themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\helix\\config.toml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\helix\\languages.toml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\helix\\themes"}
@@ -776,6 +838,8 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\helm\\repositories.yaml","last":"2.36.0"}
     ],
     "apps.hexchat": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.github.Hexchat/config/hexchat/colors.conf"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.github.Hexchat/config/hexchat/pevents.conf"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\HexChat\\addons","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\HexChat\\buttons.conf"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\HexChat\\colors.conf"},
@@ -856,6 +920,8 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\ImageGlass\\Themes"}
     ],
     "apps.inkscape": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.inkscape.Inkscape/config/inkscape/keys"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.inkscape.Inkscape/config/inkscape/templates"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\inkscape\\keys"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\inkscape\\preferences.xml","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\inkscape\\templates"}
@@ -934,16 +1000,24 @@
     ],
     "apps.joplin": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\joplin-desktop\\keymap-desktop.json"},
+      {"on":["linux"],"type":"copy","target":"~/.config/joplin-desktop/keymap-desktop.json"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\joplin-desktop\\plugins"},
+      {"on":["linux"],"type":"copy","target":"~/.config/joplin-desktop/plugins"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\joplin-desktop\\settings.json","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\joplin-desktop\\userchrome.css"},
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\joplin-desktop\\userstyle.css"}
+      {"on":["linux"],"type":"copy","target":"~/.config/joplin-desktop/userchrome.css"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\joplin-desktop\\userstyle.css"},
+      {"on":["linux"],"type":"copy","target":"~/.config/joplin-desktop/userstyle.css"}
     ],
     "apps.jpegview": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\JPEGView\\JPEGView.ini"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\JPEGView\\KeyMap.txt"}
     ],
     "apps.k9s": [
+      {"on":["linux"],"type":"copy","target":"~/.config/k9s/aliases.yaml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/k9s/hotkeys.yaml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/k9s/skins"},
+      {"on":["linux"],"type":"copy","target":"~/.config/k9s/views.yaml"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\k9s\\aliases.yaml"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\k9s\\config.yaml"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\k9s\\hotkeys.yaml"},
@@ -952,6 +1026,7 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\k9s\\views.yaml"}
     ],
     "apps.kdenlive": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.kdenlive/data/kdenlive"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\kdenlive-layoutsrc"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\kdenliverc","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\kxmlgui5\\kdenlive\\kdenliveui.rc"},
@@ -1057,6 +1132,26 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\kopia\\repository.config","last":"2.36.0"}
     ],
     "apps.krita": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/config/kritashortcutsrc"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/asl"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/brushes"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/color-schemes"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/css_styles"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/gamutmasks"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/gradients"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/input"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/layerstyles"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/paintoppresets"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/palettes"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/patterns"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/preset_icons"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/seexpr_scripts"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/shortcuts"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/symbols"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/tags"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/tasksets"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/templates"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.kde.krita/data/krita/workspaces"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\kritadisplayrc"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\kritarc","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\kritashortcutsrc"},
@@ -1090,14 +1185,18 @@
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\kvirc4.ini","last":"2.38.1"}
     ],
     "apps.lapce": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/dev.lapce.lapce/config/lapce-stable/keymaps.toml"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/dev.lapce.lapce/data/lapce-stable/themes"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\lapce\\Lapce-Stable\\data\\themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\lapce\\Lapce-Stable\\config\\keymaps.toml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\lapce\\Lapce-Stable\\config\\settings.toml"}
     ],
     "apps.lazydocker": [
+      {"on":["linux"],"type":"copy","target":"~/.config/lazydocker/config.yml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\lazydocker\\config.yml"}
     ],
     "apps.lazygit": [
+      {"on":["linux"],"type":"copy","target":"~/.config/lazygit/config.yml"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\lazygit\\config.yml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\jesseduffield\\lazygit\\config.yml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\lazygit\\config.yml"}
@@ -1106,6 +1205,20 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Microsoft\\WinGet\\Packages\\LibreHardwareMonitor.LibreHardwareMonitor_Microsoft.WinGet.Source_8wekyb3d8bbwe\\LibreHardwareMonitor.config","last":"2.36.0"}
     ],
     "apps.libreoffice": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/autocorr"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/autotext"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/basic"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/soffice.cfg"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.sob"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.soc"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.sod"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.soe"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.sog"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.soh"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/config/standard.sop"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/Scripts"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/template"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user/wordbook"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\LibreOffice\\4\\user\\autocorr"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\LibreOffice\\4\\user\\autotext"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\LibreOffice\\4\\user\\basic"},
@@ -1180,6 +1293,7 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Mailspring\\config.json"}
     ],
     "apps.marktext": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.github.marktext.marktext/config/marktext/keybindings.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\marktext\\keybindings.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\marktext\\preferences.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\marktext\\themes"}
@@ -1296,6 +1410,9 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\mIRC\\urls.ini","last":"2.38.1"}
     ],
     "apps.mixxx": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.mixxx.Mixxx/.mixxx/controllers"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.mixxx.Mixxx/.mixxx/Custom.kbd.cfg"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.mixxx.Mixxx/.mixxx/effects.xml"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Mixxx\\controllers"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Mixxx\\Custom.kbd.cfg"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Mixxx\\effects.xml"},
@@ -1311,6 +1428,8 @@
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\MobaXterm\\MobaXterm.ini"}
     ],
     "apps.mongodb-compass": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.mongodb.Compass/config/MongoDB Compass/FavoriteQueries"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.mongodb.Compass/config/MongoDB Compass/SavedPipelines"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\MongoDB Compass\\AppPreferences","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\MongoDB Compass\\Connections","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\MongoDB Compass\\FavoriteQueries"},
@@ -1348,6 +1467,10 @@
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\MPC-HC\\MPC-HC\\Toolbars"}
     ],
     "apps.mpv": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.mpv.Mpv/config/mpv/input.conf"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.mpv.Mpv/config/mpv/script-opts"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.mpv.Mpv/config/mpv/scripts"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.mpv.Mpv/config/mpv/shaders"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\mpv.net\\global-input.conf"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\mpv.net\\input.conf"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\mpv.net\\mpv.conf"},
@@ -1385,6 +1508,11 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\MySQL\\Workbench\\wb_options.xml"}
     ],
     "apps.neovim": [
+      {"on":["linux"],"type":"copy","target":"~/.config/nvim/filetype.lua"},
+      {"on":["linux"],"type":"copy","target":"~/.config/nvim/init.lua"},
+      {"on":["linux"],"type":"copy","target":"~/.config/nvim/lsp"},
+      {"on":["linux"],"type":"copy","target":"~/.config/nvim/lua"},
+      {"on":["linux"],"type":"copy","target":"~/.config/nvim/queries"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\nvim","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\nvim\\after"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\nvim\\autoload"},
@@ -1413,6 +1541,7 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\NetBeans\\25\\config\\Keymaps"}
     ],
     "apps.nextcloud": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.nextcloud.desktopclient.nextcloud/config/Nextcloud/sync-exclude.lst"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Nextcloud\\nextcloud.cfg","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Nextcloud\\sync-exclude.lst"}
     ],
@@ -1451,6 +1580,10 @@
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.nuke\\Workspaces"}
     ],
     "apps.nushell": [
+      {"on":["linux"],"type":"copy","target":"~/.config/nushell/autoload"},
+      {"on":["linux"],"type":"copy","target":"~/.config/nushell/config.nu"},
+      {"on":["linux"],"type":"copy","target":"~/.config/nushell/env.nu"},
+      {"on":["linux"],"type":"copy","target":"~/.config/nushell/login.nu"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\nushell\\autoload"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\nushell\\config.nu"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\nushell\\env.nu"},
@@ -1485,6 +1618,9 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\OpenRGB\\profiles"}
     ],
     "apps.openscad": [
+      {"on":["linux"],"type":"copy","target":"~/.local/share/OpenSCAD/libraries"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.openscad.OpenSCAD/config/OpenSCAD/color-schemes"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.openscad.OpenSCAD/config/OpenSCAD/templates"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\OpenSCAD\\color-schemes"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\OpenSCAD\\templates"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\OpenSCAD\\libraries"},
@@ -1501,6 +1637,9 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\paint.net\\UserFiles","last":"2.38.1"}
     ],
     "apps.pcsx2": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/net.pcsx2.PCSX2/config/PCSX2/cheats"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/net.pcsx2.PCSX2/config/PCSX2/gamesettings"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/net.pcsx2.PCSX2/config/PCSX2/patches"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\PCSX2\\cheats"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\PCSX2\\gamesettings"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\PCSX2\\inis","last":"2.36.0"},
@@ -1577,8 +1716,8 @@
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\DAUM\\PotPlayerMini64","last":"2.36.0"}
     ],
     "apps.powershell-profile": [
-      {"on":["linux"],"type":"copy","target":"~/.config/powershell/Microsoft.PowerShell_profile.ps1","last":"2.39.0"},
-      {"on":["linux"],"type":"copy","target":"~/.config/powershell/profile.ps1","last":"2.39.0"},
+      {"on":["linux"],"type":"copy","target":"~/.config/powershell/Microsoft.PowerShell_profile.ps1"},
+      {"on":["linux"],"type":"copy","target":"~/.config/powershell/profile.ps1"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\PowerShell\\profile.ps1"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1"},
@@ -1634,6 +1773,8 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\ProcessLasso","last":"2.38.1"}
     ],
     "apps.prusaslicer": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/filament"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer/sla_material"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\PrusaSlicer\\filament"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\PrusaSlicer\\sla_material"}
     ],
@@ -1699,6 +1840,8 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\rancher-desktop\\settings.json","last":"2.36.0"}
     ],
     "apps.rawtherapee": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.rawtherapee.RawTherapee/config/RawTherapee/camconst.json"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.rawtherapee.RawTherapee/config/RawTherapee/profiles"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\RawTherapee\\camconst.json"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\RawTherapee\\options"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\RawTherapee\\profiles"}
@@ -1783,6 +1926,11 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\code4ward\\initial.settings.json","last":"2.38.1"}
     ],
     "apps.rstudio": [
+      {"on":["linux"],"type":"copy","target":"~/.config/rstudio/keybindings"},
+      {"on":["linux"],"type":"copy","target":"~/.config/rstudio/rstudio-prefs.json"},
+      {"on":["linux"],"type":"copy","target":"~/.config/rstudio/snippets"},
+      {"on":["linux"],"type":"copy","target":"~/.config/rstudio/templates"},
+      {"on":["linux"],"type":"copy","target":"~/.config/rstudio/themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\RStudio\\dictionaries\\custom"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\RStudio\\keybindings"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\RStudio\\rstudio-prefs.json"},
@@ -1865,6 +2013,9 @@
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\ShareX\\UploadersConfig.json","last":"2.38.1"}
     ],
     "apps.shotcut": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.shotcut.Shotcut/data/Meltytech/Shotcut/presets"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.shotcut.Shotcut/data/Meltytech/Shotcut/profiles"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.shotcut.Shotcut/data/Meltytech/Shotcut/transitions"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Meltytech\\Shotcut\\presets"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Meltytech\\Shotcut\\profiles"},
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Meltytech\\Shotcut\\transitions"},
@@ -1893,7 +2044,8 @@
       {"on":["windows"],"type":"merge-ini","target":"%USERPROFILE%\\.smplayer\\smplayer.ini","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.smplayer\\styles.ass"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.smplayer\\themes"},
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.smplayer\\tv.m3u8","last":"2.36.0"}
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.smplayer\\tv.m3u8","last":"2.36.0"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/info.smplayer.SMPlayer/config/smplayer/themes"}
     ],
     "apps.snipaste": [
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Packages\\45479liulios.17062D84F7C46_p7pnf6hceqser\\LocalState\\config.ini"},
@@ -1920,7 +2072,8 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Microsoft\\SQL Server Management Studio\\RegSrvr17.xml","last":"2.38.1"}
     ],
     "apps.starship": [
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\starship.toml"}
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\starship.toml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/starship.toml"}
     ],
     "apps.stream-deck": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Elgato\\StreamDeck\\Backup","last":"2.38.1"},
@@ -1933,6 +2086,9 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\PreSonus\\Studio One 7","last":"2.23.0"}
     ],
     "apps.sublime-text": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Default (Linux).sublime-keymap"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Default (Linux).sublime-mousemap"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Preferences.sublime-settings"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Sublime Text\\Packages\\User","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-keymap"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-mousemap"},
@@ -1992,6 +2148,8 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\transmission\\settings.json"}
     ],
     "apps.typora": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.typora.Typora/config/Typora/conf/conf.user.json"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/io.typora.Typora/config/Typora/themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Typora\\conf\\conf.user.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Typora\\themes"}
     ],
@@ -2002,8 +2160,10 @@
     ],
     "apps.vagrant": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.vagrant.d\\aliases"},
+      {"on":["linux"],"type":"copy","target":"~/.vagrant.d/aliases"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.vagrant.d\\plugins.json","last":"2.38.1"},
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.vagrant.d\\Vagrantfile"}
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.vagrant.d\\Vagrantfile"},
+      {"on":["linux"],"type":"copy","target":"~/.vagrant.d/Vagrantfile"}
     ],
     "apps.veracrypt": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\VeraCrypt\\Configuration.xml"},
@@ -2029,20 +2189,20 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\VMware\\preferences.ini","last":"2.38.1"}
     ],
     "apps.vscode": [
-      {"on":["linux"],"type":"copy","target":"~/.var/app/com.visualstudio.code/config/Code/User/keybindings.json","last":"2.39.0"},
-      {"on":["linux"],"type":"copy","target":"~/.var/app/com.visualstudio.code/config/Code/User/settings.json","last":"2.39.0"},
-      {"on":["linux"],"type":"copy","target":"~/.var/app/com.visualstudio.code/config/Code/User/snippets","last":"2.39.0"},
-      {"on":["linux"],"type":"copy","target":"~/.var/app/com.visualstudio.code/config/Code/User/tasks.json","last":"2.39.0"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.visualstudio.code/config/Code/User/keybindings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.visualstudio.code/config/Code/User/settings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.visualstudio.code/config/Code/User/snippets"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.visualstudio.code/config/Code/User/tasks.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Code\\User\\keybindings.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Code\\User\\settings.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Code\\User\\snippets"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Code\\User\\tasks.json"}
     ],
     "apps.vscodium": [
-      {"on":["linux"],"type":"copy","target":"~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json","last":"2.39.0"},
-      {"on":["linux"],"type":"copy","target":"~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json","last":"2.39.0"},
-      {"on":["linux"],"type":"copy","target":"~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets","last":"2.39.0"},
-      {"on":["linux"],"type":"copy","target":"~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json","last":"2.39.0"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.vscodium.codium/config/VSCodium/User/keybindings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.vscodium.codium/config/VSCodium/User/settings.json"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.vscodium.codium/config/VSCodium/User/snippets"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.vscodium.codium/config/VSCodium/User/tasks.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\VSCodium\\User\\keybindings.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\VSCodium\\User\\settings.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\VSCodium\\User\\snippets"},
@@ -2129,6 +2289,16 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\WinSCP.ini","last":"2.36.0"}
     ],
     "apps.wireshark": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/cfilters"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/colorfilters"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/dfilter_buttons"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/dfilters"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/disabled_protos"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/dmacros"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/ethers"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/hosts"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/manuf"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/org.wireshark.Wireshark/config/wireshark/services"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Wireshark\\cfilters"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Wireshark\\colorfilters"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Wireshark\\dfilter_buttons"},
@@ -2185,6 +2355,9 @@
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.config\\yasb\\styles.css"}
     ],
     "apps.yazi": [
+      {"on":["linux"],"type":"copy","target":"~/.config/yazi/keymap.toml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/yazi/theme.toml"},
+      {"on":["linux"],"type":"copy","target":"~/.config/yazi/yazi.toml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\yazi\\config\\init.lua"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\yazi\\config\\keymap.toml"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\yazi\\config\\theme.toml"},
@@ -2204,11 +2377,11 @@
       {"on":["windows"],"type":"copy","target":"%PUBLIC%\\Documents\\ZBrushData\\ZStartup\\Hotkeys\\StartupHotkeys.txt"}
     ],
     "apps.zed": [
-      {"on":["linux"],"type":"copy","target":"~/.var/app/dev.zed.Zed/config/zed/keymap.json","last":"2.39.0"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/dev.zed.Zed/config/zed/keymap.json"},
       {"on":["linux"],"type":"copy","target":"~/.var/app/dev.zed.Zed/config/zed/settings.json"},
-      {"on":["linux"],"type":"copy","target":"~/.var/app/dev.zed.Zed/config/zed/snippets","last":"2.39.0"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/dev.zed.Zed/config/zed/snippets"},
       {"on":["linux"],"type":"copy","target":"~/.var/app/dev.zed.Zed/config/zed/tasks.json"},
-      {"on":["linux"],"type":"copy","target":"~/.var/app/dev.zed.Zed/config/zed/themes","last":"2.39.0"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/dev.zed.Zed/config/zed/themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zed\\keymap.json"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zed\\settings.json","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zed\\snippets"},
@@ -2216,11 +2389,16 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zed\\themes"}
     ],
     "apps.zellij": [
+      {"on":["linux"],"type":"copy","target":"~/.config/zellij/config.kdl"},
+      {"on":["linux"],"type":"copy","target":"~/.config/zellij/layouts"},
+      {"on":["linux"],"type":"copy","target":"~/.config/zellij/themes"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zellij\\config\\config.kdl"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zellij\\config\\layouts"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zellij\\config\\themes"}
     ],
     "apps.zettlr": [
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.zettlr.Zettlr/config/Zettlr/custom.css"},
+      {"on":["linux"],"type":"copy","target":"~/.var/app/com.zettlr.Zettlr/config/Zettlr/dict"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zettlr\\custom.css"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Zettlr\\dict"}
     ],

@@ -68,6 +68,9 @@ func (k known) addSaved(module *modules.Module, last string) {
 	}
 	for _, goos := range modules.PlatformOSes() {
 		restores, _ := module.PlatformEntries(goos)
+		if form := module.SavedOn(goos); form != nil {
+			restores = slices.Concat(restores, form.Restore) // a save there has these too
+		}
 		for _, def := range restores {
 			k.add(module.ID, goos, def, last)
 		}

@@ -76,6 +76,7 @@ type Module struct {
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
 	canonicalSnapshot    []byte
 	linuxPackageIdentity string
+	programs             []string            // see attachPrograms
 	makers               []string            // as Publishers gives them
 	packages             map[string][]string // see PackagesOf
 }

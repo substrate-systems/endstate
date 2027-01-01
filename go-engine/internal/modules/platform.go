@@ -9,8 +9,9 @@ import (
 )
 
 // FilterCatalogForPlatform selects only executable declarations for one host.
-// Flat schema-v1/v2 modules are the established Windows format and therefore
-// remain inert on Linux and Darwin. Schema-v3 projection is added at this same
+// Flat schema-v1/v2 modules are the established Windows format. On another host a
+// v1 module has only the files that it names a place for there (SavedOn), and
+// everything else of it remains inert. Schema-v3 projection is added at this same
 // boundary so no caller can accidentally execute a different host's paths.
 func FilterCatalogForPlatform(catalog map[string]*Module, platform string) map[string]*Module {
 	filtered := make(map[string]*Module)
@@ -26,6 +27,10 @@ func FilterCatalogForPlatform(catalog map[string]*Module, platform string) map[s
 		}
 		if mod.EffectiveSchemaVersion() <= 2 && platform == "windows" {
 			filtered[id] = mod
+			continue
+		}
+		if form := mod.SavedOn(platform); form != nil {
+			filtered[id] = form
 			continue
 		}
 		if mod.EffectiveSchemaVersion() == 3 {

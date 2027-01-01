@@ -131,8 +131,7 @@ func inFlatpak(target modules.SettingTarget) bool {
 
 // Packaged reports whether app is a package that the module names.
 func Packaged(m *modules.Module, app manifest.App, platform string) bool {
-	ref := modules.PackageIdentity(platform, app.Driver, app.Refs[platform])
-	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
+	return m.Names(app, platform)
 }
 
 // ListedAs reports an app without a package whose name in the system's list of

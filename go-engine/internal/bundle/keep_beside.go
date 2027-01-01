@@ -44,6 +44,9 @@ func targetKey(target string) string {
 
 // hostTarget gives the file or folder that target of a restore entry names on this computer.
 func hostTarget(target string, instance modules.ConfigInstance) (string, error) {
+	if config.IsEngineCoordinatePath(target) { // such as ${xdg.config}, which the save spells ~/.config
+		return sourceHere(target), nil
+	}
 	expanded, err := modules.ExpandInstancePath(target, instance, modules.HostPath)
 	if err != nil || !strings.HasPrefix(expanded, "~") {
 		return expanded, err
@@ -52,6 +55,26 @@ func hostTarget(target string, instance modules.ConfigInstance) (string, error) 
 		return inHome(expanded), nil
 	}
 	return expandPath(target), nil
+}
+
+// hereIn gives entries with the place that their module declares for this computer. The save spells
+// it below ~/.config, and this computer can have moved that folder.
+func (k *keptSettings) hereIn(entries []manifest.RestoreEntry) []manifest.RestoreEntry {
+	entries = slices.Clone(entries)
+	for i := range entries {
+		entry := &entries[i]
+		form := k.Catalog[entry.FromModule]
+		if !form.IsSavedOn() {
+			continue
+		}
+		for j, saved := range form.Restore {
+			if modules.SameTargetText(form.Platform, saved, modules.RestoreDef{Type: entry.Type, Target: entry.Target}) {
+				entry.Target = form.Capture.Files[j].Source
+				break
+			}
+		}
+	}
+	return entries
 }
 
 func markAbove(folders map[string]bool, place string) {

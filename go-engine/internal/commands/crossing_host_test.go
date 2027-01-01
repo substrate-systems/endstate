@@ -76,11 +76,25 @@ func (c linuxHost) use(t *testing.T) (home string) {
 	for _, app := range c.present {
 		rz.planDiff.Present = append(rz.planDiff.Present, realizer.Installable{ID: app, Ref: c.catalog["apps."+app].Platforms[modules.PlatformLinux].Install.Ref})
 	}
-	newRealizerFn = func() (realizer.Realizer, error) { return rz, nil }
+	newRealizerFn = func() (realizer.Realizer, error) { return presentRealizer{rz}, nil }
 	flatpak := &fakeBrewDriver{installed: map[string]bool{"org.example.Paint": c.flatpak}, installFails: map[string]bool{"org.example.Paint": c.fails}}
 	withLinuxLanes(t, func() (driver.Driver, error) { return flatpak, nil }, fakeHostPackages{manager: distro.DNF, installed: c.installed})
 	placeOnHostOS(t, "linux")
 	return home
+}
+
+// presentRealizer names of what is there only what the run asks for, as Nix does.
+type presentRealizer struct{ *fakeRealizer }
+
+func (r presentRealizer) Plan(wanted []realizer.Installable) (realizer.Diff, error) {
+	diff, err := r.fakeRealizer.Plan(wanted)
+	there := diff.Present
+	diff.Present = slices.DeleteFunc(slices.Clone(wanted), func(one realizer.Installable) bool {
+		return !slices.ContainsFunc(there, func(other realizer.Installable) bool {
+			return modules.PackageIdentity(modules.PlatformLinux, nixDriver, other.Ref) == modules.PackageIdentity(modules.PlatformLinux, nixDriver, one.Ref)
+		})
+	})
+	return diff, err
 }
 
 // saveFromWindows writes a save of a Windows computer, with the files that its entries read. more

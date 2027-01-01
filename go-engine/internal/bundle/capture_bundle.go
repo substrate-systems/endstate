@@ -77,6 +77,9 @@ type CaptureBundleRequest struct {
 	OmitMachineName bool
 	// Keep, when set, takes over the settings of an earlier save that this run does not read.
 	Keep *KeptSettings
+	// Record, when set, can add to the manifest of the new save what the capture says about itself. found has
+	// what this run made of each module.
+	Record func(save *manifest.Manifest, found *CaptureBundleResult)
 	// Name is the human label for the bundle (--name), recorded in metadata.
 	Name string
 	// Looks holds, by app ID, what the screens show of the apps.
@@ -458,6 +461,9 @@ func CreateCaptureBundle(request CaptureBundleRequest) (*CaptureBundleResult, er
 	}
 	if baseManifest.ComputerID != "" { // a file for others says nothing of this capture
 		baseManifest.UnreadSettings = unreadSettings(append(baseManifest.UnreadSettings, kept.unread(request.Modules)...), diagnostics, legacy.modules)
+	}
+	if request.Record != nil {
+		request.Record(baseManifest, &CaptureBundleResult{ConfigCaptures: configCaptures, Diagnostics: diagnostics, LegacyModules: legacy.modules})
 	}
 	legacy.markByHand(successfulPlans, baseManifest.Restore)
 	var redaction RedactionReport

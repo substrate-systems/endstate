@@ -133,3 +133,25 @@ func TestDeriveTakesAnExceptionForAWithheldKey(t *testing.T) {
 		}
 	}
 }
+
+// A save on Linux has the files that a module names a place for there. A place that changes
+// later stays the module's own, so an older save keeps its owner.
+func TestDeriveKeepsAPlaceOfASaveOnLinux(t *testing.T) {
+	with := func(place string) map[string]*modules.Module {
+		m := module("apps.a", `%APPDATA%\A\keys.ini`)
+		m.Restore[0].Source = "./payload/apps/a/keys.ini"
+		m.Capture = &modules.CaptureDef{Files: []modules.CaptureFile{{Source: `%APPDATA%\A\keys.ini`, Dest: "apps/a/keys.ini", Across: map[string]string{"linux": place}}}}
+		return catalogOf(m)
+	}
+	recorded, former, err := Derive(Recorded{Releases: []string{"1.0.0"}}, modules.FormerTargets{}, with("${xdg.config}/a/keys.ini"), "1.0.0")
+	if err != nil || len(former.Modules) != 0 {
+		t.Fatalf("former targets = %v, %v", former.Modules, err)
+	}
+	_, former, err = Derive(recorded, former, with("${xdg.config}/a/new/keys.ini"), "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := former.Modules["apps.a"]; len(got) != 1 || got[0].Target != "~/.config/a/keys.ini" || !slices.Equal(got[0].On, []string{"linux"}) || got[0].Last != "1.0.0" {
+		t.Errorf("former targets = %+v", got)
+	}
+}
