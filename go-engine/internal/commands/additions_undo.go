@@ -72,7 +72,8 @@ func undoWithAdditions(notes *commandNotes, flags RollbackFlags, added []*provis
 	if more && !flags.DryRun {
 		look, asked := flags, *flags.selection
 		look.DryRun, look.selection = true, &asked
-		if _, refused := undoRest(&commandNotes{}, look); refused != nil {
+		// It says nothing beside its refusal: the undo below says the rest.
+		if _, refused := answer(func(aside *commandNotes) (interface{}, *envelope.Error) { return undoRest(aside, look) }); refused != nil {
 			return nil, refused
 		}
 	}
