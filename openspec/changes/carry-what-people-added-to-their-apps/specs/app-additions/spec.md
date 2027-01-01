@@ -27,7 +27,7 @@ When the list says that an addition came from somewhere other than the public sh
 - **THEN** the setup does not install the public one, and names the tool as `by_hand`
 
 ### Requirement: Additions are installed only when asked for
-`plan` SHALL list each addition with its kind, its source and its shop. `apply` SHALL install only the additions that `--install-added` names, or all that can be installed with `all`. Without the option it SHALL install none and name them as not asked for. A name that the save does not have SHALL be an error before anything starts. The engine SHALL ask the public shop itself, SHALL install from that same shop whatever the settings of the tool name, and SHALL report an addition without an answer of the shop as `by_hand`, also when the option names it.
+`plan` SHALL list each addition with its kind, its source and its shop. `apply` SHALL install only the additions that `--install-added` names, or all that can be installed with `all`. Without the option it SHALL install none and name them as not asked for. A name that the save does not have SHALL be an error before anything starts.
 
 #### Scenario: A setup without the option
 - **WHEN** a save names three extensions and `apply` runs without `--install-added`
@@ -36,6 +36,17 @@ When the list says that an addition came from somewhere other than the public sh
 #### Scenario: Only the named ones
 - **WHEN** `--install-added` names one of three extensions
 - **THEN** that one is installed and the other two are not
+
+### Requirement: The shop that is asked is the shop that installs
+The engine SHALL ask the public shop of npm, pipx and uv itself. It SHALL install from that same shop, whatever the settings of the tool name. An addition without an answer of the shop SHALL be `by_hand`, also when `--install-added` names it.
+
+#### Scenario: A private registry in the settings
+- **WHEN** the settings of npm name a private registry, and the person ticks a tool that the public shop has in the saved version
+- **THEN** the tool comes from the public shop
+
+#### Scenario: No connection
+- **WHEN** the public shop does not answer
+- **THEN** nothing of that kind is installed, and each one is named as `by_hand`
 
 ### Requirement: A name from a save is never read as a command
 The engine SHALL accept only names in the form of their kind, and SHALL start programs with a list of arguments and without a shell. Another name SHALL be reported and SHALL NOT be installed.
