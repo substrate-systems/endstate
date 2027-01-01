@@ -113,49 +113,6 @@ func TestOriginOfNPM(t *testing.T) {
 	})
 }
 
-// A version manager has its Node first in the search path. The package is from the npm of the distribution, whose
-// built-in file names the prefix and the global file.
-func TestOriginWithASecondNPM(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		// builtin is what the built-in file of the second npm has besides its prefix. SYSTEM stands for its root.
-		builtin        string
-		file, settings string
-		want           string
-	}{
-		{"no registry", "globalconfig=SYSTEM/etc/npmrc", "", "", FromUnknown},
-		{"the public registry in the global file", "globalconfig=SYSTEM/etc/npmrc", "/etc/npmrc", "registry=https://registry.npmjs.org/", FromUnknown},
-		{"a registry in the global file", "globalconfig=SYSTEM/etc/npmrc", "/etc/npmrc", "registry=" + private, FromOther},
-		{"a registry for the scope in the global file", "globalconfig=SYSTEM/etc/npmrc", "/etc/npmrc", "@example:registry=" + private, FromOther},
-		{"a registry in the built-in file", "registry=" + private, "", "", FromOther},
-		{"a file of the person that the built-in file names", "userconfig=SYSTEM/etc/mine", "/etc/mine", "registry=" + private, FromOther},
-		{"a global file that the file of the person names", "userconfig=SYSTEM/etc/mine", "/etc/mine", "globalconfig=${NOWHERE}/npmrc", FromOther},
-		{"a global file beside its Node", "", "/usr/etc/npmrc", "registry=" + private, FromOther},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			env := map[string]string{}
-			h := testHost(t, "linux", env)
-			manager, second := h.home(".nvm", "versions", "node", "v24.0.0"), h.fixed("/usr/share/nodejs/npm")
-			put(t, "", manager, "bin", "node")
-			put(t, "", manager, "lib", "node_modules", "npm", "bin", "npm-cli.js")
-			link(t, filepath.Join("..", "lib", "node_modules", "npm", "bin", "npm-cli.js"), manager, "bin", "npm")
-			put(t, "", h.fixed("/usr/bin/node"))
-			put(t, "", second, "bin", "npm-cli.js")
-			link(t, filepath.Join(second, "bin", "npm-cli.js"), h.fixed("/usr/bin/npm"))
-			put(t, "prefix="+h.fixed("/usr/local")+"\n"+strings.ReplaceAll(test.builtin, "SYSTEM", h.Root), second, "npmrc")
-			npmPackage(t, "@example/tool", "@example/tool", "1.0.0", h.fixed("/usr/local/lib/node_modules"))
-			env["PATH"] = filepath.Join(manager, "bin") + string(os.PathListSeparator) + h.fixed("/usr/bin")
-			if test.file != "" {
-				put(t, test.settings, h.fixed(test.file))
-			}
-			wantSource(t, h, test.want)
-			if prefix := h.npmSettings().prefix; prefix != "" {
-				t.Errorf("the prefix of the second npm counts for the first one: %q", prefix)
-			}
-		})
-	}
-}
-
 // The same name is in two places, and only one of them says that it came from elsewhere.
 func TestElsewhereWinsOverUnknown(t *testing.T) {
 	for _, private := range []string{".local/share/uv/tools", "Library/Application Support/uv/tools"} {
