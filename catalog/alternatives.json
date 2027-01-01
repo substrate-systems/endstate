@@ -1745,7 +1745,7 @@
     {
       "platform": "linux",
       "from": ["catalog:fl-studio"],
-      "note": "Stays on Windows. Image-Line publishes FL Studio for Windows and macOS only."
+      "note": "Not installed. Image-Line publishes FL Studio for Windows and macOS only."
     },
     {
       "platform": "linux",
@@ -1756,17 +1756,17 @@
     {
       "platform": "linux",
       "from": ["catalog:rhinoceros"],
-      "note": "Stays on Windows. Its maker publishes Rhino for Windows and macOS only."
+      "note": "Not installed. Its maker publishes Rhino for Windows and macOS only."
     },
     {
       "platform": "linux",
       "from": ["catalog:virtualdj"],
-      "note": "Stays on Windows. Its maker publishes VirtualDJ for Windows and macOS only."
+      "note": "Not installed. Its maker publishes VirtualDJ for Windows and macOS only."
     },
     {
       "platform": "linux",
       "from": ["catalog:wave-link"],
-      "note": "Stays on Windows. Elgato publishes Wave Link for Windows and macOS only."
+      "note": "Not installed. Elgato publishes Wave Link for Windows and macOS only."
     },
     {
       "platform": "linux",
