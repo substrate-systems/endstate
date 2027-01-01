@@ -34,7 +34,7 @@ When the list says that an addition came from somewhere other than the public sh
 - **THEN** the setup does not install the public one, and names the tool as `by_hand`
 
 ### Requirement: What was not read counts as another source
-A tool of npm, pipx or uv SHALL count as possibly public only when the engine has read every settings file and variable of its installer that can name another index, for the computer and for the person, and none names one, whichever setting would win. A setting that the engine cannot read or does not understand SHALL make the tool one from somewhere else. Its name SHALL NOT go to a public shop.
+A tool of npm, pipx or uv SHALL count as possibly public only when the engine has read every settings file and variable of its installer that can name another index, for the computer and for the person, and none names one for that tool, whichever setting would win. A registry that npm uses only for another scope SHALL NOT count, because npm never asks it for that tool. A setting that the engine cannot read or does not understand SHALL make the tool one from somewhere else. Its name SHALL NOT go to a public shop.
 
 #### Scenario: Settings behind a link
 - **WHEN** the settings of npm are a link into a folder of the person, and name a private registry
@@ -43,6 +43,10 @@ A tool of npm, pipx or uv SHALL count as possibly public only when the engine ha
 #### Scenario: A public registry for a scope
 - **WHEN** the settings of npm name a private registry for all names, and the public one for the scope of a package
 - **THEN** the save says that the package came from somewhere else
+
+#### Scenario: A private registry for another scope
+- **WHEN** the settings of npm name a private registry only for the scope `@example`, and a tool has no scope
+- **THEN** the save says that the source of the tool is unknown, and the setup can look for it in the public shop
 
 #### Scenario: Settings that cannot be read
 - **WHEN** a settings file of npm, pip or uv is there and cannot be read
