@@ -45,7 +45,7 @@ sys.exit(0 if eval(sys.argv[2]) else 1)
 PY
 }
 # older FOLDER: makes Homebrew believe that the package there has version 0.1
-older() { local now; now="$(ls "$1" | grep -v '^\.' | head -1)"; mv "$1/$now" "$1/0.1"; [ ! -d "$1/.metadata/$now" ] || mv "$1/.metadata/$now" "$1/.metadata/0.1"; }
+older() { local now; now="$(ls "$1" | head -1)"; mv "$1/$now" "$1/0.1"; [ ! -d "$1/.metadata/$now" ] || mv "$1/.metadata/$now" "$1/.metadata/0.1"; }
 
 phase "an older version of a cask and of a formula"
 brew install "$FORMULA"; brew install --cask "$CASK"

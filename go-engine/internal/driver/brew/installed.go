@@ -172,7 +172,7 @@ func (b *BrewDriver) takeFormerTokens(list *installedList) {
 func caskroom(answer []byte, err error) (string, error) {
 	folder := strings.TrimSpace(string(answer))
 	if err == nil && !filepath.IsAbs(folder) {
-		err = errors.New("Homebrew does not say where its casks are")
+		err = errors.New("no answer of Homebrew about the folder of its casks")
 	}
 	if err != nil {
 		return "", err

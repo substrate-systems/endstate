@@ -298,7 +298,7 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	at := slices.IndexFunc(apps, func(app outdatedApp) bool { return strings.EqualFold(lastPart(app.Name), lastPart(name)) })
 	switch {
 	case at < 0, apps[at].CurrentVersion != request.Version:
-		return fail(driver.ReasonNotOffered, errors.New("Homebrew offers another version than the one of the list"))
+		return fail(driver.ReasonNotOffered, errors.New("another version than the one of the list is offered now"))
 	case apps[at].Pinned:
 		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonHeldByManager, Version: old}, nil
 	}
