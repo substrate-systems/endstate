@@ -1304,9 +1304,7 @@
         "sources": {"outcome": "https://www.virtualbox.org/manual/topics/installation.html", "need": "https://www.virtualbox.org/manual/topics/installation.html", "do": "https://www.virtualbox.org/manual/topics/installation.html"}
       }}
     },
-    {"moduleId": "apps.filezilla", "what": "File transfer"},
     {"moduleId": "apps.mediamonkey", "what": "Music player"},
-    {"moduleId": "apps.musicbee", "what": "Music player"},
     {"from": ["winget:9P4CLT2RJ1RS"], "name": "MusicBee (Microsoft Store)", "what": "Music player"},
     {"from": ["winget:VentisMedia.MediaMonkey.2024"], "name": "MediaMonkey 2024", "what": "Music player"},
     {"from": ["winget:VentisMedia.MediaMonkey.4"], "name": "MediaMonkey 4", "what": "Music player"},
