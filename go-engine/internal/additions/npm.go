@@ -62,12 +62,16 @@ func (h Host) npmSettings() npmSettings {
 	if s.node = node != nil; s.node {
 		builtin = h.readNPMSettings(&s, filepath.Join(filepath.Dir(filepath.Dir(node.script)), "npmrc"))
 	}
+	var others []string // global files that do not count for the first npm
 	own := h.unique(variables.userconfig, builtin.userconfig, h.home(".npmrc"))
 	s.unsure = s.unsure || len(own) == 0
 	for i, place := range own {
-		if named := h.readNPMSettings(&s, place); i == 0 {
+		named := h.readNPMSettings(&s, place)
+		if i == 0 {
 			user = named
+			continue
 		}
+		others = append(others, named.globalconfig, below(named.prefix, "etc", "npmrc"))
 	}
 	usual := ""
 	if value := h.Getenv("PREFIX"); value != "" { // npm takes its usual prefix from here
@@ -81,7 +85,75 @@ func (h Host) npmSettings() npmSettings {
 		}
 	}
 	s.prefix = cmp.Or(variables.prefix, user.prefix, global.prefix, builtin.prefix)
+	// Each other npm here can have put a package into the same prefix. What its settings say counts for the
+	// registries, and not for where the first npm puts a package.
+	for _, folder := range h.npmFolders(s) {
+		h.addNPM(&s, folder)
+	}
+	for _, prefix := range h.nodePrefixes() {
+		others = append(others, filepath.Join(prefix, "etc", "npmrc"))
+	}
+	for _, place := range h.unique(others...) {
+		h.readNPMSettings(&s, place)
+	}
 	return s
+}
+
+// addNPM adds the settings that belong to the npm in folder: its built-in file, the files that this one names, and
+// the global files that those of the person name.
+func (h Host) addNPM(s *npmSettings, folder string) {
+	builtin := h.readNPMSettings(s, filepath.Join(folder, "npmrc"))
+	var user npmPaths
+	if builtin.userconfig != "" {
+		user = h.readNPMSettings(s, builtin.userconfig)
+	}
+	for _, place := range h.unique(builtin.globalconfig, below(builtin.prefix, "etc", "npmrc"), user.globalconfig, below(user.prefix, "etc", "npmrc")) {
+		h.readNPMSettings(s, place)
+	}
+}
+
+// npmFolders are the folders of every npm that this reader can find: behind each command npm, and in each prefix
+// that can have packages.
+func (h Host) npmFolders(s npmSettings) []string {
+	var all []string
+	folders := h.programFolders()
+	if h.windows() {
+		for _, folder := range append(folders, below(h.env("ProgramFiles"), "nodejs")) {
+			all = append(all, below(folder, "node_modules", "npm"))
+		}
+	} else {
+		for _, folder := range folders {
+			if script := npmScript(folder); script != "" {
+				all = append(all, filepath.Dir(filepath.Dir(script)))
+			}
+		}
+	}
+	prefixes := h.npmPrefixes(s)
+	for _, one := range h.knownPlaces() {
+		if one.Kind == NPM {
+			prefixes = append(prefixes, onThisComputer(one.Path))
+		}
+	}
+	for _, prefix := range prefixes {
+		if prefix != "" {
+			all = append(all, filepath.Join(h.listFolder(NPM, prefix), "npm"))
+		}
+	}
+	return slices.DeleteFunc(h.unique(all...), func(folder string) bool { return !isFolder(folder) })
+}
+
+// nodePrefixes are the usual prefixes of every Node in the program folders.
+func (h Host) nodePrefixes() []string {
+	if h.windows() {
+		return h.unique(h.usualPrefix(nil))
+	}
+	var all []string
+	for _, folder := range h.programFolders() {
+		if node := filepath.Join(folder, "node"); isFile(node) {
+			all = append(all, h.usualPrefix(&nodeProgram{node: node}))
+		}
+	}
+	return h.unique(all...)
 }
 
 // npmSettingsAt adds the settings that belong to one prefix: another Node can have put its packages there.
@@ -93,7 +165,7 @@ func (h Host) npmSettingsAt(s npmSettings, prefix string) npmSettings {
 	}
 	s.registries = maps.Clone(s.registries)
 	h.readNPMSettings(&s, filepath.Join(prefix, "etc", "npmrc"))
-	h.readNPMSettings(&s, filepath.Join(npm, "npmrc"))
+	h.addNPM(&s, npm)
 	return s
 }
 
@@ -176,9 +248,8 @@ func (h Host) findNode() *nodeProgram {
 		return nil
 	}
 	for _, folder := range folders {
-		command := filepath.Join(folder, "npm")
-		script, err := filepath.EvalSymlinks(command)
-		if err != nil || filepath.Base(script) != "npm-cli.js" || !isFile(script) {
+		script := npmScript(folder)
+		if script == "" {
 			continue
 		}
 		for _, beside := range append([]string{folder}, folders...) {
@@ -188,6 +259,15 @@ func (h Host) findNode() *nodeProgram {
 		}
 	}
 	return nil
+}
+
+// npmScript is the script behind the command npm in folder, or "" when there is none or the command is another program.
+func npmScript(folder string) string {
+	script, err := filepath.EvalSymlinks(filepath.Join(folder, "npm"))
+	if err != nil || filepath.Base(script) != "npm-cli.js" || !isFile(script) {
+		return ""
+	}
+	return script
 }
 
 // programFolders are the folders that can have a command: those of the search path, and those of the package

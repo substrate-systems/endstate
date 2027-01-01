@@ -48,6 +48,13 @@ A tool of npm, pipx or uv SHALL count as possibly public only when the engine ha
 - **WHEN** the list of an editor does not say where an extension came from
 - **THEN** the setup names it as `by_hand`, and does not install the one in the shop
 
+### Requirement: The settings of every npm count
+For a tool of npm the engine SHALL read the settings of each npm that is behind a command of the search path or of a package manager, or in a folder whose tools the engine reads. These settings are its built-in file and the files that this one names. Another npm than the first one SHALL NOT change where an installation goes.
+
+#### Scenario: Two npm on one computer
+- **WHEN** the npm of a version manager comes first in the search path, and the built-in file of the npm of the distribution names a global file with a private registry
+- **THEN** the save says that the tools of npm came from somewhere else
+
 ### Requirement: A registry of another scope does not count
 A registry that npm uses only for another scope SHALL NOT count, because npm never asks it for that tool.
 
