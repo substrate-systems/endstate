@@ -98,11 +98,16 @@ type installedCopies struct {
 // With selected the person chose apps, and no other app gets a row. hidden is
 // the failure that hides whether a Flatpak in rows has a second copy.
 func (copies installedCopies) rows(catalog portable.Catalog, apps []capturedApp, inventory map[string][]string, selected bool) (rows []manifest.App, hidden error) {
+	return copies.rowsOf(catalog, buildModuleMatchApps(apps), inventory, selected, func(m *modules.Module) bool { return len(m.PortableSettings) > 0 })
+}
+
+// rowsOf is rows for apps that have their module match view, and for the modules that wanted names.
+func (copies installedCopies) rowsOf(catalog map[string]*modules.Module, apps []manifest.App, inventory map[string][]string, selected bool, wanted func(*modules.Module) bool) (rows []manifest.App, hidden error) {
 	const linux = modules.PlatformLinux
-	rows = buildModuleMatchApps(apps)
+	rows = slices.Clone(apps)
 	var known []manifest.App // by module: what installs its app on Linux
 	for _, id := range slices.Sorted(maps.Keys(catalog)) {
-		if p := catalog[id].PlatformFor(linux); len(catalog[id].PortableSettings) > 0 && p != nil && p.Install != nil {
+		if p := catalog[id].PlatformFor(linux); wanted(catalog[id]) && p != nil && p.Install != nil {
 			known = append(known, manifest.App{ID: id, DisplayName: catalog[id].DisplayName, Driver: p.Install.Driver, Refs: map[string]string{linux: p.Install.Ref}, Equivalents: p.Equivalents})
 		}
 	}

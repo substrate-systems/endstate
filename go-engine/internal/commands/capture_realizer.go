@@ -396,8 +396,8 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 // as a manifest app keyed by the host OS, using the same manifest shape, output-
 // path resolution, and write/verify invariants as the winget path.
 //
-// It is package-scoped: no config modules, manual apps, or config bundle are
-// synthesized (those are the winget app catalog). The emitted ref is the
+// The config modules are those with a declaration for the host: their own, or the files that a
+// version 1 module names a place for (modules.Module.SavedOn). The emitted ref is the
 // element's bare attr (its Name) — NOT its AttrPath — so apply's
 // ResolveInstallable expands it against the pin and the manifest stays portable
 // across realizer hosts (no system tuple baked in). A capture therefore
@@ -541,6 +541,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		request := captureConfigFinalizeRequest{
 			Flags: flags, ManifestPath: absoluteOutput, Apps: read, Keep: keep,
 			Platform: captureGOOSFn(), Selection: appSelection, ValidationContext: currentValidationMode,
+			Copies: &copies, Inventory: outManifest.SourceInventory,
 		}
 		preparedCapture, err = prepareCaptureConfig(request)
 		if err != nil {
@@ -549,6 +550,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 			}
 			return nil, envelope.NewError(envelope.ErrCaptureFailed, fmt.Sprintf("Failed to plan capture bundle: %v", err))
 		}
+		preparedCapture.Warnings = notYetSaid(sourceWarnings, preparedCapture.Warnings)
 		if err := preflightPreparedCaptureConfig(request, preparedCapture); err != nil {
 			return nil, err
 		}

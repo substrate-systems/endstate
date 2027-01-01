@@ -1004,6 +1004,10 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		return result, runErr
 	}
 
+	if hostOSFn() == modules.PlatformWindows {
+		flags.sideLanes.catalog = placementCatalog
+		filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, placement, placementCatalog)
+	}
 	return runApplyDriverLanes(flags, mf, emitter, runID, configModuleMap, packageModuleMap, restoreScope)
 }
 
@@ -1016,6 +1020,9 @@ func matchApplyModuleOwnership(catalog map[string]*modules.Module, apps []manife
 	configMatched := modules.MatchModulesForApps(catalog, apps)
 	configMap := make(map[string]string, len(configMatched))
 	for _, mod := range configMatched {
+		if mod.IsSavedOn() {
+			continue // the map has packages of Windows only
+		}
 		if len(mod.Matches.Winget) > 0 {
 			for _, wingetRef := range mod.Matches.Winget {
 				configMap[wingetRef] = mod.ID

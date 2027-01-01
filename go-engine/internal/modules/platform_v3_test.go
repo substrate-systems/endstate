@@ -124,7 +124,7 @@ func TestProjectedSystemSettingsDoNotBecomeApplications(t *testing.T) {
 	}
 }
 
-func TestAllLegacyModulesInertOnLinuxAndDarwin(t *testing.T) {
+func TestLegacyModulesHaveOnlyTheirPlacesOnLinux(t *testing.T) {
 	catalog, diagnostics, err := GetCatalogWithDiagnostics(productionRepoRoot())
 	if err != nil || len(diagnostics) != 0 {
 		t.Fatalf("catalog: %v, diagnostics: %+v", err, diagnostics)
@@ -141,7 +141,7 @@ func TestAllLegacyModulesInertOnLinuxAndDarwin(t *testing.T) {
 		if windows[id] != mod {
 			t.Errorf("Windows changed legacy module %s", id)
 		}
-		if linux[id] != nil || darwin[id] != nil {
+		if darwin[id] != nil || linux[id] != nil && (len(mod.Crossings(PlatformLinux)) == 0 || !linux[id].IsSavedOn()) {
 			t.Errorf("legacy Windows module %s became executable on another platform", id)
 		}
 	}

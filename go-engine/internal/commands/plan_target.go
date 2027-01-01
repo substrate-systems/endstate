@@ -346,7 +346,7 @@ func planModule(id string, mf *manifest.Manifest, catalog map[string]*modules.Mo
 		if rows.unnamed {
 			row.Files = planFilesUnknown // an older file did not say whose entries these are
 		}
-	case goos == modules.PlatformLinux && (mf.CaptureOS != goos || flatpakModule(catalog, id) != nil) && !slices.ContainsFunc(rows.actions, func(a planner.PlanAction) bool {
+	case (mf.CaptureOS != goos || goos == modules.PlatformLinux && flatpakModule(catalog, id) != nil) && !slices.ContainsFunc(rows.actions, func(a planner.PlanAction) bool {
 		return a.PlannedAction == "install" && slices.Contains(m.SourceIdentities(), modules.PackageIdentity(goos, a.Driver, a.Ref))
 	}):
 		row.Files = planFilesUnknown // placeFiles wants a copy of the app

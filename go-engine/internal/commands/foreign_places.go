@@ -70,7 +70,7 @@ func foreignIn(from, name string, text []byte, there func(program string) bool) 
 	return slices.IndexFunc(strings.Split(rest, "\n"), place.MatchString) + 1, atProgram
 }
 
-// foreignPlaces says of each app whose files come from Windows how many of them name a place or
+// foreignPlaces says of each app whose files come from another system how many of them name a place or
 // a program there, and which is the first. A program goes before a place, because a terminal without
 // its shell opens no window. It says the line and never the text, which can be private. there
 // says whether the new computer has a program.
@@ -99,7 +99,7 @@ func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegac
 				continue
 			}
 			for _, name := range o.textsOf(entry) {
-				place, program := foreignIn(modules.PlatformWindows, name, o.read(name), there)
+				place, program := foreignIn(entry.From, name, o.read(name), there)
 				if place+program == 0 {
 					continue
 				}

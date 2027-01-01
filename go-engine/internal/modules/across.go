@@ -13,8 +13,8 @@ import (
 // where the engine cannot take it there.
 const DiagnosticInvalidAcross = "invalid_across"
 
-// Crossing is a settings file or folder that a save made on Windows brings to another
-// system.
+// Crossing is a settings file or folder that has a place on Windows and on another system.
+// A save of one of them brings it to the other.
 type Crossing struct {
 	// Name is the name of the file in the folder that a save keeps for the module.
 	Name string
@@ -48,22 +48,26 @@ func (m *Module) Crossings(goos string) []Crossing {
 func (c Crossing) On(goos string) RestoreDef {
 	entry := c.Restore
 	if goos != PlatformWindows {
-		entry.Target = c.Place
+		entry.Target = c.File.Across[goos]
 	}
 	return entry
 }
 
-// CrossingsBetween gives the files that the module brings from one system to another. Only
-// files from Windows cross: the way back needs a save that takes these files on Linux.
+// CrossingsBetween gives the files that the module brings from one system to another: those
+// that have a place on both.
 func (m *Module) CrossingsBetween(from, to string) []Crossing {
-	if from != PlatformWindows || to == PlatformWindows {
+	switch {
+	case from == to:
 		return nil
+	case to == PlatformWindows:
+		return m.Crossings(from)
 	}
-	return m.Crossings(to)
+	return slices.DeleteFunc(m.Crossings(to), func(c Crossing) bool { return from != PlatformWindows && c.File.Across[from] == "" })
 }
 
 // InCrossing reports whether the preference id lies in the file or folder of c, and gives its
-// file by the path in the folder, "" for the file itself. That file then brings it.
+// file by the path in the folder, "" for the file itself. That file then brings it. The path is
+// the same on both systems (see preferenceElsewhere).
 func (m *Module) InCrossing(c Crossing, id string) (string, bool) {
 	file := m.PortableSettings[id].Targets[PlatformWindows].File
 	inside, lies := placeBelow(TargetPlace(c.File.Source), "~/"+file)

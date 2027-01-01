@@ -5,7 +5,6 @@ package commands
 
 import (
 	"archive/zip"
-	"encoding/json"
 	"io"
 	"maps"
 	"os"
@@ -309,34 +308,6 @@ func TestAnUpdatedSaveStillBringsTheFilesOfWindows(t *testing.T) {
 				t.Errorf("outcome %s", applied.Outcome)
 			}
 		})
-	}
-}
-
-// No file goes to Windows yet, neither in a plan for it nor in a run there.
-func TestNoFileGoesFromLinuxToWindows(t *testing.T) {
-	catalog := inventedCatalog(t)
-	linuxHost{catalog: catalog}.use(t)
-	entry, _ := json.Marshal(crossingFile("apps.paint", "./configs/paint/keys.ini", paintInHome))
-	file := writeTempManifest(t, `{"version":1,"name":"from-linux","captureOs":"linux","apps":[{"id":"paint","driver":"flatpak","refs":{"linux":"org.example.Paint"}}],"restore":[`+
-		strings.Replace(string(entry), "{", `{"fromModule":"apps.paint",`, 1)+`]}`)
-	putHome(t, filepath.Dir(file), map[string]string{"configs/paint/keys.ini": "[View]\n"})
-	want := manifest.Staying{ModuleID: "apps.paint", Path: "configs/paint/keys.ini", Reason: manifest.StaysNoPlace, Message: "Endstate does not bring settings files of Paint from Linux to Windows yet."}
-	raw, e := RunPlan(PlanFlags{Manifest: file, Target: "windows"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	planned := raw.(*PlanResult)
-	if len(planned.Modules) != 1 || planned.Modules[0].Files != planFilesStay || !slices.Equal(planned.Staying, []manifest.Staying{want}) {
-		t.Errorf("plan: %+v, stays %+v", planned.Modules, planned.Staying)
-	}
-	mf, err := manifest.LoadManifest(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	projectTransfer(mf, "windows")
-	takeSaved(mf, catalog, "windows", newRestoreEntryOwners(catalog, file, ""))
-	if len(mf.Restore) != 0 || !slices.Equal(mf.Staying, []manifest.Staying{want}) {
-		t.Errorf("a run on Windows gets %+v, stays %+v", mf.Restore, mf.Staying)
 	}
 }
 

@@ -51,6 +51,15 @@ func SavedSource(declared, folder string) string {
 // It asks as saveRules does, but by the text of the module: this computer is another one, so a
 // folder of the old computer has no value here.
 func FileOfASave(m *modules.Module, crossings []modules.Crossing, from string) func(place string, size int64) bool {
+	if form := m.SavedOn(from); form != nil { // with its rules for the places there
+		to := crossings
+		m, crossings = form, nil
+		for _, crossing := range form.Crossings(from) {
+			if slices.ContainsFunc(to, func(c modules.Crossing) bool { return c.Name == crossing.Name }) {
+				crossings = append(crossings, crossing)
+			}
+		}
+	}
 	rules := &saveRules{module: m}
 	if m.Secrets != nil {
 		for _, pattern := range filesystemSecretPatterns(m.Secrets.Files) {

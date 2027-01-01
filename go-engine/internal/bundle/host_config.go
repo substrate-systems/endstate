@@ -107,7 +107,7 @@ func ProjectConfigForHost(mf *manifest.Manifest, catalog map[string]*modules.Mod
 			}
 			var dropped []manifest.RestoreEntry
 			for _, entry := range captured {
-				if entry.Place != "" { // the module brings the file to its place on goos
+				if entry.From != "" { // the module brought the file to its place on goos
 					kept = append(kept, entry)
 					continue
 				}

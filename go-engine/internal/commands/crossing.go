@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,7 @@ import (
 // Which system a file is from is decided for each entry (originOf). A save that names goos, or no
 // system, can have entries of Windows too: an older one names none, and an update keeps them.
 func takeSaved(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string, setup *restoreEntryOwners) {
+	placeOwnFiles(mf, catalog, goos)
 	saved, at := mf.Elsewhere, []int(nil)
 	if saved == nil {
 		if _, at = ofWindows(mf, goos); len(at) == 0 {
@@ -95,6 +97,33 @@ func takeSaved(mf *manifest.Manifest, catalog map[string]*modules.Module, goos s
 		mf.DroppedChecks = saved.HomeManager || bundle.HasOwnChecks(saved.Verify, catalog)
 	}
 	sayWhatStays(mf.Staying, catalog, goos)
+}
+
+// placeOwnFiles sends each file that a module saved on goos itself to the place that the module
+// declares there. A save spells it below the default folders, and this computer can have moved
+// them (XDG_CONFIG_HOME). The entry stays one of the same system, so restore writes it too.
+func placeOwnFiles(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string) {
+	if goos == modules.PlatformWindows || goos != hostOSFn() {
+		return
+	}
+	for i := range mf.Restore {
+		entry := &mf.Restore[i]
+		if entry.FromModule == "" || originOf(*entry, goos) != goos {
+			continue
+		}
+		own := modules.RestoreDef{Type: entry.Type, Target: entry.Target}
+		for _, crossing := range catalog[entry.FromModule].Crossings(goos) {
+			declared := crossing.On(goos)
+			if declared.Type != own.Type || !modules.SameTargetText(goos, declared, own) {
+				continue
+			}
+			here := placeHere(declared.Target, goos)
+			if home, err := os.UserHomeDir(); err != nil || here != path.Join(home, strings.TrimPrefix(modules.TargetPlace(declared.Target), "~/")) {
+				entry.Target, entry.From = here, goos
+			}
+			break
+		}
+	}
 }
 
 // hasSavedGenerationMapping admits a saved set to the current catalogue planner.
@@ -201,10 +230,11 @@ func eachOnce(entries []manifest.RestoreEntry, named string) []manifest.RestoreE
 // looks at no app. command is the one that brings them. The answer of restore has no staying, so
 // it counts here what stays of a save from another system and belongs to no app.
 func leftToApply(mf *manifest.Manifest, catalog map[string]*modules.Module, restoreFilter, goos, command string) (warnings []CommandWarning) {
+	from := map[string]bool{}
 	filter, left, kept := parseConfigRestoreFilter(restoreFilter), map[string]bool{}, map[string]bool{}
 	mf.Restore = slices.DeleteFunc(slices.Clone(mf.Restore), func(entry manifest.RestoreEntry) bool {
 		if entry.Place != "" {
-			left[entry.FromModule] = true
+			left[entry.FromModule], from[systemName(entry.From)] = true, true
 			return true
 		}
 		kept[entry.FromModule] = true
@@ -231,8 +261,8 @@ func leftToApply(mf *manifest.Manifest, catalog map[string]*modules.Module, rest
 	}
 	return append(warnings, CommandWarning{
 		Code: WarningConfigNotCarried,
-		Message: fmt.Sprintf("restore does not look which apps are on this computer, so it does not write the settings files from Windows of %s. %s finds the app and brings them to %s.",
-			appNames(slices.Collect(maps.Keys(left)), catalog), command, systemName(goos)),
+		Message: fmt.Sprintf("restore does not look which apps are on this computer, so it does not write the settings files from %s of %s. %s finds the app and brings them to %s.",
+			strings.Join(slices.Sorted(maps.Keys(from)), " and "), appNames(slices.Collect(maps.Keys(left)), catalog), command, systemName(goos)),
 		TerminalHint: map[string]string{
 			"apply":   "Use apply --enable-restore. It also installs the apps of the setup.",
 			"rebuild": "Use rebuild --from with this save, and --confirm. It also installs the apps of the save.",
@@ -344,7 +374,6 @@ func (t *takenEntry) stay(entry manifest.RestoreEntry, reason, message string) {
 // take decides about each entry of saved. It drops the preferences of mf in a file that comes,
 // because one file has one writer.
 func (o *restoreEntryOwners) take(mf *manifest.Manifest, saved *manifest.SavedElsewhere, catalog map[string]*modules.Module, goos string) []takenEntry {
-	const from = modules.PlatformWindows
 	out := make([]takenEntry, len(saved.Restore))
 	entries := map[string][]int{}
 	for i, entry := range saved.Restore {
@@ -352,43 +381,52 @@ func (o *restoreEntryOwners) take(mf *manifest.Manifest, saved *manifest.SavedEl
 	}
 	for id, all := range entries {
 		module, folder, decided, places := catalog[id], bundle.SavedFolder(saved, id), map[int]bool{}, map[string]bool{}
-		crossings := module.CrossingsBetween(from, goos)
-		var crosses func(place string, size int64) bool
-		if len(crossings) > 0 {
-			crosses = bundle.FileOfASave(module, crossings, from)
-		}
 		for _, entry := range mf.Restore { // what the save has of goos itself goes first
 			if entry.FromModule == id && originOf(entry, goos) == goos {
 				places[modules.TargetText(goos, modules.RestoreDef{Type: entry.Type, Target: entry.Target})] = true
 			}
 		}
-		for _, crossing := range crossings {
-			host := crossing.On(goos)
-			place := modules.TargetText(goos, host)
-			for _, i := range all {
-				entry := saved.Restore[i]
-				if decided[i] || originOf(entry, mf.CaptureOS) != from || !o.proves(entry, crossing.On(from), from, folder) {
-					continue
-				}
-				decided[i] = true
-				if places[place] {
-					out[i].stay(entry, manifest.StaysNoPlace, fmt.Sprintf("Another file of the save goes to the same place on %s, so this one of %s stays.", systemName(goos), appName(id, module)))
-					continue
-				}
-				files, stays := o.divide(entry, goos, crosses)
-				if out[i].stays = stays; files == nil {
-					continue
-				}
-				places[place] = true
-				look, asSaved := ofLoginRule(entry, module)
-				mf.Settings = slices.DeleteFunc(slices.Clone(mf.Settings), func(s manifest.PortableSetting) bool {
-					inside, ok := module.InCrossing(crossing, s.ID)
-					return ok && s.ModuleID == id && slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(name string) bool { return strings.EqualFold(name, inside) })
-				})
-				out[i].entry = &manifest.RestoreEntry{
-					Type: host.Type, Source: "./" + bundle.PortableSource(entry.Source), Target: placeHere(host.Target, goos), Place: host.Target,
-					Backup: host.Backup, Optional: host.Optional, Files: files, FromModule: id, LegacyCaptureID: entry.LegacyCaptureID,
-					LookFirst: look, AsSaved: asSaved,
+		// An update on another computer keeps entries of the first one, so one module can have both.
+		byOrigin := map[string][]int{}
+		for _, i := range all {
+			origin := originOf(saved.Restore[i], mf.CaptureOS)
+			byOrigin[origin] = append(byOrigin[origin], i)
+		}
+		crosses := map[string]func(place string, size int64) bool{}
+		for _, from := range slices.Sorted(maps.Keys(byOrigin)) {
+			crossings := module.CrossingsBetween(from, goos)
+			if len(crossings) == 0 {
+				continue
+			}
+			crosses[from] = bundle.FileOfASave(module, crossings, from)
+			for _, crossing := range crossings {
+				host := crossing.On(goos)
+				place := modules.TargetText(goos, host)
+				for _, i := range byOrigin[from] {
+					entry := saved.Restore[i]
+					if decided[i] || !o.proves(entry, crossing.On(from), from, folder) {
+						continue
+					}
+					decided[i] = true
+					if places[place] {
+						out[i].stay(entry, manifest.StaysNoPlace, fmt.Sprintf("Another file of the save goes to the same place on %s, so this one of %s stays.", systemName(goos), appName(id, module)))
+						continue
+					}
+					files, stays := o.divide(entry, goos, crosses[from])
+					if out[i].stays = stays; files == nil {
+						continue
+					}
+					places[place] = true
+					look, asSaved := ofLoginRule(entry, module)
+					mf.Settings = slices.DeleteFunc(slices.Clone(mf.Settings), func(s manifest.PortableSetting) bool {
+						inside, ok := module.InCrossing(crossing, s.ID)
+						return ok && s.ModuleID == id && slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(name string) bool { return strings.EqualFold(name, inside) })
+					})
+					out[i].entry = &manifest.RestoreEntry{
+						Type: host.Type, Source: "./" + bundle.PortableSource(entry.Source), Target: placeHere(host.Target, goos), Place: host.Target, From: from,
+						Backup: host.Backup, Optional: host.Optional, Files: files, FromModule: id, LegacyCaptureID: entry.LegacyCaptureID,
+						LookFirst: look, AsSaved: asSaved,
+					}
 				}
 			}
 		}
@@ -401,9 +439,7 @@ func (o *restoreEntryOwners) take(mf *manifest.Manifest, saved *manifest.SavedEl
 				out[i].stay(entry, manifest.StaysNotCompared, "")
 			case id != "" && goos == modules.PlatformWindows && origin == goos:
 				out[i].stay(entry, manifest.StaysEarlierSave, fmt.Sprintf("This setting of %s is from Windows, and this save was last made on %s. The earlier save from Windows has it. Open that save here to bring it back.", appName(id, module), systemName(mf.CaptureOS)))
-			case id != "" && goos == modules.PlatformWindows:
-				out[i].stay(entry, manifest.StaysNoPlace, fmt.Sprintf("Endstate does not bring settings files of %s from %s to Windows yet.", appName(id, module), systemName(origin)))
-			case origin == from && len(crossings) > 0 && o.bringsToday(entry, folder, crosses):
+			case crosses[origin] != nil && o.bringsToday(entry, folder, crosses[origin]):
 				out[i].stay(entry, manifest.StaysSaveAgain, "")
 			default:
 				out[i].stay(entry, manifest.StaysNoPlace, "")
@@ -424,7 +460,7 @@ func (o *restoreEntryOwners) divide(entry manifest.RestoreEntry, goos string, cr
 		switch {
 		case !crosses(strings.TrimSuffix(strings.TrimRight(entry.Target, `\/`)+"/"+name, "/"), size):
 			reasons[name] = manifest.StaysNotSaved
-		case goos == modules.PlatformLinux && tooLongForLinux(name):
+		case name != "" && notStorableOn(goos, name):
 			reasons[name] = manifest.StaysSaveAgain
 		default:
 			reasons[name] = ""
@@ -484,6 +520,11 @@ func folderOf(name string) string {
 // bytes. A save with such a name cannot be unpacked there, so only a plan meets it.
 func tooLongForLinux(name string) bool {
 	return slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return len(part) > 255 })
+}
+
+// notStorableOn reports a path of a save that goos cannot store.
+func notStorableOn(goos, name string) bool {
+	return goos == modules.PlatformLinux && tooLongForLinux(name) || goos == modules.PlatformWindows && !bundle.StorableOnWindows(name)
 }
 
 // systemName gives the name of a system for a person.
@@ -547,6 +588,8 @@ func sayWhatStays(staying []manifest.Staying, catalog map[string]*modules.Module
 		case goos == modules.PlatformLinux && tooLongForLinux(item.Path):
 			item.Reason = manifest.StaysSaveAgain
 			item.Message = fmt.Sprintf("The name of this file of %s is too long for Linux, so a save with it cannot be set up there. Give the file a shorter name and make a new save.", app)
+		case goos == modules.PlatformWindows && item.Reason == manifest.StaysSaveAgain && notStorableOn(goos, item.Path):
+			item.Message = fmt.Sprintf("Windows cannot store the name of this file of %s, so a save with it cannot be set up there. Give the file another name and make a new save.", app)
 		case item.Reason == manifest.StaysNotSaved:
 			item.Message = fmt.Sprintf("A new save leaves out this part of the settings of %s, so it does not come to %s.", app, host)
 		case item.Reason == manifest.StaysSaveAgain:

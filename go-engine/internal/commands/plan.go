@@ -317,6 +317,10 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		return result, runErr
 	}
 
+	if hostOSFn() == modules.PlatformWindows {
+		flags.sideLanes.catalog = catalog
+		filesOutsideRun(crossing, mf.Apps, placement, catalog)
+	}
 	planned, planErr := planDriverLanes(flags, mf, nil, emitter)
 	if planErr != nil {
 		return nil, planErr

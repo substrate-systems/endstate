@@ -109,7 +109,7 @@ func applyAgain(moduleID string) string {
 // file from another system can be a resolved path, so there its declared place names the app.
 func optionsOfLane(entry manifest.RestoreEntry) (string, bool) {
 	file, found := modules.LibreOfficeOptions(hostOSFn(), cmp.Or(entry.Place, entry.Target))
-	if found && entry.Place != "" {
+	if found && entry.Place != "" && entry.Place != entry.Target {
 		inside := strings.TrimPrefix(entry.Place, path.Dir(file))
 		file = strings.TrimSuffix(entry.Target, inside) + "/" + path.Base(file)
 	}
