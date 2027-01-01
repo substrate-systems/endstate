@@ -150,12 +150,16 @@ jobs:
           bash scripts/package-unix.sh "$RUNNER_TEMP/endstate"
           mkdir "$RUNNER_TEMP/distribution"
           tar -xzf "$RUNNER_TEMP/endstate.tar.gz" -C "$RUNNER_TEMP/distribution"
+      - name: Install an editor from a source that Endstate does not know
+        run: sudo snap install sublime-text --classic
       - shell: pwsh
         run: ./scripts/smoke/settings-from-linux.ps1 save
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: settings-from-linux
-          path: ${{ runner.temp }}/settings.endstate
+          path: |
+            ${{ runner.temp }}/settings.endstate
+            ${{ runner.temp }}/named.endstate
           retention-days: 1
           if-no-files-found: error
 
