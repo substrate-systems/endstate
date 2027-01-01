@@ -23,6 +23,13 @@
       "class": "exact",
       "install": { "ref": "com.rawtherapee.RawTherapee", "driver": "flatpak" },
       "equivalents": { "apt": ["rawtherapee"], "dnf": ["rawtherapee"], "pacman": ["rawtherapee"], "zypper": ["rawtherapee"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:rawtherapee" },
+      "verify": [
+        { "type": "command-exists", "command": "rawtherapee-cli" }
+      ]
     }
   },
 

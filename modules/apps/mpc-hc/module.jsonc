@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. MPC-HC is a player for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\MPC-HC\\MPC-HC" }
   ],

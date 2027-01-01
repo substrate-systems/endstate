@@ -23,6 +23,10 @@
       "note": "Podman Desktop needs Podman, which it does not install. Install Podman from your distribution.",
       "install": { "ref": "io.podman_desktop.PodmanDesktop", "driver": "flatpak" },
       "equivalents": { "pacman": ["podman-desktop"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:podman-desktop" }
     }
   },
 

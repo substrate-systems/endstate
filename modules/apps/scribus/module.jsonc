@@ -26,6 +26,10 @@
       "class": "exact",
       "install": { "ref": "net.scribus.Scribus", "driver": "flatpak" },
       "equivalents": { "apt": ["scribus"], "dnf": ["scribus"], "pacman": ["scribus"], "zypper": ["scribus"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:scribus" }
     }
   },
 

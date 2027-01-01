@@ -66,6 +66,10 @@
       "install": { "ref": "org.videolan.VLC", "driver": "flatpak" },
       "equivalents": { "apt": ["vlc"], "dnf": ["vlc"], "zypper": ["vlc"] },
       "matches": { "exe": ["vlc"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:vlc" }
     }
   },
 

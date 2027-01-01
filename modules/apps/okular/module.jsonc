@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "org.kde.okular", "driver": "flatpak" },
       "equivalents": { "apt": ["okular"], "dnf": ["okular"], "pacman": ["okular"], "zypper": ["okular"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Homebrew has no Okular. Preview, which comes with macOS, opens PDF files."
     }
   },
 

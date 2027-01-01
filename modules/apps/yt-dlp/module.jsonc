@@ -24,6 +24,13 @@
       "class": "exact",
       "install": { "ref": "yt-dlp" },
       "equivalents": { "dnf": ["yt-dlp"], "zypper": ["yt-dlp"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "yt-dlp" },
+      "verify": [
+        { "type": "command-exists", "command": "yt-dlp" }
+      ]
     }
   },
 

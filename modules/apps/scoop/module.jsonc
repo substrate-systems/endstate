@@ -15,6 +15,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It installs programs on Windows. On a Mac, Endstate uses Homebrew for that."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\.config\\scoop\\config.json" }
   ],

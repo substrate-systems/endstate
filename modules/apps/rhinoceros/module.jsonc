@@ -20,6 +20,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:rhino-app" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml" }
   ],

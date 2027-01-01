@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "org.openscad.OpenSCAD", "driver": "flatpak" },
       "equivalents": { "apt": ["openscad"], "dnf": ["openscad"], "pacman": ["openscad"], "zypper": ["openscad"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. The last release of OpenSCAD has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the OpenSCAD website."
     }
   },
 

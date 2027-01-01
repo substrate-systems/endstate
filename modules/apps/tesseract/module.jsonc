@@ -20,6 +20,10 @@
       "class": "exact",
       "install": { "ref": "tesseract" },
       "equivalents": { "apt": ["tesseract-ocr"], "dnf": ["tesseract"], "pacman": ["tesseract"], "zypper": ["tesseract-ocr"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "tesseract" }
     }
   }
 }

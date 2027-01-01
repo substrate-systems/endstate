@@ -22,6 +22,10 @@
       "note": "This Flatpak is not made by Proton. It has no Stealth or Smart protocol and no split tunneling.",
       "install": { "ref": "com.protonvpn.www", "driver": "flatpak" },
       "equivalents": { "pacman": ["proton-vpn-gtk-app"], "zypper": ["proton-vpn"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:protonvpn" }
     }
   },
 

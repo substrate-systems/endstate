@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:elgato-wave-link" }
+    }
+  },
+
   "verify": [],
 
   "restore": [

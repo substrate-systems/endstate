@@ -23,6 +23,10 @@
       "class": "exact",
       "install": { "ref": "org.pgadmin.pgadmin4", "driver": "flatpak" },
       "equivalents": { "dnf": ["pgadmin4"], "zypper": ["pgadmin4", "pgadmin4-desktop"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:pgadmin4" }
     }
   },
 

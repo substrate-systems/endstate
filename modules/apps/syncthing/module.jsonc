@@ -30,6 +30,10 @@
       "note": "Syncthing does not start by itself; set it up to start if you want it in the background.",
       "install": { "ref": "syncthing" },
       "equivalents": { "apt": ["syncthing"], "dnf": ["syncthing"], "pacman": ["syncthing"], "zypper": ["syncthing"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:syncthing-app" }
     }
   },
 

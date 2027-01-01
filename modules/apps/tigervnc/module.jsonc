@@ -23,6 +23,10 @@
       "class": "exact",
       "install": { "ref": "tigervnc" },
       "equivalents": { "dnf": ["tigervnc"], "pacman": ["tigervnc"], "zypper": ["tigervnc"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:tigervnc" }
     }
   },
 

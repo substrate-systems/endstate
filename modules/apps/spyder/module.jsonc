@@ -23,6 +23,10 @@
       "note": "The Flatpak cannot start the tools installed on your system.",
       "install": { "ref": "org.spyder_ide.spyder", "driver": "flatpak" },
       "equivalents": { "apt": ["spyder", "python3-spyder"], "dnf": ["python3-spyder"], "pacman": ["spyder"], "zypper": ["spyder"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:spyder" }
     }
   },
 

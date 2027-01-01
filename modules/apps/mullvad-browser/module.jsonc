@@ -88,6 +88,10 @@
       "class": "exact",
       "note": "the captured profile preferences are not restored on any OS",
       "install": { "ref": "net.mullvad.MullvadBrowser", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mullvad-browser" }
     }
   },
 

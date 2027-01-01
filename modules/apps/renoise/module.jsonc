@@ -24,6 +24,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Renoise has a macOS version, as a download of its own that Endstate does not install from. Get it from the Renoise website."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Renoise" }
   ],

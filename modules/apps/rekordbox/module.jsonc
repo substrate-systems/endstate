@@ -14,6 +14,13 @@
     "uninstallDisplayName": ["^rekordbox"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:rekordbox" }
+    }
+  },
+
   "verify": [
     // The program folder of version 7. The folder below it has the full version in its name
     { "type": "file-exists", "path": "%ProgramFiles%\\rekordbox" }

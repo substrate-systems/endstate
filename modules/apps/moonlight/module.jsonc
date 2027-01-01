@@ -291,6 +291,10 @@
       "install": { "ref": "com.moonlight_stream.Moonlight", "driver": "flatpak" },
       "equivalents": { "pacman": ["moonlight-qt"], "zypper": ["moonlight"] },
       "matches": { "exe": ["moonlight", "moonlight-qt"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:moonlight" }
     }
   },
 

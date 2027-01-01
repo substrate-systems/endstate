@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Serato DJ has a macOS version, as a download of its own that Endstate does not install from. Get it from the Serato website."
+    }
+  },
+
   "verify": [
     // Serato writes its primary settings folder here after first launch
     { "type": "file-exists", "path": "%APPDATA%\\Serato\\Serato DJ Pro\\settings.xml" }

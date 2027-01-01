@@ -13,6 +13,20 @@
     "uninstallDisplayName": ["^WezTerm"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:wezterm" },
+      "verify": [
+        { "type": "command-exists", "command": "wezterm" }
+      ],
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/wezterm/.wezterm.lua", "target": "~/.wezterm.lua", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/wezterm/config", "target": "~/.config/wezterm", "backup": true, "optional": true }
+      ]
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "wezterm" }
   ],

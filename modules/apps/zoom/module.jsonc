@@ -19,6 +19,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "us.zoom.Zoom", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:zoom" }
     }
   }
 }

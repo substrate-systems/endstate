@@ -15,6 +15,13 @@
     "uninstallDisplayName": ["^MPC-BE\\b"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. MPC-BE is a player for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\MPC-BE" }
   ],

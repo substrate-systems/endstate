@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Playnite is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Playnite\\config.json" }
   ],

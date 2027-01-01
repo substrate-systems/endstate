@@ -26,6 +26,13 @@
       "verify": [
         { "type": "command-exists", "command": "zoxide" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "zoxide" },
+      "verify": [
+        { "type": "command-exists", "command": "zoxide" }
+      ]
     }
   },
 

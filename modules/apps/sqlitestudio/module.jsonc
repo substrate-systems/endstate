@@ -12,6 +12,14 @@
     "uninstallDisplayName": ["^SQLiteStudio"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "note": "SQLiteStudio is now called Letos.",
+      "install": { "driver": "brew", "ref": "cask:letos" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\SalSoft\\SQLiteStudio" }
   ],

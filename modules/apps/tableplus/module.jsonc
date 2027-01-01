@@ -25,6 +25,10 @@
       "verify": [
         { "type": "command-exists", "command": "tableplus" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:tableplus" }
     }
   },
 

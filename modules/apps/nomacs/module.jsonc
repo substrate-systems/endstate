@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "org.nomacs.ImageLounge", "driver": "flatpak" },
       "equivalents": { "apt": ["nomacs"], "dnf": ["nomacs"], "zypper": ["nomacs"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Homebrew has no nomacs. Its website says what there is for macOS."
     }
   },
 
