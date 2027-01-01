@@ -124,6 +124,19 @@ func TestAnUpdateEndsNoApp(t *testing.T) {
 	}
 }
 
+// The download takes the longest, and the person goes on working.
+func TestAnAppThatOpensDuringTheDownload(t *testing.T) {
+	homebrew := aMac()
+	homebrew.Fetched = func() { homebrew.Programs = []string{"/Applications/Notes.app/Contents/MacOS/Notes"} }
+	got, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).Update(context.Background(), driver.UpdateRequest{Ref: "cask:notes", Version: "2.6", Installed: []string{"2.5"}})
+	if want := (driver.UpdateResult{Status: "skipped", Reason: "app_open", Version: "2.5"}); got != want || err != nil {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if calls := homebrew.Calls(); slices.Contains(calls, "upgrade --cask notes") {
+		t.Errorf("it ran %q", calls)
+	}
+}
+
 func TestWhyAnUpdateFailed(t *testing.T) {
 	for says, want := range map[string]string{
 		"Error: Cannot remove '/Applications/Notes.app' because your terminal does not have App Management permissions.": "needs_app_permission",

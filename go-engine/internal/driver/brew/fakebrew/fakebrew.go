@@ -60,6 +60,8 @@ type Homebrew struct {
 	Untapped []string
 	// Programs are the paths of the programs that run on this Mac.
 	Programs []string
+	// Fetched runs after a download, as what the person does meanwhile.
+	Fetched func()
 	// Idle means that an install or an upgrade ends well and brings nothing.
 	Idle bool
 	// Caskroom is the folder of the casks, see MakeCaskroom. Without it Homebrew does not say where it is.
@@ -209,6 +211,11 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 		}
 		h.Has = append(h.Has, Package{Name: full, Version: "3.4", Cask: flag("--cask")})
 		return "installed\n", "", 0
+	case "fetch":
+		if h.Fetched != nil {
+			h.Fetched()
+		}
+		return "Downloaded\n", "", 0
 	case "upgrade":
 		at := h.find(names[0], flag("--cask"))
 		switch {
