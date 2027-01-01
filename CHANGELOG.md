@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.45.0](https://github.com/substrate-systems/endstate/compare/v2.44.0...v2.45.0) (2027-01-01)
+
+
+### Features
+
+* **engine:** carry the settings of more apps and read package managers more exactly ([#330](https://github.com/substrate-systems/endstate/issues/330)) ([c7e7da2](https://github.com/substrate-systems/endstate/commit/c7e7da2e077f632cb8efc72d75cc3cf4bc1c3147))
+* **engine:** list the apps of a Mac and know Homebrew packages by their tap ([#332](https://github.com/substrate-systems/endstate/issues/332)) ([80f0f70](https://github.com/substrate-systems/endstate/commit/80f0f705b1bea6ec36d90cf311fb5794375075a4))
+
 ## [2.44.0](https://github.com/substrate-systems/endstate/compare/v2.43.0...v2.44.0) (2026-12-29)
 
 
