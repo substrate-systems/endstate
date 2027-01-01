@@ -47,6 +47,8 @@ type Homebrew struct {
 	Has []Package
 	// Gives has the package that Homebrew installs for a name. Without an entry it installs the one of that name.
 	Gives map[string]string
+	// Brings has the files of the apps that a cask would put on the Mac, by its name.
+	Brings map[string][]string
 	// Down has the commands that fail and print nothing, such as "list --cask".
 	Down []string
 	// Says is what a command that fails says.
@@ -319,6 +321,11 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 					about["installed"] = []any{map[string]string{"version": h.Has[at].Version}}
 				}
 				if flag("--cask") {
+					parts := []map[string]any{{"uninstall": []any{map[string]string{"quit": "org.example.app"}}}}
+					for _, app := range h.Brings[now] {
+						parts = append(parts, map[string]any{"app": []string{app}, "target": "/Applications/" + app})
+					}
+					about["artifacts"] = parts
 					casks = append(casks, about)
 				} else {
 					formulae = append(formulae, about)

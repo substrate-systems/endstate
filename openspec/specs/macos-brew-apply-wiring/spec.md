@@ -144,3 +144,13 @@ operating system.
   non-macOS host
 - **THEN** the engine SHALL reject it the same way it would on macOS
 
+### Requirement: An app installed without Homebrew counts as present
+
+On macOS the engine SHALL treat a Cask that Homebrew does not have as present when every app that the Cask names is in `/Applications` or `~/Applications`. A Cask that names no app, because it has only an installer package, SHALL count as missing.
+
+#### Scenario: An app installed without Homebrew is present
+
+- **WHEN** every app that a Cask names is in `/Applications` or `~/Applications` and Homebrew does not have the Cask
+- **THEN** `plan`, `apply` and `verify` SHALL report the app as present without a version
+- **AND** `apply` SHALL NOT run `brew install` for it
+- **AND** `rollback` SHALL NOT remove it
