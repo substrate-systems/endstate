@@ -58,13 +58,12 @@ func icnsPicture(s *source) ([]byte, error) {
 		if all < head || all > s.size-at {
 			return nil, errSize
 		}
-		kind := string(entry[:4])
-		if side := icnsPixels[kind]; side > 0 {
+		if side := icnsPixels[string(entry[:4])]; side > 0 {
 			pixels[side] = part{at + head, all - head}
-		} else if side := icnsMasks[kind]; side > 0 {
+		} else if side := icnsMasks[string(entry[:4])]; side > 0 {
 			masks[side] = part{at + head, all - head}
 		}
-		side := icnsSides[kind]
+		side := icnsSides[string(entry[:4])]
 		if side >= maxSide {
 			side = 2*maxSourceSide - side
 		}
