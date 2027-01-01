@@ -60,9 +60,9 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
-		azure-data-studio cobian-reflector cursor dbpoweramp gpu-tweak-iii marmoset-toolbag modo
+		azure-data-studio cobian-reflector dbpoweramp gpu-tweak-iii marmoset-toolbag modo
 		mullvad-browser mysql-workbench parsec poetry realvnc-viewer ripgrep
-		serato-dj spyder staxrip tigervnc vorta vscode vscodium windsurf
+		serato-dj spyder staxrip tigervnc vorta
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
 		aida64 anki anydesk aria2 aws-cli betterbird bitwarden bitwarden-cli bizhawk brave bruno btop
@@ -84,11 +84,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	`))
 	wantMixedReasons := map[string]string{
 		"apps.azure-data-studio": "restore-would-replace-accounts",
-		"apps.cursor":            "non-restorable-inventory",
 		"apps.mysql-workbench":   "restore-would-replace-accounts",
-		"apps.vscode":            "non-restorable-inventory",
-		"apps.vscodium":          "non-restorable-inventory",
-		"apps.windsurf":          "non-restorable-inventory",
 	}
 
 	scenarioKinds := map[ScenarioKind]int{}
@@ -136,8 +132,8 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  223,
-		ScenarioCaptureContract:    21,
+		ScenarioConfigRoundtripV1:  227,
+		ScenarioCaptureContract:    17,
 		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 30,
 		ScenarioConfigMigrationV2:  1,

@@ -5,15 +5,8 @@
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "non-restorable-inventory",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "At the review the module captured the Windsurf extension inventory, which no restore could execute. The save now names the extensions in its own list and the module captures no inventory. The scenario stays one-way until the ledger of known failures authorizes its removal."
-        }
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
       }
     ]
   },
