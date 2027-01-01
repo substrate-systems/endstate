@@ -38,7 +38,9 @@ type cask struct {
 	brought   []string // the paths of the apps that these packages brought
 	installer bool     // it has an installer package
 	script    bool     // another program installs it, and nobody knows what
-	byRoot    bool     // a step that takes it away can need an administrator
+	root      bool     // a script of it runs as an administrator
+	removes   []string // the files that it takes away as an administrator when they are there, with * as in a file name
+	services  bool     // it ends services, and some of them can belong to an administrator
 }
 
 type item struct {
@@ -82,11 +84,11 @@ type step struct {
 	EarlyScript                                   json.RawMessage `json:"early_script"`
 }
 
-// byRoot says that Homebrew can run this step with sudo. It looks for a service and for a file first, so nobody
-// knows beforehand whether it asks.
-func (s step) byRoot() bool {
-	script := strings.ReplaceAll(string(s.Script)+string(s.EarlyScript), " ", "")
-	return len(s.Delete)+len(s.Pkgutil)+len(s.Launchctl)+len(s.Kext) > 0 || strings.Contains(script, `"sudo":true`)
+// asRoot says that a step runs one of scripts with sudo.
+func asRoot(scripts ...json.RawMessage) bool {
+	return slices.ContainsFunc(scripts, func(script json.RawMessage) bool {
+		return strings.Contains(strings.Join(strings.Fields(string(script)), ""), `"sudo":true`)
+	})
 }
 
 // texts is one text or a list of them. Anything else is nothing.
@@ -129,6 +131,7 @@ func read(one item) *cask {
 	for _, artifact := range one.Artifacts {
 		found.installer = found.installer || artifact.Pkg != nil
 		found.script = found.script || artifact.Installer != nil
+		found.root = found.root || asRoot(artifact.Installer)
 		if place := strings.ToLower(artifact.target()); artifact.Suite != nil {
 			if !path.IsAbs(place) && !filepath.IsAbs(place) {
 				place = "/applications/" + place
@@ -140,7 +143,11 @@ func read(one item) *cask {
 			found.files = append(found.files, file)
 		}
 		for _, step := range artifact.Uninstall {
-			found.byRoot = found.byRoot || step.byRoot()
+			found.root = found.root || asRoot(step.Script, step.EarlyScript)
+			found.services = found.services || len(step.Launchctl)+len(step.Kext) > 0
+			for _, place := range step.Delete {
+				found.removes = append(found.removes, strings.Replace(place, "$APPDIR/", "/Applications/", 1))
+			}
 			for _, id := range step.Quit {
 				found.quits = append(found.quits, strings.ToLower(id))
 			}
@@ -185,16 +192,19 @@ func (l *List) Name(token string) string {
 	return ""
 }
 
-// HasInstaller says that the cask with this token has an installer package, which needs an administrator.
-func (l *List) HasInstaller(token string) bool {
+// NeedsRoot says that an update or the removal of the cask with this token certainly needs an administrator: it has
+// an installer package, or a script that runs as one, or Homebrew deletes a file that is there, which it always does
+// as an administrator. there says whether a file exists that fits a pattern.
+func (l *List) NeedsRoot(token string, there func(pattern string) bool) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
-		return slices.Contains(one.names, token) && (one.installer || len(one.receipts) > 0)
+		return slices.Contains(one.names, token) && (one.installer || one.root || len(one.receipts) > 0 || slices.ContainsFunc(one.removes, there))
 	})
 }
 
-// MayNeedRoot says that an update or the removal of the cask with this token can need an administrator.
-func (l *List) MayNeedRoot(token string) bool {
-	return slices.ContainsFunc(l.casks, func(one *cask) bool { return slices.Contains(one.names, token) && one.byRoot })
+// EndsServices says that an update or the removal of the cask with this token can need an administrator for a
+// service. Homebrew goes on without one.
+func (l *List) EndsServices(token string) bool {
+	return slices.ContainsFunc(l.casks, func(one *cask) bool { return slices.Contains(one.names, token) && one.services })
 }
 
 // NamesApps says that Token finds each app of the cask with this token, also when it has none.

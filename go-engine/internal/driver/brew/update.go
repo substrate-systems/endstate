@@ -10,9 +10,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/caskmatch"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -59,8 +62,8 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 	for _, one := range casks.inOrder() {
 		state := driver.AppState{Versions: one.versions()}
 		if brought != nil {
-			state.Name, state.NeedsPermission = brought.Name(one.token), brought.HasInstaller(one.token)
-			state.MayNeedPermission = !state.NeedsPermission && brought.MayNeedRoot(one.token)
+			state.Name, state.NeedsPermission = brought.Name(one.token), brought.NeedsRoot(one.token, isThere)
+			state.MayNeedPermission = !state.NeedsPermission && brought.EndsServices(one.token)
 			state.NoPermission = state.NeedsPermission && !mayInstall()
 			state.Open = open[one.token].app
 			state.OpenKnown = errs[3] == nil && brought.NamesApps(one.token) && (state.Open || !open[one.token].part)
@@ -68,6 +71,19 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 		states[strings.ToLower(one.ref(true))] = state
 	}
 	return states, nil
+}
+
+// isThere says that this Mac has a file that fits pattern, which a cask gives with * as in a file name.
+func isThere(pattern string) bool {
+	if below, ok := strings.CutPrefix(pattern, "~/"); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return true // nobody can say, and then Homebrew asks perhaps
+		}
+		pattern = filepath.Join(home, below)
+	}
+	found, err := filepath.Glob(pattern)
+	return err != nil || len(found) > 0
 }
 
 // withoutTerminal says that sudo can work for Homebrew in an update, which gets no terminal: the person has a program
@@ -98,14 +114,23 @@ func (p installedPackage) versions() []string { return []string{p.version} }
 // runs says what runs of an app. Only part means that nobody can tell whether the app is open.
 type runs struct{ app, part bool }
 
-// openCasks says for the tokens of casks what runs of their apps.
+// openCasks says for the tokens of casks what runs of their apps. macOS itself knows the open apps, also one whose
+// launcher became another program. Its list has no program without a window and none of another person, so the list of
+// all programs comes with it. That one has the name that each program was started with, which can be a short one.
 func (b *BrewDriver) openCasks(ctx context.Context, casks *caskmatch.List) (map[string]runs, error) {
+	apps, err := b.askOther(ctx, osascript, "-l", "JavaScript", "-e", runningApps)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(apps) == "" {
+		return nil, errors.New("macOS names no open app, not even the Finder")
+	}
 	programs, err := b.askOther(ctx, ps, "-Axo", "comm=")
 	if err != nil {
 		return nil, err
 	}
 	open := map[string]runs{}
-	for program := range strings.Lines(programs) {
+	for program := range strings.Lines(apps + "\n" + programs) {
 		app, what := appOfProgram(strings.TrimSpace(program))
 		if what == (runs{}) {
 			continue
@@ -117,22 +142,30 @@ func (b *BrewDriver) openCasks(ctx context.Context, casks *caskmatch.List) (map[
 	return open, nil
 }
 
-const ps = "/bin/ps"
+const (
+	ps        = "/bin/ps"
+	osascript = "/usr/bin/osascript"
+	// runningApps asks macOS for the path of each open app, and of each other program that it counts among them.
+	runningApps = `function run() { ObjC.import("AppKit"); return ObjC.unwrap($.NSWorkspace.sharedWorkspace.runningApplications).map(a => { const at = a.bundleURL.isNil() ? a.executableURL : a.bundleURL; return at.isNil() ? "" : ObjC.unwrap(at.path) }).join("\n") }`
+)
 
-// The places for parts of an app that macOS starts by itself, also while the app is closed: helpers that start at
-// login, widgets and services.
-var partsOfClosedApps = []string{"library/", "plugins/", "xpcservices/"}
+// The parts of an app that macOS starts by itself, also while the app is closed: helpers that start at login, widgets
+// and services.
+var partOfClosedApp = regexp.MustCompile(`^(library|xpcservices)/|\.(appex|xpc)(/|$)`)
 
-// appOfProgram is the app that a program belongs to, and what its running says. The main program lies in
-// Contents/MacOS. Some apps only start another one from there, which then lies elsewhere in the app.
+// appOfProgram is the app that a program belongs to, and what its running says. program is the app itself, a program
+// in it or an app in it. The main program lies in Contents/MacOS.
 func appOfProgram(program string) (string, runs) {
 	app := outerApp(program)
+	if app != "" && app == program {
+		return app, runs{app: true}
+	}
 	rest, below := strings.CutPrefix(strings.ToLower(program[len(app):]), "/contents/")
-	if app == "" || !below || slices.ContainsFunc(partsOfClosedApps, func(place string) bool { return strings.HasPrefix(rest, place) }) {
+	if app == "" || !below || partOfClosedApp.MatchString(rest) {
 		return "", runs{}
 	}
 	main, isMain := strings.CutPrefix(rest, "macos/")
-	whole := isMain && !strings.Contains(main, "/") || strings.HasPrefix(rest, "resources/") && outerApp(rest) == ""
+	whole := isMain && !strings.Contains(main, "/")
 	return app, runs{app: whole, part: !whole}
 }
 
@@ -162,6 +195,9 @@ func (b *BrewDriver) installedOne(ref string) (*installedPackage, error) {
 	}
 	return nil, nil
 }
+
+// lookTime ends a look at what is open, when the Mac gives no answer.
+const lookTime = time.Minute
 
 // Update implements driver.Updater.
 func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (driver.UpdateResult, error) {
@@ -197,19 +233,30 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 		kind = "--cask"
 		// The download is the long part, and the person can open the app meanwhile. So it comes first, and then the
 		// look. A cask without a known app was named as one before the update. So was one with a part that runs already.
-		looks := func() runs {
-			if casks, err := b.InstalledCasks(ctx); err == nil {
-				if open, err := b.openCasks(ctx, casks); err == nil {
-					return open[lastPart(name)]
-				}
+		// Each look has a time of its own, because a download can take longer than the time of the run's questions.
+		// Without an answer nothing starts.
+		looks := func() (runs, error) {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lookTime)
+			defer cancel()
+			casks, err := b.InstalledCasks(ctx)
+			if err != nil {
+				return runs{}, err
 			}
-			return runs{}
+			open, err := b.openCasks(ctx, casks)
+			return open[lastPart(name)], err
 		}
-		before := looks()
+		before, err := looks()
+		if err != nil {
+			return fail(driver.ReasonUpdateFailed, err)
+		}
 		if text, code, err := query.Change(driver.UpdateWatch{}, b.ExecCommand("brew", "fetch", kind, name), updates...); err != nil || code != 0 {
 			return fail(whyNotUpdated(text), cmp.Or(err, fmt.Errorf("brew fetch ended with exit code %d", code)))
 		}
-		if now := looks(); now.app || now.part && !before.part {
+		now, err := looks()
+		if err != nil {
+			return fail(driver.ReasonUpdateFailed, err)
+		}
+		if now.app || now.part && !before.part {
 			return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonAppOpen, Version: old}, nil
 		}
 	}

@@ -16,22 +16,32 @@ On macOS, `install-updates` SHALL update formulae and casks through Homebrew. It
 
 ### Requirement: An open app of a Mac is not updated
 
-On macOS, `install-updates` SHALL skip an open app of a cask with `app_open`, and SHALL look again between the download and the update. It SHALL tell Homebrew not to quit an app. Only the main program of an app SHALL count, because a helper can run while the app is closed. When nobody can say whether the app is open, the event before the update SHALL say to close it first.
+On macOS, `install-updates` SHALL skip an open app of a cask with `app_open`, SHALL look again between the download and the update, and SHALL start nothing when that look has no answer. It SHALL tell Homebrew not to quit an app. An app is open when macOS names it among the open apps, or its main program runs. Login helpers, widgets and services SHALL NOT count. When only another part runs, or nobody knows the app, the event before the update SHALL say to close it first.
 
 #### Scenario: The app is open
 
-- **WHEN** the main program of the app of a cask runs
+- **WHEN** macOS names the app of a cask among the open apps
 - **THEN** the row is `skipped` with `app_open`, `canRetry` is true, and the app goes on running
 
 #### Scenario: The app opens during the download
 
 - **WHEN** the person opens the app while Homebrew downloads the update
-- **THEN** the update does not start, and the row is `skipped` with `app_open`
+- **THEN** the update does not start, and the row is `skipped` with `app_open`, however long the download took
+
+#### Scenario: Nobody can look after the download
+
+- **WHEN** macOS does not say after the download which apps are open
+- **THEN** the update does not start, the row is `failed` with `update_failed`, and `canRetry` is true
 
 #### Scenario: A launcher started the app
 
-- **WHEN** no program runs in `Contents/MacOS` of the app, and one runs in its `Contents/Resources`
+- **WHEN** the main program of the app is a script that became `java`, and macOS names the app among the open ones
 - **THEN** the row is `skipped` with `app_open`
+
+#### Scenario: Another part of the app runs
+
+- **WHEN** a program in `Contents/Resources` of the app runs, and macOS does not name the app among the open ones
+- **THEN** `open` is missing, and the message says to close the app first
 
 #### Scenario: Only a helper runs
 
@@ -60,6 +70,11 @@ When an update certainly needs the password of an administrator, and nobody can 
 
 - **WHEN** the cask has an installer package, and the run has no way to ask for the password
 - **THEN** nothing of the app is downloaded, stopped or removed, and the next app goes on
+
+#### Scenario: Another step that is always done by an administrator
+
+- **WHEN** a script of the cask runs as an administrator, or a file is there that Homebrew deletes with the old version
+- **THEN** the same holds as for an installer package
 
 ### Requirement: Homebrew and its lists are fresh
 

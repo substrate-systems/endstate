@@ -267,18 +267,17 @@ func (f *updateFacts) decide(update AvailableUpdate) UpdatedApp {
 		app.Message = waitsForRestart(app.title())
 		return app
 	}
+	if state.NoPermission { // closing the app would not help
+		app.Status, app.Reason = driver.StatusFailed, driver.ReasonNeedsAdministrator
+		app.Message, app.CanRetry = app.explain(f.goos), false
+		return app
+	}
 	// Some installers close an open app, and so does Homebrew.
 	closes := f.goos == "windows" || app.Source == "brew"
 	if app.Open = f.open(app.Source, app.Ref, state, entry); closes && app.Open != nil && *app.Open {
 		app.CanRetry = true
 		app.Message = isOpen(app.title())
 		return skip(driver.ReasonAppOpen)
-	}
-	if state.NoPermission {
-		app.Status, app.Reason = driver.StatusFailed, driver.ReasonNeedsAdministrator
-		app.InstalledVersion = update.Version
-		app.Message, app.CanRetry = app.explain(f.goos), false
-		return app
 	}
 	if closes && app.Open == nil {
 		app.Message = "Endstate cannot tell whether " + app.title() + " is open. Save your work and close it first."

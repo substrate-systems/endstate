@@ -58,8 +58,12 @@ type Homebrew struct {
 	Distrusts []string
 	// Untapped has the taps that are not on this Mac. An install that names a package with its tap adds it.
 	Untapped []string
-	// Programs are the paths of the programs that run on this Mac.
+	// Programs are the names of the programs that run on this Mac, as ps has them.
 	Programs []string
+	// Open are the paths of the apps that are open, as macOS has them beside the Finder.
+	Open []string
+	// Blind means that macOS does not say which apps are open.
+	Blind bool
 	// NoPassword means that sudo asks this person for none.
 	NoPassword bool
 	// Fetched runs after a download, as what the person does meanwhile.
@@ -132,6 +136,8 @@ func (h *Homebrew) Command(name string, args ...string) *exec.Cmd {
 	out, wrongs, code := "", cmp.Or(h.Says, "Error: this command is down")+"\n", 1
 	if name == "/bin/ps" && h.Programs != nil {
 		out, wrongs, code = strings.Join(h.Programs, "\n")+"\n", "", 0
+	} else if name == "/usr/bin/osascript" && !h.Blind {
+		out, wrongs, code = strings.Join(append([]string{"/System/Library/CoreServices/Finder.app"}, h.Open...), "\n")+"\n", "", 0
 	} else if name == "/usr/bin/sudo" && h.NoPassword {
 		out, wrongs, code = "", "", 0
 	} else if name != "brew" {

@@ -122,22 +122,32 @@ func TestReadInstalledEndsWithAnEndlessAnswer(t *testing.T) {
 }
 
 // An app can come without an administrator and still need one to go, for a service or a file outside its folder.
-func TestMayNeedRoot(t *testing.T) {
+func TestWhoNeedsAnAdministrator(t *testing.T) {
+	there := func(pattern string) bool {
+		return pattern == "/Library/Example/*" || pattern == "/Applications/Old.app"
+	}
 	for name, test := range map[string]struct {
-		uninstall string
-		want      bool
+		artifact       string
+		needs, service bool
 	}{
-		"nothing":                {`{}`, false},
-		"it only ends the app":   {`{"quit": "org.example.notes"}`, false},
-		"a service":              {`{"launchctl": "org.example.helper", "quit": "org.example.notes"}`, true},
-		"a file":                 {`{"delete": ["/Library/Example"]}`, true},
-		"a script":               {`{"script": {"executable": "uninstall.sh"}}`, false},
-		"a script of root":       {`{"script": {"executable": "uninstall.sh", "sudo": true}}`, true},
-		"a first script of root": {`{"early_script": {"executable": "uninstall.sh", "sudo": true}}`, true},
+		"nothing":                     {`{"uninstall": [{}]}`, false, false},
+		"it only ends the app":        {`{"uninstall": [{"quit": "org.example.notes"}]}`, false, false},
+		"a service":                   {`{"uninstall": [{"launchctl": "org.example.helper", "quit": "org.example.notes"}]}`, false, true},
+		"a file that is there":        {`{"uninstall": [{"launchctl": "org.example.helper", "delete": ["/Library/Gone", "/Library/Example/*"]}]}`, true, true},
+		"an app of it that is there":  {`{"uninstall": [{"delete": "$APPDIR/Old.app"}]}`, true, false},
+		"a file that is gone":         {`{"uninstall": [{"delete": "/Library/Gone"}]}`, false, false},
+		"a file for the bin":          {`{"uninstall": [{"trash": "/Library/Example/*"}]}`, false, false},
+		"a script":                    {`{"uninstall": [{"script": {"executable": "uninstall.sh"}}]}`, false, false},
+		"a script of root":            {`{"uninstall": [{"script": {"executable": "uninstall.sh", "sudo": true}}]}`, true, false},
+		"a first script of root":      {`{"uninstall": [{"early_script": {"executable": "uninstall.sh", "sudo": true}}]}`, true, false},
+		"an installer of its own":     {`{"installer": [{"script": {"executable": "install.sh"}}]}`, false, false},
+		"an installer that is root":   {`{"installer": [{"script": {"executable": "install.sh", "sudo": true}}]}`, true, false},
+		"an installer package":        {`{"pkg": ["Notes.pkg"]}`, true, false},
+		"only a package for the undo": {`{"uninstall": [{"pkgutil": "org.example.notes"}]}`, true, false},
 	} {
-		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [{"app": ["Notes.app"]}, {"uninstall": [` + test.uninstall + `]}]}]}`))
-		if err != nil || list.MayNeedRoot("notes") != test.want || list.HasInstaller("notes") {
-			t.Errorf("%s: %v, %v", name, list.MayNeedRoot("notes"), err)
+		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [{"app": ["Notes.app"]}, ` + test.artifact + `]}]}`))
+		if err != nil || list.NeedsRoot("notes", there) != test.needs || list.EndsServices("notes") != test.service {
+			t.Errorf("%s: needs %v, service %v, %v", name, list.NeedsRoot("notes", there), list.EndsServices("notes"), err)
 		}
 	}
 }

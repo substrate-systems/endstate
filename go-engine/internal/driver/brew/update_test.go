@@ -27,7 +27,8 @@ func aMac() *fakebrew.Homebrew {
 func TestStates(t *testing.T) {
 	t.Setenv("SUDO_ASKPASS", "")
 	homebrew := aMac()
-	homebrew.Programs = []string{"/sbin/launchd", "/Applications/Notes.app/Contents/MacOS/Notes", "/Applications/Other.app/Contents/MacOS/Other", "-zsh"}
+	homebrew.Programs = []string{"/sbin/launchd", "java", "-zsh"}
+	homebrew.Open = []string{"/Applications/Notes.app", "/Applications/Other.app"} // also when a launcher became "java"
 	states, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).States(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -61,12 +62,18 @@ func TestWhoCanAllowAnInstaller(t *testing.T) {
 	}
 }
 
-// macOS keeps parts of a closed app running. They must not hold back its update for ever.
+// macOS keeps parts of a closed app running, and has some of them in its list. They must not hold back its update for
+// ever.
 func TestAPartOfAClosedAppIsNotTheApp(t *testing.T) {
 	homebrew := aMac()
 	homebrew.Programs = []string{
 		"/Applications/Notes.app/Contents/PlugIns/Widget.appex/Contents/MacOS/Widget",
 		"/Applications/Notes.app/Contents/Library/LoginItems/Start.app/Contents/MacOS/Start",
+	}
+	homebrew.Open = []string{
+		"/Applications/Notes.app/Contents/Library/LoginItems/Start.app",
+		"/Applications/Notes.app/Contents/PlugIns/Widget.appex",
+		"/Applications/Notes.app/Contents/Frameworks/Look.framework/Versions/A/XPCServices/Look.xpc",
 	}
 	states, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).States(context.Background())
 	if state := states["cask:notes"]; err != nil || state.Open || !state.OpenKnown {
@@ -74,10 +81,12 @@ func TestAPartOfAClosedAppIsNotTheApp(t *testing.T) {
 	}
 }
 
-// Some apps are a launcher, which becomes another program of the app. Their work that is not saved counts too.
-func TestAnAppThatALauncherStarted(t *testing.T) {
+// macOS does not count every program among its open apps. What runs of an app then says whether the app can be open.
+func TestAProgramOfAnApp(t *testing.T) {
 	for program, want := range map[string]driver.AppState{
-		"/Applications/Notes.app/Contents/Resources/bin/notes":                                  {Open: true, OpenKnown: true},
+		"/Applications/Notes.app/Contents/MacOS/Notes":                                          {Open: true, OpenKnown: true},
+		"/Applications/Notes.app/Contents/Resources/bin/notes":                                  {},
+		"/Applications/Notes.app/Contents/PlugIns/runtime/bin/java":                             {},
 		"/Applications/Notes.app/Contents/MacOS/engine/notes":                                   {},
 		"/Applications/Notes.app/Contents/Frameworks/Engine.app/Contents/MacOS/Engine":          {},
 		"/Applications/Notes.app/Contents/Resources/Helper.app/Contents/MacOS/Helper":           {},
@@ -95,11 +104,21 @@ func TestAnAppThatALauncherStarted(t *testing.T) {
 }
 
 func TestStatesWithoutTheProgramsThatRun(t *testing.T) {
-	homebrew := aMac()
-	homebrew.Programs = nil
-	states, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).States(context.Background())
-	if state := states["cask:notes"]; err != nil || state.OpenKnown || len(state.Versions) != 1 {
-		t.Errorf("nobody knows whether it is open, and the state is %+v, %v", state, err)
+	for name, blind := range map[string]func(*fakebrew.Homebrew){
+		"ps":    func(homebrew *fakebrew.Homebrew) { homebrew.Programs = nil },
+		"macOS": func(homebrew *fakebrew.Homebrew) { homebrew.Blind = true },
+	} {
+		homebrew := aMac()
+		blind(homebrew)
+		mac := &brew.BrewDriver{ExecCommand: homebrew.Command}
+		states, err := mac.States(context.Background())
+		if state := states["cask:notes"]; err != nil || state.OpenKnown || len(state.Versions) != 1 {
+			t.Errorf("%s: nobody knows whether it is open, and the state is %+v, %v", name, state, err)
+		}
+		got, err := mac.Update(context.Background(), driver.UpdateRequest{Ref: "cask:notes", Version: "2.6"})
+		if calls := homebrew.Calls(); err == nil || got.Status != "failed" || slices.Contains(calls, "fetch --cask notes") {
+			t.Errorf("%s: %+v, %v after %q", name, got, err, calls)
+		}
 	}
 }
 
@@ -165,22 +184,32 @@ func TestAnUpdateEndsNoApp(t *testing.T) {
 func TestAnAppThatOpensDuringTheDownload(t *testing.T) {
 	part := "/Applications/Notes.app/Contents/Frameworks/Engine.app/Contents/MacOS/Engine"
 	for name, test := range map[string]struct {
-		before, after []string
-		updates       bool
+		before  []string
+		during  func(*fakebrew.Homebrew)
+		updates bool
+		reason  string
 	}{
-		"its main program": {[]string{}, []string{"/Applications/Notes.app/Contents/MacOS/Notes"}, false},
-		"a part of it":     {[]string{}, []string{part}, false},
-		"a part that ran already, as the message before the update said": {[]string{part}, []string{part}, true},
+		"the app":          {[]string{}, func(mac *fakebrew.Homebrew) { mac.Open = []string{"/Applications/Notes.app"} }, false, "app_open"},
+		"its main program": {[]string{}, func(mac *fakebrew.Homebrew) { mac.Programs = []string{"/Applications/Notes.app/Contents/MacOS/Notes"} }, false, "app_open"},
+		"a part of it":     {[]string{}, func(mac *fakebrew.Homebrew) { mac.Programs = []string{part} }, false, "app_open"},
+		"a part that ran already, as the message before the update said": {[]string{part}, func(*fakebrew.Homebrew) {}, true, ""},
+		"nobody can look any more":                                       {[]string{}, func(mac *fakebrew.Homebrew) { mac.Blind = true }, false, "update_failed"},
 	} {
 		homebrew := aMac()
 		homebrew.Programs = test.before
-		homebrew.Fetched = func() { homebrew.Programs = test.after }
-		got, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).Update(context.Background(), driver.UpdateRequest{Ref: "cask:notes", Version: "2.6", Installed: []string{"2.5"}})
-		want := driver.UpdateResult{Status: "skipped", Reason: "app_open", Version: "2.5"}
+		ctx, end := context.WithCancel(context.Background())
+		homebrew.Fetched = func() {
+			test.during(homebrew)
+			end() // the download took longer than the time for the questions of the run
+		}
+		got, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).Update(ctx, driver.UpdateRequest{Ref: "cask:notes", Version: "2.6", Installed: []string{"2.5"}})
+		want := driver.UpdateResult{Status: "skipped", Reason: test.reason, Version: "2.5"}
 		if test.updates {
 			want = driver.UpdateResult{Status: "updated", Version: "2.6"}
+		} else if test.reason == "update_failed" {
+			want.Status = "failed"
 		}
-		if got != want || err != nil {
+		if got != want || (err != nil) != (want.Status == "failed") {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 		if ran := slices.Contains(homebrew.Calls(), "upgrade --cask notes"); ran != test.updates {
