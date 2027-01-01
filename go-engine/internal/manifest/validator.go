@@ -245,6 +245,11 @@ func RefStartsWithDash(ref string) bool {
 	return strings.HasPrefix(ref, "-")
 }
 
+// RefIsCask reports a reference that goes to Homebrew whatever driver is named, because Nix has no casks.
+func RefIsCask(ref string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(ref)), "cask:")
+}
+
 // RefIsNoHomebrewName reports a reference that Homebrew would read as a file or an address, and would then run what is
 // there. A package is "name" or "owner/tap/name", also after "cask:".
 func RefIsNoHomebrewName(ref string) bool {
@@ -367,7 +372,8 @@ func validateBrewApp(app App) []ValidationError {
 			Message: fmt.Sprintf(`app %q: driver:"brew" requires a "darwin" ref (a formula name or a "cask:" ref); brew only installs on macOS`, app.ID),
 		})
 	}
-	if isBrew && RefIsNoHomebrewName(darwinRef) {
+	// A cask goes to Homebrew also when the app names no driver.
+	if (isBrew || strings.TrimSpace(app.Driver) == "" && RefIsCask(darwinRef)) && RefIsNoHomebrewName(darwinRef) {
 		errs = append(errs, ValidationError{
 			Code:    "INVALID_PACKAGE_REF",
 			Message: fmt.Sprintf(`app %q: package reference %q is a path or an address, not a name of Homebrew such as "name" or "owner/tap/name"`, app.ID, darwinRef),

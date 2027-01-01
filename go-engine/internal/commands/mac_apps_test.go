@@ -1111,6 +1111,22 @@ func TestAPackageWithTheNameOfALeftOutMacAppIsNamed(t *testing.T) {
 	}
 }
 
+// A person can change the row of such an app to a package, and leave what the save knew of its source.
+func TestAnUpdateTakesARowThatAPersonGaveAPackage(t *testing.T) {
+	macWithApps(t, noBrew(), map[string]string{"Player.app": "org.example.player 2.0"})
+	var save manifest.Manifest
+	if err := json.Unmarshal(readCaptureManifestBytes(t, saveOf(t)), &save); err != nil {
+		t.Fatal(err)
+	}
+	save.Apps[0].Manual, save.Apps[0].Driver, save.Apps[0].Refs = nil, "brew", map[string]string{"darwin": "cask:player"}
+	data, _ := json.Marshal(save)
+	newBrewDriverFn = func() (driver.Driver, error) { return oneCask(), nil }
+	result := updateMac(t, writeSave(t, string(data)), CaptureFlags{})
+	if slices.ContainsFunc(result.Warnings, func(w CommandWarning) bool { return w.Code == warningManualText }) {
+		t.Errorf("a row without a text gives a warning about one: %+v", result.Warnings)
+	}
+}
+
 // The row of a package has no place for the words of a person on how to install the app, so an update gives them back.
 func TestAnUpdateGivesBackTheTextOfAnAppThatHomebrewTakesOver(t *testing.T) {
 	for text, warns := range map[string]bool{"Ask the office for the key.": true, "": false, fromAppStore: false} {

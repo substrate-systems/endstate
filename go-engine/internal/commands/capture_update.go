@@ -611,8 +611,10 @@ func (u *saveUpdate) update(was savedApp, now capturedApp, picked bool) (capture
 			app.Manual.Instructions = now.Manual.Instructions
 		}
 	case len(now.macCask) > 0 && was.SeenSource == "other":
-		app.Manual = nil // Homebrew brings it now
-		u.warnManualText(now, was)
+		app.Manual = nil       // Homebrew brings it now
+		if was.Manual != nil { // a row that a person changed can have none
+			u.warnManualText(now, was)
+		}
 	}
 	if app.Refs == nil {
 		app.Refs = map[string]string{}

@@ -293,7 +293,7 @@ Each entry in the `apps` array must have:
 | `id` | string | Yes | Stable cross-platform app identifier. Apps can share one. `--only` needs an id without a comma and without spaces around it |
 | `driver` | string | No | Package driver selector: `winget`, `chocolatey`, or `brew` (case-insensitive) |
 | `source` | string | No | For WinGet apps only: `winget` or `msstore` (case-insensitive; normalized lowercase) |
-| `refs` | object | No | Platform-specific package references. One that starts with `-` is invalid, and so are `all` for `chocolatey` and a path or an address for `brew`. Without one for the current system, an app with `manual` is manual; any other app is skipped on Linux and macOS, and on Windows uses the first one in alphabetical order of the systems |
+| `refs` | object | No | Platform-specific package references. One that starts with `-` is invalid, and so are `all` for `chocolatey` and a path or an address for `brew` and after `cask:`. Without one for the current system, an app with `manual` is manual; any other app is skipped on Linux and macOS, and on Windows uses the first one in alphabetical order of the systems |
 | `refs.windows` | string | No | Windows package ID interpreted by the selected Windows driver |
 
 **Note:** For backward compatibility, app entries with missing `id` are accepted but flagged as warnings.
