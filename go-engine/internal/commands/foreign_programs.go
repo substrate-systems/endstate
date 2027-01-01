@@ -18,6 +18,8 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 const (
@@ -433,13 +435,14 @@ var slowPlace = 2 * time.Second
 var lookAt = func(path string) error { _, err := os.Stat(path); return err }
 
 // placesThere gives the question whether Endstate finds something at a path on this computer. What it cannot
-// look at, and a path of which nobody knows the start, it does not find. After one path that does not answer
-// it asks no other one on the same drive.
+// look at, and a path of which nobody knows the start, it does not find. Neither does it find a path that
+// names a network share or leads to one through a link: a settings file chose the path, and a look at it would
+// contact that computer. After one path that does not answer it asks no other one on the same drive.
 func placesThere() func(path string) bool {
 	known, silent := map[string]bool{}, map[string]bool{}
 	return func(at string) bool {
 		at = inHome(at)
-		if !strings.HasPrefix(at, "/") && !filepath.IsAbs(at) {
+		if !strings.HasPrefix(at, "/") && !filepath.IsAbs(at) || safepath.NetworkShare(at) != "" {
 			return false
 		}
 		drive := strings.Join(strings.SplitN(at, "/", 4)[:min(3, strings.Count(at, "/")+1)], "/")
@@ -447,7 +450,17 @@ func placesThere() func(path string) bool {
 			return there
 		}
 		answer := make(chan error, 1)
-		go func() { answer <- lookAt(at) }()
+		go func() {
+			share, err := safepath.LeadsToShare("", at)
+			switch {
+			case err != nil:
+			case share != "":
+				err = restore.ErrOnNetworkShare
+			default:
+				err = lookAt(at)
+			}
+			answer <- err
+		}()
 		select {
 		case err := <-answer:
 			known[at] = err == nil

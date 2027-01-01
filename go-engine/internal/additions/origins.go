@@ -55,8 +55,12 @@ func (h Host) origins(names ...string) (o origins) {
 var errNoText = errors.New("the settings are no text")
 
 // readSettings reads a settings file of the person or of the system, and follows a link: a collection of settings
-// keeps the file somewhere else. The error is fs.ErrNotExist only when nothing is there.
+// keeps the file somewhere else. It looks at nothing on a network share. The error is fs.ErrNotExist only when
+// nothing is there.
 func readSettings(place string) ([]byte, error) {
+	if share, err := safepath.LeadsToShare("", place); err == nil && share != "" {
+		return nil, errNotAFile
+	}
 	real, err := filepath.EvalSymlinks(place)
 	if err != nil {
 		if nothingAt(place) {

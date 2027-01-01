@@ -451,6 +451,60 @@ func TestAPlaceThatNobodyCanLookAtIsNotFound(t *testing.T) {
 	}
 }
 
+// A settings file chose these paths, so a look at one would let it contact any computer. That holds for each
+// form in which Windows takes a path on a share, and also when the home folder itself is on one.
+func TestAPathOnANetworkShareIsNotLookedAt(t *testing.T) {
+	look := lookAt
+	t.Cleanup(func() { lookAt = look })
+	var looked []string
+	lookAt = func(path string) error { looked = append(looked, path); return nil }
+	home := func(folder string) { t.Setenv("HOME", folder); t.Setenv("USERPROFILE", folder) }
+	home(filepath.ToSlash(t.TempDir()))
+	there := placesThere()
+	for _, path := range []string{
+		`\\files.example\share\bash`, `\\files.example\share/bash`, `//files.example/share/bash`, `\/files.example\share\bash`, `/\files.example/share/bash`,
+		`\\files.example@SSL\share\bash`, `\\?\UNC\files.example\share\bash`, `\\?\unc\files.example\share\bash`, `//?/UNC/files.example/share/bash`,
+		`\\.\UNC\files.example\share\bash`, `\??\UNC\files.example\share\bash`, `\\?\GLOBALROOT\Device\Mup\files.example\share\bash`,
+		`\\?\C:\..\UNC\files.example\share\bash`, `\\files.example\pipe\bash`, `%SHARE%\bash`, `$SHARE/bash`, `${env:SHARE}/bash`,
+	} {
+		if there(path) {
+			t.Errorf("%s counts as there", path)
+		}
+		programsThere("windows", true, false, nil, nil, nil).has(path)
+	}
+	for _, folder := range []string{`\\files.example\homes\ann`, "//files.example/homes/ann"} {
+		home(folder)
+		for _, path := range []string{"~/bin/bash", "$HOME/bin/bash", "${env:HOME}/bin/bash"} {
+			if placesThere()(path) {
+				t.Errorf("%s counts as there for a home folder at %s", path, folder)
+			}
+		}
+	}
+	if len(looked) != 0 {
+		t.Errorf("looked at %q", looked)
+	}
+}
+
+// The path of the settings file can lead to a share through a link that is here already.
+func TestAPathThatLeadsToANetworkShareIsNotLookedAt(t *testing.T) {
+	folder := filepath.ToSlash(t.TempDir())
+	if err := os.Symlink(`\\files.example\share`, folder+"/tools"); err != nil {
+		t.Skip("this system makes no links here:", err)
+	}
+	look := lookAt
+	t.Cleanup(func() { lookAt = look })
+	var looked []string
+	lookAt = func(path string) error { looked = append(looked, path); return nil }
+	for _, path := range []string{folder + "/tools", folder + "/tools/bin/bash"} {
+		if placesThere()(path) || len(looked) != 0 {
+			t.Errorf("%s: looked at %q", path, looked)
+		}
+	}
+	if !placesThere()(folder) {
+		t.Error("the folder itself is not found")
+	}
+}
+
 // A home folder that was copied can hold links to what the new computer does not have.
 func TestALinkThatLeadsNowhereIsNotThere(t *testing.T) {
 	folder := filepath.ToSlash(t.TempDir())

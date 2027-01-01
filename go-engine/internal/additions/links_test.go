@@ -84,6 +84,14 @@ func TestSettingsBehindALink(t *testing.T) {
 			wantSource(t, h, test.source)
 		})
 	}
+	t.Run("a target on a network share", func(t *testing.T) {
+		h := npmHost(t, nil)
+		link(t, "//files.example/share/npmrc", h.Home, ".npmrc")
+		wantSource(t, h, FromOther)
+		if _, err := readSettings(filepath.Join(h.Home, ".npmrc")); err != errNotAFile {
+			t.Errorf("error %v, so something asked for the file", err)
+		}
+	})
 	t.Run("a folder that is gone", func(t *testing.T) {
 		h := testHost(t, "linux", nil)
 		pipxTool(t, h, "black", "black", "[]", "{}")
