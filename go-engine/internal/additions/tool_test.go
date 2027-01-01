@@ -369,3 +369,16 @@ func TestToolOfAnEarlierRun(t *testing.T) {
 		}
 	}
 }
+
+// Without a home folder there is no place for an addition. Each kind has to say so.
+func TestNoToolWithoutAHomeFolder(t *testing.T) {
+	for _, goos := range []string{"windows", "darwin", "linux"} {
+		for _, kind := range []string{NPM, Pipx, UV, VSCode, VSCodium, Cursor} {
+			host := testHost(t, goos, nil)
+			host.Home = ""
+			if tool, err := host.FindTool(kind, ""); err == nil {
+				t.Errorf("%s on %s: a tool without a home folder: %+v", kind, goos, tool)
+			}
+		}
+	}
+}

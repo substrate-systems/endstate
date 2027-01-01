@@ -150,7 +150,11 @@ var windowsEditors = map[string]struct{ folder, program, batch string }{
 var editorCommand = map[string]string{VSCode: "code", VSCodium: "codium", Cursor: "cursor", Windsurf: "windsurf"}
 
 func (h Host) findEditor(tool *Tool) (*Tool, error) {
-	tool.Place = h.editorFolders(tool.Kind)[0]
+	folders := h.editorFolders(tool.Kind)
+	if len(folders) == 0 { // the person has no home folder
+		return nil, ErrNoTool
+	}
+	tool.Place = folders[0]
 	switch h.GOOS {
 	case "windows":
 		of := windowsEditors[tool.Kind]
