@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. DaVinci Resolve has a macOS version, as a download of its own that Endstate does not install from. Get it from the Blackmagic Design website."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Blackmagic Design\\DaVinci Resolve\\Presets" }
   ],

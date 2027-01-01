@@ -13,6 +13,13 @@
     "exe": ["wt.exe"],
     "uninstallDisplayName": ["^Windows Terminal"]
   },
+
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Windows Terminal is for Windows only. macOS has its own, called Terminal."
+    }
+  },
   
   "verify": [
     { "type": "command-exists", "command": "wt" }

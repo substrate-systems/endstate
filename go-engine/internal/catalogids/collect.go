@@ -118,6 +118,9 @@ func Collect(repo string) (entries []Entry, others map[string]int, err error) {
 	for _, entry := range packages.Entries() {
 		use := Use{Where: "catalog/packages/" + entry.ID, Name: entry.DisplayName, Programs: entry.Aliases["executable"]}
 		add(Nixpkgs, entry.Nix.Attribute, use)
+		if entry.Homebrew != "" {
+			add(Homebrew, entry.Homebrew, use)
+		}
 		for source, refs := range entry.Aliases {
 			for _, ref := range refs {
 				add(source, ref, use)

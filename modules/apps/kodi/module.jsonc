@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "tv.kodi.Kodi", "driver": "flatpak" },
       "equivalents": { "apt": ["kodi"], "pacman": ["kodi"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:kodi" }
     }
   },
 

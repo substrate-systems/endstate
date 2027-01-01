@@ -3,6 +3,7 @@
   "id": "wezterm",
   "displayName": "WezTerm",
   "nix": { "attribute": "wezterm" },
+  "homebrew": "cask:wezterm",
   "aliases": {
     "debian": ["wezterm"],
     "rpm": ["wezterm"],

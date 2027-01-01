@@ -121,6 +121,15 @@
         "warning": "Poetry stores repository credentials (http-basic.*, pypi-token.*) in auth.toml alongside config.toml. This file MUST NOT be captured or auto-restored. Re-add credentials with `poetry config` after restore.",
         "restorer": "warn-only"
       }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "poetry" },
+      "realization": "endstate-restore",
+      "matches": { "exe": ["poetry"] },
+      "verify": [
+        { "type": "command-exists", "command": "poetry" }
+      ]
     }
   },
 

@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^JPEGView"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. JPEGView is for Windows only. Preview, which comes with macOS, shows pictures."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\JPEGView\\JPEGView.ini" }
   ],

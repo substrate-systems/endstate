@@ -81,7 +81,7 @@
     },
     {
       "id": "k3b", "name": "K3b", "platform": "linux",
-      "from": ["winget:LIGHTNINGUK.ImgBurn"],
+      "from": ["winget:LIGHTNINGUK.ImgBurn", "winget:ChristianKindahl.InfraRecorder", "catalog:cdburnerxp", "chocolatey:cdburnerxp"],
       "install": {"driver": "packagekit", "ref": "k3b"},
       "note": "Disc authoring requires a compatible drive. Projects and preferences do not transfer."
     },
@@ -132,7 +132,7 @@
     },
     {
       "id": "filelight", "name": "Filelight", "platform": "linux",
-      "from": ["winget:JAMSoftware.TreeSize.Free", "winget:AntibodySoftware.WizTree"],
+      "from": ["winget:JAMSoftware.TreeSize.Free", "winget:AntibodySoftware.WizTree", "winget:WinDirStat.WinDirStat"],
       "install": {"driver": "flatpak", "ref": "org.kde.filelight"},
       "equivalents": {"apt": ["filelight"], "dnf": ["filelight"], "pacman": ["filelight"], "zypper": ["filelight"]},
       "note": "As a Flatpak, it starts without access to your folders, so there you pick the folder to measure in the app."
@@ -157,7 +157,7 @@
     },
     {
       "id": "strawberry", "name": "Strawberry Music Player", "platform": "linux",
-      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz", "chocolatey:musicbee", "catalog:musicbee", "winget:Apple.iTunes", "winget:VentisMedia.MediaMonkey.5"],
+      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz", "chocolatey:musicbee", "catalog:musicbee", "winget:Apple.iTunes", "winget:VentisMedia.MediaMonkey.5", "winget:AIMP.AIMP", "winget:VentisMedia.MediaMonkey.2024", "winget:VentisMedia.MediaMonkey.4", "winget:9P4CLT2RJ1RS"],
       "moduleId": "apps.strawberry",
       "note": "The library, plugins and playback settings stay behind. Streaming services require separate sign-in."
     },
@@ -337,7 +337,7 @@
     },
     {
       "id": "okular", "name": "Okular", "platform": "linux",
-      "from": ["winget:Adobe.Acrobat.Reader.64-bit", "winget:TrackerSoftware.PDF-XChangeEditor", "winget:SumatraPDF.SumatraPDF"],
+      "from": ["winget:Adobe.Acrobat.Reader.64-bit", "winget:TrackerSoftware.PDF-XChangeEditor", "winget:SumatraPDF.SumatraPDF", "winget:Foxit.FoxitReader"],
       "moduleId": "apps.okular",
       "note": "Read PDF files, mark text and add notes. Your settings stay behind."
     },
@@ -435,7 +435,7 @@
     },
     {
       "id": "remmina", "name": "Remmina", "platform": "linux",
-      "from": ["winget:Mobatek.MobaXterm", "winget:mRemoteNG.mRemoteNG", "winget:RoyalApps.RoyalTS.7"],
+      "from": ["winget:Mobatek.MobaXterm", "winget:mRemoteNG.mRemoteNG", "winget:RoyalApps.RoyalTS.7", "winget:Microsoft.WindowsApp", "winget:GlavSoft.TightVNC", "winget:uvncbvba.UltraVNC"],
       "moduleId": "apps.remmina",
       "note": "Connects to other computers over RDP, VNC and SSH. Add your connections again."
     },
@@ -495,7 +495,7 @@
     },
     {
       "id": "impression", "name": "Impression", "platform": "linux",
-      "from": ["winget:Rufus.Rufus"],
+      "from": ["winget:Rufus.Rufus", "winget:Balena.Etcher"],
       "install": {"driver": "flatpak", "ref": "io.gitlab.adhami3310.Impression"},
       "note": "Writes a disk image of Linux or Windows to a USB stick, to start a computer from it. Everything else on the stick is lost."
     },
@@ -531,7 +531,7 @@
     },
     {
       "id": "filezilla", "name": "FileZilla", "platform": "linux",
-      "from": ["winget:WinSCP.WinSCP"],
+      "from": ["winget:WinSCP.WinSCP", "winget:Iterate.Cyberduck"],
       "moduleId": "apps.filezilla",
       "note": "Copies files to and from a server over SFTP and FTP. Add your servers again."
     },
@@ -540,6 +540,970 @@
       "from": ["winget:Yubico.YubikeyManager"],
       "install": {"driver": "flatpak", "ref": "com.yubico.yubioath"},
       "note": "Shows the codes of a YubiKey and changes its settings. For some of that, the system needs the service pcscd."
+    },
+    {
+      "id": "opera", "name": "Opera", "platform": "linux",
+      "from": ["winget:Opera.Opera"],
+      "install": {"driver": "flatpak", "ref": "com.opera.Opera"},
+      "note": "The Linux version. Volunteers package it, not Opera. Your bookmarks and passwords do not come along by themselves."
+    },
+    {
+      "id": "vivaldi", "name": "Vivaldi", "platform": "linux",
+      "from": ["winget:Vivaldi.Vivaldi"],
+      "install": {"driver": "flatpak", "ref": "com.vivaldi.Vivaldi"},
+      "note": "The Linux version. Volunteers package it, not Vivaldi. Your bookmarks and passwords do not come along by themselves."
+    },
+    {
+      "id": "bambu-studio", "name": "Bambu Studio", "platform": "linux",
+      "from": ["winget:Bambulab.Bambustudio"],
+      "install": {"driver": "flatpak", "ref": "com.bambulab.BambuStudio"},
+      "note": "The Linux version, from Bambu Lab itself. Sign in again. Your settings stay behind, so copy your projects yourself."
+    },
+    {
+      "id": "ultimaker-cura", "name": "UltiMaker Cura", "platform": "linux",
+      "from": ["winget:Ultimaker.Cura"],
+      "install": {"driver": "flatpak", "ref": "com.ultimaker.cura"},
+      "note": "The Linux version. Volunteers package it, not UltiMaker. Add your printer again, because your settings stay behind."
+    },
+    {
+      "id": "ghostscript", "name": "Ghostscript", "platform": "linux",
+      "from": ["catalog:ghostscript", "chocolatey:ghostscript", "chocolatey:ghostscript.app"],
+      "install": {"driver": "packagekit", "ref": "ghostscript"},
+      "note": "The Linux version, which other programs use to read PDF and PostScript files. Many Linux systems have it already."
+    },
+    {
+      "id": "dropbox", "name": "Dropbox", "platform": "linux",
+      "from": ["winget:Dropbox.Dropbox"],
+      "install": {"driver": "flatpak", "ref": "com.dropbox.Client"},
+      "note": "The Linux version. Volunteers package it, not Dropbox. Sign in again, and your files come back from Dropbox."
+    },
+    {
+      "id": "google-earth-pro", "name": "Google Earth Pro", "platform": "linux",
+      "from": ["winget:Google.EarthPro"],
+      "install": {"driver": "flatpak", "ref": "com.google.EarthPro"},
+      "note": "The Linux version. Volunteers package it, not Google. Your saved places stay behind, so export them as a file first."
+    },
+    {
+      "id": "1password", "name": "1Password", "platform": "linux",
+      "from": ["winget:AgileBits.1Password"],
+      "install": {"driver": "flatpak", "ref": "com.onepassword.OnePassword"},
+      "note": "The Linux version, from 1Password itself. Sign in again. Keep your Secret Key at hand, because you need it for that."
+    },
+    {
+      "id": "geogebra", "name": "GeoGebra", "platform": "linux",
+      "from": ["winget:GeoGebra.Classic"],
+      "install": {"driver": "flatpak", "ref": "org.geogebra.GeoGebra"},
+      "note": "The Linux version. Volunteers package it, not GeoGebra. The files that you made stay behind, so copy them yourself."
+    },
+    {
+      "id": "eclipse-java", "name": "Eclipse IDE for Java Developers", "platform": "linux",
+      "from": ["winget:EclipseFoundation.Eclipse.Java"],
+      "install": {"driver": "flatpak", "ref": "org.eclipse.Java"},
+      "note": "The Linux version. Volunteers package it, not the Eclipse Foundation. Your projects and plug-ins stay behind."
+    },
+    {
+      "id": "r", "name": "R", "platform": "linux",
+      "from": ["winget:RProject.R"],
+      "install": {"ref": "R"},
+      "note": "The Linux version. You start it in a terminal, because the window of R for Windows is not in it. Install your packages again."
+    },
+    {
+      "id": "chromium", "name": "Chromium", "platform": "linux",
+      "from": ["winget:Perplexity.Comet"],
+      "install": {"driver": "flatpak", "ref": "org.chromium.Chromium"},
+      "note": "A web browser. Open perplexity.ai in it to ask Perplexity. Your bookmarks, passwords and the assistant of Comet stay behind."
+    },
+    {
+      "id": "teams-for-linux", "name": "Portal for Teams", "platform": "linux",
+      "from": ["winget:Microsoft.Teams", "winget:Microsoft.Teams.Free", "winget:Microsoft.Teams.Classic"],
+      "install": {"driver": "flatpak", "ref": "com.github.IsmaelMartinez.teams_for_linux"},
+      "note": "Shows the Teams website in a window of its own. Microsoft does not make it. Sign in again."
+    },
+    {
+      "id": "zapzap", "name": "ZapZap", "platform": "linux",
+      "from": ["winget:9NKSQGP7F2NH"],
+      "install": {"driver": "flatpak", "ref": "com.rtosta.zapzap"},
+      "note": "Shows the WhatsApp website in a window of its own. WhatsApp does not make it. Link it to your phone again."
+    },
+    {
+      "id": "pdfarranger", "name": "PDF Arranger", "platform": "linux",
+      "from": ["winget:geeksoftwareGmbH.PDF24Creator"],
+      "install": {"driver": "flatpak", "ref": "com.github.jeromerobert.pdfarranger"},
+      "note": "Joins and splits PDF files, and turns, crops and moves their pages. It does not have the other tools of PDF24."
+    },
+    {
+      "id": "libreoffice-openoffice", "name": "LibreOffice", "platform": "linux",
+      "from": ["winget:Apache.OpenOffice"],
+      "moduleId": "apps.libreoffice",
+      "note": "Text documents, spreadsheets and presentations. It opens the files that you made in OpenOffice. Your settings stay behind."
+    },
+    {
+      "id": "texlive", "name": "TeX Live", "platform": "linux",
+      "from": ["winget:MiKTeX.MiKTeX"],
+      "install": {"ref": "texliveMedium"},
+      "note": "Turns TeX and LaTeX documents into PDF files. It does not fetch a missing package by itself, as MiKTeX can."
+    },
+    {
+      "id": "alto", "name": "Alto", "platform": "linux",
+      "from": ["winget:Microsoft.OneDrive"],
+      "install": {"driver": "flatpak", "ref": "com.hunterwittenborn.Alto"},
+      "note": "Keeps folders in step with your OneDrive, in both directions. Microsoft does not make it. Sign in again and choose the folders."
+    },
+    {
+      "id": "joplin", "name": "Joplin", "platform": "linux",
+      "from": ["winget:Evernote.Evernote"],
+      "moduleId": "apps.joplin",
+      "note": "Keeps notes. Your notes do not come along by themselves, so export them from Evernote and import that file in Joplin."
+    },
+    {
+      "id": "orca", "name": "Orca", "platform": "linux",
+      "from": ["winget:NVAccess.NVDA"],
+      "install": {"driver": "packagekit", "ref": "orca"},
+      "note": "Reads the screen aloud or shows it in braille. Your NVDA settings and add-ons stay behind, and the keys are different."
+    },
+    {
+      "id": "tigervnc", "name": "TigerVNC", "platform": "linux",
+      "from": ["winget:GlavSoft.TightVNC", "winget:uvncbvba.UltraVNC"],
+      "moduleId": "apps.tigervnc",
+      "note": "Shows and controls the screen of another computer over VNC. Add your connections and passwords again."
+    },
+    {
+      "id": "ulauncher", "name": "Ulauncher", "platform": "linux",
+      "from": ["chocolatey:launchy"],
+      "install": {"ref": "ulauncher"},
+      "note": "Starts programs when you type their name. Your Launchy settings stay behind."
+    },
+    {
+      "id": "angry-ip-scanner", "name": "Angry IP Scanner", "platform": "linux",
+      "from": ["winget:Famatech.AdvancedIPScanner"],
+      "install": {"driver": "flatpak", "ref": "org.angryip.ipscan"},
+      "note": "Shows which devices are on your network. Your settings and saved lists stay behind."
+    },
+    {
+      "id": "cpu-x", "name": "CPU-X", "platform": "linux",
+      "from": ["winget:CPUID.CPU-Z"],
+      "install": {"driver": "flatpak", "ref": "io.github.thetumultuousunicornofdarkness.cpu-x"},
+      "note": "Shows details of the processor, the motherboard and the memory. It looks much like CPU-Z, but others make it."
+    },
+    {
+      "id": "gnome-boxes", "name": "GNOME Boxes", "platform": "linux",
+      "from": ["winget:Oracle.VirtualBox"],
+      "install": {"driver": "flatpak", "ref": "org.gnome.Boxes"},
+      "note": "Runs another system in a window. Your VirtualBox machines do not come along by themselves, so set up new ones."
+    },
+    {
+      "id": "github-desktop", "name": "GitHub Desktop (community build)", "platform": "linux",
+      "from": ["winget:GitHub.GitHubDesktop"],
+      "install": {"ref": "github-desktop"},
+      "note": "GitHub Desktop, built for Linux by volunteers. GitHub does not support it. Sign in again and clone your projects again."
+    },
+    {
+      "id": "meld", "name": "Meld", "platform": "linux",
+      "from": ["winget:WinMerge.WinMerge"],
+      "install": {"driver": "flatpak", "ref": "org.gnome.meld"},
+      "note": "Compares files and folders side by side and merges the differences. Your WinMerge settings stay behind."
+    },
+    {
+      "id": "adobe-creative-cloud", "name": "Adobe Creative Cloud", "platform": "darwin",
+      "from": [
+        "winget:Adobe.CreativeCloud", "catalog:after-effects", "catalog:premiere-pro", "catalog:lightroom-classic", "catalog:adobe-photoshop",
+        "catalog:adobe-illustrator", "catalog:adobe-indesign"
+      ],
+      "install": {"driver": "brew", "ref": "cask:adobe-creative-cloud"},
+      "note": "Sign in with your Adobe account and install your Adobe apps from it."
+    },
+    {
+      "id": "maxon-app", "name": "Maxon App", "platform": "darwin",
+      "from": ["catalog:cinema-4d", "catalog:zbrush", "winget:Maxon.ZBrush.2024", "winget:Maxon.ZBrush.2025", "winget:Maxon.ZBrush.2026"],
+      "install": {"driver": "brew", "ref": "cask:maxon"},
+      "note": "Sign in with your Maxon account and install your Maxon apps from it."
+    },
+    {
+      "id": "steinberg-download-assistant", "name": "Steinberg Download Assistant", "platform": "darwin",
+      "from": ["catalog:cubase"],
+      "install": {"driver": "brew", "ref": "cask:steinberg-download-assistant"},
+      "note": "Sign in with your Steinberg account and install Cubase from it."
+    },
+    {
+      "id": "ableton-live-suite", "name": "Ableton Live Suite", "platform": "darwin",
+      "from": ["catalog:ableton-live"],
+      "install": {"driver": "brew", "ref": "cask:ableton-live-suite"},
+      "note": "The largest edition of Live. You need a licence for it."
+    },
+    {
+      "id": "ableton-live-standard", "name": "Ableton Live Standard", "platform": "darwin",
+      "from": ["catalog:ableton-live"],
+      "install": {"driver": "brew", "ref": "cask:ableton-live-standard"},
+      "note": "The middle edition of Live. You need a licence for it."
+    },
+    {
+      "id": "ableton-live-intro", "name": "Ableton Live Intro", "platform": "darwin",
+      "from": ["catalog:ableton-live"],
+      "install": {"driver": "brew", "ref": "cask:ableton-live-intro"},
+      "note": "The small edition of Live. You need a licence for it."
+    },
+    {
+      "id": "ableton-live-lite", "name": "Ableton Live Lite", "platform": "darwin",
+      "from": ["catalog:ableton-live"],
+      "install": {"driver": "brew", "ref": "cask:ableton-live-lite"},
+      "note": "The edition of Live that comes with other products. You need a licence for it."
+    },
+    {
+      "id": "affinity", "name": "Affinity", "platform": "darwin",
+      "from": ["catalog:affinity-photo"],
+      "install": {"driver": "brew", "ref": "cask:affinity"},
+      "note": "The app that took the place of Affinity Photo 2. Your settings stay behind."
+    },
+    {
+      "id": "krita", "name": "Krita", "platform": "darwin",
+      "from": ["catalog:adobe-photoshop", "catalog:affinity-photo", "winget:dotPDN.PaintDotNet"],
+      "moduleId": "apps.krita",
+      "note": "Digital painting only. Plugins and settings stay behind."
+    },
+    {
+      "id": "gimp", "name": "GIMP 3", "platform": "darwin",
+      "from": [
+        "winget:GIMP.GIMP", "linux::gimp", "apt:gimp", "dnf:gimp", "pacman:gimp", "zypper:gimp", "catalog:adobe-photoshop", "catalog:affinity-photo",
+        "winget:dotPDN.PaintDotNet"
+      ],
+      "moduleId": "apps.gimp-3",
+      "note": "Edit pictures. Projects of other programs may lose layers or effects."
+    },
+    {
+      "id": "rawtherapee", "name": "RawTherapee", "platform": "darwin",
+      "from": ["catalog:lightroom-classic", "winget:darktable.darktable", "linux:flatpak:org.darktable.Darktable", "catalog:capture-one", "catalog:dxo-photolab"],
+      "moduleId": "apps.rawtherapee",
+      "note": "Process raw photos. The library and the edits of the other program do not transfer."
+    },
+    {
+      "id": "inkscape", "name": "Inkscape", "platform": "darwin",
+      "from": ["catalog:adobe-illustrator"],
+      "moduleId": "apps.inkscape",
+      "note": "Draw vector graphics. Illustrator files may change when you open them."
+    },
+    {
+      "id": "scribus", "name": "Scribus", "platform": "darwin",
+      "from": ["catalog:adobe-indesign"],
+      "moduleId": "apps.scribus",
+      "note": "Lay out pages. It does not open InDesign files directly."
+    },
+    {
+      "id": "blender", "name": "Blender", "platform": "darwin",
+      "from": ["catalog:3ds-max", "catalog:modo"],
+      "moduleId": "apps.blender",
+      "note": "Make 3D models and render them. Projects of the other program do not open."
+    },
+    {
+      "id": "reaper", "name": "REAPER", "platform": "darwin",
+      "from": ["winget:BandLab.Cakewalk"],
+      "moduleId": "apps.reaper",
+      "note": "Record and mix music. Projects of the other program do not open."
+    },
+    {
+      "id": "wezterm", "name": "WezTerm", "platform": "darwin",
+      "from": ["winget:Alacritty.Alacritty"],
+      "moduleId": "apps.wezterm",
+      "note": "A terminal that also draws with the graphics chip. Set up its colours and keys again."
+    },
+    {
+      "id": "ghostty", "name": "Ghostty", "platform": "darwin",
+      "from": ["winget:Alacritty.Alacritty"],
+      "moduleId": "apps.ghostty",
+      "note": "A terminal that also draws with the graphics chip. Set up its colours and keys again."
+    },
+    {
+      "id": "iterm2", "name": "iTerm2", "platform": "darwin",
+      "from": ["winget:Microsoft.WindowsTerminal", "catalog:cmder", "winget:Maximus5.ConEmu", "winget:Mobatek.MobaXterm"],
+      "install": {"driver": "brew", "ref": "cask:iterm2"},
+      "note": "A terminal with tabs and split windows. Profiles and key settings stay behind."
+    },
+    {
+      "id": "tabby", "name": "Tabby", "platform": "darwin",
+      "from": ["winget:Mobatek.MobaXterm"],
+      "moduleId": "apps.tabby",
+      "note": "A terminal that also keeps your SSH connections. Enter them again."
+    },
+    {
+      "id": "rectangle", "name": "Rectangle", "platform": "darwin",
+      "from": ["winget:AltSnap.AltSnap", "winget:BinaryFortress.DisplayFusion", "winget:Microsoft.PowerToys", "winget:XP89DCGQ3K6VLD"],
+      "install": {"driver": "brew", "ref": "cask:rectangle"},
+      "note": "Moves and resizes windows with keys and at the edges of the screen. The other functions stay behind."
+    },
+    {
+      "id": "amethyst", "name": "Amethyst", "platform": "darwin",
+      "from": ["winget:glzr-io.glazewm", "winget:LGUG2Z.komorebi"],
+      "install": {"driver": "brew", "ref": "cask:amethyst"},
+      "note": "Arranges all windows side by side by itself. Rules and key settings stay behind."
+    },
+    {
+      "id": "raycast", "name": "Raycast", "platform": "darwin",
+      "from": [
+        "winget:Flow-Launcher.Flow-Launcher", "chocolatey:keypirinha", "winget:Bopsoft.Listary", "winget:voidtools.Everything", "winget:Microsoft.PowerToys",
+        "winget:XP89DCGQ3K6VLD", "chocolatey:launchy"
+      ],
+      "install": {"driver": "brew", "ref": "cask:raycast"},
+      "note": "Starts apps and finds files from the keyboard. Plugins and settings stay behind."
+    },
+    {
+      "id": "hammerspoon", "name": "Hammerspoon", "platform": "darwin",
+      "from": ["winget:AutoHotkey.AutoHotkey"],
+      "install": {"driver": "brew", "ref": "cask:hammerspoon"},
+      "note": "Automates keys and windows with scripts in Lua. AutoHotkey scripts do not run in it."
+    },
+    {
+      "id": "maccy", "name": "Maccy", "platform": "darwin",
+      "from": ["winget:Ditto.Ditto", "winget:hluk.CopyQ", "linux:flatpak:com.github.hluk.copyq", "apt:copyq", "dnf:copyq", "pacman:copyq"],
+      "install": {"driver": "brew", "ref": "cask:maccy"},
+      "note": "Keeps a history of what you copy. The old history stays behind."
+    },
+    {
+      "id": "stats", "name": "Stats", "platform": "darwin",
+      "from": [
+        "winget:REALiX.HWiNFO", "winget:TechPowerUp.GPU-Z", "winget:FinalWire.AIDA64.Extreme", "winget:ALCPU.CoreTemp",
+        "winget:LibreHardwareMonitor.LibreHardwareMonitor", "winget:CPUID.CPU-Z"
+      ],
+      "install": {"driver": "brew", "ref": "cask:stats"},
+      "note": "Shows temperatures and load in the menu bar. It has fewer sensors and details."
+    },
+    {
+      "id": "macs-fan-control", "name": "Macs Fan Control", "platform": "darwin",
+      "from": ["winget:Rem0o.FanControl"],
+      "install": {"driver": "brew", "ref": "cask:macs-fan-control"},
+      "note": "Controls the fans of a Mac. Fan curves stay behind, and some Macs have no fan."
+    },
+    {
+      "id": "smartmontools", "name": "smartmontools", "platform": "darwin",
+      "from": ["winget:CrystalDewWorld.CrystalDiskInfo", "winget:Seagate.SeaTools"],
+      "moduleId": "apps.smartmontools",
+      "note": "Checks the health of a drive. You type its commands in the Terminal."
+    },
+    {
+      "id": "losslesscut", "name": "LosslessCut", "platform": "darwin",
+      "from": ["winget:Avidemux.Avidemux", "linux:flatpak:org.avidemux.Avidemux", "pacman:avidemux-qt"],
+      "moduleId": "apps.losslesscut",
+      "note": "Cuts and joins videos without a loss of quality. It has no filters."
+    },
+    {
+      "id": "kdenlive", "name": "Kdenlive", "platform": "darwin",
+      "from": ["catalog:premiere-pro"],
+      "moduleId": "apps.kdenlive",
+      "note": "Edit exported videos. Premiere Pro projects do not open by themselves."
+    },
+    {
+      "id": "handbrake", "name": "HandBrake", "platform": "darwin",
+      "from": ["chocolatey:staxrip"],
+      "moduleId": "apps.handbrake",
+      "note": "Converts videos. StaxRip projects and scripts stay behind."
+    },
+    {
+      "id": "grandperspective", "name": "GrandPerspective", "platform": "darwin",
+      "from": ["winget:AntibodySoftware.WizTree", "winget:JAMSoftware.TreeSize.Free", "winget:WinDirStat.WinDirStat"],
+      "install": {"driver": "brew", "ref": "cask:grandperspective"},
+      "note": "Draws a map of what fills a drive."
+    },
+    {
+      "id": "omnidisksweeper", "name": "OmniDiskSweeper", "platform": "darwin",
+      "from": ["winget:AntibodySoftware.WizTree", "winget:JAMSoftware.TreeSize.Free", "winget:WinDirStat.WinDirStat"],
+      "install": {"driver": "brew", "ref": "cask:omnidisksweeper"},
+      "note": "Lists folders by their size and lets you delete them."
+    },
+    {
+      "id": "iina", "name": "IINA", "platform": "darwin",
+      "from": [
+        "winget:MPC-BE.MPC-BE", "winget:clsid2.mpc-hc", "winget:Daum.PotPlayer", "winget:SMPlayer.SMPlayer", "linux:flatpak:info.smplayer.SMPlayer",
+        "apt:smplayer", "dnf:smplayer", "pacman:smplayer", "zypper:smplayer"
+      ],
+      "install": {"driver": "brew", "ref": "cask:iina"},
+      "note": "Plays nearly all videos. Settings stay behind."
+    },
+    {
+      "id": "vlc", "name": "VLC", "platform": "darwin",
+      "from": [
+        "winget:MPC-BE.MPC-BE", "winget:clsid2.mpc-hc", "winget:Daum.PotPlayer", "winget:SMPlayer.SMPlayer", "linux:flatpak:info.smplayer.SMPlayer",
+        "apt:smplayer", "dnf:smplayer", "pacman:smplayer", "zypper:smplayer", "winget:CodecGuide.K-LiteCodecPack.Mega"
+      ],
+      "moduleId": "apps.vlc",
+      "note": "Plays nearly all videos. Settings stay behind."
+    },
+    {
+      "id": "swinsian", "name": "Swinsian", "platform": "darwin",
+      "from": [
+        "chocolatey:musicbee", "catalog:musicbee", "winget:9P4CLT2RJ1RS", "winget:VentisMedia.MediaMonkey.5", "winget:VentisMedia.MediaMonkey.2024",
+        "winget:VentisMedia.MediaMonkey.4", "winget:Winamp.Winamp", "winget:AIMP.AIMP", "catalog:strawberry",
+        "linux:flatpak:org.strawberrymusicplayer.strawberry", "dnf:strawberry", "zypper:strawberry"
+      ],
+      "install": {"driver": "brew", "ref": "cask:swinsian"},
+      "note": "Plays and sorts a music library. It costs money after a trial. Playlists and ratings stay behind."
+    },
+    {
+      "id": "foobar2000", "name": "foobar2000", "platform": "darwin",
+      "from": [
+        "chocolatey:musicbee", "catalog:musicbee", "winget:9P4CLT2RJ1RS", "winget:VentisMedia.MediaMonkey.5", "winget:VentisMedia.MediaMonkey.2024",
+        "winget:VentisMedia.MediaMonkey.4", "winget:Winamp.Winamp", "winget:AIMP.AIMP", "catalog:strawberry",
+        "linux:flatpak:org.strawberrymusicplayer.strawberry", "dnf:strawberry", "zypper:strawberry"
+      ],
+      "moduleId": "apps.foobar2000",
+      "note": "Plays music. Playlists and ratings stay behind."
+    },
+    {
+      "id": "thunderbird", "name": "Thunderbird", "platform": "darwin",
+      "from": ["winget:Betterbird.Betterbird", "linux:flatpak:eu.betterbird.Betterbird"],
+      "moduleId": "apps.thunderbird",
+      "note": "Betterbird is made from it. Set up your accounts again."
+    },
+    {
+      "id": "vscode", "name": "Visual Studio Code", "platform": "darwin",
+      "from": [
+        "winget:Microsoft.Azure.DataStudio", "winget:CodeBlocks.CodeBlocks", "winget:CodeBlocks.CodeBlocks.MinGW", "linux:flatpak:org.codeblocks.codeblocks",
+        "apt:codeblocks", "dnf:codeblocks", "pacman:codeblocks", "winget:Microsoft.SQLServerManagementStudio"
+      ],
+      "moduleId": "apps.vscode",
+      "note": "Its extensions add databases and programming languages. Settings stay behind."
+    },
+    {
+      "id": "dbeaver", "name": "DBeaver", "platform": "darwin",
+      "from": ["winget:HeidiSQL.HeidiSQL", "linux::heidisql", "winget:Microsoft.SQLServerManagementStudio", "winget:Microsoft.Azure.DataStudio"],
+      "moduleId": "apps.dbeaver",
+      "note": "Works with many kinds of databases. Enter your connections again."
+    },
+    {
+      "id": "sequel-ace", "name": "Sequel Ace", "platform": "darwin",
+      "from": ["winget:HeidiSQL.HeidiSQL", "linux::heidisql"],
+      "install": {"driver": "brew", "ref": "cask:sequel-ace"},
+      "note": "Works with MySQL and MariaDB only. Enter your connections again."
+    },
+    {
+      "id": "retroarch", "name": "RetroArch", "platform": "darwin",
+      "from": ["catalog:flycast", "winget:TASEmulators.BizHawk"],
+      "moduleId": "apps.retroarch",
+      "note": "Plays games of many consoles. Saved games may not transfer."
+    },
+    {
+      "id": "meld", "name": "Meld", "platform": "darwin",
+      "from": ["winget:WinMerge.WinMerge"],
+      "install": {"driver": "brew", "ref": "cask:meld"},
+      "note": "Compares files and folders. Filters and settings stay behind."
+    },
+    {
+      "id": "coteditor", "name": "CotEditor", "platform": "darwin",
+      "from": ["winget:Notepad++.Notepad++"],
+      "install": {"driver": "brew", "ref": "cask:coteditor"},
+      "note": "A small text editor for the Mac. Plugins and settings stay behind."
+    },
+    {
+      "id": "marta", "name": "Marta", "platform": "darwin",
+      "from": [
+        "winget:GPSoftware.DirectoryOpus", "winget:Ghisler.TotalCommander", "winget:MarekJasinski.FreeCommanderXE", "winget:MilosParipovic.OneCommander",
+        "winget:CologneCodeCompany.XYplorer", "winget:AlekseyHoffman.SigmaFileManager", "winget:AlekseyHoffman.Sigma-File-Manager"
+      ],
+      "install": {"driver": "brew", "ref": "cask:marta"},
+      "note": "A file manager with two panes. Settings stay behind."
+    },
+    {
+      "id": "cyberduck", "name": "Cyberduck", "platform": "darwin",
+      "from": [
+        "winget:Iterate.Cyberduck", "winget:WinSCP.WinSCP", "chocolatey:filezilla", "linux:flatpak:org.filezillaproject.Filezilla", "apt:filezilla",
+        "dnf:filezilla", "pacman:filezilla", "zypper:filezilla"
+      ],
+      "install": {"driver": "brew", "ref": "cask:cyberduck"},
+      "note": "Moves files to and from servers. Enter your connections again."
+    },
+    {
+      "id": "shottr", "name": "Shottr", "platform": "darwin",
+      "from": [
+        "winget:ShareX.ShareX", "winget:Greenshot.Greenshot", "winget:NGWIN.PicPick", "winget:Learnpulse.Screenpresso", "winget:Flameshot.Flameshot",
+        "linux:flatpak:org.flameshot.Flameshot", "apt:flameshot", "dnf:flameshot", "pacman:flameshot", "zypper:flameshot"
+      ],
+      "install": {"driver": "brew", "ref": "cask:shottr"},
+      "note": "Takes and marks up pictures of the screen. Upload settings stay behind."
+    },
+    {
+      "id": "ksnip", "name": "ksnip", "platform": "darwin",
+      "from": [
+        "winget:Greenshot.Greenshot", "winget:Flameshot.Flameshot", "linux:flatpak:org.flameshot.Flameshot", "apt:flameshot", "dnf:flameshot",
+        "pacman:flameshot", "zypper:flameshot"
+      ],
+      "moduleId": "apps.ksnip",
+      "note": "Takes and marks up pictures of the screen. Settings stay behind."
+    },
+    {
+      "id": "kap", "name": "Kap", "platform": "darwin",
+      "from": ["winget:NickeManarin.ScreenToGif"],
+      "install": {"driver": "brew", "ref": "cask:kap"},
+      "note": "Records the screen as a film or a GIF. It has no editor for single pictures."
+    },
+    {
+      "id": "lulu", "name": "LuLu", "platform": "darwin",
+      "from": ["winget:GlassWire.GlassWire", "winget:Henry++.simplewall", "winget:Safing.Portmaster"],
+      "install": {"driver": "brew", "ref": "cask:lulu"},
+      "note": "Asks before a program connects to the internet. It shows no graphs, and rules stay behind."
+    },
+    {
+      "id": "gpg-suite", "name": "GPG Suite", "platform": "darwin",
+      "from": ["winget:GnuPG.Gpg4win", "linux:flatpak:org.kde.kleopatra", "catalog:kleopatra"],
+      "install": {"driver": "brew", "ref": "cask:gpg-suite"},
+      "note": "Manages keys for encrypted email and files. Its part for Apple Mail costs money. Import your keys again."
+    },
+    {
+      "id": "halloy", "name": "Halloy", "platform": "darwin",
+      "from": [
+        "winget:mIRC.mIRC", "winget:HexChat.HexChat", "linux:flatpak:io.github.Hexchat", "apt:hexchat", "dnf:hexchat", "pacman:hexchat", "zypper:hexchat",
+        "winget:kvirc.KVIrc", "linux:flatpak:net.kvirc.KVIrc", "apt:kvirc", "dnf:kvirc", "pacman:kvirc", "zypper:kvirc"
+      ],
+      "install": {"driver": "brew", "ref": "cask:halloy"},
+      "note": "Connects to IRC. Scripts stay behind. Enter your networks again."
+    },
+    {
+      "id": "xnviewmp", "name": "XnView MP", "platform": "darwin",
+      "from": [
+        "winget:IrfanSkiljan.IrfanView", "winget:Bandisoft.Honeyview", "winget:DuongDieuPhap.ImageGlass", "winget:sylikc.JPEGView", "winget:FastStone.Viewer",
+        "winget:nomacs.nomacs", "linux:flatpak:org.nomacs.ImageLounge", "apt:nomacs", "dnf:nomacs", "zypper:nomacs"
+      ],
+      "moduleId": "apps.xnviewmp",
+      "note": "Shows and sorts pictures. Plugins and settings stay behind."
+    },
+    {
+      "id": "motrix", "name": "Motrix", "platform": "darwin",
+      "from": ["winget:Tonec.InternetDownloadManager", "winget:subhra74.XtremeDownloadManager"],
+      "moduleId": "apps.motrix",
+      "note": "Downloads large files in parts. Unfinished downloads stay behind."
+    },
+    {
+      "id": "keepassxc", "name": "KeePassXC", "platform": "darwin",
+      "from": ["winget:DominikReichl.KeePass", "linux::keepass", "apt:keepass2", "dnf:keepass", "pacman:keepass", "zypper:keepass"],
+      "moduleId": "apps.keepassxc",
+      "note": "Opens the database file of KeePass. Plugins stay behind."
+    },
+    {
+      "id": "carbon-copy-cloner", "name": "Carbon Copy Cloner", "platform": "darwin",
+      "from": ["chocolatey:reflect-free", "catalog:macrium-reflect", "catalog:cobian-reflector"],
+      "install": {"driver": "brew", "ref": "cask:carbon-copy-cloner"},
+      "note": "Copies a drive into a backup. It costs money after a trial. It does not open old backups."
+    },
+    {
+      "id": "freefilesync", "name": "FreeFileSync", "platform": "darwin",
+      "from": ["winget:2BrightSparks.SyncBackFree"],
+      "moduleId": "apps.freefilesync",
+      "note": "Keeps folders the same. Set up your jobs again."
+    },
+    {
+      "id": "typora", "name": "Typora", "platform": "darwin",
+      "from": ["winget:MarkText.MarkText", "linux:flatpak:com.github.marktext.marktext"],
+      "moduleId": "apps.typora",
+      "note": "Writes Markdown texts. It costs money after a trial."
+    },
+    {
+      "id": "zettlr", "name": "Zettlr", "platform": "darwin",
+      "from": [
+        "winget:MarkText.MarkText", "linux:flatpak:com.github.marktext.marktext", "winget:pbek.QOwnNotes", "linux:flatpak:org.qownnotes.QOwnNotes",
+        "dnf:qownnotes"
+      ],
+      "moduleId": "apps.zettlr",
+      "note": "Writes and sorts Markdown texts. It opens the same files."
+    },
+    {
+      "id": "transmission", "name": "Transmission", "platform": "darwin",
+      "from": [
+        "winget:qBittorrent.qBittorrent", "linux:flatpak:org.qbittorrent.qBittorrent", "apt:qbittorrent", "dnf:qbittorrent", "pacman:qbittorrent",
+        "zypper:qbittorrent", "winget:DelugeTeam.Deluge", "linux:flatpak:org.deluge_torrent.deluge", "apt:deluge", "apt:deluge-gtk", "dnf:deluge",
+        "dnf:deluge-gtk", "pacman:deluge", "pacman:deluge-gtk", "zypper:deluge", "winget:Tixati.Tixati.Portable", "linux::tixati", "winget:FrostWire.FrostWire",
+        "linux::frostwire-bin"
+      ],
+      "moduleId": "apps.transmission",
+      "note": "Downloads torrents. Open the torrents again. The search in the program stays behind."
+    },
+    {
+      "id": "royal-tsx", "name": "Royal TSX", "platform": "darwin",
+      "from": ["winget:RoyalApps.RoyalTS.7", "winget:mRemoteNG.mRemoteNG"],
+      "install": {"driver": "brew", "ref": "cask:royal-tsx"},
+      "note": "Made by the maker of Royal TS. Import your connections again."
+    },
+    {
+      "id": "windows-app", "name": "Windows App", "platform": "darwin",
+      "from": [
+        "winget:Microsoft.WindowsApp", "catalog:remmina", "linux:flatpak:org.remmina.Remmina", "apt:remmina", "dnf:remmina", "pacman:remmina", "zypper:remmina",
+        "winget:mRemoteNG.mRemoteNG"
+      ],
+      "install": {"driver": "brew", "ref": "cask:windows-app"},
+      "note": "Reaches Windows computers only. Add them again."
+    },
+    {
+      "id": "tigervnc", "name": "TigerVNC", "platform": "darwin",
+      "from": [
+        "winget:GlavSoft.TightVNC", "winget:uvncbvba.UltraVNC", "catalog:remmina", "linux:flatpak:org.remmina.Remmina", "apt:remmina", "dnf:remmina",
+        "pacman:remmina", "zypper:remmina"
+      ],
+      "moduleId": "apps.tigervnc",
+      "note": "Reaches computers with VNC. Enter their addresses again."
+    },
+    {
+      "id": "skim", "name": "Skim", "platform": "darwin",
+      "from": [
+        "winget:SumatraPDF.SumatraPDF", "winget:KDE.Okular", "linux:flatpak:org.kde.okular", "apt:okular", "dnf:okular", "pacman:okular", "zypper:okular",
+        "winget:TrackerSoftware.PDF-XChangeEditor"
+      ],
+      "install": {"driver": "brew", "ref": "cask:skim"},
+      "note": "Reads PDF files and adds notes to them. It opens no e-books."
+    },
+    {
+      "id": "openscad-snapshot", "name": "OpenSCAD development version", "platform": "darwin",
+      "from": ["winget:OpenSCAD.OpenSCAD", "linux:flatpak:org.openscad.OpenSCAD", "apt:openscad", "dnf:openscad", "pacman:openscad", "zypper:openscad"],
+      "install": {"driver": "brew", "ref": "cask:openscad@snapshot"},
+      "note": "A new version that is not finished. It opens your models but can have faults."
+    },
+    {
+      "id": "keka", "name": "Keka", "platform": "darwin",
+      "from": ["winget:RARLab.WinRAR", "linux::rar", "winget:Giorgiotani.Peazip", "linux:flatpak:io.github.peazip.PeaZip", "pacman:peazip", "zypper:peazip"],
+      "install": {"driver": "brew", "ref": "cask:keka"},
+      "note": "Opens RAR files and makes ZIP and 7z files. It does not make RAR files."
+    },
+    {
+      "id": "pycharm-professional", "name": "PyCharm", "platform": "darwin",
+      "from": ["winget:JetBrains.PyCharm.Community", "linux:flatpak:com.jetbrains.PyCharm-Community"],
+      "moduleId": "apps.pycharm-professional",
+      "note": "Its basic part is free, and it brings the rest of PyCharm along."
+    },
+    {
+      "id": "heroic", "name": "Heroic Games Launcher", "platform": "darwin",
+      "from": ["catalog:gog-game", "winget:Playnite.Playnite"],
+      "moduleId": "apps.heroic",
+      "note": "Sign in again. Only games with a macOS version run by themselves."
+    },
+    {
+      "id": "ubersicht", "name": "Ubersicht", "platform": "darwin",
+      "from": ["winget:Rainmeter.Rainmeter"],
+      "install": {"driver": "brew", "ref": "cask:ubersicht"},
+      "note": "Shows small programs on the desktop. Rainmeter skins do not run in it."
+    },
+    {
+      "id": "appcleaner", "name": "AppCleaner", "platform": "darwin",
+      "from": ["winget:RevoUninstaller.RevoUninstaller"],
+      "install": {"driver": "brew", "ref": "cask:appcleaner"},
+      "note": "Removes an app together with its files."
+    },
+    {
+      "id": "raspberry-pi-imager", "name": "Raspberry Pi Imager", "platform": "darwin",
+      "from": ["winget:Rufus.Rufus", "winget:Balena.Etcher"],
+      "install": {"driver": "brew", "ref": "cask:raspberry-pi-imager"},
+      "note": "Writes an image of a system to a USB stick. It does not make a stick that installs Windows."
+    },
+    {
+      "id": "texshop", "name": "TeXShop", "platform": "darwin",
+      "from": ["winget:TeXstudio.TeXstudio", "linux:flatpak:org.texstudio.TeXstudio", "apt:texstudio", "dnf:texstudio", "pacman:texstudio"],
+      "install": {"driver": "brew", "ref": "cask:texshop"},
+      "note": "Writes LaTeX. It needs MacTeX, and settings stay behind."
+    },
+    {
+      "id": "utm", "name": "UTM", "platform": "darwin",
+      "from": ["catalog:vmware-workstation", "winget:Microsoft.WSL"],
+      "install": {"driver": "brew", "ref": "cask:utm"},
+      "note": "Runs other systems in a window. Machines of VMware need to be converted."
+    },
+    {
+      "id": "devin-desktop", "name": "Devin Desktop", "platform": "darwin",
+      "from": ["winget:Codeium.Windsurf", "catalog:windsurf"],
+      "moduleId": "apps.devin-desktop",
+      "note": "The new name of Windsurf. Sign in again."
+    },
+    {
+      "id": "yubico-authenticator", "name": "Yubico Authenticator", "platform": "darwin",
+      "from": ["winget:Yubico.YubikeyManager"],
+      "install": {"driver": "brew", "ref": "cask:yubico-authenticator"},
+      "note": "Sets up your security key. Yubico recommends it."
+    },
+    {
+      "id": "eqmac", "name": "eqMac", "platform": "darwin",
+      "from": ["chocolatey:equalizerapo", "catalog:peace"],
+      "install": {"driver": "brew", "ref": "cask:eqmac"},
+      "note": "Equaliser for all sound. Your filters do not come along."
+    },
+    {
+      "id": "opentofu", "name": "OpenTofu", "platform": "darwin",
+      "from": ["winget:Hashicorp.Terraform", "linux::terraform", "pacman:terraform"],
+      "install": {"driver": "brew", "ref": "opentofu"},
+      "note": "Made from an older Terraform. Its command is tofu, and most Terraform files work in it."
+    },
+    {
+      "id": "focusrite-control", "name": "Focusrite Control", "platform": "darwin",
+      "from": ["winget:FocusriteAudioEngineeringLtd.FocusriteControl"],
+      "install": {"driver": "brew", "ref": "cask:focusrite-control"},
+      "note": "Settings of the device stay behind."
+    },
+    {
+      "id": "burn", "name": "Burn", "platform": "darwin",
+      "from": ["winget:LIGHTNINGUK.ImgBurn", "winget:ChristianKindahl.InfraRecorder", "catalog:cdburnerxp", "chocolatey:cdburnerxp"],
+      "install": {"driver": "brew", "ref": "cask:burn"},
+      "note": "Burns discs. You need a drive for it. Projects stay behind."
+    },
+    {
+      "id": "epic-games", "name": "Epic Games Launcher", "platform": "darwin",
+      "from": ["winget:EpicGames.EpicGamesLauncher"],
+      "install": {"driver": "brew", "ref": "cask:epic-games"},
+      "note": "Sign in again. Only games with a macOS version run."
+    },
+    {
+      "id": "gog-galaxy", "name": "GOG GALAXY", "platform": "darwin",
+      "from": ["winget:GOG.Galaxy", "catalog:gog-game"],
+      "install": {"driver": "brew", "ref": "cask:gog-galaxy"},
+      "note": "Sign in again. Only games with a macOS version run."
+    },
+    {
+      "id": "capcut", "name": "CapCut", "platform": "darwin",
+      "from": ["winget:ByteDance.CapCut"],
+      "install": {"driver": "brew", "ref": "cask:capcut"},
+      "note": "Sign in again. Projects on the old computer stay there."
+    },
+    {
+      "id": "samsung-magician", "name": "Samsung Magician", "platform": "darwin",
+      "from": ["catalog:samsung-magician"],
+      "install": {"driver": "brew", "ref": "cask:samsung-magician"},
+      "note": "It has fewer functions on a Mac than on Windows."
+    },
+    {
+      "id": "qobuz", "name": "Qobuz", "platform": "darwin",
+      "from": ["winget:Qobuz.Qobuz"],
+      "install": {"driver": "brew", "ref": "cask:qobuz"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "microsoft-outlook", "name": "Microsoft Outlook", "platform": "darwin",
+      "from": ["winget:Microsoft.Outlook"],
+      "install": {"driver": "brew", "ref": "cask:microsoft-outlook"},
+      "note": "Add your accounts again. Mail that is only on the old computer stays there."
+    },
+    {
+      "id": "google-drive", "name": "Google Drive", "platform": "darwin",
+      "from": ["winget:Google.GoogleDrive"],
+      "install": {"driver": "brew", "ref": "cask:google-drive"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "kopia", "name": "Kopia", "platform": "darwin",
+      "from": ["winget:Kopia.KopiaCLI"],
+      "install": {"driver": "brew", "ref": "kopia"},
+      "note": "The command-line tool. Connect to your backup again."
+    },
+    {
+      "id": "syncthing", "name": "Syncthing", "platform": "darwin",
+      "from": ["winget:GermanCoding.SyncTrayzor", "winget:SyncTrayzor.SyncTrayzor"],
+      "moduleId": "apps.syncthing",
+      "note": "SyncTrayzor is a window for it on Windows. Connect your devices again."
+    },
+    {
+      "id": "google-chrome", "name": "Google Chrome", "platform": "darwin",
+      "from": ["winget:Google.Chrome.EXE"],
+      "moduleId": "apps.google-chrome",
+      "note": "Sign in again."
+    },
+    {
+      "id": "backblaze", "name": "Backblaze", "platform": "darwin",
+      "from": ["catalog:backblaze"],
+      "install": {"driver": "brew", "ref": "cask:backblaze"},
+      "note": "Sign in again. A new computer starts a backup of its own."
+    },
+    {
+      "id": "vb-cable", "name": "VB-CABLE", "platform": "darwin",
+      "from": ["catalog:vb-cable"],
+      "install": {"driver": "brew", "ref": "cask:vb-cable"},
+      "note": "Connects the sound of one program to another."
+    },
+    {
+      "id": "foxit-reader", "name": "Foxit PDF Reader", "platform": "darwin",
+      "from": ["winget:Foxit.FoxitReader"],
+      "install": {"driver": "brew", "ref": "cask:foxitreader"},
+      "note": "Settings stay behind."
+    },
+    {
+      "id": "opera", "name": "Opera", "platform": "darwin",
+      "from": ["winget:Opera.Opera"],
+      "install": {"driver": "brew", "ref": "cask:opera"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "vivaldi", "name": "Vivaldi", "platform": "darwin",
+      "from": ["winget:Vivaldi.Vivaldi"],
+      "install": {"driver": "brew", "ref": "cask:vivaldi"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "bambu-studio", "name": "Bambu Studio", "platform": "darwin",
+      "from": ["winget:Bambulab.Bambustudio"],
+      "install": {"driver": "brew", "ref": "cask:bambu-studio"},
+      "note": "Sign in again. Profiles on the old computer stay there."
+    },
+    {
+      "id": "ultimaker-cura", "name": "UltiMaker Cura", "platform": "darwin",
+      "from": ["winget:Ultimaker.Cura"],
+      "install": {"driver": "brew", "ref": "cask:ultimaker-cura"},
+      "note": "Add your printers again."
+    },
+    {
+      "id": "ghostscript", "name": "Ghostscript", "platform": "darwin",
+      "from": ["catalog:ghostscript", "chocolatey:ghostscript", "chocolatey:ghostscript.app"],
+      "install": {"driver": "brew", "ref": "ghostscript"},
+      "note": "The command-line tool."
+    },
+    {
+      "id": "dropbox", "name": "Dropbox", "platform": "darwin",
+      "from": ["winget:Dropbox.Dropbox"],
+      "install": {"driver": "brew", "ref": "cask:dropbox"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "google-earth-pro", "name": "Google Earth Pro", "platform": "darwin",
+      "from": ["winget:Google.EarthPro"],
+      "install": {"driver": "brew", "ref": "cask:google-earth-pro"},
+      "note": "Saved places stay behind."
+    },
+    {
+      "id": "1password", "name": "1Password", "platform": "darwin",
+      "from": ["winget:AgileBits.1Password"],
+      "install": {"driver": "brew", "ref": "cask:1password"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "eclipse-java", "name": "Eclipse IDE for Java Developers", "platform": "darwin",
+      "from": ["winget:EclipseFoundation.Eclipse.Java"],
+      "install": {"driver": "brew", "ref": "cask:eclipse-java"},
+      "note": "Workspaces and plugins stay behind."
+    },
+    {
+      "id": "r", "name": "R", "platform": "darwin",
+      "from": ["winget:RProject.R"],
+      "install": {"driver": "brew", "ref": "cask:r-app"},
+      "note": "Install your R packages again."
+    },
+    {
+      "id": "comet", "name": "Comet", "platform": "darwin",
+      "from": ["winget:Perplexity.Comet"],
+      "install": {"driver": "brew", "ref": "cask:comet"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "microsoft-teams", "name": "Microsoft Teams", "platform": "darwin",
+      "from": ["winget:Microsoft.Teams", "winget:Microsoft.Teams.Free", "winget:Microsoft.Teams.Classic"],
+      "install": {"driver": "brew", "ref": "cask:microsoft-teams"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "whatsapp", "name": "WhatsApp", "platform": "darwin",
+      "from": ["winget:9NKSQGP7F2NH"],
+      "install": {"driver": "brew", "ref": "cask:whatsapp"},
+      "note": "Link it with your phone again."
+    },
+    {
+      "id": "pdfsam-basic", "name": "PDFsam Basic", "platform": "darwin",
+      "from": ["winget:geeksoftwareGmbH.PDF24Creator"],
+      "install": {"driver": "brew", "ref": "cask:pdfsam-basic"},
+      "note": "Splits, joins and turns PDF files. It has fewer tools."
+    },
+    {
+      "id": "libreoffice", "name": "LibreOffice", "platform": "darwin",
+      "from": ["winget:Apache.OpenOffice"],
+      "moduleId": "apps.libreoffice",
+      "note": "Opens the files of OpenOffice. Settings stay behind."
+    },
+    {
+      "id": "mactex", "name": "MacTeX", "platform": "darwin",
+      "from": ["winget:MiKTeX.MiKTeX"],
+      "install": {"driver": "brew", "ref": "cask:mactex"},
+      "note": "Brings all LaTeX packages along, so it is a very large download."
+    },
+    {
+      "id": "onedrive", "name": "OneDrive", "platform": "darwin",
+      "from": ["winget:Microsoft.OneDrive"],
+      "install": {"driver": "brew", "ref": "cask:onedrive"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "evernote", "name": "Evernote", "platform": "darwin",
+      "from": ["winget:Evernote.Evernote"],
+      "install": {"driver": "brew", "ref": "cask:evernote"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "github-desktop", "name": "GitHub Desktop", "platform": "darwin",
+      "from": ["winget:GitHub.GitHubDesktop"],
+      "install": {"driver": "brew", "ref": "cask:github"},
+      "note": "Sign in again and add your repositories."
+    },
+    {
+      "id": "chatgpt", "name": "ChatGPT", "platform": "darwin",
+      "from": ["winget:OpenAI.ChatGPT", "winget:9NT1R1C2HH7J"],
+      "install": {"driver": "brew", "ref": "cask:chatgpt"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "ilok-license-manager", "name": "iLok License Manager", "platform": "darwin",
+      "from": ["winget:PACE.iLokLicenseManager", "catalog:pace-license-support"],
+      "install": {"driver": "brew", "ref": "cask:ilok-license-manager"},
+      "note": "Sign in again. It brings its own licence support along."
+    },
+    {
+      "id": "rode-central", "name": "RODE Central", "platform": "darwin",
+      "from": ["winget:RODE.RODECentral"],
+      "install": {"driver": "brew", "ref": "cask:rode-central"},
+      "note": "Settings of the microphone may need to be made again."
+    },
+    {
+      "id": "teamviewer", "name": "TeamViewer", "platform": "darwin",
+      "from": ["winget:TeamViewer.TeamViewer"],
+      "install": {"driver": "brew", "ref": "cask:teamviewer"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "zerotier-one", "name": "ZeroTier One", "platform": "darwin",
+      "from": ["winget:ZeroTier.ZeroTierOne"],
+      "install": {"driver": "brew", "ref": "cask:zerotier-one"},
+      "note": "Join your networks again."
+    },
+    {
+      "id": "microsoft-copilot", "name": "Microsoft Copilot", "platform": "darwin",
+      "from": ["winget:Microsoft.Copilot", "winget:9NHT9RB2F4HD"],
+      "install": {"driver": "brew", "ref": "cask:microsoft-copilot"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "grammarly-desktop", "name": "Grammarly Desktop", "platform": "darwin",
+      "from": ["winget:Grammarly.Grammarly"],
+      "install": {"driver": "brew", "ref": "cask:grammarly-desktop"},
+      "note": "Sign in again."
+    },
+    {
+      "id": "avast-security", "name": "Avast Security", "platform": "darwin",
+      "from": ["winget:XPDNZJFNCR1B07"],
+      "install": {"driver": "brew", "ref": "cask:avast-security"},
+      "note": "Settings stay behind."
+    },
+    {
+      "id": "avg-antivirus", "name": "AVG AntiVirus", "platform": "darwin",
+      "from": ["winget:XP8BX2DWV7TF50"],
+      "install": {"driver": "brew", "ref": "cask:avg-antivirus"},
+      "note": "Settings stay behind."
+    },
+    {
+      "id": "ansible", "name": "Ansible", "platform": "darwin",
+      "from": ["apt:ansible"],
+      "install": {"driver": "brew", "ref": "ansible"},
+      "note": "The command-line tool."
+    },
+    {
+      "id": "rustup", "name": "rustup", "platform": "darwin",
+      "from": ["apt:cargo", "apt:rustc"],
+      "moduleId": "apps.rustup-cargo",
+      "note": "Brings the Rust compiler and Cargo along."
+    },
+    {
+      "id": "pytest", "name": "pytest", "platform": "darwin",
+      "from": ["apt:python3-pytest"],
+      "install": {"driver": "brew", "ref": "pytest"},
+      "note": "Tests that need other Python packages need them installed too."
+    },
+    {
+      "id": "docker-desktop", "name": "Docker Desktop", "platform": "darwin",
+      "from": ["apt:docker-ce", "apt:docker-ce-cli", "apt:containerd.io", "apt:docker-compose-plugin", "apt:docker-buildx-plugin"],
+      "moduleId": "apps.docker-desktop",
+      "note": "Brings Docker Engine, Compose and Buildx along. Images and containers stay behind. Larger companies pay for it."
     }
   ],
   "leftBehind": [
@@ -615,7 +1579,7 @@
     },
     {
       "platform": "linux",
-      "from": ["winget:OpenAI.ChatGPT"],
+      "from": ["winget:OpenAI.ChatGPT", "winget:9NT1R1C2HH7J"],
       "note": "Not installed. OpenAI offers its Linux app as its own download, which Endstate does not install from. Download it from chatgpt.com, or use ChatGPT there in a browser."
     },
     {
@@ -1075,7 +2039,7 @@
     {
       "platform": "linux",
       "from": ["chocolatey:keypirinha"],
-      "note": "Stays on Windows. Keypirinha starts programs on Windows only. On the Linux desktops GNOME and KDE Plasma, you can type the name of an app to start it."
+      "note": "Stays on Windows. Keypirinha starts programs on Windows only. On the Linux desktop GNOME, you can type the name of an app to start it."
     },
     {
       "platform": "linux",
@@ -1206,7 +2170,7 @@
     {
       "platform": "linux",
       "from": ["winget:Flow-Launcher.Flow-Launcher"],
-      "note": "Stays on Windows. Flow Launcher starts programs on Windows only. On the Linux desktops GNOME and KDE Plasma, you can type the name of an app to start it.",
+      "note": "Stays on Windows. Flow Launcher starts programs on Windows only. On the Linux desktop GNOME, you can type the name of an app to start it.",
       "source": "https://github.com/Flow-Launcher/Flow.Launcher"
     },
     {
@@ -1586,6 +2550,683 @@
       "from": ["winget:Yubico.YubikeyManager"],
       "note": "Not installed. Yubico no longer supports YubiKey Manager and recommends its app Yubico Authenticator.",
       "source": "https://www.yubico.com/support/download/yubikey-manager/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:CeruleanStudios.Trillian"],
+      "note": "Not installed. Trillian has a Linux version, as a download of its own that Endstate does not install from. Get it from the Trillian website. Then sign in again.",
+      "source": "https://trillian.im/get/linux/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:TeamViewer.TeamViewer"],
+      "note": "Not installed. TeamViewer has a Linux version, as a download of its own that Endstate does not install from. Get it from the TeamViewer website. Then sign in again.",
+      "source": "https://www.teamviewer.com/en/download/linux/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:ZeroTier.ZeroTierOne"],
+      "note": "Not installed. ZeroTier has a Linux version. It runs in the background and needs administrator rights, so Endstate leaves it to you. Follow the Linux steps on the ZeroTier website, then join your networks again.",
+      "source": "https://www.zerotier.com/download/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Balena.Etcher"],
+      "note": "Not installed. balenaEtcher has a Linux version, as a download of its own that Endstate does not install from. Get it from its page on GitHub.",
+      "source": "https://raw.githubusercontent.com/balena-io/etcher/master/README.md"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Apache.OpenOffice"],
+      "note": "Not installed. OpenOffice has a Linux version, as a download of its own that Endstate does not install from. Get it from the OpenOffice website.",
+      "source": "https://www.openoffice.org/dev_docs/source/sys_reqs.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:MiKTeX.MiKTeX"],
+      "note": "Not installed. MiKTeX has a version for some Linux systems, which needs steps in a terminal. They are on the MiKTeX website.",
+      "source": "https://miktex.org/download"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.Copilot", "winget:9NHT9RB2F4HD"],
+      "note": "Not installed. Use Copilot in a browser instead: open copilot.microsoft.com and sign in.",
+      "source": "https://copilot.microsoft.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Grammarly.Grammarly"],
+      "note": "Stays on Windows. Grammarly makes this program for Windows and Mac. On Linux, add its extension to your browser and sign in there. It then checks what you write on websites, not in other programs.",
+      "source": "https://www.grammarly.com/browser"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:IPVanish.SugarSync"],
+      "note": "Stays on Windows. SugarSync offers its program for Windows, Mac and phones. Copy the files that you need to a drive before you leave Windows.",
+      "source": "https://www.sugarsync.com/downloads"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.Teams", "winget:Microsoft.Teams.Free", "winget:Microsoft.Teams.Classic"],
+      "note": "Not installed. Use Teams in a browser at teams.microsoft.com, or choose a program that shows that website.",
+      "source": "https://learn.microsoft.com/en-us/microsoftteams/get-clients"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:9NKSQGP7F2NH"],
+      "note": "Not installed. Use WhatsApp in a browser at web.whatsapp.com, or choose a program that shows that website.",
+      "source": "https://flathub.org/api/v2/appstream/com.rtosta.zapzap"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.OneDrive"],
+      "note": "Not installed. Microsoft makes OneDrive for Windows, Mac and phones. Your files are also on the OneDrive website, in a browser.",
+      "source": "https://support.microsoft.com/en-us/office/onedrive-system-requirements-cc0cb2b8-f446-445c-9b52-d3c2627d681e"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.WindowsApp"],
+      "note": "Not installed. Windows App also works in a browser. To reach one Windows computer, you can choose another program.",
+      "source": "https://learn.microsoft.com/en-us/windows-app/overview"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:geeksoftwareGmbH.PDF24Creator"],
+      "note": "Stays on Windows. Its maker publishes PDF24 Creator for Windows only. Its tools are also on the PDF24 website, in a browser.",
+      "source": "https://tools.pdf24.org/en/creator"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:NVAccess.NVDA"],
+      "note": "Stays on Windows. NVDA is a screen reader for Windows only.",
+      "source": "https://www.nvaccess.org/about-nvda/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Iterate.Cyberduck"],
+      "note": "Stays on Windows. Its makers publish Cyberduck for Windows and macOS only.",
+      "source": "https://cyberduck.io/download/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:GitHub.GitHubDesktop"],
+      "note": "Not installed. GitHub does not support its program on Linux.",
+      "source": "https://raw.githubusercontent.com/desktop/desktop/development/README.md"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:VentisMedia.MediaMonkey.2024", "winget:VentisMedia.MediaMonkey.4"],
+      "note": "Stays on Windows. Its maker publishes MediaMonkey for Windows and Android only.",
+      "source": "https://www.mediamonkey.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:9P4CLT2RJ1RS"],
+      "note": "Stays on Windows. MusicBee has no Linux version.",
+      "source": "https://www.getmusicbee.com/downloads/"
+    },
+    {
+      "platform": "linux",
+      "from": ["chocolatey:launchy"],
+      "note": "Stays on Windows. On the Linux desktop GNOME, you can type the name of an app to start it.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/shell-apps-open.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:CodecGuide.K-LiteCodecPack.Standard", "winget:CodecGuide.K-LiteCodecPack.Basic", "winget:CodecGuide.K-LiteCodecPack.Full", "winget:CodecGuide.K-LiteCodecPack.Mega"],
+      "note": "Stays on Windows. It helps Windows players to play more kinds of video. On Linux, VLC plays nearly all of them without it.",
+      "source": "https://www.videolan.org/vlc/features.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Nevcairiel.LAVFilters"],
+      "note": "Stays on Windows. It helps Windows players to play more kinds of video. On Linux, VLC plays nearly all of them without it.",
+      "source": "https://www.videolan.org/vlc/features.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["chocolatey:cccp"],
+      "note": "Stays on Windows. It helps Windows players to play more kinds of video. On Linux, VLC plays nearly all of them without it.",
+      "source": "https://www.videolan.org/vlc/features.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AcroSoftware.CutePDFWriter"],
+      "note": "Stays on Windows. It makes a PDF file of what you print. Linux can do that already: print, and choose to print to a file.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/printing-to-file.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:XPDNZJFNCR1B07"],
+      "note": "Stays on Windows. Avast looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:XP8BX2DWV7TF50"],
+      "note": "Stays on Windows. AVG looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:XPFD23M0L795KD"],
+      "note": "Stays on Windows. Avira looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:spybot", "chocolatey:spybot"],
+      "note": "Stays on Windows. Spybot looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:SUPERAntiSpyware.SUPERAntiSpyware"],
+      "note": "Stays on Windows. SUPERAntiSpyware looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:SaferNetworking.SpybotAntiBeacon"],
+      "note": "Stays on Windows. It stops Windows from sending data about you, and Linux has no such part of Windows.",
+      "source": "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/s/SaferNetworking/SpybotAntiBeacon/6.11/SaferNetworking.SpybotAntiBeacon.locale.en-US.yaml"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Glarysoft.GlaryUtilities"],
+      "note": "Stays on Windows. It cleans and repairs parts of Windows that Linux does not have, such as the registry.",
+      "source": "https://www.glarysoft.com/glary-utilities/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Open-Shell.Open-Shell-Menu"],
+      "note": "Stays on Windows. It changes the Start menu of Windows, and a Linux desktop has a menu of its own.",
+      "source": "https://raw.githubusercontent.com/Open-Shell/Open-Shell-Menu/master/README.md"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:CodeSector.TeraCopy"],
+      "note": "Stays on Windows. It takes over copying files from Windows, and the file manager of a Linux desktop copies files itself.",
+      "source": "https://www.codesector.com/teracopy"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Seagate.SeaTools"],
+      "note": "Not installed. Seagate has SeaTools for other systems on its website. You can choose another program for the health of a drive.",
+      "source": "https://www.seagate.com/support/downloads/seatools/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Balena.Etcher"],
+      "note": "Not installed. balenaEtcher has a macOS version, which Homebrew does not have. Get it from its website.",
+      "source": "https://raw.githubusercontent.com/balena-io/etcher/master/README.md"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:gog-game"],
+      "note": "This game comes from GOG. If it has a macOS version, install it with GOG GALAXY: sign in to GOG there. Many Windows games do not run on a Mac.",
+      "source": "https://raw.githubusercontent.com/Heroic-Games-Launcher/HeroicGamesLauncher/v2.22.4/README.md"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:steam-game"],
+      "note": "Steam installed this. Sign in to Steam on the new system and install it there. Many Windows games have no macOS version.",
+      "source": "https://partner.steamgames.com/doc/steamhardware/proton"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:playmemories-home"],
+      "note": "Not installed. Sony publishes PlayMemories Home for Windows and macOS. Get it from the Sony website, and check there that it runs on your macOS.",
+      "source": "https://support.d-imaging.sony.co.jp/www/disoft/int/playmemories-home/en/index.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:GeoGebra.Classic"],
+      "note": "Not installed. GeoGebra has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. GeoGebra also works in a browser at geogebra.org."
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Apache.OpenOffice"],
+      "note": "Not installed. OpenOffice has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it.",
+      "source": "https://www.openoffice.org/dev_docs/source/sys_reqs.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:NVAccess.NVDA"],
+      "note": "Stays on Windows. NVDA is a screen reader for Windows only. macOS has its own, called VoiceOver. Press Command and F5 to start it.",
+      "source": "https://www.nvaccess.org/about-nvda/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Famatech.AdvancedIPScanner"],
+      "note": "Stays on Windows. Advanced IP Scanner is for Windows only."
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:CrystalDewWorld.CrystalDiskMark"],
+      "note": "Stays on Windows. CrystalDiskMark is for Windows only."
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Chocolatey.Chocolatey", "chocolatey:chocolatey"],
+      "note": "Stays on Windows. It installs programs on Windows. On a Mac, Endstate uses Homebrew for that.",
+      "source": "https://docs.chocolatey.org/en-us/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Apple.AppleMobileDeviceSupport"],
+      "note": "Stays on Windows. It only lets Windows programs reach an iPhone, and a Mac can do that by itself.",
+      "source": "https://libimobiledevice.org/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Apple.AppleSoftwareUpdate"],
+      "note": "Stays on Windows. It updates Apple programs on Windows. On a Mac, System Settings does that.",
+      "source": "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/a/Apple/AppleSoftwareUpdate/2.6.3.1/Apple.AppleSoftwareUpdate.locale.en-US.yaml"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:BrechtSanders.WinLibs.POSIX.MSVCRT"],
+      "note": "Stays on Windows. To build software on a Mac, type xcode-select --install in the Terminal.",
+      "source": "https://winlibs.com/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Brother.iPrintScan"],
+      "note": "Not installed. Brother has iPrint&Scan for the Mac in the App Store. macOS can also scan by itself with the app Image Capture."
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:EpicGames.EpicOnlineServices"],
+      "note": "Stays on Windows. It only supports Epic games. The Epic Games Launcher for the Mac brings what it needs, so there is nothing to do."
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Microsoft.AppInstaller"],
+      "note": "Stays on Windows. It is what installs apps on Windows. On a Mac, Endstate uses Homebrew for that.",
+      "source": "https://learn.microsoft.com/en-us/windows/package-manager/winget/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Microsoft.GameInput"],
+      "note": "Stays on Windows. macOS reads game controllers on its own, so nothing replaces it.",
+      "source": "https://docs.kernel.org/input/gamepad.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Microsoft.WinAppCli"],
+      "note": "Stays on Windows. It is a tool for building Windows apps.",
+      "source": "https://raw.githubusercontent.com/microsoft/winappCli/main/README.md"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Microsoft.WingetCreate"],
+      "note": "Stays on Windows. It writes package files for winget, which a Mac does not use.",
+      "source": "https://raw.githubusercontent.com/microsoft/winget-create/main/README.md"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Microsoft.XNARedist"],
+      "note": "Stays on Windows. It is a runtime for older Windows games.",
+      "source": "https://www.microsoft.com/en-us/download/details.aspx?id=27598"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:NSSM.NSSM"],
+      "note": "Stays on Windows. It runs programs as Windows services, and macOS has its own way to do that.",
+      "source": "https://systemd.io/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Nvidia.PhysX"],
+      "note": "Stays on Windows. It is a physics add-on for Windows games.",
+      "source": "https://www.nvidia.com/en-us/drivers/physx/physx-9-23-1019-driver/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:PlayStation.PlayStationAccessories"],
+      "note": "Stays on Windows. It updates PlayStation controllers from Windows.",
+      "source": "https://controller.dl.playstation.net/controller/lang/en/2100004.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Python.PythonInstallManager"],
+      "note": "Stays on Windows. It installs Python on Windows. On a Mac, Homebrew does that.",
+      "source": "https://docs.python.org/3/using/unix.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:RamenSoftware.Windhawk"],
+      "note": "Stays on Windows. It changes how Windows programs look and behave.",
+      "source": "https://windhawk.net/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:WinFsp.WinFsp"],
+      "note": "Stays on Windows. It lets Windows mount special drives.",
+      "source": "https://www.kernel.org/doc/html/latest/filesystems/fuse/fuse.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:namazso.PawnIO"],
+      "note": "Stays on Windows. It is a driver that Windows hardware tools load.",
+      "source": "https://pawnio.eu/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:CeruleanStudios.Trillian"],
+      "note": "Not installed. Trillian has a macOS version, as a download of its own that Endstate does not install from. Get it from the Trillian website. Then sign in again.",
+      "source": "https://trillian.im/get/linux/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:IPVanish.SugarSync"],
+      "note": "Not installed. SugarSync has a program for the Mac, as a download of its own that Endstate does not install from. Get it from the SugarSync website. Then sign in again.",
+      "source": "https://www.sugarsync.com/downloads"
+    },
+    {
+      "platform": "darwin",
+      "from": [
+        "winget:CodecGuide.K-LiteCodecPack.Standard", "winget:CodecGuide.K-LiteCodecPack.Basic", "winget:CodecGuide.K-LiteCodecPack.Full",
+        "winget:CodecGuide.K-LiteCodecPack.Mega", "winget:Nevcairiel.LAVFilters", "chocolatey:cccp"
+      ],
+      "note": "Stays on Windows. It helps Windows players to play more kinds of video. On a Mac, VLC plays nearly all of them without it.",
+      "source": "https://www.videolan.org/vlc/features.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:AcroSoftware.CutePDFWriter"],
+      "note": "Stays on Windows. It makes a PDF file of what you print. A Mac can do that already: print, and choose to save as PDF.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/printing-to-file.html.en"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:XPFD23M0L795KD"],
+      "note": "Not installed. Avira looks for harmful programs. macOS has a check of its own, so you may need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:spybot", "chocolatey:spybot"],
+      "note": "Stays on Windows. Spybot looks for harmful Windows programs. macOS has a check of its own, so you may need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:SUPERAntiSpyware.SUPERAntiSpyware"],
+      "note": "Stays on Windows. SUPERAntiSpyware looks for harmful Windows programs. macOS has a check of its own, so you may need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:SaferNetworking.SpybotAntiBeacon"],
+      "note": "Stays on Windows. It stops Windows from sending data about you, and macOS has no such part of Windows.",
+      "source": "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/s/SaferNetworking/SpybotAntiBeacon/6.11/SaferNetworking.SpybotAntiBeacon.locale.en-US.yaml"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Glarysoft.GlaryUtilities"],
+      "note": "Stays on Windows. It cleans and repairs parts of Windows that macOS does not have, such as the registry.",
+      "source": "https://www.glarysoft.com/glary-utilities/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:Open-Shell.Open-Shell-Menu"],
+      "note": "Stays on Windows. It changes the Start menu of Windows, and a Mac does not have that menu.",
+      "source": "https://raw.githubusercontent.com/Open-Shell/Open-Shell-Menu/master/README.md"
+    },
+    {
+      "platform": "darwin",
+      "from": ["winget:CodeSector.TeraCopy"],
+      "note": "Stays on Windows. It takes over copying files from Windows, and the Finder of a Mac copies files itself.",
+      "source": "https://www.codesector.com/teracopy"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:davinci-resolve-part"],
+      "note": "Stays on Windows. It comes with DaVinci Resolve, so there is nothing to install for it.",
+      "source": "https://www.blackmagicdesign.com/support/content/readme/80ec658fb65a44f0b89513d6be9fd964"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:fairlight-accelerator"],
+      "note": "Not installed. It is only for the Fairlight Audio Accelerator, a card for sound work in DaVinci Resolve. Get its macOS software from the Blackmagic Design website.",
+      "source": "https://www.blackmagicdesign.com/products/davinciresolve/techspecs/W-FAIR-05"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:immerse-gamepack"],
+      "note": "Stays on Windows. Embody publishes Immerse Gamepack for Windows.",
+      "source": "https://store.steampowered.com/app/3138960/Immerse_Gamepack/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:nvidia-frameview-sdk"],
+      "note": "Stays on Windows. It belongs to NVIDIA FrameView, which measures how fast games run and needs Windows.",
+      "source": "https://images.nvidia.com/content/geforce/technologies/frameview/frameview-1-8-user-guide-web-version.pdf"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:playstation-pc-sdk"],
+      "note": "Stays on Windows. PlayStation games for the PC bring it along, so there is nothing to install for it.",
+      "source": "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=2215430&count=60&feeds=steam_community_announcements"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:brother-usb-bridge"],
+      "note": "Stays on Windows. It connects the Windows app Brother iPrint&Scan to the settings of a printer over USB, so nothing replaces it.",
+      "source": "https://support.brother.com/g/b/downloadlist.aspx?c=us&lang=en&prod=hll5210dn_us_eu_as&os=10083&type2=2"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:nefarius-virtualpad"],
+      "note": "Stays on Windows. Other companies use it in their programs to imitate a game controller. It does nothing without such a program, so nothing replaces it.",
+      "source": "https://docs.nefarius.at/projects/VirtualPad/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:gearup"],
+      "note": "Stays on Windows. Its maker publishes GearUP for Windows, phones and routers only.",
+      "source": "https://www.gearupbooster.com/support"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:graphworks-eq"],
+      "note": "Not installed. Endstate has no macOS version of GraphWorks EQ. Its website says what there is. You need a membership or a licence.",
+      "source": "https://graph.headphones.com/eq"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:tidewave"],
+      "note": "Not installed. Endstate has no macOS version of Tidewave. Its page on GitHub says what there is.",
+      "source": "https://tidewave.hexdocs.pm/installation.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:virtuoso"],
+      "note": "Not installed. Virtuoso has a macOS version, as a download of its own that Endstate does not install from. Get it from the website of its maker.",
+      "source": "https://apl-hud.com/product/virtuoso/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:catalyst-browse"],
+      "note": "Not installed. Sony joined Catalyst Browse and Catalyst Prepare into one app, and publishes it for Windows and macOS. Get it from the Sony website.",
+      "source": "https://di.update.sony.net/NEX/FNb2a773bc/Catalyst_Prepare_readme.pdf"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:glorious-core"],
+      "note": "Not installed. Glorious publishes CORE for Windows and macOS, as a download of its own that Endstate does not install from. Get it from the Glorious website.",
+      "source": "https://www.gloriousgaming.com/pages/software"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:nvidia-app"],
+      "note": "Stays on Windows. NVIDIA publishes this app for Windows only.",
+      "source": "https://www.nvidia.com/en-us/software/nvidia-app/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:nvidia-driver"],
+      "note": "Stays on Windows. It is the Windows driver for an NVIDIA graphics card. A Mac does not need it.",
+      "source": "https://www.nvidia.com/en-us/drivers/unix/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:realtek-audio-driver"],
+      "note": "Stays on Windows. It is the Windows driver for the sound chip. A Mac does not need it.",
+      "source": "https://docs.kernel.org/sound/hd-audio/notes.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:realtek-usb-audio-driver"],
+      "note": "Stays on Windows. It is the Windows driver for Realtek sound chips that connect over USB. A Mac does not use it.",
+      "source": "https://docs.kernel.org/sound/alsa-configuration.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:focusrite-driver"],
+      "note": "Stays on Windows. It is the Windows driver for Focusrite devices. A Mac does not use it. On the new system, check that yours plays and records.",
+      "source": "https://raw.githubusercontent.com/torvalds/linux/master/sound/usb/mixer_scarlett2.c"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:amd-chipset-software"],
+      "note": "Stays on Windows. It holds Windows drivers for mainboards with AMD chips. A Mac does not need them.",
+      "source": "https://raw.githubusercontent.com/torvalds/linux/master/drivers/platform/x86/amd/Kconfig"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:windows-driver-package"],
+      "note": "Stays on Windows. It is a Windows driver. If a device does not work on the Mac, look on the website of its maker for a macOS driver.",
+      "source": "https://learn.microsoft.com/en-us/previous-versions/windows/drivers/install/suppressaddremoveprograms-xml-element"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:tiktok"],
+      "note": "Not installed. TikTok also works in a browser. Open tiktok.com there.",
+      "source": "https://newsroom.tiktok.com/new-features-bring-tiktok-magic-to-desktop?lang=en"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:chrome-web-app"],
+      "note": "Not installed. It is a website that Chrome shows as an app. Open the website in Chrome on the new system and install it there again.",
+      "source": "https://support.google.com/chrome/answer/9658361"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:python-runtime"],
+      "note": "Stays on Windows. It is a part of Python for Windows. On a Mac, Homebrew installs Python.",
+      "source": "https://docs.python.org/3/using/unix.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:mozilla-maintenance-service"],
+      "note": "Stays on Windows. It comes with Firefox and helps to update it on Windows, so nothing replaces it.",
+      "source": "https://source.firefox.dev/docs/browser/installer/windows/installer/FullConfig.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:build-essential"],
+      "note": "Not installed. To build software on a Mac, type xcode-select --install in the Terminal."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:openssh-server"],
+      "note": "Not installed. macOS has an SSH server. Switch on Remote Login in System Settings, under General and Sharing."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:apt-transport-https", "apt:packages-microsoft-prod", "apt:tailscale-archive-keyring"],
+      "note": "Not installed. It belongs to apt, the package manager of Debian and Ubuntu, and a Mac does not use apt. Nothing to do.",
+      "source": "https://packages.debian.org/stable/apt-transport-https"
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:locales", "apt:xfonts-cyrillic", "apt:xfonts-scalable"],
+      "note": "Not installed. macOS brings its own languages and fonts along. Nothing to do."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:nvidia-container-toolkit", "dnf:nvidia-container-toolkit", "zypper:nvidia-container-toolkit", "pacman:nvidia-container-toolkit"],
+      "note": "Not installed. It lets containers use an NVIDIA graphics card, which a Mac does not have.",
+      "source": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:alacritty", "dnf:alacritty", "zypper:alacritty", "pacman:alacritty", "linux::alacritty"],
+      "note": "Not installed. Alacritty has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:chromium", "dnf:chromium", "zypper:chromium", "pacman:chromium", "linux:flatpak:org.chromium.Chromium", "linux::chromium"],
+      "note": "Not installed. Chromium has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:bubblewrap", "dnf:bubblewrap", "zypper:bubblewrap", "pacman:bubblewrap", "linux::bubblewrap"],
+      "note": "Not installed. It shuts a program in with functions of Linux, which macOS does not have."
+    },
+    {
+      "platform": "darwin",
+      "from": ["linux::protonup-qt"],
+      "note": "Not installed. It manages parts that run Windows games on Linux, and they do not run on a Mac."
+    },
+    {
+      "platform": "darwin",
+      "from": [
+        "apt:wl-clipboard", "dnf:wl-clipboard", "zypper:wl-clipboard", "pacman:wl-clipboard", "linux::wl-clipboard", "apt:xclip", "dnf:xclip", "zypper:xclip",
+        "pacman:xclip", "linux::xclip"
+      ],
+      "note": "Not installed. It reads and writes the clipboard of a Linux desktop. On a Mac, use the commands pbcopy and pbpaste."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:xvfb", "dnf:xorg-x11-server-Xvfb", "zypper:xorg-x11-server-Xvfb", "pacman:xorg-server-xvfb", "linux::xvfb"],
+      "note": "Not installed. It is a hidden screen for programs that use the X11 system of Linux."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:ca-certificates", "dnf:ca-certificates", "zypper:ca-certificates", "pacman:ca-certificates", "linux::cacert"],
+      "note": "Not installed. macOS brings its own list of trusted certificates along. Nothing to do."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:curl", "dnf:curl", "zypper:curl", "pacman:curl", "linux::curl"],
+      "note": "Not installed. macOS brings curl along. Nothing to do."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:unzip", "dnf:unzip", "zypper:unzip", "pacman:unzip", "linux::unzip", "apt:zip", "dnf:zip", "zypper:zip", "pacman:zip", "linux::zip"],
+      "note": "Not installed. macOS brings zip and unzip along. Nothing to do."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:zsh", "dnf:zsh", "zypper:zsh", "pacman:zsh", "linux::zsh"],
+      "note": "Not installed. macOS brings Zsh along, and the Terminal uses it. Nothing to do."
+    },
+    {
+      "platform": "darwin",
+      "from": ["apt:postgresql-client", "dnf:postgresql", "zypper:postgresql", "pacman:postgresql", "linux::postgresql"],
+      "note": "Not installed. To get psql, type brew install libpq in the Terminal. Then brew info libpq shows how to add it."
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:pip"],
+      "note": "Not an app of its own. It installs parts for Python. The Python of Homebrew brings it along.",
+      "source": "https://pip.pypa.io/en/stable/installation/"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:bash-profile"],
+      "note": "Not an app. These are settings files of Bash and Zsh, the programs that read what you type in a terminal. On a Mac, Zsh reads the file .zshrc in your home folder.",
+      "source": "https://man7.org/linux/man-pages/man1/bash.1.html"
+    },
+    {
+      "platform": "darwin",
+      "from": ["catalog:ssh-config"],
+      "note": "Not an app. It is the settings file for SSH, which connects you to other computers. On a Mac, SSH reads it from the folder .ssh in your home folder.",
+      "source": "https://man.openbsd.org/ssh_config"
     }
   ]
 }

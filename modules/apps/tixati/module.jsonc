@@ -28,6 +28,10 @@
       "class": "exact",
       "note": "The Linux package requires approval for nonfree software.",
       "install": { "ref": "tixati", "requiresUnfree": true }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Homebrew has no Tixati. Its website says what there is for macOS."
     }
   },
 

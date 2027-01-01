@@ -26,6 +26,11 @@
       "class": "exact",
       "note": "Linux gets the KopiaUI desktop app. It does not add a `kopia` command to the terminal.",
       "install": { "ref": "io.kopia.KopiaUI", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "A Mac gets the KopiaUI desktop app. It does not add a kopia command to the terminal.",
+      "install": { "driver": "brew", "ref": "cask:kopiaui" }
     }
   },
 

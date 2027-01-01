@@ -16,6 +16,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. FreeCommander is a file manager for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\FreeCommanderXE\\Settings\\FreeCommander.ini" }
   ],

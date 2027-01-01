@@ -21,6 +21,10 @@
       "class": "lossy",
       "note": "Installs NoMachine Player, which connects to other computers. Nobody can connect to this computer with it.",
       "install": { "ref": "com.nomachine.nxplayer", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:nomachine" }
     }
   },
 

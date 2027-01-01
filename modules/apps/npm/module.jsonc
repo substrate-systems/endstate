@@ -74,6 +74,17 @@
       "verify": [
         { "type": "command-exists", "command": "npm" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "npm comes with Node.js; for a capture from Windows the Node.js module installs both",
+      "install": { "driver": "brew", "ref": "node" },
+      "verify": [
+        { "type": "command-exists", "command": "npm" }
+      ],
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/npm/.npmrc", "target": "~/.npmrc", "backup": true, "optional": true }
+      ]
     }
   },
 

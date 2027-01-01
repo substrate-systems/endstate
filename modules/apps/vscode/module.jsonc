@@ -169,6 +169,13 @@
       // Code - OSS, which has another configuration directory.
       "equivalents": { "apt": ["code"], "dnf": ["code"], "pacman": ["visual-studio-code-bin"], "zypper": ["code"] },
       "otherCopies": { "snap": "code", "nix": "code" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:visual-studio-code" },
+      "verify": [
+        { "type": "command-exists", "command": "code" }
+      ]
     }
   },
 

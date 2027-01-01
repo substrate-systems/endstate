@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Revo Uninstaller"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It removes Windows programs. On a Mac, you remove most apps by dragging them to the Trash."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\VS Revo Group" }
   ],

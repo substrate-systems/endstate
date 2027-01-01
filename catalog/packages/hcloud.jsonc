@@ -3,6 +3,7 @@
   "id": "hcloud",
   "displayName": "Hetzner Cloud CLI",
   "nix": { "attribute": "hcloud" },
+  "homebrew": "hcloud",
   "aliases": {
     "debian": ["hcloud-cli"],
     "rpm": ["hcloud"],

@@ -21,6 +21,10 @@
       "class": "exact",
       "install": { "ref": "org.blender.Blender", "driver": "flatpak" },
       "equivalents": { "apt": ["blender"], "dnf": ["blender"], "pacman": ["blender"], "zypper": ["blender"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:blender" }
     }
   },
 

@@ -33,6 +33,10 @@
       "note": "This computer cannot be reached while the program is closed, unattended or at the login screen.",
       "install": { "ref": "com.rustdesk.RustDesk", "driver": "flatpak" },
       "equivalents": { "pacman": ["rustdesk"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:rustdesk" }
     }
   },
 

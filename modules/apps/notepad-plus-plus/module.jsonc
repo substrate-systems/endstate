@@ -18,6 +18,13 @@
     "exe": ["notepad++.exe"],
     "uninstallDisplayName": ["^Notepad\\+\\+"]
   },
+
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Notepad++ is for Windows only."
+    }
+  },
   
   // The installer does not put notepad++ on PATH, and every settings file is
   // optional. The package check of the engine tells whether the app is there.

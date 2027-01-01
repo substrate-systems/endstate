@@ -24,6 +24,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Houdini has a macOS version, as a download of its own that Endstate does not install from. Get it from the SideFX website."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Side Effects Software" }
   ],

@@ -16,15 +16,25 @@ var openOnLinux = map[string]string{}
 // A person who sets up a save from Windows on Linux reads for every app of the catalogue
 // what happens to it: it installs, a counterpart is offered, or a sentence says why not.
 func TestEveryAppOfTheCatalogueHasAnAnswerOnLinux(t *testing.T) {
+	everyAppHasAnAnswer(t, PlatformLinux, openOnLinux)
+}
+
+// The same is so on a Mac, for a save from Windows and for one from Linux. No app is open there.
+func TestEveryAppOfTheCatalogueHasAnAnswerOnAMac(t *testing.T) {
+	everyAppHasAnAnswer(t, PlatformDarwin, nil)
+}
+
+func everyAppHasAnAnswer(t *testing.T, goos string, openApps map[string]string) {
+	t.Helper()
 	catalog, err := GetCatalog(productionRepoRoot())
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefs, err := LoadPreferences(productionRepoRoot(), PlatformLinux, "", catalog)
+	prefs, err := LoadPreferences(productionRepoRoot(), goos, "", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, why := range openOnLinux {
+	for id, why := range openApps {
 		if catalog[id] == nil || why == "" {
 			t.Errorf("%s is in the list of open apps without a module or a reason", id)
 		}
@@ -37,7 +47,7 @@ func TestEveryAppOfTheCatalogueHasAnAnswerOnLinux(t *testing.T) {
 		}
 		open := false
 		for _, identity := range catalog[id].KnownAs() {
-			row, here := probe(catalog, prefs, PlatformLinux, identity)
+			row, here := probe(catalog, prefs, goos, identity)
 			if here {
 				continue
 			}
@@ -51,11 +61,11 @@ func TestEveryAppOfTheCatalogueHasAnAnswerOnLinux(t *testing.T) {
 				continue
 			}
 			open = true
-			if openOnLinux[id] == "" {
-				t.Errorf("%s: a save with %s says nothing on Linux: outcome %q, reason %q", id, identity, got.Outcome, row.Reason)
+			if openApps[id] == "" {
+				t.Errorf("%s: a save with %s says nothing on %s: outcome %q, reason %q", id, identity, goos, got.Outcome, row.Reason)
 			}
 		}
-		if openOnLinux[id] != "" && !open {
+		if openApps[id] != "" && !open {
 			t.Errorf("%s has an answer now, so take it off the list of open apps", id)
 		}
 	}

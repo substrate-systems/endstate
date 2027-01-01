@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Royal TS"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Its maker has a program of its own for the Mac, called Royal TSX."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Royal TS V7\\RoyalTS.exe" }
   ],

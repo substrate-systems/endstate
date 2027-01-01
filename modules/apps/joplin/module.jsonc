@@ -26,6 +26,10 @@
       "class": "exact",
       "install": { "ref": "net.cozic.joplin_desktop", "driver": "flatpak" },
       "matches": { "exe": ["joplin"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:joplin" }
     }
   },
 

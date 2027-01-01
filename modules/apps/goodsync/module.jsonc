@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:goodsync" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\GoodSync" }
   ],

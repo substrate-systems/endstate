@@ -27,6 +27,13 @@
       "verify": [
         { "type": "command-exists", "command": "lazygit" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "lazygit" },
+      "verify": [
+        { "type": "command-exists", "command": "lazygit" }
+      ]
     }
   },
 

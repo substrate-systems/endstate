@@ -172,6 +172,13 @@
       // from the AUR.
       "equivalents": { "apt": ["codium"], "dnf": ["codium"], "pacman": ["vscodium-bin", "vscodium"], "zypper": ["codium"] },
       "otherCopies": { "snap": "codium", "nix": "codium" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:vscodium" },
+      "verify": [
+        { "type": "command-exists", "command": "codium" }
+      ]
     }
   },
 

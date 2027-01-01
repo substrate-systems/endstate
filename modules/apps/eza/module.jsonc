@@ -28,6 +28,13 @@
       "verify": [
         { "type": "command-exists", "command": "eza" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "eza" },
+      "verify": [
+        { "type": "command-exists", "command": "eza" }
+      ]
     }
   },
 

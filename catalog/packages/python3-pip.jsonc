@@ -3,6 +3,7 @@
   "id": "python3-pip",
   "displayName": "pip",
   "nix": { "attribute": "python3Packages.pip" },
+  "homebrew": "python@3.14",
   "aliases": {
     "debian": ["python3-pip"],
     "rpm": ["python3-pip"],

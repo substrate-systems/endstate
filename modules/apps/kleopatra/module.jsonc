@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of Kleopatra."
+    }
+  },
+
   "verify": [
     // App config file present in either the legacy or the Gpg4win 5 location, or the user registry key
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\GNU\\Kleopatra" }

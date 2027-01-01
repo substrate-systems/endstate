@@ -23,6 +23,10 @@
     "windows": {
       "class": "unsupported",
       "note": "Winget no longer has Windsurf. Its maker now ships it as Devin Desktop."
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed under this name. Windsurf is now called Devin Desktop: choose it here."
     }
   },
   

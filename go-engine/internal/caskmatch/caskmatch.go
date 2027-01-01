@@ -86,6 +86,21 @@ func (a artifact) target() string {
 	return a.named()
 }
 
+// Apps reads from the parts of a cask where its apps go: a place in the folder for apps, or a whole path elsewhere.
+// A cask with an installer of its own says nothing here.
+func Apps(parts json.RawMessage) (places []string) {
+	var all []artifact
+	if json.Unmarshal(parts, &all) != nil {
+		return nil
+	}
+	for _, a := range all {
+		if _, app := a["app"]; app {
+			places = append(places, strings.TrimPrefix(strings.TrimPrefix(a.target(), "$APPDIR/"), "/Applications/"))
+		}
+	}
+	return places
+}
+
 // named is the target as the cask has it: for an app, a place in the folder that the person has for apps.
 func (a artifact) named() string {
 	var file string

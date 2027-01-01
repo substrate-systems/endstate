@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Aseprite has a macOS version, as a download for people who bought it. Get it from the shop where you bought Aseprite."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Aseprite" }
   ],

@@ -26,6 +26,10 @@
       "class": "exact",
       "install": { "ref": "org.gajim.Gajim", "driver": "flatpak" },
       "equivalents": { "apt": ["gajim"], "dnf": ["gajim"], "pacman": ["gajim"], "zypper": ["gajim"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Homebrew has no Gajim. Its website says what there is for macOS."
     }
   },
 

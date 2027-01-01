@@ -3,6 +3,7 @@
   "id": "zstd",
   "displayName": "Zstandard",
   "nix": { "attribute": "zstd" },
+  "homebrew": "zstd",
   "aliases": {
     "debian": ["zstd"],
     "rpm": ["zstd"],

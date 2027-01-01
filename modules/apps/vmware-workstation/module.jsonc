@@ -20,6 +20,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. VMware's program for the Mac is VMware Fusion, a download from the Broadcom support website. You need an account there."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\VMware" }
   ],

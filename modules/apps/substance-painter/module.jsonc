@@ -21,6 +21,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed by itself. Adobe has a macOS version of Substance 3D Painter. If your Adobe plan has it, get it from Adobe Creative Cloud."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\Adobe" }
   ],

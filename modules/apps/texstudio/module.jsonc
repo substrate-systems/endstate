@@ -19,6 +19,10 @@
       "install": { "ref": "org.texstudio.TeXstudio", "driver": "flatpak" },
       "equivalents": { "apt": ["texstudio"], "dnf": ["texstudio"], "pacman": ["texstudio"] },
       "matches": { "exe": ["texstudio"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. TeXstudio has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the TeXstudio website."
     }
   },
 

@@ -23,6 +23,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. dBpoweramp has a macOS version, as a download of its own that Endstate does not install from. Get it from the dBpoweramp website."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Illustrate\\dBpoweramp" }
   ],

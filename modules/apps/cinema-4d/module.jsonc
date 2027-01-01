@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed by itself. Cinema 4D comes from the Maxon App: install that, sign in, and get Cinema 4D there."
+    }
+  },
+
   "config": {
     "instanceDetectors": [
       {

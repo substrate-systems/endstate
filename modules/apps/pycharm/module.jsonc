@@ -18,6 +18,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.jetbrains.PyCharm-Community", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed as a program of its own. PyCharm is now one app for everyone, and its basic part is free: choose it here."
     }
   },
 

@@ -95,6 +95,10 @@
       "class": "exact",
       "install": { "ref": "org.strawberrymusicplayer.strawberry", "driver": "flatpak" },
       "equivalents": { "dnf": ["strawberry"], "zypper": ["strawberry"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Homebrew has no Strawberry Music Player. Its website says how to get the macOS version."
     }
   },
 

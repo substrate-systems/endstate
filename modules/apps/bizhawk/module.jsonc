@@ -15,6 +15,13 @@
     "uninstallDisplayName": ["^BizHawk"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of BizHawk."
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "EmuHawk" }
   ],

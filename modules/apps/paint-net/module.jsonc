@@ -12,6 +12,13 @@
     "uninstallDisplayName": ["^paint\\.net"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Paint.NET is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\paint.net\\paintdotnet.exe" }
   ],

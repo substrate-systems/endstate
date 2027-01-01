@@ -32,6 +32,10 @@
       "class": "exact",
       "install": { "ref": "com.discordapp.Discord", "driver": "flatpak" },
       "equivalents": { "apt": ["discord"], "dnf": ["discord"], "pacman": ["discord"], "zypper": ["discord"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:discord" }
     }
   },
 

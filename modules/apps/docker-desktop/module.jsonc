@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Docker Desktop"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:docker-desktop" }
+    }
+  },
+
   "verify": [
     // Not the docker command: Windows Server and other tools bring one without Docker Desktop.
     { "type": "file-exists", "path": "%ProgramFiles%\\Docker\\Docker\\Docker Desktop.exe" }

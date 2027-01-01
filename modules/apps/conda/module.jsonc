@@ -13,6 +13,16 @@
     "uninstallDisplayName": ["^Miniconda3", "^Anaconda3"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:miniconda" },
+      "verify": [
+        { "type": "command-exists", "command": "conda" }
+      ]
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "conda" }
     // Note: .condarc is optional - a fresh conda install has no user config file

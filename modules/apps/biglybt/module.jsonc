@@ -25,6 +25,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.biglybt.BiglyBT", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:biglybt" }
     }
   },
 

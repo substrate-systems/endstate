@@ -21,6 +21,13 @@
     "uninstallDisplayName": ["^Fan ?Control"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. FanControl is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "FanControl" }
   ],

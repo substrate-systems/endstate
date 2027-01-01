@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:fl-studio" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\Image-Line\\FL Studio\\Presets" }
   ],

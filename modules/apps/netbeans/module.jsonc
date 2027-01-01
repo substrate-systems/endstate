@@ -26,6 +26,10 @@
       "note": "The Flatpak cannot start the tools installed on your system.",
       "install": { "ref": "org.apache.netbeans", "driver": "flatpak" },
       "equivalents": { "pacman": ["netbeans"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:netbeans" }
     }
   },
 

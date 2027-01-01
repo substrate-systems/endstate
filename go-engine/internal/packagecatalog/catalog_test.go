@@ -59,6 +59,8 @@ func TestParseEntryRejectsUnknownFieldsAndUnsafeTargets(t *testing.T) {
 		"unknown field":    strings.Replace(validRipgrep, `"configModule":`, `"surprise": true, "configModule":`, 1),
 		"flake injection":  strings.Replace(validRipgrep, `"attribute": "ripgrep"`, `"attribute": "nixpkgs#ripgrep"`, 1),
 		"attr traversal":   strings.Replace(validRipgrep, `"attribute": "ripgrep"`, `"attribute": "../ripgrep"`, 1),
+		"no Homebrew name": strings.Replace(validRipgrep, `"aliases":`, `"homebrew": "./ripgrep.rb", "aliases":`, 1),
+		"Homebrew option":  strings.Replace(validRipgrep, `"aliases":`, `"homebrew": "--force", "aliases":`, 1),
 		"unknown source":   strings.Replace(validRipgrep, `"debian":`, `"mystery":`, 1),
 		"executable path":  strings.Replace(validRipgrep, `"executable": ["rg"]`, `"executable": ["../rg"]`, 1),
 		"unbounded config": strings.Replace(validRipgrep, `"executable": ["rg"]`, `"config": ["/etc/editor/config"]`, 1),

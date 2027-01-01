@@ -78,27 +78,19 @@ func TestEveryLeftBehindNoteIsTheOneThePlanShows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefs, err := LoadPreferences(repo, PlatformLinux, "", catalog)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(prefs.LeftBehind) == 0 {
-		t.Fatal("the shipped catalogue explains no app, so this checks nothing")
-	}
-	for identity, note := range prefs.LeftBehind {
-		var got HostApps
-		if manager, name, ok := strings.Cut(identity, ":"); ok && manager != "winget" && manager != "chocolatey" {
-			got = ResolveWithPreferences(catalog, nil, map[string][]string{manager: {name}}, PlatformLinux, prefs)
-		} else {
-			ref := name
-			app := manifest.App{ID: "probe", Refs: map[string]string{PlatformWindows: ref}}
-			if manager == "chocolatey" {
-				app.Driver = "chocolatey"
-			}
-			got = ResolveWithPreferences(catalog, []manifest.App{app}, nil, PlatformLinux, prefs)
+	for _, goos := range []string{PlatformLinux, PlatformDarwin} {
+		prefs, err := LoadPreferences(repo, goos, "", catalog)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if len(got.Skipped) != 1 || got.Skipped[0].Reason != UnsupportedOnReason(PlatformLinux) || !strings.HasPrefix(got.Skipped[0].Note, note) { // a replacement of the system package manager adds a sentence
-			t.Errorf("%s: the plan shows %+v, not the catalogue note", identity, got.Skipped)
+		if len(prefs.LeftBehind) == 0 {
+			t.Errorf("the shipped catalogue explains no app on %s, so this checks nothing", goos)
+		}
+		for identity, note := range prefs.LeftBehind {
+			row, _ := probe(catalog, prefs, goos, identity)
+			if row == nil || row.Reason != UnsupportedOnReason(goos) || !strings.HasPrefix(row.Note, note) { // a replacement of the system package manager adds a sentence
+				t.Errorf("%s on %s: the plan shows %+v, not the catalogue note", identity, goos, row)
+			}
 		}
 	}
 }

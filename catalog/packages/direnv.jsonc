@@ -3,6 +3,7 @@
   "id": "direnv",
   "displayName": "direnv",
   "nix": { "attribute": "direnv" },
+  "homebrew": "direnv",
   "aliases": {
     "debian": ["direnv"],
     "rpm": ["direnv"],

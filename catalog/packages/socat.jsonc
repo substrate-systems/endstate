@@ -3,6 +3,7 @@
   "id": "socat",
   "displayName": "socat",
   "nix": { "attribute": "socat" },
+  "homebrew": "socat",
   "aliases": {
     "debian": ["socat"],
     "rpm": ["socat"],

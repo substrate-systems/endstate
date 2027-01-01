@@ -27,6 +27,13 @@
       "verify": [
         { "type": "command-exists", "command": "aws" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "awscli" },
+      "verify": [
+        { "type": "command-exists", "command": "aws" }
+      ]
     }
   },
 

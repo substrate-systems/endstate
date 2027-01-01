@@ -27,6 +27,10 @@
       "class": "lossy",
       "note": "The Flatpak needs one more setup step before it works fully: run `flatpak run --command=additional-install.sh dev.lizardbyte.app.Sunshine`.",
       "install": { "ref": "dev.lizardbyte.app.Sunshine", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Homebrew's own list has no Sunshine. Its website says what there is for macOS."
     }
   },
 

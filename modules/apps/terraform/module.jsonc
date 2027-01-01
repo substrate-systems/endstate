@@ -26,6 +26,10 @@
       "verify": [
         { "type": "command-exists", "command": "terraform" }
       ]
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. HashiCorp keeps Terraform in a Homebrew list of its own. To get it, type this in the Terminal: brew install hashicorp/tap/terraform"
     }
   },
 

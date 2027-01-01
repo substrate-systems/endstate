@@ -3,6 +3,7 @@
   "id": "gnupg",
   "displayName": "GnuPG",
   "nix": { "attribute": "gnupg" },
+  "homebrew": "gnupg",
   "aliases": {
     "debian": ["gnupg", "gpg"],
     "rpm": ["gnupg2"],

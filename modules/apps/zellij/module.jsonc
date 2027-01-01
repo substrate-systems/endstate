@@ -67,6 +67,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "zellij" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "zellij" }
     }
   },
 

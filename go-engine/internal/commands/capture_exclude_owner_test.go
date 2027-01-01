@@ -36,7 +36,7 @@ type aCopy struct {
 }
 
 // aProgram is an app module with every way in which the shipped one knows its program.
-// Few of them name a package for macOS yet, so two of three get an invented one.
+// Of those without a package for macOS, two of three get an invented one.
 type aProgram struct {
 	id, name string
 	listed   []string

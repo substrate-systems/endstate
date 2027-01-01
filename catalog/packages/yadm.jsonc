@@ -3,6 +3,7 @@
   "id": "yadm",
   "displayName": "yadm",
   "nix": { "attribute": "yadm" },
+  "homebrew": "yadm",
   "aliases": {
     "debian": ["yadm"],
     "rpm": ["yadm"],

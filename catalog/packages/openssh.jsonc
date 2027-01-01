@@ -3,6 +3,7 @@
   "id": "openssh",
   "displayName": "OpenSSH",
   "nix": { "attribute": "openssh" },
+  "homebrew": "openssh",
   "aliases": {
     "debian": ["openssh-client"],
     "rpm": ["openssh", "openssh-clients"],

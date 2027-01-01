@@ -29,6 +29,10 @@
       "class": "lossy",
       "note": "This is the old free edition: its last version is from December 2023. For a paid edition, use the installer of the maker. Volunteers maintain the Chocolatey package, not the maker.",
       "install": { "ref": "reflect-free", "driver": "chocolatey" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Macrium Reflect is for Windows only. Time Machine, which comes with macOS, backs up a Mac."
     }
   },
 

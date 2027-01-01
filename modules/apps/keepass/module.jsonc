@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "keepass" },
       "equivalents": { "apt": ["keepass2"], "dnf": ["keepass"], "pacman": ["keepass"], "zypper": ["keepass"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of KeePass 2. Another program can open its database."
     }
   },
 

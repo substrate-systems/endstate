@@ -21,6 +21,10 @@
       "class": "exact",
       "install": { "ref": "fr.handbrake.ghb", "driver": "flatpak" },
       "equivalents": { "apt": ["handbrake"], "pacman": ["handbrake"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:handbrake-app" }
     }
   },
 

@@ -29,7 +29,7 @@ type moduleUsers struct {
 	// publishers are those of the app of each module and of each app in named, as arp.PublisherKey writes them.
 	publishers map[string][]string
 	least      arp.Judgement // how sure of must be that an uninstall entry is the app of a module
-	// The catalogue has answers for programs that no package names. It has them for Linux only.
+	// The catalogue has answers for programs that no package names. It has none for Windows.
 	unpackaged bool
 	windows    map[string]*modules.Module
 	owners     *settingsOwners // see among
@@ -80,7 +80,7 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 // recognises its app by, the package of each app in named that no module is for, and the programs of listed that
 // no package names. There the package names the app and installs nothing.
 func (users moduleUsers) onAnotherSystem(goos string, catalog map[string]*modules.Module, named map[string]string, listed []modules.ListedProgram) moduleUsers {
-	users.crossing, users.unpackaged = true, goos == modules.PlatformLinux
+	users.crossing, users.unpackaged = true, goos != modules.PlatformWindows
 	windows := modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows)
 	for id, n := range users.names {
 		n.crossing, n.major = true, id[strings.LastIndex(id, "-")+1:]

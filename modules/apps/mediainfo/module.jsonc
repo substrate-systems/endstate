@@ -74,6 +74,10 @@
       "class": "exact",
       "install": { "ref": "net.mediaarea.MediaInfo", "driver": "flatpak" },
       "equivalents": { "dnf": ["mediainfo-gui"], "zypper": ["mediainfo-gui"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mediainfo" }
     }
   },
 

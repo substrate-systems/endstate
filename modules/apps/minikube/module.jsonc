@@ -21,6 +21,10 @@
     "linux": {
       "class": "unsupported",
       "note": "Not installed. The Nix package also brings its own kubectl, so it cannot be installed beside kubectl. Follow the maker's steps at https://minikube.sigs.k8s.io/docs/start/."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "minikube" }
     }
   },
 

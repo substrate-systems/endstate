@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:emclient" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles(x86)%\\eM Client\\MailClient.exe" }
   ],

@@ -3,6 +3,7 @@
   "id": "shellcheck",
   "displayName": "ShellCheck",
   "nix": { "attribute": "shellcheck" },
+  "homebrew": "shellcheck",
   "aliases": {
     "executable": ["shellcheck"]
   }

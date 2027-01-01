@@ -27,6 +27,10 @@
     "linux": {
       "class": "unsupported",
       "note": "Not installed. Its maker does not allow other Linux packages of it. Download the AppImage from https://github.com/stenzek/duckstation/releases."
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. DuckStation has a macOS version, as a download of its own that Endstate does not install from. Get it from its page on GitHub."
     }
   },
 

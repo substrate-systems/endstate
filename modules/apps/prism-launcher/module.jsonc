@@ -24,6 +24,10 @@
       "install": { "ref": "org.prismlauncher.PrismLauncher", "driver": "flatpak" },
       "equivalents": { "pacman": ["prismlauncher"] },
       "matches": { "exe": ["prismlauncher"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:prismlauncher" }
     }
   },
 

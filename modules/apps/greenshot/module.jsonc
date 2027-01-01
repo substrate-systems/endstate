@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Greenshot"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Greenshot has a macOS version, which Homebrew does not have. Its website says where to get it."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Greenshot\\Greenshot.ini" }
   ],

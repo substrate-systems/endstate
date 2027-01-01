@@ -25,6 +25,13 @@
       "verify": [
         { "type": "command-exists", "command": "yazi" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "yazi" },
+      "verify": [
+        { "type": "command-exists", "command": "yazi" }
+      ]
     }
   },
 
