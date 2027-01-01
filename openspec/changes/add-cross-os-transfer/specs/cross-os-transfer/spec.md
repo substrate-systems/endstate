@@ -208,8 +208,8 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 - **WHEN** a Linux target lies under `.var/app/<app>/config/` and capture finds the app
 - **THEN** capture SHALL read that file when the Flatpak is the only copy that the module names
 - **AND** it SHALL read the same path below the person's configuration directory when only a distribution package that the module names is installed, or the module's Nix package
-- **AND** when both are installed it SHALL read the copy with more settings files of the module, and the Flatpak when both have as many or none
-- **AND** when the other copy has a settings file of its own it SHALL warn `two_copies_installed` and name the copy whose settings stay behind
+- **AND** when both are installed it SHALL read the copy with more settings files of the module, then the one whose newest settings file is newer, then the Flatpak
+- **AND** when one of them has a settings file it SHALL warn `two_copies_installed`, and name the copy whose settings stay behind or say that only one copy has settings
 - **AND** it SHALL read neither file when only another package or source provides the app, or when the Flatpak apps could not be listed
 - **AND** when the question about the distribution's packages fails and no Flatpak is found, it SHALL read neither file and the warning SHALL give the tool's message
 - **AND** when that question fails and the Flatpak is installed, it SHALL read the Flatpak's file and warn `host_check_unavailable`

@@ -142,13 +142,26 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 #### Scenario: Two copies have settings files
 
 - **WHEN** an app is there as a Flatpak and as a distribution package, and both have settings files of their own
-- **THEN** the save has the preferences and the files of one copy: the one with more settings files, and the Flatpak when both have as many
-- **AND** one `two_copies_installed` names the copy whose settings the save has, and the copy whose settings stay behind
+- **THEN** the save has the preferences and the files of one copy: the one with more settings files, then the one whose newest settings file is newer, then the Flatpak
+- **AND** each file that a save takes counts once, a folder counts by the files in it, and an empty folder counts for nothing
+- **AND** one `two_copies_installed` names the copy whose settings the save has and the copy whose settings stay behind, and says to remove the copy that is not used and to save again
 
-#### Scenario: A module names a place for some of its files only
+#### Scenario: Only one of two copies has settings
 
-- **WHEN** a save on Linux reads the files of an app, and the module saves another file on Windows without a place on Linux
-- **THEN** the answer has one warning `settings_files_in_part` that names each such app
+- **WHEN** an app is there as a Flatpak and as a distribution package, and one of them has only empty folders or nothing
+- **THEN** the save has the settings of the other one
+- **AND** one `two_copies_installed` says that only this copy has settings
+
+#### Scenario: A save has not all settings of an app
+
+- **WHEN** a save on Linux has an app whose module carries settings on another system, and names no place on Linux for some or all of them
+- **THEN** the answer has one warning `settings_files_in_part`, which names each app of which the save has no settings, and each of which it has only a part
+- **AND** it names no app whose settings are all in the save, and none whose module carries no settings on any system
+
+#### Scenario: Settings are there without a package
+
+- **WHEN** settings files lie at a place that a module declares, and the save has no package of the app that the module names
+- **THEN** one `setting_owner_unavailable` without a `moduleId` names all such apps and says that their settings are not in the save
 
 #### Scenario: A computer with another configuration folder
 
@@ -158,8 +171,9 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 #### Scenario: A file has more than one place on Windows
 
 - **WHEN** a save from Linux holds a file for which its module names one place on Linux and more than one on Windows, and the save opens on Windows
-- **THEN** the file is not written, and `staying[]` names it with the reason `no_place_on_this_system`
+- **THEN** the file is not written, and `staying[]` names it with the reason `several_places_on_this_system`
 - **AND** its `message` says that Endstate does not know which of these folders the app uses there
+- **AND** the outcome is `partial`
 
 #### Scenario: A plan for Windows
 
@@ -279,8 +293,19 @@ A crossing file SHALL keep its bytes when it names a place of the system that it
 
 #### Scenario: A file from Linux has a part for Linux
 
-- **WHEN** a file from Linux names a path in its part for Linux, or in the first line of a script
+- **WHEN** a file from Linux comes to Windows and names a path in its part for Linux, or in the first line of a script
 - **THEN** that line gives no warning
+
+#### Scenario: A file of another Linux computer names what is missing here
+
+- **WHEN** a save from another computer with Linux has a file that starts a shell which this computer lacks and the run does not bring, or names a path below `/home/<another name>`, `/mnt`, `/media` or `/run/media` at which nothing is
+- **THEN** the file comes unchanged, and `file_names_other_system` names the line and the old computer
+- **AND** a shell or a path that is there gives no warning, and neither does a save that was made on this computer
+
+#### Scenario: A plan for Linux reads a save from Linux
+
+- **WHEN** `plan --target linux` reads a save from another computer with Linux
+- **THEN** a place of Linux counts as for a save that goes to another system, because the plan looks at no computer
 
 #### Scenario: The host has the program
 
@@ -322,7 +347,7 @@ A crossing file SHALL keep its bytes when it names a place of the system that it
 
 ### Requirement: The outcome says whether the person can act on what stays
 
-The reasons `save_again`, `in_earlier_save`, `not_compared` and `for_another_system` SHALL give the outcome `partial`, unless the person left that module or the restore out. The reasons `no_place_on_this_system` and `not_saved` and the warning `config_not_carried` SHALL NOT change the outcome.
+The reasons `save_again`, `in_earlier_save`, `not_compared`, `for_another_system` and `several_places_on_this_system` SHALL give the outcome `partial`, unless the person left that module or the restore out. The reasons `no_place_on_this_system` and `not_saved` and the warning `config_not_carried` SHALL NOT change the outcome.
 
 #### Scenario: A new save would bring more
 

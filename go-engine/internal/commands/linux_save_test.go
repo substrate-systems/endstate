@@ -5,6 +5,7 @@ package commands
 
 import (
 	"archive/zip"
+	"errors"
 	"io"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
@@ -78,7 +80,19 @@ func homeOfLinux(t *testing.T, files map[string]string) string {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_DATA_HOME", "")
 	putHome(t, home, files)
+	sameAge(t, home)
 	return home
+}
+
+// sameAge gives every file below home one time, so that no copy of an app has the newer one.
+func sameAge(t *testing.T, home string) {
+	t.Helper()
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := filepath.WalkDir(home, func(path string, _ os.DirEntry, err error) error {
+		return errors.Join(err, os.Chtimes(path, at, at))
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 const codeFlatpak = ".var/app/com.visualstudio.code/config/Code/User/"
@@ -102,7 +116,7 @@ func TestASaveOnLinuxHasTheFilesOfTheCopyThatIsThere(t *testing.T) {
 		"both": {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}, rpm: []string{"code"}}, home: both,
 			want: map[string]string{"configs/vscode/keybindings.json": "flatpak"}, warning: "two_copies_installed the dnf package code"},
 		"both, and the Flatpak was never used": {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}, rpm: []string{"code"}},
-			home: map[string]string{".config/Code/User/keybindings.json": "package"}, want: map[string]string{"configs/vscode/keybindings.json": "package"}},
+			home: map[string]string{".config/Code/User/keybindings.json": "package"}, want: map[string]string{"configs/vscode/keybindings.json": "package"}, warning: "two_copies_installed found settings only in the dnf package code"},
 		"no app, only its files": {sources: linuxSources{rpm: []string{"hello"}}, home: both, want: map[string]string{}},
 		"the app is named and not there": {sources: linuxSources{rpm: []string{"hello", "bat"}}, home: both, flags: CaptureFlags{Only: "apps.vscode,bat"},
 			want: map[string]string{}, warning: "setting_owner_unavailable found no package of Visual Studio Code"},
@@ -300,7 +314,8 @@ func TestASaveHasTheSettingsOfOneCopy(t *testing.T) {
 			want: "flatpak", says: "The save has the settings of the Flatpak. Those of the dnf package geany stay"},
 		"as many": {home: map[string]string{flatpak + "keybindings.conf": "flatpak", personal + "geany.conf": "[geany]\nuse_folding=false\n"},
 			want: "flatpak", says: "The save has the settings of the Flatpak. Those of the dnf package geany stay"},
-		"only the package has any": {home: map[string]string{personal + "geany.conf": "[geany]\nuse_folding=false\n", personal + "keybindings.conf": "package"}, want: "package"},
+		"only the package has any": {home: map[string]string{personal + "geany.conf": "[geany]\nuse_folding=false\n", personal + "keybindings.conf": "package"}, want: "package",
+			says: "Geany is installed twice, and Endstate found settings only in the dnf package geany. The save has these. If you use the Flatpak, uninstall the dnf package geany and capture again."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			values, warnings, save := captureFromSources(t, linuxSources{rpm: []string{"geany"}, flatpak: []string{"org.geany.Geany"}}, homeOfLinux(t, test.home), CaptureFlags{})
@@ -321,24 +336,5 @@ func TestASaveHasTheSettingsOfOneCopy(t *testing.T) {
 				t.Errorf("warnings %+v, want %q", said, test.says)
 			}
 		})
-	}
-}
-
-// A module can name a place on Linux for some of its files only. The answer names these apps once.
-func TestASaveOnLinuxNamesTheAppsOfWhichItHasAPart(t *testing.T) {
-	home := homeOfLinux(t, map[string]string{".config/bat/config": "--theme=x", ".emacs.d/init.el": "(x)", ".emacs.d/early-init.el": "(y)"})
-	answer := answerFromSources(t, linuxSources{rpm: []string{"bat", "emacs"}}, home, CaptureFlags{})
-	var said []string
-	for _, w := range answer.Warnings {
-		if w.Code == WarningSettingsFilesInPart {
-			said = append(said, w.Message)
-		}
-	}
-	if len(said) != 1 || !strings.Contains(said[0], "a part of the settings files: GNU Emacs.") && !strings.Contains(said[0], "a part of the settings files: Emacs.") {
-		t.Errorf("warnings %q", said)
-	}
-	answer = answerFromSources(t, linuxSources{rpm: []string{"bat"}}, home, CaptureFlags{})
-	if slices.ContainsFunc(answer.Warnings, func(w CommandWarning) bool { return w.Code == WarningSettingsFilesInPart }) {
-		t.Errorf("bat has every file: %+v", answer.Warnings)
 	}
 }

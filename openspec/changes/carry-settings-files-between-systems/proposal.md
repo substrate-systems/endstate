@@ -19,7 +19,7 @@ where an app keeps its files on Windows. So there is nothing to bring back.
 - For VS Code, VSCodium and Cursor, the whole `settings.json` crosses. The single
   preferences of the module run only for a save that does not have this file.
 - A file that names a place of the old computer comes unchanged, and a warning
-  names it.
+  names it. Between two computers with Linux this counts only for what the new one lacks.
 - `plan`, the preview and `apply` get `staying[]`, the list of what stays, with the reason.
   `plan --target` gets the value `partly`.
 - What stays gives the outcome `partial` only when the person can still bring it. A file
@@ -46,8 +46,9 @@ The change ships in this order:
   the outcome changes.
 - Nothing is written that the preview did not show.
 - A save on Linux holds no settings file that the catalogue names no place on Linux for. The
-  answer of the save names the apps of which it has only a part for this reason. More files
-  for Linux alone are a later change.
+  answer of the save names the apps of which it has no settings or only a part for this reason,
+  and the apps whose settings are there without a package that Endstate knows. More files for
+  Linux alone are a later change.
 
 ## What a person has to do
 
@@ -69,9 +70,9 @@ after every new theme. The documentation says so.
   `internal/bundle`, `internal/commands`, and the modules.
 - The module schema gets one optional field, `across`. The format of a save stays as it is.
 - An older engine opens a new save. Between two systems it carries single preferences only,
-  as today. On Linux it runs the entries of a save from Linux as its own: it writes the
-  files to the places that the save names, without a look at the app, and it does not
-  follow a moved `XDG_CONFIG_HOME`.
+  as today. On Linux it runs the entries of a save from Linux as its own. For most of these
+  modules it does look for the copy of the app that is there. It does not look whether the app
+  runs or has to start first, and it does not follow a moved `XDG_CONFIG_HOME`.
 - A script that reads the outcome gets `complete` where it got `partial`, when only files
   without a place on this system stay.
 - Contracts: `docs/contracts/cli-json-contract.md`,

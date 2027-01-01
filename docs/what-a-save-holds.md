@@ -144,18 +144,21 @@ The files of Emacs go to `~/.emacs.d`. When that folder is there, Emacs does not
 `init.lua` of Yazi stays, because it loads plugins that a save does not hold, and Yazi does not start without them. Install them with `ya pkg`, and then copy the file yourself.
 When a configuration of Nushell loads a file that stays behind, Nushell starts without that whole configuration and names the line.
 A file can name a place of the old computer, such as the path of a tool, or start a program that only the old system has, such as `powershell`, or `fish` on the way to Windows. It comes as it is, and the answer says how many files of the app do, and names the first file and line. Change these lines yourself. Until then, a terminal such as Alacritty or Zellij may open no shell.
+From one Linux computer to another, the answer names only what the new one lacks: a shell or a program that is not installed, and a path on a drive or in the home folder of another name. It does not look at paths that start with `~` or `$HOME`.
 A login that you typed into one of these files comes with it, for example the address of a proxy with its password in `settings.json`. [What can still hold a login](#what-can-still-hold-a-login) names these files.
 A save of an earlier version can have files that Endstate leaves out today. They do not come to Linux, and the answer names them.
 
 Every other settings file stays in the save, and the answer names it. Many apps also have single preferences that come on their own.
 A save that you make on Linux holds the same files of these apps, when Endstate finds the package of the app there. They come to another Linux computer, and back to Windows, each to the place where the app reads it.
 On another Linux computer everything above holds for them too: the app has to be there, closed or started once where this page says so. `endstate restore` looks at no app, so it leaves them to `endstate apply --enable-restore` and says so.
-The options of lazygit and the files of Dolphin stay in the save on the way back to Windows. Both apps can have them in more than one folder there, and Endstate does not know which one yours uses. The answer names them, so copy them yourself.
+The options of lazygit and the files of Dolphin stay in the save on the way back to Windows. Both apps can have them in more than one folder there, and Endstate does not know which one yours uses. The answer names them and calls the run incomplete, so copy them yourself.
 A save does not hold the right to execute a file, also not one from Linux. When you start a script of these folders yourself, give it that right again with `chmod +x`.
-An Endstate older than this version writes the files of a save from Linux to the usual folders of a Linux computer, without a look at the app, also when `XDG_CONFIG_HOME` names another folder. So update Endstate there first.
+An Endstate older than this version also brings the files of a save from Linux to a Linux computer. It does not look whether the app runs or has to start first, and it does not follow `XDG_CONFIG_HOME` when that names another folder. So update Endstate there first.
 Nothing else of these apps is in such a save, apart from their single preferences.
-When an app is there as a Flatpak and as a package, the save has the settings of one of them: of the copy with more settings files, and of the Flatpak when both have as many. The answer names both.
-Of some apps, Endstate knows the place of only a part of the settings files on Linux, for example of Emacs, Dolphin and Freeplane. A save on Linux then holds only that part, and its answer names these apps. Copy the other files yourself.
+When an app is there as a Flatpak and as a package, the save has the settings of one of them: of the copy with more settings files, or of the one that you changed last when both have as many. The answer says which one. If you use the other copy, uninstall the one that you do not use and save again.
+When you restore on a computer with both copies, the settings go to the Flatpak, also when they came from the package. Endstate backs up what was there.
+Of some apps, Endstate knows the place of only a part of the settings on Linux, for example of Emacs, Dolphin and Freeplane, and of others it knows none, for example of Blender and the JetBrains IDEs. The answer of the save names these apps. Copy the other files yourself.
+It also names the apps whose settings it found without a package that it knows, for example when you installed them with cargo, as a snap or as an AppImage. Their settings are not in the save.
 Windows cannot store every name that Linux can, such as one with a colon, and it takes `Night.css` and `night.css` for one file. A save on Linux leaves out such a file, or the second of the two, and names it.
 No save brings a settings file from another system to macOS.
 

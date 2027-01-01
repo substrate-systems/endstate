@@ -77,12 +77,31 @@ func (m *Module) savedCrossings(goos string) (out []Crossing) {
 	return out
 }
 
-// HasFilesWithoutPlace reports that m saves a file on Windows for which it names no place on goos. A file
-// of a login is none of them, because no save has it.
-func (m *Module) HasFilesWithoutPlace(goos string) bool {
-	return m != nil && m.Capture != nil && slices.ContainsFunc(m.Capture.Files, func(file CaptureFile) bool {
-		return file.Across[goos] == "" && !m.holdsLogin(file.Source)
-	})
+// SavesOn says what a save on goos can hold of the settings that m carries on any system: some of them, and
+// all of them. A module that carries none has all. A file of a login is none of them, because no save has it.
+func (m *Module) SavesOn(goos string) (some, all bool) {
+	if m.EffectiveSchemaVersion() == 3 { // it describes each system by itself
+		some, all = false, true
+		for system := range m.Platforms {
+			if moduleHasCaptureDeclarations(ProjectModuleForPlatform(m, system)) {
+				some, all = some || system == goos, all && system == goos
+			}
+		}
+		return some, some || all
+	}
+	all = true
+	if capture := m.Capture; capture != nil {
+		all = len(capture.RegistryKeys)+len(capture.RegistryValues) == 0 && !slices.ContainsFunc(capture.Files, func(file CaptureFile) bool {
+			return file.Across[goos] == "" && !m.holdsLogin(file.Source)
+		})
+	}
+	all = all && (m.Config == nil || len(m.Config.Sets) == 0)
+	some = m.SavedOn(goos) != nil
+	for _, def := range m.PortableSettings {
+		_, here := def.Targets[goos]
+		some, all = some || here, all && here
+	}
+	return some, all
 }
 
 // ReadFrom gives form with the files of another copy of its app: place gives each declared place

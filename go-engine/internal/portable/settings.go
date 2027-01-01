@@ -96,8 +96,9 @@ type Unread struct {
 	IDs      []string
 	Kept     []string
 	// Used and Beside are the copy whose settings were read and the one whose settings were not, with
-	// ReasonTwoCopies.
+	// ReasonTwoCopies. Alone is set when Beside has no settings file.
 	Used, Beside manifest.App
+	Alone        bool
 }
 
 // Capture reads each preference from the copy of its app that is installed. An
@@ -133,11 +134,10 @@ func (catalog Catalog) CaptureOf(home, platform string, copies func(*modules.Mod
 		if len(m.PortableSettings) > 0 {
 			apps = copies(m)
 		}
-		var beside *manifest.App
-		var used manifest.App
+		var use CopyInUse
 		if platform == modules.PlatformLinux && len(apps) > 1 {
-			if use, ok := ChooseCopy(home, m, apps); ok && use.Files > 0 {
-				apps, used, beside = []manifest.App{use.App}, use.App, use.Beside
+			if chosen, ok := ChooseCopy(home, m, apps); ok && chosen.Files > 0 {
+				apps, use = []manifest.App{chosen.App}, chosen
 			}
 		}
 		for id, def := range m.PortableSettings {
@@ -147,9 +147,9 @@ func (catalog Catalog) CaptureOf(home, platform string, copies func(*modules.Mod
 			}
 			value, app, reason := capturePreference(home, platform, m, apps, def, target)
 			reasons[key{m.ID, id}] = reason
-			if beside != nil {
+			if use.Beside != nil {
 				note := add(m.ID, ReasonTwoCopies, id)
-				note.Copy, note.Used, note.Beside = beside.Copy, used, *beside
+				note.Copy, note.Used, note.Beside, note.Alone = use.Beside.Copy, use.App, *use.Beside, use.Alone
 			}
 			if reason != "" {
 				note := add(m.ID, reason, id)

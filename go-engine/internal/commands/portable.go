@@ -286,7 +286,7 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 		warning.Message = "This computer has no settings file with the preferences of " + name + ", so they were not read." + kept + " To leave them out, capture without --update."
 	case note.Reason == portable.ReasonTwoCopies:
 		warning.Code = WarningTwoCopiesInstalled
-		warning.Message = twoCopiesMessage(name, note.Used, note.Beside)
+		warning.Message = twoCopiesMessage(name, note.Used, note.Beside, note.Alone)
 	case note.Reason == portable.ReasonOtherCopy:
 		warning.Message = name + " is installed from a source that Endstate does not know. Endstate does not read the preferences of that copy." + kept + " Install the Flatpak of " + name + ", set it up there and capture again."
 	case note.Reason == portable.ReasonCopyUnknown && note.Copy.Name != "":

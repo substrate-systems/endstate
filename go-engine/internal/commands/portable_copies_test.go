@@ -217,6 +217,7 @@ func twoCopies(t *testing.T) string {
 		".config/keepassxc/keepassxc.ini":                                 "[GUI]\nCompactMode=false\n",
 		".config/obs-studio/user.ini":                                     "[BasicWindow]\nSysTrayEnabled=false\n",
 	})
+	sameAge(t, home)
 	return home
 }
 
@@ -289,8 +290,13 @@ func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		values, warnings, _ := captureFromSources(t, linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks}, home, CaptureFlags{})
-		if !slices.Equal(values, personalValues) || len(warnings) != 0 {
+		if !slices.Equal(values, personalValues) || len(warnings) != len(every) {
 			t.Errorf("captured %v, warnings %+v", values, warnings)
+		}
+		for _, said := range warnings {
+			if len(said) != 1 || said[0].Code != WarningTwoCopiesInstalled || !strings.Contains(said[0].Message, "found settings only in the dnf package ") {
+				t.Errorf("warnings %+v", said)
+			}
 		}
 	})
 	t.Run("an OBS that does not read user.ini", func(t *testing.T) {
