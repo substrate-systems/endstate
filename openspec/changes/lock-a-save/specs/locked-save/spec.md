@@ -131,6 +131,10 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **WHEN** the person may not write into the folder of `--out`
 - **THEN** the command fails before it asks for a password, and names another folder as the way out
 
+#### Scenario: A folder that shows no names
+- **WHEN** the person may write into the folder of `--out` and may not list it
+- **THEN** the command writes the new file, and removes no leftover of an earlier run there
+
 #### Scenario: Password given as an option
 - **WHEN** a person adds `--password` with a value
 - **THEN** the command fails and does not repeat the value, also not with `--debug-cli`
@@ -163,6 +167,10 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **WHEN** the end of the file is missing, also exactly at the border of a part
 - **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR` and writes nothing
 
+#### Scenario: Cut at the start
+- **WHEN** the file is empty, or ends inside the first line of the format
+- **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR` and the reason `damaged` before it asks for a password, and does not call the file an ordinary save
+
 #### Scenario: The content is no save
 - **WHEN** the password is right and the content is not a save
 - **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR` and writes nothing
@@ -192,7 +200,7 @@ On a file system that knows permissions, only the person, and on Windows also th
 
 #### Scenario: Another account changes the target folder during the run
 - **WHEN** another account may rename entries in the target folder, and puts a link or a folder in the place of the temporary folder of `unlock`
-- **THEN** no part of the save goes there, and no other folder loses an entry of its access list
+- **THEN** no part of the save goes into a folder of another account, and no folder with something in it loses an entry of its access list
 - **AND** `unlock` completes its own file, or fails and leaves none
 
 #### Scenario: Power cut while writing

@@ -110,7 +110,7 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty. For [`saves`](#command-saves), a kept save could not be written |
 | `SAVE_NOT_NEWEST`, `SAVE_NOT_KEPT` | [`saves undo`](#command-saves) cannot take back or go back to this save |
 | `SAVE_LOCKED` | The save is locked. Only its first line was read, so the answer does not say whether the file is whole. `endstate unlock` checks that and makes an ordinary save of it. `detail` has `path`. This and the other `SAVE_` codes are additive in schema 1.x. |
-| `SAVE_NOT_LOCKED` | `unlock` got a file that is not locked. It asked for no password. |
+| `SAVE_NOT_LOCKED` | `unlock` got a file that is not locked. It asked for no password. An empty or cut file is `MANIFEST_PARSE_ERROR`. |
 | `SAVE_PASSWORD_WRONG` | The password does not open the locked save, or the key part of the file is damaged: the two look the same. Nothing was written, and another try can follow at once. |
 | `SAVE_PASSWORD_MISSING` | Standard input ended without a password, or its line was empty. Nothing was written. |
 | `SAVE_PASSWORD_TOO_SHORT` | `lock` got a password with fewer than 12 characters. Nothing was written. |
@@ -3854,7 +3854,7 @@ endstate unlock --from my-computer-locked.endstate --out my-computer.endstate --
 
 - The new file gets its name in one step, when it is complete. An existing file is never replaced, also not the source.
 - `lock` opens its result again and checks the content before it reports success.
-- `unlock` reads and checks the whole file first, and checks that the content is a save within the limits for received saves. It writes nothing before that. Only this person can read the new file, and on Windows also the system and its administrators.
+- `unlock` reads and checks the whole file first, and checks that the content is a save within the limits for received saves. It writes nothing before that. On a disk that knows permissions, only this person can read the new file, and on Windows also the system and its administrators. FAT and exFAT, which many sticks have, know none: whoever can open the stick can read the file there.
 - A run that is stopped leaves nothing of the new file: with Ctrl-C, by closing the window, by a logoff or by SIGINT, SIGTERM, SIGHUP, SIGQUIT or SIGABRT. It fails with `SAVE_STOPPED`. A complete file stays: a signal in the last moment, while the answer is on its way, ends the run without an answer, and the new file is there under its name.
 - After its answer, a stopped run ends as a program that does not notice the signal, so Ctrl-C also ends a shell script or loop around it. On Linux and macOS the shell sees a program that died of SIGINT, SIGTERM or SIGHUP, normally shown as 130, 143 or 129. After SIGQUIT and SIGABRT the exit code is 131 and 134, without a trace of the program or a dump of its memory. On Windows the exit code is 0xC000013A, as after Ctrl-C in other console programs.
 - A further signal waits until the new file is removed. After that it ends the run at once, so the answer can be missing.
@@ -3863,7 +3863,7 @@ endstate unlock --from my-computer-locked.endstate --out my-computer.endstate --
 - A killed run or a power cut gives the engine no time. On Linux, on a disk that knows files without a name, nothing stays. On Windows, nothing stays after a killed run when the disk can remove a file at its last close. In all other cases a readable copy can stay in the folder of the new file, below a name `.endstate-unlock-<32 hexadecimal digits>.tmp`. `unlock` then says the place on stderr before the first byte, as one line of text. `unlock` writes nothing when that line cannot be written. The next `unlock` into the same folder removes the copy where the disk has file locks. On another disk, for example some network folders, the person must delete it.
 - The work on the password takes 256 MiB of memory for a file of `lock`, and at most 1 GiB for one of another program. Without enough memory the engine can end without an answer. Then no file was written.
 
-**Errors:** `SAVE_LOCKED` (`lock` of a locked file), `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_MISSING`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_PASSWORD_NOT_TEXT`, `SAVE_PASSWORD_NOT_HIDDEN`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT`, as the table of codes says. `MANIFEST_NOT_FOUND` stands for a missing source, `MANIFEST_PARSE_ERROR` with `detail.reason` for a damaged file (`damaged`), a file that is locked for a key (`locked_with_key`) and a content that is no save (`not_a_save`), `MANIFEST_WRITE_FAILED` for an output that cannot be written, and `PERMISSION_DENIED` for a file or folder that the person may not use. The commands look at the folder of `--out` before they ask for the password. `message` and `remediation` are plain text for a person, and `detail.error` holds the technical reason.
+**Errors:** `SAVE_LOCKED` (`lock` of a locked file), `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_MISSING`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_PASSWORD_NOT_TEXT`, `SAVE_PASSWORD_NOT_HIDDEN`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT`, as the table of codes says. `MANIFEST_NOT_FOUND` stands for a missing source, `MANIFEST_PARSE_ERROR` with `detail.reason` for a damaged file (`damaged`, for `unlock` also an empty file and one that ends inside the first line of the format), a file that is locked for a key (`locked_with_key`) and a content that is no save (`not_a_save`), `MANIFEST_WRITE_FAILED` for an output that cannot be written, and `PERMISSION_DENIED` for a file or folder that the person may not use. The commands look at the folder of `--out` before they ask for the password. `message` and `remediation` are plain text for a person, and `detail.error` holds the technical reason.
 
 ### A locked save in other commands
 
@@ -3890,7 +3890,7 @@ These commands read every passphrase and recovery phrase from standard input, on
 
 - **At a terminal**, the engine asks for each on stderr and does not show what the person types. It asks for a new passphrase twice. When the two are not the same, it says so and asks for both again, until they are the same or the person ends the command with Ctrl-C. It asks once for a passphrase or a recovery phrase that exists already.
 - **From a pipe or a file**, the engine reads the lines as they are, asks nothing and wants no line twice. This is the way for the desktop app and for scripts.
-- The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine. It shows what the person types there, and the engine does not ask.
+- The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine and would show what the person types. There the commands read nothing and fail with `INTERNAL_ERROR`, and `message` names another way: `winpty` before the command, PowerShell or Windows Terminal.
 
 ## Command: `report`
 

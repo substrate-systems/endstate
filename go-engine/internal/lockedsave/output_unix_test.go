@@ -324,6 +324,31 @@ func TestAFileThatAnotherRunHoldsIsNotUsed(t *testing.T) {
 	}
 }
 
+// A folder can take new files and not say what is in it, like a box for letters.
+func TestAFolderThatShowsNoNames(t *testing.T) { onEachDisk(t, aFolderThatShowsNoNames) }
+
+func aFolderThatShowsNoNames(t *testing.T) {
+	locked, folder := lockedFile(t, []byte("content")), t.TempDir()
+	plain := filepath.Join(t.TempDir(), "plain")
+	write(t, plain, []byte("content"))
+	if err := os.Chmod(folder, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil {
+		t.Errorf("unlock: %v", err)
+	}
+	if err := lock(plain, filepath.Join(folder, "locked.endstate"), password, lowCost, anySave); err != nil {
+		t.Errorf("lock: %v", err)
+	}
+	if err := os.Chmod(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, folder); !slices.Equal(got, []string{"locked.endstate", "out.endstate"}) {
+		t.Errorf("the folder holds %v", got)
+	}
+}
+
 // The person does not type a password for nothing.
 func TestAFolderThatTakesNoFileIsSeenBeforeThePassword(t *testing.T) {
 	folder := t.TempDir()

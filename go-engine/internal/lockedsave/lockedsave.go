@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,15 +54,27 @@ var (
 
 // IsLocked looks at the first line of a file, and not at its name.
 func IsLocked(file io.ReaderAt) (bool, error) {
-	start := make([]byte, len(firstLine))
-	n, err := file.ReadAt(start, 0)
-	if n == len(start) {
-		return string(start) == firstLine, nil
-	}
-	if errors.Is(err, io.EOF) {
+	err := mustBeLocked(file)
+	if errors.Is(err, ErrNotLocked) || errors.Is(err, ErrDamaged) {
 		return false, nil
 	}
-	return false, err
+	return err == nil, err
+}
+
+// mustBeLocked is IsLocked for a file that a person calls locked. One that ends inside the first line, or
+// is empty, is then a damaged one: to use it as an ordinary save would be the wrong advice.
+func mustBeLocked(file io.ReaderAt) error {
+	start := make([]byte, len(firstLine))
+	n, err := file.ReadAt(start, 0)
+	switch {
+	case n < len(start) && !errors.Is(err, io.EOF):
+		return err
+	case string(start[:n]) != firstLine[:n]:
+		return ErrNotLocked
+	case n < len(start):
+		return fmt.Errorf("%w: it ends in its first line", ErrDamaged)
+	}
+	return nil
 }
 
 // Open gives the content of a locked save and its size. It has read the whole file by then, so
@@ -74,6 +87,7 @@ func Open(file io.ReaderAt, size int64, password string) (io.ReaderAt, int64, er
 	content, contentSize, err := openWith(file, size, passwordIdentity(composed), io.Discard)
 	if errors.Is(err, ErrPasswordWrong) && composed != password {
 		// Another program can have taken the letters as they were typed.
+		debug.FreeOSMemory() // the memory of the first work, before the second takes as much
 		return openWith(file, size, passwordIdentity(password), io.Discard)
 	}
 	return content, contentSize, err
@@ -81,10 +95,8 @@ func Open(file io.ReaderAt, size int64, password string) (io.ReaderAt, int64, er
 
 // openWith is Open for any key. The whole content also goes to also.
 func openWith(file io.ReaderAt, size int64, key age.Identity, also io.Writer) (io.ReaderAt, int64, error) {
-	if locked, err := IsLocked(file); err != nil {
+	if err := mustBeLocked(file); err != nil {
 		return nil, 0, err
-	} else if !locked {
-		return nil, 0, ErrNotLocked
 	}
 	source := &source{file: file}
 	parts, contentSize, err := age.DecryptReaderAt(source, size, key)

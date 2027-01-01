@@ -295,7 +295,7 @@ func TestEachPartAndTheEnd(t *testing.T) {
 		}
 	}
 	for _, end := range []int{0, 5, len(firstLine) - 1} {
-		unlockFails(t, "cut at "+strconv.Itoa(end), file[:end], password, ErrNotLocked)
+		unlockFails(t, "cut at "+strconv.Itoa(end), file[:end], password, ErrDamaged)
 	}
 	unlockFails(t, "cut after the first line", file[:len(firstLine)], password, ErrDamaged)
 	for _, more := range []int{1, 16, sealed} {

@@ -34,6 +34,7 @@ func endBy(by os.Signal) {
 // is in it. Without that the run goes on, because such a copy is off on most computers.
 func keepMemoryOffTheDisk() {
 	_ = unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{})
+	refuseMemoryCopies()
 }
 
 var closedOutput = make(chan os.Signal, 1)

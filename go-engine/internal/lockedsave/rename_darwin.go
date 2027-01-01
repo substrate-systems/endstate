@@ -58,6 +58,8 @@ func dropAccessList(folder *os.File, name string) error {
 	return nil
 }
 
+func refuseMemoryCopies() {} // the limit of zero is enough here
+
 // This system makes no file without a name.
 func createNameless(string, os.FileMode) *os.File { return nil }
 func pathOf(file *os.File) string                 { return file.Name() }

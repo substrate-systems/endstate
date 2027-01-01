@@ -42,6 +42,10 @@ const (
 
 var suspendKeys = []int{unix.VSUSP}
 
+// refuseMemoryCopies is for a system that hands the copy to another program: the limit of zero does not stop
+// that (core(5)). It also keeps other programs of the person out of the memory.
+func refuseMemoryCopies() { _ = unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0) }
+
 // dropAccessList has nothing to do: the mode of a new file limits what its folder passes on.
 func dropAccessList(*os.File, string) error { return nil }
 

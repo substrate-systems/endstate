@@ -13,7 +13,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
   - The file gets its name through its open handle, also a long one, and a taken name is refused.
   - The rights of the file are those that it was made with.
 
-  By hand on Windows: Ctrl-C at the question, a closed window during the writing, and the refusal in Git Bash. By hand on macOS: Ctrl-C and Ctrl-Z at the question, and a closed window.
+  By hand on Windows: Ctrl-C at the question, after which the window shows again what is typed, Backspace after `ä` and after an emoji, a closed window during the writing, and the refusal in Git Bash. By hand on macOS: Ctrl-C and Ctrl-Z at the question, and a closed window.
 - [x] 1.5 Test the format with the public age test vectors for passwords, and with files that independent age programs wrote, also with the costs 2^19 and 2^20. Test that 2^21 is refused before the work, and that a run without enough memory leaves no file.
 - [x] 1.6 Test damage: change each byte of the header, one byte in each part, and swap two parts. Cut the file at each border and beside it. Add bytes at the end. After each case the folder is as before. These files use a low cost, so that a case takes no second.
 - [x] 1.7 Search the arguments, output, events, errors, debug output and files of every run for an invented password.
@@ -44,7 +44,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 
 ## 3. Slice: lock a save (3 to 5 hours)
 
-- [ ] 3.1 Add `lock`: the warning at a terminal, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and in the result the sentence that the other computer needs an Endstate with `unlock`. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
+- [ ] 3.1 Add `lock`: the warning at a terminal and before a pipe is read, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and in the result the sentence that the other computer needs an Endstate with `unlock`. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
   Open: the runs of the tests on Windows and macOS.
 - [ ] 3.2 Open the result with an independent age program on Windows, macOS and Linux.
   Open: the run `locked-save` of the workflow `cross-os-transfer.yml`, started by hand. It is written and has not run yet. On macOS it uses `rage`, which shares no code with Endstate. On Linux and Windows it uses `age`, which is made with the same library. On Windows `age` gets the password through its plugin `batchpass` and not at its own question.

@@ -45,14 +45,14 @@ func canStart(from, out string, wantLocked bool) error {
 		return err
 	}
 	defer source.Close()
-	locked, err := IsLocked(source)
-	switch {
-	case err != nil:
+	if wantLocked {
+		if err := mustBeLocked(source); err != nil {
+			return err
+		}
+	} else if locked, err := IsLocked(source); err != nil {
 		return err
-	case locked && !wantLocked:
+	} else if locked {
 		return ErrLocked
-	case !locked && wantLocked:
-		return ErrNotLocked
 	}
 	if err := canMakeFile(filepath.Dir(out)); err != nil {
 		return err

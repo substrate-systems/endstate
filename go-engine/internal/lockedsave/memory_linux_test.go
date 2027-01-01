@@ -11,8 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/age"
 	"golang.org/x/sys/unix"
 )
+
+// decomposed is password as macOS can write it.
+const decomposed = "Vier Wo\u0308rter ohne Bezug"
 
 // The work on a password needs 256 MiB here, and lock does it twice.
 func TestARunWithoutEnoughMemoryLeavesNoFile(t *testing.T) {
@@ -34,13 +38,18 @@ func TestARunWithoutEnoughMemoryLeavesNoFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		from := os.Getenv("LOCKEDSAVE_FROM")
-		if os.Getenv("LOCKEDSAVE_KIND") == "lock" {
-			if err := Lock(from, out, password, anySave); err != nil {
-				t.Fatal(err)
-			}
-			return
+		switch os.Getenv("LOCKEDSAVE_KIND") {
+		case "lock":
+			err = Lock(from, out, password, anySave)
+		case "unlock":
+			err = Unlock(from, out, password, anySave, nil)
+		case "unlock as typed":
+			err = Unlock(from, out, decomposed, anySave, nil)
 		}
-		t.Fatal(Unlock(from, out, password, anySave, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
 	}
 	plain := filepath.Join(t.TempDir(), "a.endstate")
 	write(t, plain, []byte("content"))
@@ -57,9 +66,36 @@ func TestARunWithoutEnoughMemoryLeavesNoFile(t *testing.T) {
 		}
 	}
 
-	// Memory for one work is enough for both.
-	out := filepath.Join(t.TempDir(), "out.endstate")
-	if output, err := child(t, "LOCKEDSAVE_MORE=448", "LOCKEDSAVE_KIND=lock", "LOCKEDSAVE_FROM="+plain, "LOCKEDSAVE_OUT="+out); err != nil {
-		t.Errorf("lock with memory for one work: %v\n%.600s", err, output)
+	// Memory for one work is enough for both: lock opens its own file, and unlock tries two forms of a letter.
+	typed := filepath.Join(t.TempDir(), "typed.age")
+	var file bytes.Buffer
+	recipient, err := age.NewScryptRecipient(decomposed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer, err := age.Encrypt(&file, recipient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Write([]byte("content")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, typed, file.Bytes())
+	for kind, from := range map[string]string{"lock": plain, "unlock as typed": typed} {
+		out := filepath.Join(t.TempDir(), "out.endstate")
+		if output, err := child(t, "LOCKEDSAVE_MORE=448", "LOCKEDSAVE_KIND="+kind, "LOCKEDSAVE_FROM="+from, "LOCKEDSAVE_OUT="+out); err != nil {
+			t.Errorf("%s with memory for one work: %v\n%.600s", kind, err, output)
+		}
+	}
+}
+
+// A limit of zero is no answer where the system hands the copy of the memory to another program.
+func TestTheMemoryIsNotCopied(t *testing.T) {
+	Watch()
+	if may, err := unix.PrctlRetInt(unix.PR_GET_DUMPABLE, 0, 0, 0, 0); err != nil || may != 0 {
+		t.Errorf("%d, %v", may, err)
 	}
 }

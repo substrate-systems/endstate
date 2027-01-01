@@ -81,6 +81,9 @@ func newOutput(destination, kind string, private bool, tell func(path string) er
 func (o *output) removeLeftovers() error {
 	folder := filepath.Dir(o.destination)
 	entries, err := os.ReadDir(folder)
+	if errors.Is(err, fs.ErrPermission) {
+		return nil // a folder can take new files and list none
+	}
 	if err != nil {
 		return err
 	}

@@ -128,7 +128,7 @@ func TestAPersonIsWarnedAndTypesANewPasswordTwice(t *testing.T) {
 func TestTheFilesAreLookedAtBeforeThePassword(t *testing.T) {
 	folder := t.TempDir()
 	path := func(name string) string { return filepath.Join(folder, name) }
-	for name, content := range map[string]string{"plain": "PK", "locked": firstLine + "rest", "taken.endstate": ""} {
+	for name, content := range map[string]string{"plain": "PK", "locked": firstLine + "rest", "cut": firstLine[:5], "taken.endstate": ""} {
 		if err := os.WriteFile(path(name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -145,13 +145,16 @@ func TestTheFilesAreLookedAtBeforeThePassword(t *testing.T) {
 		{ErrPlainName, CanUnlock(path("locked"), path("new"))},
 		{ErrPlainName, CanUnlock(path("locked"), path("new.jsonc"))},
 		{ErrNotLocked, CanUnlock(path("plain"), path("new.endstate"))},
+		{ErrDamaged, CanUnlock(path("cut"), path("new.endstate"))},
+		{ErrDamaged, CanUnlock(path("taken.endstate"), path("new.endstate"))}, // an empty file
+		{nil, CanLock(path("cut"), path("new.endstate"))},                     // Lock says that it is no save
 		{os.ErrNotExist, CanUnlock(path("missing"), path("new.endstate"))},
 	} {
 		if !errors.Is(c.got, c.what) {
 			t.Errorf("%v, want %v", c.got, c.what)
 		}
 	}
-	if left := names(t, folder); len(left) != 3 {
+	if left := names(t, folder); len(left) != 4 {
 		t.Errorf("the look leaves %v", left)
 	}
 }
