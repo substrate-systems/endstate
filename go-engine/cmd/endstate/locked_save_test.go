@@ -44,6 +44,7 @@ var lockedInputs = map[string]bool{
 	"unlock --from":                    false,
 	"import --path":                    false, // a list of another program
 	"install-updates --from":           false, // the answer of updates
+	"saves keep --locked":              false, // has to be a locked one, and only its place counts
 	"catalog-plan --bundle":            false, // a file of the catalogue
 	"backup pull --to":                 false, // these write
 	"backup signup --save-recovery-to": false,
@@ -55,7 +56,7 @@ var lockedInputs = map[string]bool{
 }
 
 // inputNames are the values that name no file of a person.
-var inputNames = regexp.MustCompile(`^(--(choices|expect-manifest-hash|only|exclude|restore-filter|restore-target|driver|name|target|approve|ref|run-id|last|to|id|stop-file|email|token|backup-id|version-id|interval|time|root|state-root|artifact-sha|save-changes|export|events)|path)$`)
+var inputNames = regexp.MustCompile(`^(--(choices|expect-manifest-hash|only|exclude|without-kept|restore-filter|restore-target|driver|name|target|approve|ref|run-id|last|to|id|stop-file|email|token|backup-id|version-id|interval|time|root|state-root|artifact-sha|save-changes|export|events)|path)$`)
 
 // documentedInputs gives the options with a value and the subcommands with one, as the help lists
 // them: "command option", with the subcommand between them where the help has one for each line.

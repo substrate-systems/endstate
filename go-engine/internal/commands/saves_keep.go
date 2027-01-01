@@ -110,6 +110,16 @@ func keepSave(flags SavesFlags) (interface{}, *envelope.Error) {
 	if failure != nil {
 		return nil, failure
 	}
+	if flags.Locked != "" {
+		if !manifest.IsLockedSave(flags.Locked) {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, "The file of --locked is no locked save, so nothing was kept.").
+				WithRemediation("Lock the save first, and give that file to --locked.").
+				WithDetail(map[string]string{"path": flags.Locked})
+		}
+		if file.from, err = filepath.Abs(flags.Locked); err != nil {
+			return nil, saveNotWritten("write_failed", err)
+		}
+	}
 
 	release, failure := changeSaves(flags.Events)
 	if failure != nil {

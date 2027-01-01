@@ -168,6 +168,7 @@ type parsedArgs struct {
 
 	// Rebuild flags
 	stopFile  string // install-updates --stop-file <path>
+	locked    string // saves keep --locked <path>
 	from      string // rebuild --from <bundle.endstate|bundle.zip|manifest.jsonc>; import --from <source>; saves keep --from <file>
 	noRestore bool   // rebuild --no-restore: install without restoring configuration
 
@@ -312,7 +313,7 @@ func parseArgs(args []string) parsedArgs {
 		} else if arg == "--approve" || arg == "--ref" {
 			p.nativeInvalid = true
 		}
-		needsValue := p.command == "saves" && slices.Contains([]string{"--from", "--id", "--to"}, arg) ||
+		needsValue := p.command == "saves" && slices.Contains([]string{"--from", "--locked", "--id", "--to"}, arg) ||
 			p.command == "install-updates" && slices.Contains([]string{"--from", "--stop-file"}, arg)
 		if needsValue && (i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "--")) {
 			p.missingValue = arg
@@ -583,6 +584,11 @@ func parseArgs(args []string) parsedArgs {
 				p.from = args[i+1]
 				i++
 			}
+		case "--locked":
+			if i+1 < len(args) {
+				p.locked = args[i+1]
+				i++
+			}
 		case "--stop-file":
 			if i+1 < len(args) {
 				p.stopFile = args[i+1]
@@ -841,7 +847,7 @@ func commandUsage(cmd string) string {
 	case "backup":
 		return "Usage: endstate backup <subcommand> [flags] [--json] [--events jsonl]\n\nSubcommands:\n  signup --email <addr> --save-recovery-to <path>\n                              Create account (passphrase + optional 24-word phrase via stdin)\n  claim --token <token> --save-recovery-to <path>\n                              Attach credentials to a pre-account using the bearer claim token\n                              from the buyer's purchase email (passphrase via stdin).\n                              Replaces any existing local session on success.\n  login --email <addr>          Sign in (passphrase via stdin)\n  logout                        Clear local session\n  status                        Report current session state\n  subscribe                     Start an Endstate Cloud subscription checkout (returns checkoutUrl for the GUI to open)\n  browser-session               Mint a 60s /account portal handoff token (returns sessionToken + accountUrl for the GUI to open)\n  push --profile <path> [--backup-id <id>] [--name <label>]\n                              Encrypt and upload a profile\n  pull --backup-id <id> --to <path> [--version-id <id>] [--overwrite]\n                              Download and restore a profile\n  list                          List backups\n  versions --backup-id <id>     List versions of a backup\n  delete --backup-id <id> --confirm\n                              Permanently delete a backup\n  delete-version --backup-id <id> --version-id <id> --confirm\n                              Soft-delete a backup version\n  recover --email <addr>        Reset passphrase using recovery phrase (stdin: phrase, then new passphrase)\n\nEnv vars:\n  ENDSTATE_OIDC_ISSUER_URL    Backend issuer URL (default: https://substratesystems.io)\n  ENDSTATE_OIDC_AUDIENCE      JWT audience (default: endstate-backup)\n  ENDSTATE_BACKUP_CONCURRENCY Worker pool size for chunk transfer (default 4, clamp 1..16)\n"
 	case "saves":
-		return "Usage: endstate saves <subcommand> [flags] [--json]\n\nEndstate keeps its own copies of the saves of this computer.\n\nSubcommands:\n  keep --from <file> [--events jsonl]\n                    Keep a file that capture wrote on this computer. Your file stays as it is.\n  list              Show the saves that Endstate keeps, the newest first.\n  refresh [--local-only] [--by-hand] [--events jsonl]\n                    Put new apps and other versions into the save, when \"Save what changed\" is on. Settings\n                    stay as you saved them. With --local-only, read only the lists of this computer:\n                    no Winget, and nothing on the internet. With --by-hand, do it now, and accept what changed.\n  undo --id <id> [--to <id>] [--dry-run] [--events jsonl]\n                    Take back the newest change of the save. With --to, go back to a save that the list\n                    offers. This changes the save, and nothing on the computer.\n\nOptions:\n  --id <id>         The newest save, as the list shows it. The command fails when another one is newer.\n  --dry-run         Show which apps and settings would become others in the save.\n"
+		return "Usage: endstate saves <subcommand> [flags] [--json]\n\nEndstate keeps its own copies of the saves of this computer.\n\nSubcommands:\n  keep --from <file> [--locked <file>] [--events jsonl]\n                    Keep a file that capture wrote on this computer. Your file stays as it is. With --locked,\n                    the list names this locked copy as your file.\n  list              Show the saves that Endstate keeps, the newest first.\n  refresh [--local-only] [--by-hand] [--events jsonl]\n                    Put new apps and other versions into the save, when \"Save what changed\" is on. Settings\n                    stay as you saved them. With --local-only, read only the lists of this computer:\n                    no Winget, and nothing on the internet. With --by-hand, do it now, and accept what changed.\n  undo --id <id> [--to <id>] [--dry-run] [--events jsonl]\n                    Take back the newest change of the save. With --to, go back to a save that the list\n                    offers. This changes the save, and nothing on the computer.\n\nOptions:\n  --id <id>         The newest save, as the list shows it. The command fails when another one is newer.\n  --dry-run         Show which apps and settings would become others in the save.\n"
 	case "lock":
 		return "Usage: endstate lock --from <file> --out <new file> [--json]\n\nMake a copy of a save that opens only with a password. The save itself stays as it is, and opens without one.\nEndstate asks for the password twice, or reads it as one line from standard input. It has at least 12 characters.\nNobody can open the copy without the password. Endstate cannot reset it or look it up.\n\nOptions:\n  --from <file>      The save to lock\n  --out <new file>   The locked copy. Its name ends in .endstate, and no file has that name yet\n"
 	case "unlock":
@@ -1446,7 +1452,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.missingValue != "" {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
 		}
-		flags := commands.SavesFlags{From: p.from, ID: p.id, To: p.to, DryRun: p.dryRun, LocalOnly: p.localOnly, ByHand: p.byHand, Events: p.events}
+		flags := commands.SavesFlags{From: p.from, Locked: p.locked, ID: p.id, To: p.to, DryRun: p.dryRun, LocalOnly: p.localOnly, ByHand: p.byHand, Events: p.events}
 		if len(p.positionalArgs) > 0 {
 			flags.Subcommand = p.positionalArgs[0]
 		}

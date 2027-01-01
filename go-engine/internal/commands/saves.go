@@ -28,6 +28,7 @@ var savesNowFn = time.Now
 type SavesFlags struct {
 	Subcommand string
 	From       string // keep: the file of the person
+	Locked     string // keep: the locked copy of it, which the person has
 	ID         string // undo: the newest save that the person saw
 	To         string // undo: the save to go back to
 	DryRun     bool

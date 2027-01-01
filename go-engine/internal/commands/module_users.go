@@ -42,11 +42,12 @@ type moduleNames struct {
 	whole  []*regexp.Regexp // those of listed that describe a name from its start to its end
 	own    string           // the package that it names itself for Windows
 	// recognised says that own is only the package that the module recognises its app by.
-	recognised bool
-	crossing   bool   // as in moduleUsers
-	major      string // on another system, the number at the end of the module's ID, as in "example-3"
-	noModule   bool   // an app of the facts file, which only its exact name finds
-	explains   bool   // on another system, the module installs nothing and only says something about its app
+	recognised  bool
+	crossing    bool   // as in moduleUsers
+	major       string // on another system, the number at the end of the module's ID, as in "example-3"
+	noModule    bool   // an app of the facts file, which only its exact name finds
+	explains    bool   // on another system, the module installs nothing and only says something about its app
+	packageGone bool   // no package manager of Windows has the app of the module
 }
 
 // newModuleUsers reads catalog. settings are saved preferences, and each of them says
@@ -62,6 +63,8 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 		n := moduleNames{same: []string{nameKey(moduleDirName(id)), nameKey(m.DisplayName)}}
 		if w := windows[id]; w != nil {
 			n.own = w.OwnWindowsPackage()
+			p := w.PlatformFor(modules.PlatformWindows)
+			n.packageGone = p != nil && p.Class == modules.ClassUnsupported
 			for _, pattern := range w.Matches.UninstallDisplayName {
 				if listed := modules.ListedName(pattern); listed != nil {
 					n.listed = append(n.listed, listed)
@@ -289,6 +292,12 @@ func (users moduleUsers) fitting(app manifest.App, packages ...string) map[strin
 		}
 	}
 	if known || strings.HasPrefix(app.OwnPackage, modules.CatalogPrefix) { // the catalogue says which program it is
+		// A package manager can list a renamed app under the package of its new name. It keeps the settings of the old one.
+		for id, n := range users.names {
+			if n.packageGone && slices.Contains(n.same, nameKey(app.DisplayName)) && app.Refs[modules.PlatformWindows] != "" {
+				found[id] = true
+			}
+		}
 		return found
 	}
 	name, own := strings.TrimSpace(app.DisplayName), nameKey(app.ID)

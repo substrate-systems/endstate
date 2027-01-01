@@ -176,7 +176,7 @@ func TestAPipeIsSaidOnce(t *testing.T) {
 	if password, err := AskAt(in, &said).New(); err != nil || password != "four words of mine" {
 		t.Errorf("%q, %v", password, err)
 	}
-	if said.String() != "Endstate reads the password from standard input, as one line.\n" {
+	if said.String() != "Endstate reads the password from standard input, as one line. If you type it here, it can be visible.\n" {
 		t.Errorf("said %q", said.String())
 	}
 }

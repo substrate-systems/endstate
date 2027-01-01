@@ -3530,7 +3530,7 @@ writes them, so a save stays when the person changes or deletes their file. The 
 copies only. They change no app, no setting and no file of the person.
 
 ```
-endstate saves keep --from <file> [--json] [--events jsonl]
+endstate saves keep --from <file> [--locked <file>] [--json] [--events jsonl]
 endstate saves list [--json]
 endstate saves refresh [--local-only] [--by-hand] [--json] [--events jsonl]
 endstate saves undo --id <id> [--to <id>] [--dry-run] [--json] [--events jsonl]
@@ -3553,6 +3553,10 @@ the save. The time of the save is that of the capture. A change that
 came later stays open. It refuses a file that holds an address with a password or a token, because no kept
 save may have one. It also refuses a file that `restore` and `apply` would refuse as a whole, because
 such a save brings nothing back; `message` gives the reason.
+
+When the person took a password, `--locked` names their [locked copy](#command-lock-and-unlock), and `--from` the ordinary
+file that it was made of. The history then gives the locked copy as the place of the file. The command does
+not open it. A file that is not locked fails with `MANIFEST_VALIDATION_ERROR`. Additive in schema 1.x.
 
 ```json
 {

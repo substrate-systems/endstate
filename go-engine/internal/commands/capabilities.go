@@ -208,7 +208,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"saves": {
 				Supported: true,
-				Flags:     []string{"--from", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
+				Flags:     []string{"--from", "--locked", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
 			},
 			"lock": {
 				Supported: true,

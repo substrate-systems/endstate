@@ -17,19 +17,18 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [x] 1.5 Test the format with the public age test vectors for passwords, and with files that independent age programs wrote, also with the costs 2^19 and 2^20. Test that 2^21 is refused before the work, and that a run without enough memory leaves no file.
 - [x] 1.6 Test damage: change each byte of the header, one byte in each part, and swap two parts. Cut the file at each border and beside it. Add bytes at the end. After each case the folder is as before. These files use a low cost, so that a case takes no second.
 - [x] 1.7 Search the arguments, output, events, errors, debug output and files of every run for an invented password.
-- [ ] 1.8 Let `files copy --setup` and `files` handle a locked setup. Test that `backup push` and `backup pull` return the same bytes.
-  Open: `files`, because `carry-files` is not in the base yet. The bytes of push and pull are tested.
-- [ ] 1.9 Change the texts that stand against a password:
+- [x] 1.8 Test that `backup push` and `backup pull` return the same bytes of a locked setup.
+  `files copy --setup` and `files` belong to the change `carry-files`, which comes after this one. It has to handle a locked setup.
+- [x] 1.9 Change the texts that stand against a password:
   - the change `endstate-file-extension`, first requirement
   - `openspec/specs/capture-bundle-zip.md`, INV-BUNDLE-5 and the non-goal "No encryption or signing", also in `openspec/changes/capture-bundle-zip/proposal.md`
   - `docs/contracts/capture-artifact-contract.md`, INV-CAPTURE-5 (another document uses the same number for another rule)
   - `docs/contracts/profile-contract.md`, "opens in any archiver"
   - `docs/contracts/gui-integration-contract.md`, "never asks for, reads or forwards a password": this is about the password of the administrator
-  - the requirement of `carry-files` about the record of the disk: except for a locked setup
   - `docs/what-a-save-holds.md`: what a password covers
 
   `docs/workflows` speaks of plain folders and `export-config`, and stays.
-  Open: the requirement of `carry-files`, because that change is not in the base yet. The other texts are changed.
+  The requirement of `carry-files` changes in that change, which comes after this one.
 - [x] 1.10 Add the error codes `SAVE_LOCKED`, `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT` to the contract. The last one holds the places in its detail, and the reason of the failure. `SAVE_PASSWORD_NOT_TEXT` stands for characters that nobody types, `SAVE_PASSWORD_NOT_HIDDEN` for a terminal that would show the password, `SAVE_PASSWORD_MISSING` for an input that ends without one. A damaged file and a content that is no save keep `MANIFEST_PARSE_ERROR`.
 
 ## 2. Slice: the app opens it (4 to 6 hours)
@@ -48,8 +47,8 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [ ] 3.1 Add `lock`: the warning at a terminal, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and in the result the sentence that the other computer needs an Endstate with `unlock`. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
   Open: the runs of the tests on Windows and macOS.
 - [ ] 3.2 Open the result with an independent age program on Windows, macOS and Linux.
-- [ ] 3.3 Turn "What can still hold a login" into a list that a test can read, mark those modules, and keep page and marks equal by test. Then look once at each `high` and `medium` module, and add what is missing to both. Home Manager settings belong to no module, so they get a rule of their own. Add `privateContent[]` to `capture`.
-- [ ] 3.4 Let `saves keep` take the path of the locked file beside the ordinary capture.
+- [x] 3.3 Keep a list of the apps in whose settings people write a login, and keep it equal to "What can still hold a login" by test, in both directions. Each module with the sensitivity `medium` or `high` counts too, without an entry of its own. Home Manager settings belong to no module, so they get a rule of their own. Add `privateContent[]` to `capture`, and name the apps in the answer at a terminal.
+- [x] 3.4 Let `saves keep` take the path of the locked file beside the ordinary capture.
 - [x] 3.5 Give the released older engine a locked save. Compare what it says with the sentence that stands after locking.
   An older engine says that it could not parse the manifest file, or that the file is no valid ZIP file. It does not say "damaged", so the sentence is now: "an older one cannot read the file".
 
