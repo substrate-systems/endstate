@@ -74,10 +74,12 @@ on run argv
 end run
 AS
   fi
+  # The end looks into this copy. After a no, the run can be over and its folder gone.
+  cp -R "${TMPDIR:-/tmp}"/*endstate-ask-* "$WORK/folder-$n" 2>/dev/null || [ "$what" = skip ] || fail "$n: no folder to look into"
   for _ in 1 2 3 4 5 6; do # sudo has the password now, and nobody else may
     ps -Axww -o command= >> "$WORK/processes-$n.txt"; ps -Axwwe -o command= >> "$WORK/processes-$n.txt"; sleep 0.3
   done
-  cp -R "${TMPDIR:-/tmp}"/*endstate-ask-* "$WORK/folder-$n" 2>/dev/null || true # the end looks into it
+  cp -R "${TMPDIR:-/tmp}"/*endstate-ask-* "$WORK/folder-$n" 2>/dev/null || true # once more, a moment later
 }
 # run NAME ANSWERS... -- COMMAND...: the engine without a terminal, while somebody answers the windows
 run() {

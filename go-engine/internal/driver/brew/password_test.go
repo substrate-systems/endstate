@@ -111,9 +111,32 @@ func TestTheWindowNamesTheSourceOfAStrangeCask(t *testing.T) {
 	if _, err := b.Uninstall("cask:example/tools/helper"); err != nil || !strings.Contains(seen(), "to remove example/tools/helper.") {
 		t.Errorf("the window says %q, %v", seen(), err)
 	}
-	for name, want := range map[string]string{"example/tools/helper": "example/tools/helper", "homebrew/cask/helper": "Zoom Workplace", "helper": "Zoom Workplace"} {
+	for name, want := range map[string]string{"example/tools/helper": "example/tools/helper", "helper": "example/tools/helper"} {
 		if got := b.title(name); got != want {
 			t.Errorf("%s is called %q, want %q", name, got, want)
+		}
+	}
+	for _, own := range []string{"zoom", "homebrew/cask/zoom"} {
+		b, _ = aMacThatAsks(t, &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: own, Version: "1", Cask: true, Title: "Zoom Workplace"}}}, skips, yes)
+		if got := b.title(own); got != "Zoom Workplace" {
+			t.Errorf("%s is called %q", own, got)
+		}
+	}
+}
+
+// An installer package stops Homebrew for certain. Another line of its output does not hide that.
+func TestAMissingPasswordComesBeforeAnotherCause(t *testing.T) {
+	has := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: "zoom", Version: "1", Newer: "2", Cask: true, Installer: "us.zoom.pkg.videomeeting"}}}
+	for _, other := range []string{"Could not resolve host: example.org", noAppPermission} {
+		for script, want := range map[string]driver.UpdateResult{
+			`: > "${SUDO_ASKPASS%/*}/no"; echo "sudo: a password is required" >&2; echo "` + other + `" >&2; exit 1`: {Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: "1"},
+			`echo "sudo: 3 incorrect password attempts" >&2; echo "` + other + `" >&2; exit 1`:                       {Status: driver.StatusFailed, Reason: driver.ReasonNeedsAdministrator, Version: "1", Begun: true},
+		} {
+			b, _ := aMacThatAsks(t, has, script, yes)
+			got, _ := b.Update(context.Background(), driver.UpdateRequest{Ref: "cask:zoom", Version: "2", Installed: []string{"1"}})
+			if got != want {
+				t.Errorf("%s: %+v, want %+v", script, got, want)
+			}
 		}
 	}
 }

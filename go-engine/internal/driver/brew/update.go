@@ -391,8 +391,11 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 		old = "" // nobody can say what is there
 	}
 	why := whyNotUpdated(text)
+	if stops && macpassword.Missed(text) { // it stopped there, whatever else it says
+		why = driver.ReasonNeedsAdministrator
+	}
 	switch {
-	case code != 0 && refused && (why == driver.ReasonUpdateFailed || why == driver.ReasonNeedsAdministrator):
+	case code != 0 && refused && (stops || why == driver.ReasonUpdateFailed || why == driver.ReasonNeedsAdministrator):
 		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: old, Begun: late || !stops}, nil
 	case code != 0:
 		return fail(why, fmt.Errorf("brew upgrade ended with exit code %d", code))

@@ -48,7 +48,7 @@ func TestTheInstallerOfHomebrewGetsAWindow(t *testing.T) {
 		runInstallerCommandFn = func(cmd *exec.Cmd) error {
 			if refused {
 				for _, one := range cmd.Env {
-					if value, is := strings.CutPrefix(one, "SUDO_ASKPASS="); is {
+					if value, is := strings.CutPrefix(one, "SUDO_ASKPASS="); is && value != "" {
 						_ = os.WriteFile(filepath.Join(filepath.Dir(value), "no"), nil, 0o600)
 					}
 				}

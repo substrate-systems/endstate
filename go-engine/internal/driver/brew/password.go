@@ -6,6 +6,7 @@ package brew
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/caskmatch"
@@ -31,7 +32,8 @@ func (b *BrewDriver) passwordWindow(action, name string, cask, detached bool) *m
 }
 
 // title is the name of a cask for a person, or its token when Homebrew does not say one. A cask gives its name itself,
-// so one of another source has its whole name from there: it cannot ask for the password as somebody else.
+// so one of another source has its whole name from there: it cannot ask for the password as somebody else. A token alone
+// can also be a cask of another source, and only Homebrew says so.
 func (b *BrewDriver) title(name string) string {
 	token := lastPart(name)
 	if token != name && !strings.EqualFold(name, "homebrew/cask/"+token) {
@@ -43,9 +45,18 @@ func (b *BrewDriver) title(name string) string {
 	if err != nil {
 		return token
 	}
+	var found struct {
+		Casks []struct {
+			FullToken string `json:"full_token"`
+		} `json:"casks"`
+	}
 	list, err := caskmatch.ReadInstalled(strings.NewReader(answer))
-	if err != nil {
+	if err != nil || json.Unmarshal([]byte(answer), &found) != nil || len(found.Casks) != 1 {
 		return token
+	}
+	whole := found.Casks[0].FullToken
+	if own := lastPart(whole); own != whole && !strings.EqualFold(whole, "homebrew/cask/"+own) {
+		return whole
 	}
 	return cmp.Or(list.Name(token), token)
 }
