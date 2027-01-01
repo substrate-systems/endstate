@@ -166,6 +166,7 @@ func TestEachListOfABundleHasALimit(t *testing.T) {
 		"configCaptures":    {ConfigCaptures: make([]ConfigCapture, maxBundleModules+1)},
 		"configModules":     {ConfigModules: make([]string, maxBundleModules+1)},
 		"legacyConfigLanes": {LegacyConfigLanes: make([]LegacyConfigLane, maxBundleModules+1)},
+		"additions":         {Additions: make([]Addition, maxAdditions+1)},
 	} {
 		if err := checkBundleLists(save); !errors.Is(err, ErrBundleDamaged) || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)

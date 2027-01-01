@@ -254,6 +254,7 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 		// Merge: included apps are appended after the parent's own apps.
 		m.Apps = append(m.Apps, included.Apps...)
 		m.Settings = append(m.Settings, included.Settings...)
+		m.Additions = append(m.Additions, included.Additions...)
 		m.AdditiveOnly = m.AdditiveOnly || included.AdditiveOnly
 
 		// Merge restore and verify entries as well (matching PS Resolve-ManifestIncludes).
