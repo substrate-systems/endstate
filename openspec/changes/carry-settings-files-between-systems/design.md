@@ -434,7 +434,10 @@ without the field stays out, as today.
 - **The list in the save.** The capture writes the module IDs that its warnings name into `missingSettings`.
   `all` has those of which the save has nothing, and `some` those of which it has a part. Opening reads this
   list, and each command that adds an app to the save later writes its name into it. So the two answers
-  cannot differ, also for a kept and a refreshed save. An empty list says that the capture named no app. To
+  cannot differ, also for a kept and a refreshed save. Two limits remain. An app that
+  `saves keep` takes over is named also when only the person's own choice left out its settings: one name too
+  many, and no loss. Without a readable catalogue the writer adds no name for a new app, and a later refresh
+  does not add it. An empty list says that the capture named no app. To
   ask at opening which apps have nothing in the save would also name the apps that nobody configured.
   - *What it holds.* Only IDs of modules: no path and no name of a person. So `--share` and `--portable` keep
     it. An answer shows only the name that the catalogue has for an ID. It ignores an ID that the catalogue
