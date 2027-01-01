@@ -67,14 +67,14 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			return nil, err
 		}
 	}
-	missing := missingFromSave(&whole, mf, chosen.named, whole.HomeManager, catalog)
-	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true, chosen.choicesScope())
-	if err != nil {
-		return nil, err
-	}
 	var only *onlySettings
 	if flags.Only != "" {
 		only = &chosen
+	}
+	missing := missingFromSave(&whole, mf, only, whole.HomeManager, catalog)
+	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true, chosen.choicesScope())
+	if err != nil {
+		return nil, err
 	}
 	if only = placement.holdSettings(only, mf.Apps, catalog, nil); only != nil {
 		chosen = *only

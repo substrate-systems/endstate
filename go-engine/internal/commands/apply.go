@@ -751,7 +751,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			placementWarnings = append(placementWarnings, chosen.warnings...)
 		}
 	}
-	notes.add(missingFromSave(save, mf, chosen.named, declaredHome, placementCatalog)...)
+	notes.add(missingFromSave(save, mf, only, declaredHome, placementCatalog)...)
 	if mf.DroppedConfig {
 		placementWarnings = append(placementWarnings, projectHostConfig(mf, placementCatalog)...)
 	}

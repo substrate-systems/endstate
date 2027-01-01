@@ -64,7 +64,7 @@ func TestWhoOpensASaveReadsEachAppThatTheCaptureNamed(t *testing.T) {
 		"two known copies":                      {sources: linuxSources{rpm: []string{"code"}, flatpak: []string{"com.visualstudio.code"}}, home: map[string]string{"." + keys: "[]", ".var/app/com.visualstudio.code/" + keys: "[]"}, some: []string{"apps.vscode"}, code: WarningTwoCopiesInstalled},
 		"only the settings are chosen":          {sources: linuxSources{rpm: []string{"bat"}, flatpak: []string{"com.visualstudio.code"}}, home: map[string]string{"." + keys: "[]"}, flags: CaptureFlags{Only: "apps.vscode,bat"}, all: []string{"apps.vscode"}, code: "setting_owner_unavailable"},
 		"the module saves on another system":    {sources: linuxSources{rpm: []string{"hello"}, flatpak: []string{"org.blender.Blender"}}, all: []string{"apps.blender"}, code: WarningSettingsFilesInPart},
-		"a file for others":                     {sources: editor, home: unused, flags: CaptureFlags{Share: true}, all: []string{"apps.sublime-text"}, code: "setting_owner_unavailable"},
+		"a file for others":                     {sources: editor, home: unused, flags: CaptureFlags{Share: true, Only: sublimeFlatpak}, all: []string{"apps.sublime-text"}, code: "setting_owner_unavailable"},
 		"the app is left out, and has no words": {sources: editor, home: unused, flags: CaptureFlags{Exclude: "apps.sublime-text"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -325,7 +325,7 @@ func TestTheListOfASaveNamesAppsOfTheCatalogue(t *testing.T) {
 	for name, test := range map[string]struct {
 		save          manifest.Manifest
 		list          *manifest.MissingSettings // nil: a save of an older Endstate
-		named         map[string]bool           // with --only: the modules that it names
+		only          *onlySettings             // with --only
 		nothing, part string
 	}{
 		"no list":                          {save: manifest.Manifest{Apps: blender, SourceInventory: emacs}, nothing: "Blender, GNU Emacs"},
@@ -335,13 +335,14 @@ func TestTheListOfASaveNamesAppsOfTheCatalogue(t *testing.T) {
 		"no name of the catalogue":         {list: &manifest.MissingSettings{All: []string{"", "apps.unknown", "../apps.bat", "Run this: x"}, Some: []string{"*", "apps.bat\n"}}},
 		"both lists, and twice":            {list: &manifest.MissingSettings{All: []string{"apps.bat", "apps.bat", "apps.blender"}, Some: []string{"apps.bat"}}, nothing: "Blender", part: "bat"},
 		"an included file without a list":  {save: manifest.Manifest{Apps: blender}, list: &manifest.MissingSettings{All: []string{"apps.sublime-text"}, Partly: true}, nothing: "Blender, Sublime Text 4"},
-		"the person chose an app of them":  {save: manifest.Manifest{Apps: blender}, list: &manifest.MissingSettings{All: []string{"apps.blender", "apps.sublime-text"}}, named: map[string]bool{}, nothing: "Blender"},
-		"the person chose settings of one": {save: manifest.Manifest{Apps: blender}, list: &manifest.MissingSettings{All: []string{"apps.blender", "apps.sublime-text"}}, named: map[string]bool{"apps.sublime-text": true}, nothing: "Blender, Sublime Text 4"},
+		"the person chose an app of them":  {save: manifest.Manifest{Apps: blender}, list: &manifest.MissingSettings{All: []string{"apps.blender", "apps.sublime-text"}}, only: &onlySettings{}, nothing: "Blender"},
+		"settings that come by a name":     {save: manifest.Manifest{Apps: blender}, list: &manifest.MissingSettings{Some: []string{"apps.sublime-text"}}, only: &onlySettings{modules: map[string]bool{"apps.sublime-text": true}}, part: "Sublime Text 4"},
+		"the person chose settings of one": {save: manifest.Manifest{Apps: blender}, list: &manifest.MissingSettings{All: []string{"apps.blender", "apps.sublime-text"}}, only: &onlySettings{named: map[string]bool{"apps.sublime-text": true}, modules: map[string]bool{"apps.sublime-text": true}}, nothing: "Blender, Sublime Text 4"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			save := test.save
 			save.CaptureOS, save.MissingSettings = "linux", test.list
-			said := strings.Join(missingIn(missingFromSave(&save, &save, test.named, nil, catalog), WarningSettingsFilesInPart), " ")
+			said := strings.Join(missingIn(missingFromSave(&save, &save, test.only, nil, catalog), WarningSettingsFilesInPart), " ")
 			want := ""
 			if test.nothing != "" {
 				want = "The save has no settings of these apps from the computer that it was made on: " + test.nothing + "."

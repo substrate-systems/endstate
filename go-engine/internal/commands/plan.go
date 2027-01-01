@@ -256,11 +256,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		mf, only = limited, &settings
 		unattributed = append(ownEntries(settings.entries(runs)), settings.warnings...)
 	}
-	var named map[string]bool
-	if only != nil {
-		named = only.named
-	}
-	missing := missingFromSave(whole, mf, named, declaredHome, catalog)
+	missing := missingFromSave(whole, mf, only, declaredHome, catalog)
 	defer func() { appendCommandWarnings(result, missing) }()
 	notCarried := notCarriedOn(mf, catalog, placementGOOS())
 	defer func() { appendCommandWarnings(result, notCarried) }()

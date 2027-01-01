@@ -248,24 +248,27 @@ func (request captureConfigFinalizeRequest) stillMissing(save *manifest.Manifest
 
 // missingFromSave names the apps of which save, if it is from a computer with Linux, has no settings or only a
 // part. The capture named the same apps when it made the save. chosen is what of the save --only takes, or the
-// save. named has the modules that --only names without an app, and is nil without --only. home is the Home
-// Manager part of a save that runs on this system.
-func missingFromSave(save, chosen *manifest.Manifest, named map[string]bool, home *manifest.HomeManagerConfig, catalog map[string]*modules.Module) []CommandWarning {
+// save. only is nil without --only. home is the Home Manager part of a save that runs on this system.
+func missingFromSave(save, chosen *manifest.Manifest, only *onlySettings, home *manifest.HomeManagerConfig, catalog map[string]*modules.Module) []CommandWarning {
 	if save.CaptureOS != modules.PlatformLinux {
 		return nil
 	}
-	if save.MissingSettings == nil && len(chosen.Apps)+len(chosen.SourceInventory)+len(named) == 0 {
+	if save.MissingSettings == nil && len(chosen.Apps)+len(chosen.SourceInventory) == 0 && (only == nil || len(only.named) == 0) {
 		return nil // no need of the catalogue
 	}
 	catalog = hostCatalog(catalog, resolveRepoRootFn())
-	missing := missingSettingsOf(save, chosen, named, home, catalog)
+	missing := missingSettingsOf(save, chosen, only, home, catalog)
 	return missingWarning(missing.All, missing.Some, catalog, true)
 }
 
 // missingSettingsOf gives these modules. A save says them itself, in the list that noteMissing wrote, and the
 // catalogue only names them. It decides for a save without the list, which an older Endstate or capture
 // --sanitize made, and it can then miss an app that the capture named.
-func missingSettingsOf(save, chosen *manifest.Manifest, named map[string]bool, home *manifest.HomeManagerConfig, catalog map[string]*modules.Module) (missing manifest.MissingSettings) {
+func missingSettingsOf(save, chosen *manifest.Manifest, only *onlySettings, home *manifest.HomeManagerConfig, catalog map[string]*modules.Module) (missing manifest.MissingSettings) {
+	var named map[string]bool // the modules that --only names without an app
+	if only != nil {
+		named = only.named
+	}
 	if save.MissingSettings == nil {
 		return missingByCatalog(save, chosen, named, home, catalog)
 	}
@@ -273,8 +276,9 @@ func missingSettingsOf(save, chosen *manifest.Manifest, named map[string]bool, h
 	known := func(ids []string) (current []string) {
 		for _, id := range ids {
 			id = modules.CurrentID(id)
-			// Only the names of the catalogue come into an answer.
-			if m := catalog[id]; m != nil && (named == nil || named[id] || hasProgram(packages, m)) {
+			// Only the names of the catalogue come into an answer. The settings of a module can come with an app
+			// that no package shows as its program, such as one that only has its name.
+			if m := catalog[id]; m != nil && (only == nil || only.modules[id] || hasProgram(packages, m)) {
 				current = append(current, id)
 			}
 		}
@@ -310,7 +314,7 @@ func missingWithAdded(save, from *manifest.Manifest, apps []manifest.App, packag
 	maps.DeleteFunc(brought, func(identity string, _ bool) bool { return had[identity] })
 	var names manifest.MissingSettings
 	if from != nil {
-		names = missingSettingsOf(from, added, map[string]bool{}, from.HomeManager, catalog)
+		names = missingSettingsOf(from, added, &onlySettings{}, from.HomeManager, catalog)
 	} else {
 		names = missingByCatalog(save, added, nil, save.HomeManager, catalog)
 	}
