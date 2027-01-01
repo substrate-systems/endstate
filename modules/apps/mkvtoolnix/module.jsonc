@@ -409,6 +409,13 @@
       "install": { "ref": "org.bunkus.mkvtoolnix-gui", "driver": "flatpak" },
       "equivalents": { "dnf": ["mkvtoolnix-gui"], "zypper": ["mkvtoolnix-gui"] },
       "matches": { "exe": ["mkvtoolnix-gui"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mkvtoolnix-app" },
+      "verify": [
+        { "type": "command-exists", "command": "mkvmerge" }
+      ]
     }
   },
 

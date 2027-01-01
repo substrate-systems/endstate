@@ -19,6 +19,10 @@
       "install": { "ref": "org.kde.kate", "driver": "flatpak" },
       "equivalents": { "apt": ["kate"], "dnf": ["kate"], "pacman": ["kate"], "zypper": ["kate"] },
       "matches": { "exe": ["kate"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:kate" }
     }
   },
 

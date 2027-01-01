@@ -19,6 +19,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed by itself. Cubase comes from the Steinberg Download Assistant: install that, sign in, and get Cubase there."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Steinberg\\Cubase 14_64\\Defaults.xml" }
   ],

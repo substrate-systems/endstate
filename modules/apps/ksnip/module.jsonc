@@ -25,6 +25,10 @@
       "note": "In a Wayland session global hotkeys do not work, and GNOME asks you to confirm each screenshot.",
       "install": { "ref": "org.ksnip.ksnip", "driver": "flatpak" },
       "equivalents": { "apt": ["ksnip"], "dnf": ["ksnip"], "pacman": ["ksnip"], "zypper": ["ksnip"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:ksnip" }
     }
   },
 

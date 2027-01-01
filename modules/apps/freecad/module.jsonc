@@ -25,6 +25,10 @@
       "class": "exact",
       "install": { "ref": "org.freecad.FreeCAD", "driver": "flatpak" },
       "equivalents": { "apt": ["freecad"], "pacman": ["freecad"], "zypper": ["FreeCAD"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:freecad" }
     }
   },
 

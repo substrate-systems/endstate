@@ -25,6 +25,10 @@
       "class": "exact",
       "install": { "ref": "com.jgraph.drawio.desktop", "driver": "flatpak" },
       "equivalents": { "pacman": ["drawio-desktop"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:drawio" }
     }
   },
 

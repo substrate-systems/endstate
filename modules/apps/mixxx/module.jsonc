@@ -24,6 +24,10 @@
       "class": "exact",
       "install": { "ref": "org.mixxx.Mixxx", "driver": "flatpak" },
       "equivalents": { "apt": ["mixxx"], "dnf": ["mixxx"], "pacman": ["mixxx"], "zypper": ["mixxx"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mixxx" }
     }
   },
 

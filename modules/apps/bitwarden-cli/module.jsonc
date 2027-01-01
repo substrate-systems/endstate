@@ -19,6 +19,13 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "bitwarden-cli" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "bitwarden-cli" },
+      "verify": [
+        { "type": "command-exists", "command": "bw" }
+      ]
     }
   }
 }

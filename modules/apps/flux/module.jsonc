@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^f\\.lux"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:flux-app" }
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Michael Herf\\flux" }
   ],

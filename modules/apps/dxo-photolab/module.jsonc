@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. DxO PhotoLab has a macOS version, as a download of its own that Endstate does not install from. Get it from the DxO website."
+    }
+  },
+
   // The folder of the program has the version in its name, and a check follows no wildcard: this is the folder of the programs of DxO
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\DxO" }

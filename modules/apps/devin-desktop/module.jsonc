@@ -18,6 +18,10 @@
     "linux": {
       "class": "unsupported",
       "note": "Not installed. Cognition ships its Linux desktop app as a vendor download that Endstate does not install from. Download it from Cognition's website if you want it."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:devin-desktop" }
     }
   }
 }

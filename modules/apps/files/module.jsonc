@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Files is a file manager for Windows only. On a Mac, the Finder is the file manager."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Packages\\Files_1y0xx7n9077q4\\LocalState\\settings\\user_settings.json" }
   ],

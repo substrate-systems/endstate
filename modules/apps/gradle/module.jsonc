@@ -34,6 +34,13 @@
       "verify": [
         { "type": "command-exists", "command": "gradle" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "gradle" },
+      "verify": [
+        { "type": "command-exists", "command": "gradle" }
+      ]
     }
   },
 

@@ -66,6 +66,10 @@
       "class": "exact",
       "install": { "ref": "com.brave.Browser", "driver": "flatpak" },
       "equivalents": { "apt": ["brave-browser"], "dnf": ["brave-browser"], "zypper": ["brave-browser"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:brave-browser" }
     }
   },
 

@@ -14,6 +14,13 @@
     "pathExists": ["%APPDATA%\\ConEmu.xml"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. ConEmu is a terminal for Windows only. macOS has its own, called Terminal."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\ConEmu\\ConEmu64.exe" }
   ],

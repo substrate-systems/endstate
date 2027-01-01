@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Flow Launcher"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Flow Launcher starts programs on Windows only. On a Mac, press Command and the space bar, and type the name of an app."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\FlowLauncher\\Flow.Launcher.exe" }
   ],

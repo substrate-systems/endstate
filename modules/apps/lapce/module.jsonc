@@ -23,6 +23,13 @@
       "class": "exact",
       "install": { "ref": "dev.lapce.lapce", "driver": "flatpak" },
       "equivalents": { "pacman": ["lapce"], "zypper": ["lapce"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:lapce" },
+      "verify": [
+        { "type": "command-exists", "command": "lapce" }
+      ]
     }
   },
 

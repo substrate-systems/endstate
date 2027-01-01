@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^iTunes"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. The apps Music, TV and Podcasts, which come with macOS, took the place of iTunes."
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "iTunes" }
   ],

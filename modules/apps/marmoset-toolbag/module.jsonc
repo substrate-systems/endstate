@@ -19,6 +19,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Marmoset Toolbag has a macOS version, as a download of its own that Endstate does not install from. Get it from the Marmoset website."
+    }
+  },
+
   "verify": [
     // Presence of the config directory is the cheapest reliable signal
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Marmoset\\Toolbag" }

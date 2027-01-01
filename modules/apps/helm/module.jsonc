@@ -27,6 +27,13 @@
       "verify": [
         { "type": "command-exists", "command": "helm" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "helm" },
+      "verify": [
+        { "type": "command-exists", "command": "helm" }
+      ]
     }
   },
 

@@ -20,6 +20,10 @@
     "windows": {
       "class": "exact",
       "install": { "ref": "Stardock.Fences.5", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Stardock publishes Fences for Windows only. In the Finder, choose View and Use Stacks to group the files on the desktop."
     }
   },
 

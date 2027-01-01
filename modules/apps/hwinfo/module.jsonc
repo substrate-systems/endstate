@@ -17,6 +17,13 @@
     "uninstallDisplayName": ["^HWiNFO"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. HWiNFO is for Windows only. On a Mac, System Information lists the parts of the computer."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\HWiNFO64\\HWiNFO64.INI" }
   ],

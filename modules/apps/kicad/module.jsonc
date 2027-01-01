@@ -25,6 +25,10 @@
       "class": "exact",
       "install": { "ref": "org.kicad.KiCad", "driver": "flatpak" },
       "equivalents": { "apt": ["kicad"], "dnf": ["kicad"], "pacman": ["kicad"], "zypper": ["kicad"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:kicad" }
     }
   },
 

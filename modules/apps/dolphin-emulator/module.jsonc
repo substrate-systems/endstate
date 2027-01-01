@@ -23,6 +23,10 @@
       "class": "exact",
       "install": { "ref": "org.DolphinEmu.dolphin-emu", "driver": "flatpak" },
       "equivalents": { "apt": ["dolphin-emu"], "dnf": ["dolphin-emu"], "pacman": ["dolphin-emu"], "zypper": ["dolphin-emu"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:dolphin" }
     }
   },
 
