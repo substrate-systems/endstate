@@ -81,7 +81,7 @@
     },
     {
       "id": "k3b", "name": "K3b", "platform": "linux",
-      "from": ["winget:LIGHTNINGUK.ImgBurn"],
+      "from": ["winget:LIGHTNINGUK.ImgBurn", "winget:ChristianKindahl.InfraRecorder", "catalog:cdburnerxp", "chocolatey:cdburnerxp"],
       "install": {"driver": "packagekit", "ref": "k3b"},
       "note": "Disc authoring requires a compatible drive. Projects and preferences do not transfer."
     },
@@ -132,7 +132,7 @@
     },
     {
       "id": "filelight", "name": "Filelight", "platform": "linux",
-      "from": ["winget:JAMSoftware.TreeSize.Free", "winget:AntibodySoftware.WizTree"],
+      "from": ["winget:JAMSoftware.TreeSize.Free", "winget:AntibodySoftware.WizTree", "winget:WinDirStat.WinDirStat"],
       "install": {"driver": "flatpak", "ref": "org.kde.filelight"},
       "equivalents": {"apt": ["filelight"], "dnf": ["filelight"], "pacman": ["filelight"], "zypper": ["filelight"]},
       "note": "As a Flatpak, it starts without access to your folders, so there you pick the folder to measure in the app."
@@ -157,7 +157,7 @@
     },
     {
       "id": "strawberry", "name": "Strawberry Music Player", "platform": "linux",
-      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz", "chocolatey:musicbee", "catalog:musicbee", "winget:Apple.iTunes", "winget:VentisMedia.MediaMonkey.5"],
+      "from": ["winget:PeterPawlowski.foobar2000", "winget:Qobuz.Qobuz", "chocolatey:musicbee", "catalog:musicbee", "winget:Apple.iTunes", "winget:VentisMedia.MediaMonkey.5", "winget:AIMP.AIMP", "winget:VentisMedia.MediaMonkey.2024", "winget:VentisMedia.MediaMonkey.4", "winget:9P4CLT2RJ1RS"],
       "moduleId": "apps.strawberry",
       "note": "The library, plugins and playback settings stay behind. Streaming services require separate sign-in."
     },
@@ -337,7 +337,7 @@
     },
     {
       "id": "okular", "name": "Okular", "platform": "linux",
-      "from": ["winget:Adobe.Acrobat.Reader.64-bit", "winget:TrackerSoftware.PDF-XChangeEditor", "winget:SumatraPDF.SumatraPDF"],
+      "from": ["winget:Adobe.Acrobat.Reader.64-bit", "winget:TrackerSoftware.PDF-XChangeEditor", "winget:SumatraPDF.SumatraPDF", "winget:Foxit.FoxitReader"],
       "moduleId": "apps.okular",
       "note": "Read PDF files, mark text and add notes. Your settings stay behind."
     },
@@ -435,7 +435,7 @@
     },
     {
       "id": "remmina", "name": "Remmina", "platform": "linux",
-      "from": ["winget:Mobatek.MobaXterm", "winget:mRemoteNG.mRemoteNG", "winget:RoyalApps.RoyalTS.7"],
+      "from": ["winget:Mobatek.MobaXterm", "winget:mRemoteNG.mRemoteNG", "winget:RoyalApps.RoyalTS.7", "winget:Microsoft.WindowsApp", "winget:GlavSoft.TightVNC", "winget:uvncbvba.UltraVNC"],
       "moduleId": "apps.remmina",
       "note": "Connects to other computers over RDP, VNC and SSH. Add your connections again."
     },
@@ -495,7 +495,7 @@
     },
     {
       "id": "impression", "name": "Impression", "platform": "linux",
-      "from": ["winget:Rufus.Rufus"],
+      "from": ["winget:Rufus.Rufus", "winget:Balena.Etcher"],
       "install": {"driver": "flatpak", "ref": "io.gitlab.adhami3310.Impression"},
       "note": "Writes a disk image of Linux or Windows to a USB stick, to start a computer from it. Everything else on the stick is lost."
     },
@@ -531,7 +531,7 @@
     },
     {
       "id": "filezilla", "name": "FileZilla", "platform": "linux",
-      "from": ["winget:WinSCP.WinSCP"],
+      "from": ["winget:WinSCP.WinSCP", "winget:Iterate.Cyberduck"],
       "moduleId": "apps.filezilla",
       "note": "Copies files to and from a server over SFTP and FTP. Add your servers again."
     },
@@ -540,6 +540,168 @@
       "from": ["winget:Yubico.YubikeyManager"],
       "install": {"driver": "flatpak", "ref": "com.yubico.yubioath"},
       "note": "Shows the codes of a YubiKey and changes its settings. For some of that, the system needs the service pcscd."
+    },
+    {
+      "id": "opera", "name": "Opera", "platform": "linux",
+      "from": ["winget:Opera.Opera"],
+      "install": {"driver": "flatpak", "ref": "com.opera.Opera"},
+      "note": "The Linux version. Volunteers package it, not Opera. Your bookmarks and passwords do not come along by themselves."
+    },
+    {
+      "id": "vivaldi", "name": "Vivaldi", "platform": "linux",
+      "from": ["winget:Vivaldi.Vivaldi"],
+      "install": {"driver": "flatpak", "ref": "com.vivaldi.Vivaldi"},
+      "note": "The Linux version. Volunteers package it, not Vivaldi. Your bookmarks and passwords do not come along by themselves."
+    },
+    {
+      "id": "bambu-studio", "name": "Bambu Studio", "platform": "linux",
+      "from": ["winget:Bambulab.Bambustudio"],
+      "install": {"driver": "flatpak", "ref": "com.bambulab.BambuStudio"},
+      "note": "The Linux version, from Bambu Lab itself. Sign in again. Your settings stay behind, so copy your projects yourself."
+    },
+    {
+      "id": "ultimaker-cura", "name": "UltiMaker Cura", "platform": "linux",
+      "from": ["winget:Ultimaker.Cura"],
+      "install": {"driver": "flatpak", "ref": "com.ultimaker.cura"},
+      "note": "The Linux version. Volunteers package it, not UltiMaker. Add your printer again, because your settings stay behind."
+    },
+    {
+      "id": "ghostscript", "name": "Ghostscript", "platform": "linux",
+      "from": ["catalog:ghostscript", "chocolatey:ghostscript", "chocolatey:ghostscript.app"],
+      "install": {"driver": "packagekit", "ref": "ghostscript"},
+      "note": "The Linux version, which other programs use to read PDF and PostScript files. Many Linux systems have it already."
+    },
+    {
+      "id": "dropbox", "name": "Dropbox", "platform": "linux",
+      "from": ["winget:Dropbox.Dropbox"],
+      "install": {"driver": "flatpak", "ref": "com.dropbox.Client"},
+      "note": "The Linux version. Volunteers package it, not Dropbox. Sign in again, and your files come back from Dropbox."
+    },
+    {
+      "id": "google-earth-pro", "name": "Google Earth Pro", "platform": "linux",
+      "from": ["winget:Google.EarthPro"],
+      "install": {"driver": "flatpak", "ref": "com.google.EarthPro"},
+      "note": "The Linux version. Volunteers package it, not Google. Your saved places stay behind, so export them as a file first."
+    },
+    {
+      "id": "1password", "name": "1Password", "platform": "linux",
+      "from": ["winget:AgileBits.1Password"],
+      "install": {"driver": "flatpak", "ref": "com.onepassword.OnePassword"},
+      "note": "The Linux version, from 1Password itself. Sign in again. Keep your Secret Key at hand, because you need it for that."
+    },
+    {
+      "id": "geogebra", "name": "GeoGebra", "platform": "linux",
+      "from": ["winget:GeoGebra.Classic"],
+      "install": {"driver": "flatpak", "ref": "org.geogebra.GeoGebra"},
+      "note": "The Linux version. Volunteers package it, not GeoGebra. The files that you made stay behind, so copy them yourself."
+    },
+    {
+      "id": "eclipse-java", "name": "Eclipse IDE for Java Developers", "platform": "linux",
+      "from": ["winget:EclipseFoundation.Eclipse.Java"],
+      "install": {"driver": "flatpak", "ref": "org.eclipse.Java"},
+      "note": "The Linux version. Volunteers package it, not the Eclipse Foundation. Your projects and plug-ins stay behind."
+    },
+    {
+      "id": "r", "name": "R", "platform": "linux",
+      "from": ["winget:RProject.R"],
+      "install": {"ref": "R"},
+      "note": "The Linux version. You start it in a terminal, because the window of R for Windows is not in it. Install your packages again."
+    },
+    {
+      "id": "chromium", "name": "Chromium", "platform": "linux",
+      "from": ["winget:Perplexity.Comet"],
+      "install": {"driver": "flatpak", "ref": "org.chromium.Chromium"},
+      "note": "A web browser. Open perplexity.ai in it to ask Perplexity. Your bookmarks, passwords and the assistant of Comet stay behind."
+    },
+    {
+      "id": "teams-for-linux", "name": "Portal for Teams", "platform": "linux",
+      "from": ["winget:Microsoft.Teams", "winget:Microsoft.Teams.Free", "winget:Microsoft.Teams.Classic"],
+      "install": {"driver": "flatpak", "ref": "com.github.IsmaelMartinez.teams_for_linux"},
+      "note": "Shows the Teams website in a window of its own. Microsoft does not make it. Sign in again."
+    },
+    {
+      "id": "zapzap", "name": "ZapZap", "platform": "linux",
+      "from": ["winget:9NKSQGP7F2NH"],
+      "install": {"driver": "flatpak", "ref": "com.rtosta.zapzap"},
+      "note": "Shows the WhatsApp website in a window of its own. WhatsApp does not make it. Link it to your phone again."
+    },
+    {
+      "id": "pdfarranger", "name": "PDF Arranger", "platform": "linux",
+      "from": ["winget:geeksoftwareGmbH.PDF24Creator"],
+      "install": {"driver": "flatpak", "ref": "com.github.jeromerobert.pdfarranger"},
+      "note": "Joins and splits PDF files, and turns, crops and moves their pages. It does not have the other tools of PDF24."
+    },
+    {
+      "id": "libreoffice-openoffice", "name": "LibreOffice", "platform": "linux",
+      "from": ["winget:Apache.OpenOffice"],
+      "moduleId": "apps.libreoffice",
+      "note": "Text documents, spreadsheets and presentations. It opens the files that you made in OpenOffice. Your settings stay behind."
+    },
+    {
+      "id": "texlive", "name": "TeX Live", "platform": "linux",
+      "from": ["winget:MiKTeX.MiKTeX"],
+      "install": {"ref": "texliveMedium"},
+      "note": "Turns TeX and LaTeX documents into PDF files. It does not fetch a missing package by itself, as MiKTeX can."
+    },
+    {
+      "id": "alto", "name": "Alto", "platform": "linux",
+      "from": ["winget:Microsoft.OneDrive"],
+      "install": {"driver": "flatpak", "ref": "com.hunterwittenborn.Alto"},
+      "note": "Keeps folders in step with your OneDrive, in both directions. Microsoft does not make it. Sign in again and choose the folders."
+    },
+    {
+      "id": "joplin", "name": "Joplin", "platform": "linux",
+      "from": ["winget:Evernote.Evernote"],
+      "moduleId": "apps.joplin",
+      "note": "Keeps notes. Your notes do not come along by themselves, so export them from Evernote and import that file in Joplin."
+    },
+    {
+      "id": "orca", "name": "Orca", "platform": "linux",
+      "from": ["winget:NVAccess.NVDA"],
+      "install": {"driver": "packagekit", "ref": "orca"},
+      "note": "Reads the screen aloud or shows it in braille. Your NVDA settings and add-ons stay behind, and the keys are different."
+    },
+    {
+      "id": "tigervnc", "name": "TigerVNC", "platform": "linux",
+      "from": ["winget:GlavSoft.TightVNC", "winget:uvncbvba.UltraVNC"],
+      "moduleId": "apps.tigervnc",
+      "note": "Shows and controls the screen of another computer over VNC. Add your connections and passwords again."
+    },
+    {
+      "id": "ulauncher", "name": "Ulauncher", "platform": "linux",
+      "from": ["chocolatey:launchy"],
+      "install": {"ref": "ulauncher"},
+      "note": "Starts programs when you type their name. Your Launchy settings stay behind."
+    },
+    {
+      "id": "angry-ip-scanner", "name": "Angry IP Scanner", "platform": "linux",
+      "from": ["winget:Famatech.AdvancedIPScanner"],
+      "install": {"driver": "flatpak", "ref": "org.angryip.ipscan"},
+      "note": "Shows which devices are on your network. Your settings and saved lists stay behind."
+    },
+    {
+      "id": "cpu-x", "name": "CPU-X", "platform": "linux",
+      "from": ["winget:CPUID.CPU-Z"],
+      "install": {"driver": "flatpak", "ref": "io.github.thetumultuousunicornofdarkness.cpu-x"},
+      "note": "Shows details of the processor, the motherboard and the memory. It looks much like CPU-Z, but others make it."
+    },
+    {
+      "id": "gnome-boxes", "name": "GNOME Boxes", "platform": "linux",
+      "from": ["winget:Oracle.VirtualBox"],
+      "install": {"driver": "flatpak", "ref": "org.gnome.Boxes"},
+      "note": "Runs another system in a window. Your VirtualBox machines do not come along by themselves, so set up new ones."
+    },
+    {
+      "id": "github-desktop", "name": "GitHub Desktop (community build)", "platform": "linux",
+      "from": ["winget:GitHub.GitHubDesktop"],
+      "install": {"ref": "github-desktop"},
+      "note": "GitHub Desktop, built for Linux by volunteers. GitHub does not support it. Sign in again and clone your projects again."
+    },
+    {
+      "id": "meld", "name": "Meld", "platform": "linux",
+      "from": ["winget:WinMerge.WinMerge"],
+      "install": {"driver": "flatpak", "ref": "org.gnome.meld"},
+      "note": "Compares files and folders side by side and merges the differences. Your WinMerge settings stay behind."
     }
   ],
   "leftBehind": [
@@ -615,7 +777,7 @@
     },
     {
       "platform": "linux",
-      "from": ["winget:OpenAI.ChatGPT"],
+      "from": ["winget:OpenAI.ChatGPT", "winget:9NT1R1C2HH7J"],
       "note": "Not installed. OpenAI offers its Linux app as its own download, which Endstate does not install from. Download it from chatgpt.com, or use ChatGPT there in a browser."
     },
     {
@@ -1075,7 +1237,7 @@
     {
       "platform": "linux",
       "from": ["chocolatey:keypirinha"],
-      "note": "Stays on Windows. Keypirinha starts programs on Windows only. On the Linux desktops GNOME and KDE Plasma, you can type the name of an app to start it."
+      "note": "Stays on Windows. Keypirinha starts programs on Windows only. On the Linux desktop GNOME, you can type the name of an app to start it."
     },
     {
       "platform": "linux",
@@ -1206,7 +1368,7 @@
     {
       "platform": "linux",
       "from": ["winget:Flow-Launcher.Flow-Launcher"],
-      "note": "Stays on Windows. Flow Launcher starts programs on Windows only. On the Linux desktops GNOME and KDE Plasma, you can type the name of an app to start it.",
+      "note": "Stays on Windows. Flow Launcher starts programs on Windows only. On the Linux desktop GNOME, you can type the name of an app to start it.",
       "source": "https://github.com/Flow-Launcher/Flow.Launcher"
     },
     {
@@ -1586,6 +1748,204 @@
       "from": ["winget:Yubico.YubikeyManager"],
       "note": "Not installed. Yubico no longer supports YubiKey Manager and recommends its app Yubico Authenticator.",
       "source": "https://www.yubico.com/support/download/yubikey-manager/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:CeruleanStudios.Trillian"],
+      "note": "Not installed. Trillian has a Linux version, as a download of its own that Endstate does not install from. Get it from the Trillian website. Then sign in again.",
+      "source": "https://trillian.im/get/linux/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:TeamViewer.TeamViewer"],
+      "note": "Not installed. TeamViewer has a Linux version, as a download of its own that Endstate does not install from. Get it from the TeamViewer website. Then sign in again.",
+      "source": "https://www.teamviewer.com/en/download/linux/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:ZeroTier.ZeroTierOne"],
+      "note": "Not installed. ZeroTier has a Linux version. It runs in the background and needs administrator rights, so Endstate leaves it to you. Follow the Linux steps on the ZeroTier website, then join your networks again.",
+      "source": "https://www.zerotier.com/download/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Balena.Etcher"],
+      "note": "Not installed. balenaEtcher has a Linux version, as a download of its own that Endstate does not install from. Get it from its page on GitHub.",
+      "source": "https://raw.githubusercontent.com/balena-io/etcher/master/README.md"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Apache.OpenOffice"],
+      "note": "Not installed. OpenOffice has a Linux version, as a download of its own that Endstate does not install from. Get it from the OpenOffice website.",
+      "source": "https://www.openoffice.org/dev_docs/source/sys_reqs.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:MiKTeX.MiKTeX"],
+      "note": "Not installed. MiKTeX has a version for some Linux systems, which needs steps in a terminal. They are on the MiKTeX website.",
+      "source": "https://miktex.org/download"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.Copilot", "winget:9NHT9RB2F4HD"],
+      "note": "Not installed. Use Copilot in a browser instead: open copilot.microsoft.com and sign in.",
+      "source": "https://copilot.microsoft.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Grammarly.Grammarly"],
+      "note": "Stays on Windows. Grammarly makes this program for Windows and Mac. On Linux, add its extension to your browser and sign in there. It then checks what you write on websites, not in other programs.",
+      "source": "https://www.grammarly.com/browser"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:IPVanish.SugarSync"],
+      "note": "Stays on Windows. SugarSync offers its program for Windows, Mac and phones. Copy the files that you need to a drive before you leave Windows.",
+      "source": "https://www.sugarsync.com/downloads"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.Teams", "winget:Microsoft.Teams.Free", "winget:Microsoft.Teams.Classic"],
+      "note": "Not installed. Use Teams in a browser at teams.microsoft.com, or choose a program that shows that website.",
+      "source": "https://learn.microsoft.com/en-us/microsoftteams/get-clients"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:9NKSQGP7F2NH"],
+      "note": "Not installed. Use WhatsApp in a browser at web.whatsapp.com, or choose a program that shows that website.",
+      "source": "https://flathub.org/api/v2/appstream/com.rtosta.zapzap"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.OneDrive"],
+      "note": "Not installed. Microsoft makes OneDrive for Windows, Mac and phones. Your files are also on the OneDrive website, in a browser.",
+      "source": "https://support.microsoft.com/en-us/office/onedrive-system-requirements-cc0cb2b8-f446-445c-9b52-d3c2627d681e"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Microsoft.WindowsApp"],
+      "note": "Not installed. Windows App also works in a browser. To reach one Windows computer, you can choose another program.",
+      "source": "https://learn.microsoft.com/en-us/windows-app/overview"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:geeksoftwareGmbH.PDF24Creator"],
+      "note": "Stays on Windows. Its maker publishes PDF24 Creator for Windows only. Its tools are also on the PDF24 website, in a browser.",
+      "source": "https://tools.pdf24.org/en/creator"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:NVAccess.NVDA"],
+      "note": "Stays on Windows. NVDA is a screen reader for Windows only.",
+      "source": "https://www.nvaccess.org/about-nvda/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Iterate.Cyberduck"],
+      "note": "Stays on Windows. Its makers publish Cyberduck for Windows and macOS only.",
+      "source": "https://cyberduck.io/download/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:GitHub.GitHubDesktop"],
+      "note": "Not installed. GitHub does not support its program on Linux.",
+      "source": "https://raw.githubusercontent.com/desktop/desktop/development/README.md"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:VentisMedia.MediaMonkey.2024", "winget:VentisMedia.MediaMonkey.4"],
+      "note": "Stays on Windows. Its maker publishes MediaMonkey for Windows and Android only.",
+      "source": "https://www.mediamonkey.com/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:9P4CLT2RJ1RS"],
+      "note": "Stays on Windows. MusicBee has no Linux version.",
+      "source": "https://www.getmusicbee.com/downloads/"
+    },
+    {
+      "platform": "linux",
+      "from": ["chocolatey:launchy"],
+      "note": "Stays on Windows. On the Linux desktop GNOME, you can type the name of an app to start it.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/shell-apps-open.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:CodecGuide.K-LiteCodecPack.Standard", "winget:CodecGuide.K-LiteCodecPack.Basic", "winget:CodecGuide.K-LiteCodecPack.Full", "winget:CodecGuide.K-LiteCodecPack.Mega"],
+      "note": "Stays on Windows. It helps Windows players to play more kinds of video. On Linux, VLC plays nearly all of them without it.",
+      "source": "https://www.videolan.org/vlc/features.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Nevcairiel.LAVFilters"],
+      "note": "Stays on Windows. It helps Windows players to play more kinds of video. On Linux, VLC plays nearly all of them without it.",
+      "source": "https://www.videolan.org/vlc/features.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["chocolatey:cccp"],
+      "note": "Stays on Windows. It helps Windows players to play more kinds of video. On Linux, VLC plays nearly all of them without it.",
+      "source": "https://www.videolan.org/vlc/features.html"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:AcroSoftware.CutePDFWriter"],
+      "note": "Stays on Windows. It makes a PDF file of what you print. Linux can do that already: print, and choose to print to a file.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/printing-to-file.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:XPDNZJFNCR1B07"],
+      "note": "Stays on Windows. Avast looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:XP8BX2DWV7TF50"],
+      "note": "Stays on Windows. AVG looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:XPFD23M0L795KD"],
+      "note": "Stays on Windows. Avira looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["catalog:spybot", "chocolatey:spybot"],
+      "note": "Stays on Windows. Spybot looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:SUPERAntiSpyware.SUPERAntiSpyware"],
+      "note": "Stays on Windows. SUPERAntiSpyware looks for harmful Windows programs, and viruses for Linux are very rare, so you probably need nothing in its place.",
+      "source": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:SaferNetworking.SpybotAntiBeacon"],
+      "note": "Stays on Windows. It stops Windows from sending data about you, and Linux has no such part of Windows.",
+      "source": "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/s/SaferNetworking/SpybotAntiBeacon/6.11/SaferNetworking.SpybotAntiBeacon.locale.en-US.yaml"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Glarysoft.GlaryUtilities"],
+      "note": "Stays on Windows. It cleans and repairs parts of Windows that Linux does not have, such as the registry.",
+      "source": "https://www.glarysoft.com/glary-utilities/"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:Open-Shell.Open-Shell-Menu"],
+      "note": "Stays on Windows. It changes the Start menu of Windows, and a Linux desktop has a menu of its own.",
+      "source": "https://raw.githubusercontent.com/Open-Shell/Open-Shell-Menu/master/README.md"
+    },
+    {
+      "platform": "linux",
+      "from": ["winget:CodeSector.TeraCopy"],
+      "note": "Stays on Windows. It takes over copying files from Windows, and the file manager of a Linux desktop copies files itself.",
+      "source": "https://www.codesector.com/teracopy"
     }
   ]
 }
