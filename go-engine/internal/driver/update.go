@@ -19,6 +19,7 @@ const (
 	ReasonNewVersionUnknown  = "new_version_unknown" // nobody can say what the update would install
 	ReasonUnreachable        = "unreachable"
 	ReasonNeedsAdministrator = "needs_administrator"
+	ReasonNeedsAppPermission = "needs_app_permission" // macOS lets a program change other apps only when the person allows it
 	ReasonBlockedByPolicy    = "blocked_by_policy"
 	ReasonDiskFull           = "disk_full"
 	ReasonInstallerBusy      = "installer_busy"

@@ -189,6 +189,9 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	return driver.UpdateResult{Status: driver.StatusUpdated, Version: now.version}, nil
 }
 
+// noAppPermission is what Homebrew says when macOS did not let it change an app in /Applications.
+const noAppPermission = "does not have App Management permissions"
+
 // whyNotUpdated reads the output of an update that failed. Homebrew has no exit code for a reason, and does not
 // translate its words.
 func whyNotUpdated(text string) string {
@@ -198,6 +201,9 @@ func whyNotUpdated(text string) string {
 		{"Failed to connect to", driver.ReasonUnreachable},
 		{"Download failed", driver.ReasonUnreachable},
 		{"is not in the sudoers file", driver.ReasonNeedsAdministrator},
+		{"sudo: a password is required", driver.ReasonNeedsAdministrator},
+		{"a terminal is required to read the password", driver.ReasonNeedsAdministrator},
+		{noAppPermission, driver.ReasonNeedsAppPermission},
 	} {
 		if strings.Contains(text, known.says) {
 			return known.reason

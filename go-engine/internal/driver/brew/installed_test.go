@@ -66,7 +66,7 @@ func TestACaskThatHomebrewCannotReadHidesNoOther(t *testing.T) {
 	updates, err := d.ListUpdates(context.Background())
 	if want := (driver.UpdateList{
 		Updates:    []driver.Update{{Ref: "cask:example-notes", Version: "1.0", Available: "1.1"}},
-		NotChecked: []driver.NotChecked{{Ref: "cask:example-worn", Reason: driver.UpdateNoVersion}},
+		NotChecked: []driver.NotChecked{{Ref: "cask:example-worn", Reason: driver.UpdateNoVersion}, {Ref: "cask:example/tools/viewer", Reason: driver.UpdateOldList}},
 	}); err != nil || !reflect.DeepEqual(updates, want) {
 		t.Errorf("the updates are %+v, %v\nwant            %+v", updates, err, want)
 	}

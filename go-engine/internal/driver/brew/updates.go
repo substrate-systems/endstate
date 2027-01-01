@@ -92,9 +92,17 @@ func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error)
 	for _, name := range strings.Fields(chosen) {
 		onRequest[name] = true
 	}
+	offeredFormulae := make(map[string]bool)
 	for _, app := range outdated.Formulae {
 		if onRequest[app.Name] {
+			offeredFormulae[app.Name] = true
 			offer(app.Name, app)
+		}
+	}
+	// Homebrew fetches only its own lists now. Those of other taps are as old as the last `brew update` of the person.
+	for name := range strings.FieldsSeq(chosen) {
+		if withTap(name) && !offeredFormulae[name] {
+			keep(list.Skip(driver.NotChecked{Ref: name, Reason: driver.UpdateOldList}))
 		}
 	}
 	// The other answers have the token alone. A capture names a cask of another tap in full.
@@ -117,6 +125,8 @@ func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error)
 		// A cask without any version is one that Homebrew cannot read, or whose version it did not say.
 		if one.version == "latest" || one.version == "" && !offered[one.token] {
 			keep(list.Skip(driver.NotChecked{Ref: cask(one.token), Reason: driver.UpdateNoVersion}))
+		} else if withTap(one.name) && !offered[one.token] {
+			keep(list.Skip(driver.NotChecked{Ref: cask(one.token), Reason: driver.UpdateOldList}))
 		}
 	}
 	if failed != nil {

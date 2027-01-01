@@ -10,6 +10,7 @@
 package fakebrew
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -45,6 +46,8 @@ type Homebrew struct {
 	Gives map[string]string
 	// Down has the commands that fail and print nothing, such as "list --cask".
 	Down []string
+	// Says is what a command that fails says.
+	Says string
 	// Off means that there is no Homebrew.
 	Off bool
 	// Renames has the whole name of today for a former whole name. Homebrew knows it also without a link.
@@ -122,7 +125,7 @@ func (h *Homebrew) Command(name string, args ...string) *exec.Cmd {
 	if h.Off {
 		return exec.Command("endstate-no-such-brew")
 	}
-	out, wrongs, code := "", "Error: this command is down\n", 1
+	out, wrongs, code := "", cmp.Or(h.Says, "Error: this command is down")+"\n", 1
 	if name == "/bin/ps" && h.Programs != nil {
 		out, wrongs, code = strings.Join(h.Programs, "\n")+"\n", "", 0
 	} else if name != "brew" {

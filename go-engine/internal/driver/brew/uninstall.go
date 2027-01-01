@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
@@ -123,6 +124,10 @@ func (b *BrewDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
 			Status:  driver.StatusAbsent,
 			Message: "Package was not installed",
 		}, nil
+
+	case strings.Contains(combined, noAppPermission):
+		return &driver.UninstallResult{Status: driver.StatusFailed, Message: "macOS did not let Endstate remove the app. " +
+			"Allow Endstate in System Settings, Privacy & Security, App Management, then try again."}, nil
 
 	default:
 		return &driver.UninstallResult{

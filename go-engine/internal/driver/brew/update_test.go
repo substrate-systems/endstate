@@ -123,3 +123,39 @@ func TestAnUpdateEndsNoApp(t *testing.T) {
 		}
 	}
 }
+
+func TestWhyAnUpdateFailed(t *testing.T) {
+	for says, want := range map[string]string{
+		"Error: Cannot remove '/Applications/Notes.app' because your terminal does not have App Management permissions.": "needs_app_permission",
+		"sudo: no password was provided\nsudo: a password is required":                                                   "needs_administrator",
+		"curl: (6) Could not resolve host: example.org":                                                                  "unreachable",
+		"Error: something else": "update_failed",
+	} {
+		homebrew := aMac()
+		mac := &brew.BrewDriver{ExecCommand: func(name string, args ...string) *exec.Cmd {
+			if args[0] == "upgrade" {
+				homebrew.Down, homebrew.Says = []string{strings.Join(args, " ")}, says
+			}
+			return homebrew.Command(name, args...)
+		}}
+		got, err := mac.Update(context.Background(), driver.UpdateRequest{Ref: "cask:notes", Version: "2.6"})
+		if got.Reason != want || got.Version != "2.5" || err == nil {
+			t.Errorf("%q: %+v, %v", says, got, err)
+		}
+	}
+}
+
+// Nobody fetched the list of another tap, so nobody can say that its packages are up to date.
+func TestAnOldListSaysNothing(t *testing.T) {
+	homebrew := &fakebrew.Homebrew{Has: []fakebrew.Package{
+		{Name: "tool", Version: "1.0"},
+		{Name: "example/tap/other", Version: "1.0"},
+		{Name: "example/tap/font", Version: "1", Cask: true},
+		{Name: "example/tap/paint", Version: "1", Newer: "2", Cask: true},
+	}}
+	list, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).ListUpdates(context.Background())
+	want := []driver.NotChecked{{Ref: "example/tap/other", Reason: "list_not_refreshed"}, {Ref: "cask:example/tap/font", Reason: "list_not_refreshed"}}
+	if err != nil || !slices.Equal(list.NotChecked, want) || len(list.Updates) != 1 {
+		t.Errorf("%+v, %v", list, err)
+	}
+}
