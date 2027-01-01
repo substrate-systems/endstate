@@ -5,7 +5,7 @@
   "id": "apps.uv",
   "displayName": "uv",
   "sensitivity": "none",
-  "additions": ["uv"],
+  "additions": "uv",
 
   "matches": {
     "winget": ["astral-sh.uv"],

@@ -65,7 +65,7 @@ Signals transition between engine phases.
 ```
 
 **Fields:**
-- `phase`: `"plan"` | `"apply"` | `"config"` (Home Manager) | `"verify"` | `"capture"` | `"restore"` | `"export"` | `"validate-export"` | `"backup-push"` | `"backup-pull"` | `"scan"` | `"updates"` | `"install-updates"` | `"saves"`
+- `phase`: `"plan"` | `"apply"` | `"config"` (Home Manager) | `"verify"` | `"capture"` | `"restore"` | `"additions"` (the extensions and tools of `--install-added`) | `"export"` | `"validate-export"` | `"backup-push"` | `"backup-pull"` | `"scan"` | `"updates"` | `"install-updates"` | `"saves"`
 
 **Guarantees:**
 - First event in stream is always a phase event
@@ -325,6 +325,7 @@ Tracks progress of individual items (apps, configs, etc.).
 
 **Guarantees:**
 - Same `id` may appear multiple times (status transitions)
+- The phase `additions` comes after the apps and the settings, and only when `--install-added` has something to install. Each item has the `id` `kind:name`, such as `npm:example-tool`, the kind in `driver` and the name in `name`. It is `installing`, then `installed` or `failed`, with the `reason` of [its row](cli-json-contract.md#what-a-person-added-to-an-app-additions) or `not_in_shop`. One that a pack of extensions already brought has no `installing`
 - `install-updates --dry-run` emits one item for each app, in the order of a run, with `to_update`, `present`, `skipped` or `failed`. Its summary has the phase `install-updates`, and `success` counts `to_update` and `present`
 - `install-updates` ends each app with exactly one item that has the status, reason and message of its row in the answer. `updating` comes before it only for an app whose update starts. `success` of the summary counts `updated` and `present`, and `skipped` also counts `not_started`
 - Terminal statuses (`installed`, `updated`, `present`, `skipped`, `failed`, `not_started`, `configured`, `action_required`) indicate no further transitions within the same phase

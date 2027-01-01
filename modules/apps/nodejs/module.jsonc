@@ -2,7 +2,7 @@
   "id": "apps.nodejs",
   "displayName": "Node.js",
   "sensitivity": "none",
-  "additions": ["npm"],
+  "additions": "npm",
 
   "matches": {
     "winget": ["OpenJS.NodeJS"],

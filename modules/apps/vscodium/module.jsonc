@@ -6,7 +6,7 @@
   "id": "apps.vscodium",
   "displayName": "VSCodium",
   "sensitivity": "low",
-  "additions": ["vscodium"],
+  "additions": "vscodium",
   
   "matches": {
     "winget": ["VSCodium.VSCodium"],

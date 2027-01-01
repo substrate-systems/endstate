@@ -6,12 +6,14 @@
 
 ## 2. Engine
 
-- [ ] 2.1 Readers, one per kind, with the form of a name and the source.
-- [ ] 2.2 The list in the manifest, the field in the module schema, `capture`, and the names out of `extensions.json` in older saves.
-- [ ] 2.3 `plan` and `apply --install-added`, the check, and the events.
-- [ ] 2.4 The journal and the undo, additions first. Test a pack of extensions of which one member was there before, on a real editor.
-- [ ] 2.5 The warning for what this change does not carry.
-- [ ] 2.6 Contracts, readme, the editor modules, a module each for pipx and uv with `install` for all three systems, and `install` for macOS in the modules of Node and the three editors.
+- [x] 2.1 Readers, one per kind, with the form of a name and the source.
+- [x] 2.2 The list in the manifest, the field in the module schema, `capture`, and the names out of `extensions.json` in older saves.
+- [x] 2.3 `plan` and `apply --install-added`, the check, and the events.
+- [x] 2.4 The journal and the undo, additions first, with a unit test of a pack of extensions of which one member was there before.
+- [ ] 2.4a The same pack on a real editor.
+- [x] 2.5 The warning for what this change does not carry.
+- [x] 2.6 Contracts, readme, the editor modules, and a module each for pipx and uv. Uv installs on all three systems. No package of pipx for Windows is known, so there the person installs it.
+- [ ] 2.7 `install` for macOS in the modules of Node and the three editors.
 
 ## 3. App
 

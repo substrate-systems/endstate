@@ -7,7 +7,7 @@
   "id": "apps.cursor",
   "displayName": "Cursor",
   "sensitivity": "low",
-  "additions": ["cursor"],
+  "additions": "cursor",
 
   "matches": {
     "winget": ["Anysphere.Cursor"],

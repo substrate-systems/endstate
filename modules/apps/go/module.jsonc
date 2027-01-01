@@ -2,7 +2,7 @@
   "id": "apps.go",
   "displayName": "Go",
   "sensitivity": "none",
-  "additions": ["go"],
+  "additions": "go",
 
   "matches": {
     "winget": ["GoLang.Go"],

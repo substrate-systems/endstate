@@ -7,7 +7,7 @@
   "id": "apps.windsurf",
   "displayName": "Windsurf",
   "sensitivity": "low",
-  "additions": ["windsurf"],
+  "additions": "windsurf",
   
   "matches": {
     // Winget has had no Windsurf since December 2026. Saves can have this ID

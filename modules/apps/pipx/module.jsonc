@@ -5,7 +5,7 @@
   "id": "apps.pipx",
   "displayName": "pipx",
   "sensitivity": "none",
-  "additions": ["pipx"],
+  "additions": "pipx",
 
   "matches": {
     "exe": ["pipx.exe"]

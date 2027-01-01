@@ -196,6 +196,7 @@ endstate capabilities --json
       "configModules": true,
       "profileInspection": true,
       "profileArchives": true,
+      "additions": true,
       "jsonOutput": true,
       "manualApps": true,
       "hostedBackup": {
@@ -240,6 +241,13 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 `features.captureNames` is the canonical gate for a screen that saves this computer and compares the answers of two captures. When it is not `true`, the GUI MUST ask for an update of the engine before the first capture.
 
 `features.previewNetworkPaths` is the canonical gate for a screen that opens a setup with one look. When it is `true`, `apply --dry-run --show-left-out` says all that the GUI needs from `plan` for this computer, and the GUI does not call `plan` beside it. That holds for a setup from someone else too: without `--enable-restore`, `--only` and `--restore-filter` it is the first look at one. When it is not, the GUI calls both.
+
+`features.additions` is the canonical gate for a screen with the extensions and tools that a person added. The GUI takes each row, its status and its texts from `additions[]` of [`plan` or `apply --dry-run`](cli-json-contract.md#what-a-person-added-to-an-app-additions), and gives the choice of the person to `--install-added` as `kind:name`.
+
+- Only a row with `can_install` has a tick. In a save of the person itself it is set. In a save from someone else none is set, because an extension or a tool is a program of its maker.
+- The GUI shows a `command` as text and never runs it.
+- The GUI shows the warnings `additions_shop_asked` and `additions_are_programs` beside the rows.
+- When `features.additions` is absent or false, the GUI shows no such rows and MUST NOT give `--install-added`.
 
 `features.restoreFilter` is the canonical gate for a choice of what a restore writes. When it is present, `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that selects what belongs to no module. When it is absent, the GUI MUST ask for an update of the engine before it offers that choice.
 

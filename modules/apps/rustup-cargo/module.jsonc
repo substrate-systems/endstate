@@ -6,7 +6,7 @@
   "id": "apps.rustup-cargo",
   "displayName": "Rust (rustup / Cargo)",
   "sensitivity": "medium",
-  "additions": ["cargo"],
+  "additions": "cargo",
 
   "matches": {
     "winget": ["Rustlang.Rustup"],

@@ -6,7 +6,7 @@
   "id": "apps.vscode",
   "displayName": "Visual Studio Code",
   "sensitivity": "low",
-  "additions": ["vscode"],
+  "additions": "vscode",
 
   "matches": {
     "winget": ["Microsoft.VisualStudioCode"],
