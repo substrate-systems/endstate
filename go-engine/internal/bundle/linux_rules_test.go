@@ -58,6 +58,7 @@ func writeSetting(t *testing.T, file, text string) {
 // Linux too, at the same place below each declared folder of the whole catalogue. The samples
 // come from the authored texts of Windows, so the test does not ask the form what it withholds.
 func TestNoShippedRuleIsLostOnLinux(t *testing.T) {
+	homeForLinux(t) // skips the whole test, and not only each app, on Windows
 	const login, left, wanted = "LOGIN", "LEFT OUT", "a setting"
 	catalog, problems, err := modules.GetCatalogWithDiagnostics("../../..")
 	if err != nil || len(problems) > 0 {
