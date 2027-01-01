@@ -48,8 +48,9 @@ func TestIsLocked(t *testing.T) {
 		{caskmatch.Place{Path: filepath.Join(mac, "*.app")}, false}, // a name, and no pattern
 		{caskmatch.Place{Path: filepath.Join(mac, "bin/notes")}, false},
 		{caskmatch.Place{Path: filepath.Join(mac, "closed/notes")}, true},
-		{caskmatch.Place{Path: filepath.Join(mac, "closed/Mine.app")}, true}, // the folder around it belongs to another one
-		{caskmatch.Place{Path: filepath.Join(mac, "closed/New.app")}, true},  // Homebrew has to put it there
+		{caskmatch.Place{Path: filepath.Join(mac, "closed/Mine.app")}, true},                // the folder around it belongs to another one
+		{caskmatch.Place{Path: filepath.Join(mac, "closed/New.app")}, true},                 // Homebrew puts it there
+		{caskmatch.Place{Path: filepath.Join(mac, "closed/New.app"), Assumed: true}, false}, // an old part that is gone
 		{caskmatch.Place{Path: "~/closed/{note,notes}", Pattern: true, Link: "/Notes.app/"}, true},
 		{caskmatch.Place{Path: "~/{bin,closed}/other", Pattern: true, Link: "/Notes.app/"}, false},
 		{caskmatch.Place{Path: "~/bin/*", Pattern: true}, false},

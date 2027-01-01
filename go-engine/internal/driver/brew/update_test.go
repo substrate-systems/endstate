@@ -55,14 +55,17 @@ func TestTheInstalledAppHasAnotherName(t *testing.T) {
 
 // Homebrew keeps the older versions of a formula when the person wants that, and names them in the order of their folders.
 func TestAFormulaWithAnOlderVersionBesideIt(t *testing.T) {
-	homebrew := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: "example-tool", Older: "1.9", Version: "1.10", Newer: "1.11"}}}
-	mac := &brew.BrewDriver{ExecCommand: homebrew.Command}
-	if states, err := mac.States(context.Background()); err != nil || !slices.Equal(states["example-tool"].Versions, []string{"1.10"}) {
-		t.Errorf("%+v, %v", states, err)
-	}
-	got, err := mac.Update(context.Background(), driver.UpdateRequest{Ref: "example-tool", Version: "1.11", Installed: []string{"1.10"}})
-	if err != nil || got != (driver.UpdateResult{Status: "updated", Version: "1.11"}) {
-		t.Errorf("%+v, %v", got, err)
+	for _, versions := range [][3]string{{"1.9", "1.10", "1.11"}, {"3.5", "3.5a", "3.5b"}, {"2.0", "2.0_1", "2.1"}} {
+		older, now, newer := versions[0], versions[1], versions[2]
+		homebrew := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: "example-tool", Older: older, Version: now, Newer: newer}}}
+		mac := &brew.BrewDriver{ExecCommand: homebrew.Command}
+		if states, err := mac.States(context.Background()); err != nil || !slices.Equal(states["example-tool"].Versions, []string{now}) {
+			t.Errorf("%+v, %v", states, err)
+		}
+		got, err := mac.Update(context.Background(), driver.UpdateRequest{Ref: "example-tool", Version: newer, Installed: []string{now}})
+		if err != nil || got != (driver.UpdateResult{Status: "updated", Version: newer}) {
+			t.Errorf("%+v, %v", got, err)
+		}
 	}
 }
 

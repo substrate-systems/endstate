@@ -196,7 +196,7 @@ func versionIn(row []string) string {
 	if len(row) < 2 {
 		return ""
 	}
-	return slices.MinFunc(row[1:], arp.NewerFirst)
+	return slices.MinFunc(row[1:], func(a, b string) int { return cmp.Or(arp.NewerFirst(a, b), strings.Compare(b, a)) }) // 3.5a is newer than 3.5
 }
 
 // withoutOwnTap takes the tap of Homebrew itself from the name of a package.

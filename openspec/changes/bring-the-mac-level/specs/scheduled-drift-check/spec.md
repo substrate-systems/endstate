@@ -16,7 +16,7 @@ On macOS, `schedule` SHALL register the daily run as a job of `launchd` for the 
 
 ### Requirement: A Mac that was off makes up for its run
 
-The daily run SHALL also start at login. With the option `--if-due`, `schedule run` SHALL end at once and write nothing when another run ended since the last planned time. Without any run yet, the time SHALL count from the registration. A run from the future SHALL NOT count, because the clock was wrong then. Each start by `launchd` SHALL have the option.
+The daily run SHALL also start at login. With the option `--if-due`, `schedule run` SHALL end at once and write nothing when another run ended since the last planned time. Without any run yet, the time SHALL count from the registration. A run that lies more than a day in the future SHALL NOT count, because the clock was wrong then. Each start by `launchd` SHALL have the option.
 
 #### Scenario: The Mac was off at the planned time
 

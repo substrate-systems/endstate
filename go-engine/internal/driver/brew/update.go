@@ -108,7 +108,7 @@ func isThere(pattern string) bool {
 // isLocked says that this account may not take away what is at place. Homebrew then asks for an administrator. It
 // empties a folder, so what lies in it counts, and for a file the folder around it. Two levels below the folder are
 // enough: an app that belongs to another person does so as a whole. A part that is not there yet, or has another name in
-// the new version, needs its folder too.
+// the new version, needs its folder too, when Homebrew says that it puts it there.
 func isLocked(place caskmatch.Place) bool {
 	files, err := []string{place.Path}, error(nil)
 	if place.Pattern {
@@ -119,7 +119,7 @@ func isLocked(place caskmatch.Place) bool {
 		around := filepath.Dir(file)
 		if os.IsNotExist(err) {
 			_, err := os.Stat(around)
-			return err == nil && !mayChange(around)
+			return err == nil && !place.Assumed && !mayChange(around)
 		}
 		if err != nil {
 			return true

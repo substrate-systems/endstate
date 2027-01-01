@@ -320,7 +320,7 @@ func (a *UpdatedApp) explain(goos string) string {
 		}
 		return "Your account may not update " + a.title() + ". Ask an administrator of this computer to update it." + stays
 	case driver.ReasonBlockedByPolicy:
-		return "A rule of your organisation does not allow the update of " + a.title() + "." + stays
+		return "A rule of your organisation does not allow the update of " + a.title() + ". Ask the person who manages this computer." + stays
 	case driver.ReasonDiskFull:
 		return "The disk has too little space for the update of " + a.title() + "." + stays
 	case driver.ReasonInstallerBusy:

@@ -218,7 +218,6 @@ func TestAnAppUnderAnotherName(t *testing.T) {
 		`{"artifact": ["NOTES", {"target": "/$HOME/NOTES"}]}`:                                                     " false",
 		`{"artifact": ["notes", {"target": "/$HOME/Library/Application Support/Notes"}]}`:                         " true",
 		`{"artifact": ["notes.jdk", {"target": "/Library/Java/notes.jdk"}]}`:                                      " true",
-		`{"postflight_steps": [{"steps": [{"type": "run"}]}]}`:                                                    " false",
 		`{"input_method": ["Notes.app"]}`:                                                                         " true", // it always runs, and nobody can close it
 	} {
 		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [` + artifacts + `]}]}`))
@@ -228,6 +227,46 @@ func TestAnAppUnderAnotherName(t *testing.T) {
 		token, _ := list.Token("/Applications/Notes.app", "")
 		if got := fmt.Sprint(token, " ", list.NamesApps("notes")); got != want {
 			t.Errorf("%s: %q, want %q", artifacts, got, want)
+		}
+	}
+}
+
+// A person can have a folder of their own for the apps of Homebrew. Its list says so, and its notes about the installed
+// version do not. Nothing in the usual folder belongs to the cask then.
+func TestAFolderOfThePersonForApps(t *testing.T) {
+	for _, note := range []string{
+		`{"app": ["Notes-1.app"]}, {"uninstall": [{"delete": "$APPDIR/Notes Helper.app"}]}`,
+		`{"app": ["Notes-1.app"], "target": "$APPDIR/Notes-1.app"}, {"uninstall": [{"delete": "$APPDIR/Notes Helper.app"}]}`,
+		`{"app": ["Notes-1.app"], "target": "/Applications/Notes-1.app"}, {"uninstall": [{"quit": "org.example.notes"}]}`,
+	} {
+		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [{"app": ["Notes-2.app"], "target": "/Users/anna/Applications/Notes-2.app"}]}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		list.AddInstalled(func(string) [][]byte { return [][]byte{[]byte(`{"uninstall_artifacts": [` + note + `]}`)} })
+		usual := func(place string) bool { return strings.HasPrefix(place, "/Applications/") }
+		if list.NeedsRoot("notes", usual, func(place Place) bool { return usual(place.Path) }) {
+			t.Errorf("%s: a place in the usual folder counts", note)
+		}
+		if !list.NeedsRoot("notes", func(string) bool { return false }, func(place Place) bool { return place.Path == "/Users/anna/Applications/Notes-1.app" }) {
+			t.Errorf("%s: the installed app is not where the person has it", note)
+		}
+	}
+}
+
+// The folder for apps is what Homebrew puts before the name that the cask has for the part.
+func TestTheFolderForAppsComesFromTheNameInTheCask(t *testing.T) {
+	for part, want := range map[string]string{
+		`{"app": ["Notes.app"], "target": "/Users/anna/Applications/Notes.app"}`:                                   "/Users/anna/Applications",
+		`{"app": ["Notes.app", {"target": "Tools/Notes.app"}], "target": "/Users/anna/Apps/Tools/Notes.app"}`:      "/Users/anna/Apps",
+		`{"app": ["Notes 2/Notes.app"], "target": "/Applications/Notes.app"}`:                                      "/Applications",
+		`{"app": ["Notes.app", {"target": "/Library/Example/Notes.app"}], "target": "/Library/Example/Notes.app"}`: "",
+		`{"app": ["Notes.app"]}`:                                    "",
+		`{"binary": ["notes"], "target": "/opt/example/bin/notes"}`: "",
+	} {
+		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [` + part + `]}]}`))
+		if err != nil || list.casks[0].folder != want {
+			t.Errorf("%s: %v, want %q", part, err, want)
 		}
 	}
 }

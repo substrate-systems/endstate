@@ -6,6 +6,7 @@
 package caskmatch
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -29,6 +30,7 @@ type cask struct {
 	token     string
 	title     string   // the name that a person reads
 	names     []string // token, and the ones that the cask had before
+	folder    string   // where the person has the apps of Homebrew, when its list says so. The notes never do.
 	files     []string // the file names of its apps
 	folders   []string // of a suite: everything in them belongs to it
 	deletes   []string // the paths of apps that it removes with itself, with * as in a file name
@@ -42,7 +44,6 @@ type cask struct {
 	replaces  []Place  // what Homebrew takes away as an administrator when this account may not
 	services  bool     // it ends services, and some of them can belong to an administrator
 	strange   bool     // it has a part or a step that Endstate does not know
-	part      bool     // it names a part that Homebrew puts in its place
 	loose     bool     // such a part lies where a person starts things, and is no app: a folder or a file of Java
 	receipt   bool     // Homebrew's own note says what is installed
 }
@@ -78,10 +79,16 @@ var (
 
 // target is where the part of a goes. A receipt, and an older Homebrew, say it only beside the name.
 func (a artifact) target() string {
-	var target, file string
+	var target string
 	if json.Unmarshal(a["target"], &target); target != "" {
 		return target
 	}
+	return a.named()
+}
+
+// named is the target as the cask has it: for an app, a place in the folder that the person has for apps.
+func (a artifact) named() string {
+	var file string
 	for kind, value := range a {
 		var words []json.RawMessage
 		if kind == "uninstall" || kind == "zap" || slices.Contains(lists, kind) || json.Unmarshal(value, &words) != nil {
@@ -113,6 +120,7 @@ type Place struct {
 	Path    string
 	Pattern bool   // Path has * and {one,another} as a shell has them
 	Link    string // not empty: only a link counts, and only to a path with this text
+	Assumed bool   // it counts only when it is there: Homebrew does not say that it puts something at Path
 }
 
 // asRoot says that a step runs script with sudo.
@@ -157,10 +165,25 @@ func read(one item) *cask {
 	if len(one.Name) > 0 {
 		found.title = one.Name[0]
 	}
+	folder := ""
 	for _, artifact := range one.Artifacts {
 		found.add(artifact)
+		if named := artifact.named(); folder == "" && artifact["app"] != nil && !path.IsAbs(named) {
+			for _, place := range []string{named, path.Base(named)} { // without a target, an app keeps its file name alone
+				if before, ok := strings.CutSuffix(artifact.target(), "/"+place); ok && path.IsAbs(before) {
+					folder = before
+					break
+				}
+			}
+		}
 	}
+	found.folder = folder
 	return found
+}
+
+// inFolder is a place of the cask, with the folder that the person has for the apps of Homebrew.
+func (c *cask) inFolder(place string) string {
+	return strings.Replace(place, "$APPDIR/", cmp.Or(c.folder, "/Applications")+"/", 1)
 }
 
 // add takes one more part or list of steps into what is known about c.
@@ -168,11 +191,14 @@ func (c *cask) add(a artifact) {
 	_, app := a["app"]
 	_, suite := a["suite"]
 	_, plain := a["artifact"] // anything, and for some casks their app
-	target := strings.Replace(a.target(), "$APPDIR/", "/Applications/", 1)
+	target := c.inFolder(a.target())
+	if rest, usual := strings.CutPrefix(target, "/Applications/"); usual && c.folder != "" {
+		target = c.folder + "/" + rest // a note has the usual folder for an app that the person has in another one
+	}
 	if path.IsAbs(target) {
 		c.replaces = append(c.replaces, Place{Path: target})
 	} else if app || suite {
-		c.replaces = append(c.replaces, Place{Path: "/Applications/" + target})
+		c.replaces = append(c.replaces, Place{Path: c.inFolder("$APPDIR/" + target), Assumed: c.folder == ""})
 	}
 	if place := strings.ToLower(target); suite {
 		if !path.IsAbs(place) && !filepath.IsAbs(place) {
@@ -187,7 +213,6 @@ func (c *cask) add(a artifact) {
 		c.loose = c.loose || strings.HasPrefix(place, "/applications/") || strings.Contains(place, "$home/") || strings.HasPrefix(place, "/users/")
 	}
 	for kind, value := range a {
-		c.part = c.part || slices.Contains(parts, kind) && !slices.Contains([]string{"zap", "uninstall", "target", "stage_only"}, kind)
 		switch {
 		case kind == "pkg":
 			c.installer = true
@@ -237,10 +262,10 @@ func (c *cask) addRemovals(value json.RawMessage) {
 			case "trash", "delete":
 				for _, place := range what {
 					if kind == "delete" {
-						c.removes = append(c.removes, strings.Replace(place, "$APPDIR/", "/Applications/", 1))
+						c.removes = append(c.removes, c.inFolder(place))
 					}
-					if place = strings.ToLower(place); path.Ext(place) == ".app" {
-						c.deletes = append(c.deletes, strings.Replace(place, "$appdir/", "/applications/", 1))
+					if place = strings.ToLower(c.inFolder(place)); path.Ext(place) == ".app" {
+						c.deletes = append(c.deletes, place)
 					}
 				}
 			default:
@@ -289,7 +314,11 @@ func (l *List) AddInstalled(notes func(token string) [][]byte) {
 				}
 				for _, artifact := range append(said.Artifacts, said.UninstallArtifacts...) {
 					one.receipt = true
+					known := len(one.replaces)
 					one.add(artifact)
+					for i := range one.replaces[known:] { // what was there and is gone needs nobody's password
+						one.replaces[known+i].Assumed = true
+					}
 				}
 			}
 		}
@@ -351,12 +380,12 @@ func (l *List) KnowsSteps(token string) bool {
 	})
 }
 
-// NamesApps says that Token finds each app of the cask with this token, also when it has none. A cask with a loose part,
-// or with steps and no part at all, can have one that nobody names.
+// NamesApps says that Token finds each app of the cask with this token, also when it has none. A cask with a loose part
+// can have one that nobody names.
 func (l *List) NamesApps(token string) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
 		known := !one.silent() || len(one.brought)+len(one.deletes) > 0 ||
-			one.part && !one.loose && !one.installer && !one.script && len(one.receipts)+len(one.quits) == 0
+			!one.loose && !one.installer && !one.script && len(one.receipts)+len(one.quits) == 0
 		return slices.Contains(one.names, token) && known
 	})
 }
