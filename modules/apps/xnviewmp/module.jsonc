@@ -24,6 +24,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.xnview.XnViewMP", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:xnviewmp" }
     }
   },
 

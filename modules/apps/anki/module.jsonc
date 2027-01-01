@@ -29,6 +29,10 @@
       "class": "exact",
       "install": { "ref": "net.ankiweb.Anki", "driver": "flatpak" },
       "equivalents": { "pacman": ["anki"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:anki" }
     }
   },
 

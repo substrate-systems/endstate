@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mullvad-vpn" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Mullvad VPN\\gui_settings.json" }
   ],

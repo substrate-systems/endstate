@@ -15,6 +15,13 @@
     "uninstallDisplayName": ["^Azure Data Studio"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Microsoft stopped Azure Data Studio in February 2026 and recommends Visual Studio Code instead."
+    }
+  },
+
   "verify": [
     // settings.json is not restored, so the check is on the folder
     { "type": "file-exists", "path": "%APPDATA%\\azuredatastudio\\User" }

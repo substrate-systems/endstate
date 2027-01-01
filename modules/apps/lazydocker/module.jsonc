@@ -25,6 +25,13 @@
       "verify": [
         { "type": "command-exists", "command": "lazydocker" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "lazydocker" },
+      "verify": [
+        { "type": "command-exists", "command": "lazydocker" }
+      ]
     }
   },
 

@@ -29,6 +29,10 @@
       },
       "equivalents": { "apt": ["netbird"], "dnf": ["netbird"], "zypper": ["netbird"] },
       "note": "NetBird publishes this package in its own repository, which Endstate does not add, so add that repository first. The package starts its background service. Then run `netbird up` yourself."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:netbird-app" }
     }
   }
 }

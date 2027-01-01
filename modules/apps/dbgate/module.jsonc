@@ -21,6 +21,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.dbgate.DbGate", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:dbgate" }
     }
   },
 

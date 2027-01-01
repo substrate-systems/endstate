@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. XYplorer is a file manager for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\XYplorer" }
   ],

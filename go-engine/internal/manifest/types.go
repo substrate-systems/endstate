@@ -90,7 +90,21 @@ type Manifest struct {
 	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
 	Settings                []PortableSetting            `json:"settings,omitempty"`
 	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
+	// Additions names what the person added to an app: the extensions of an editor and the tools of npm and
+	// its like. No run installs one unless it is asked to. An engine that does not know the list ignores it.
+	Additions []Addition `json:"additions,omitempty"`
 	CaptureRecord
+}
+
+// Addition is one extension of an editor, or one tool that a package manager of a language installed. Source
+// is shop, other or unknown. An addition from another source than the public shop has no address here.
+type Addition struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	Source  string `json:"source"`
+	// App is the module of the app that has it, when the catalogue knows one.
+	App string `json:"app,omitempty"`
 }
 
 // CaptureRecord is what a capture says about itself, so that a later comparison

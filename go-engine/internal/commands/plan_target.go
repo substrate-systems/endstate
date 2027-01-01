@@ -57,6 +57,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	setup.noteKeptOnly(mf, "")
 	takeSaved(mf, catalog, goos, setup)
 	addModuleRows(mf, catalog, nil, "", goos)
+	added, addedUnread := savedAdditions(mf, flags.Manifest)
 	whole := *mf // for the owners, which --only and the placement do not change
 	runs := restoreOn(mf, catalog, goos)
 	var chosen onlySettings
@@ -128,6 +129,9 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			m.Files = planFilesStay
 		}
 		result.Modules = append(result.Modules, m)
+	}
+	if len(added) > 0 || len(addedUnread) > 0 {
+		additionSetup{list: added, unread: addedUnread, preview: true, newComputer: goos, catalog: catalog, whole: &whole, limited: only != nil}.plan(result)
 	}
 	if only != nil {
 		result.selection = &restoreSelection{only: only}

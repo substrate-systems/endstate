@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Foundry has stopped Modo."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Luxology" }
   ],

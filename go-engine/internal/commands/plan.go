@@ -61,6 +61,8 @@ type PlanResult struct {
 	NetworkPaths []string `json:"networkPaths,omitempty"`
 	// Staying has what the save holds of the settings and an apply does not write there.
 	Staying []manifest.Staying `json:"staying"`
+	// Additions says what an apply can do with each extension of an editor and each tool of npm and its like.
+	Additions []AdditionRow `json:"additions,omitempty"`
 	// Modules says what happens to the saved files, with Target only.
 	Modules []PlanModule `json:"modules,omitempty"`
 	// Unmapped holds the source packages that the catalogue does not know.
@@ -148,6 +150,19 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			p.fileApps, p.entries, p.Unread = fileApps, entries, unread
 		}
 	}()
+	var catalog, wholeCatalog map[string]*modules.Module
+	added := additionSetup{preview: true, limited: flags.Only != ""}
+	if !flags.leftOut && currentValidationMode == nil {
+		added.list, added.unread = savedAdditions(mf, flags.Manifest)
+	}
+	beforeOnly := *mf
+	added.whole = &beforeOnly
+	defer func() {
+		if p, ok := result.(*PlanResult); ok && p != nil && envErr == nil && (len(added.list) > 0 || len(added.unread) > 0) {
+			added.catalog = hostCatalog(wholeCatalog, resolveRepoRootFn())
+			added.plan(p)
+		}
+	}()
 	declaredHome := mf.HomeManager
 	leaveOutHomeManager(mf, flags.RestoreFilter)
 	defer func() { appendCommandWarnings(result, outsideHomeFiles(mf, placementGOOS())) }()
@@ -157,7 +172,6 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		}
 		return restoreWithoutModule(runs)
 	}
-	var catalog, wholeCatalog map[string]*modules.Module
 	unattributed := ownEntries(restoreOn(mf, nil, placementGOOS()))
 	defer func() {
 		appendCommandWarnings(result, unattributed)
@@ -204,14 +218,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		if !ok {
 			return
 		}
-		actions := make([]ApplyAction, 0, len(p.Actions))
-		for _, a := range p.Actions {
-			status := a.CurrentStatus
-			if a.PlannedAction == "install" {
-				status = "to_install"
-			}
-			actions = append(actions, ApplyAction{ID: a.ID, Ref: &a.Ref, Driver: a.Driver, Copy: a.Copy, Status: status, Reason: a.Reason})
-		}
+		actions := actionsOfPlan(p.Actions)
 		wrote := wrotePreferences(catalog, p.Settings, nil, true)
 		flags.sideLanes.placeFiles(crossing, actions, true)
 		for _, lane := range crossing {
@@ -238,6 +245,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	owners := func(catalog map[string]*modules.Module) *restoreEntryOwners {
 		return newRestoreEntryOwners(catalog, flags.Manifest, "")
 	}
+	beforeOnly = *mf
 	if flags.Only != "" {
 		runs := restoreOn(mf, catalog, placementGOOS())
 		limited, settings, onlyErr := limitToOnly(mf, onlyRequest{ids: flags.Only, filter: flags.RestoreFilter, goos: placementGOOS(), ask: true,

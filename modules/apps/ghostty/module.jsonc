@@ -36,6 +36,15 @@
         { "type": "copy", "source": "./payload/apps/ghostty/config.ghostty", "target": "~/.config/ghostty/config.ghostty", "backup": true, "optional": true },
         { "type": "copy", "source": "./payload/apps/ghostty/themes", "target": "~/.config/ghostty/themes", "backup": true, "optional": true }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:ghostty" },
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/ghostty/config", "target": "~/.config/ghostty/config", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/ghostty/config.ghostty", "target": "~/.config/ghostty/config.ghostty", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/ghostty/themes", "target": "~/.config/ghostty/themes", "backup": true, "optional": true }
+      ]
     }
   },
 

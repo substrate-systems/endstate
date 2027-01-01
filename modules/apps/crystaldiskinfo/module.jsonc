@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. CrystalDiskInfo is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\CrystalDiskInfo\\DiskInfo64.exe" }
   ],

@@ -38,6 +38,10 @@
     "windows": {
       "class": "exact",
       "install": { "ref": "Microsoft.PowerToys", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Microsoft PowerToys is for Windows only."
     }
   },
   

@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^PicPick"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. PicPick is for Windows only. On a Mac, press Shift, Command and 5 to take a picture of the screen."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\picpick\\picpick.ini" }
   ],

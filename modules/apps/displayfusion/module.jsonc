@@ -20,6 +20,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. DisplayFusion is for Windows only. On a Mac, you arrange several screens in System Settings, under Displays."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Binary Fortress Software\\DisplayFusion" }
   ],

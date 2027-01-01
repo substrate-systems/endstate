@@ -23,6 +23,10 @@
       "class": "exact",
       "install": { "ref": "org.freeplane.App", "driver": "flatpak" },
       "equivalents": { "pacman": ["freeplane"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:freeplane" }
     }
   },
 

@@ -3,6 +3,7 @@
   "id": "bash",
   "displayName": "Bash",
   "nix": { "attribute": "bash" },
+  "homebrew": "bash",
   "aliases": {
     "debian": ["bash"],
     "rpm": ["bash"],

@@ -131,6 +131,10 @@
       "class": "exact",
       "install": { "ref": "org.audacityteam.Audacity", "driver": "flatpak" },
       "equivalents": { "apt": ["audacity"], "zypper": ["audacity"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:audacity" }
     }
   },
 

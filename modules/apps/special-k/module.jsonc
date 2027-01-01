@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Special K changes how Windows games run, and it is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\My Mods\\SpecialK" }
   ],

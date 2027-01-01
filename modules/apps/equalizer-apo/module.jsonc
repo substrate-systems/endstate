@@ -27,6 +27,10 @@
       "class": "exact",
       "note": "Volunteers maintain the Chocolatey package, not the maker. After the installation, open the Device Selector of Equalizer APO once, tick your sound device and restart the computer. Without that, nothing is equalised.",
       "install": { "ref": "equalizerapo", "driver": "chocolatey" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Equalizer APO is for Windows only."
     }
   },
 

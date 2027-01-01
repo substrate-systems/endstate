@@ -40,6 +40,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.cryptomator.Cryptomator", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:cryptomator" }
     }
   },
 

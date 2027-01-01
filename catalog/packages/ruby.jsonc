@@ -3,6 +3,7 @@
   "id": "ruby",
   "displayName": "Ruby",
   "nix": { "attribute": "ruby" },
+  "homebrew": "ruby",
   "aliases": {
     "debian": ["ruby", "ruby-full"],
     "rpm": ["ruby"],

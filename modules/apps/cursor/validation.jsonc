@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.cursor",
-  "moduleRevision": "d7e0d468e8f17b37d5c48d273dcfc5bfe4f0618920f537e2b0ad41ae7af4eaee",
+  "moduleRevision": "2d22b0b0ac219aba2d442a5552becdb4f0b89b819edd8d62001f37c59dfec3c0",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "non-restorable-inventory",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the Cursor extension inventory, which has no executable extension-install restore contract and is intentionally inventory-only."
+          "evidence": "At the review the module captured the Cursor extension inventory, which no restore could execute. The save now names the extensions in its own list and the module captures no inventory. The scenario stays one-way until the ledger of known failures authorizes its removal."
         }
       }
     ]

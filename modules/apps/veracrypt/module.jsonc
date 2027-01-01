@@ -24,6 +24,10 @@
       "note": "The Linux package requires approval for nonfree software. It cannot encrypt a system drive; only the Windows version can.",
       "install": { "ref": "veracrypt", "requiresUnfree": true },
       "equivalents": { "pacman": ["veracrypt"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:veracrypt" }
     }
   },
 

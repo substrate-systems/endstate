@@ -18,6 +18,8 @@ Treat desktop settings and scheduling as unavailable unless the installed CLI ad
 A successful package change cannot guarantee successful restoration of preferences. Inspect both results before relying on a rebuild.
 Between operating systems, a save brings the packages, the declared preferences, and the settings files for which the catalogue names a place on both systems. A save from Windows brings such files to Linux. A save made on Linux holds them too, and brings them to another Linux computer and to Windows. A save made on macOS brings none to another system, and no file goes to macOS. The answer names every file that stays behind.
 
+On a Mac, a save from Windows or Linux brings the programs of the catalogue that Homebrew has, as a cask or as a formula. For each other program of the catalogue the answer says in words why it stays behind and what to do, or offers a stand-in that the person chooses. It installs nothing that the person did not choose when only another program, or another edition, is there. A package of a Linux distribution, of Nix or of Flatpak finds the same program. An app that the person installed without Homebrew counts as installed, except one whose cask has only an installer package.
+
 Windows capture includes both built-in WinGet community and Microsoft Store sources by default. Store access can be explicitly excluded; third-party configured WinGet sources are not swept automatically.
 
 | Capability | Windows (Winget + Chocolatey) | Linux | macOS (Nix + brew lane) |
@@ -25,7 +27,7 @@ Windows capture includes both built-in WinGet community and Microsoft Store sour
 | Apply (packages) | ✅ | Nix generations, user Flatpaks and separate DNF5 transactions | ✅ atomic generation + best-effort brew lane |
 | Configuration (apply) | ✅ config modules | ✅ home-manager (`settings`/`config`/`flake`) | ✅ home-manager (`settings`/`config`/`flake`) |
 | Capture | ✅ | Native inventory, Flatpak, Nix and supported settings | ✅ packages, home-manager config, brew formulae/casks |
-| Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (any version) |
+| Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (any version), also of apps installed without Homebrew |
 | Rollback | ✅ best-effort uninstall | Nix generations, recorded additions and declared preferences | ✅ native + config + best-effort brew |
 | Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew not held |
 | Secrets (boundary) | — | ✅ referenced, never embedded | ✅ referenced, never embedded |

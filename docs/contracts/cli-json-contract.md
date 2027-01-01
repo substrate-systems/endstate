@@ -279,6 +279,7 @@ The defined warning codes are:
 - `setting_write_failed` (`rollback`): app preferences could not be written back. One warning per app, file and cause; `moduleId` names the app, and the message holds the preferences, the file or registry key, the cause and the next step. When the value changed in the meantime, the code is `setting_conflict`. Additive in schema `1.0`.
 - `package_left` (`rollback`; Linux, macOS): the undo leaves a package because nothing shows that the setup installed it. With `driver` `flatpak` it is a Flatpak app whose installed copy could not be attributed to the setup, and preview gives the same warning. With `driver` `brew` it is a Homebrew package that is from another tap than the one of the run, or whose tap Homebrew does not name although it answers. When Homebrew does not answer, the package is in `failedRefs` instead. `message` gives the reason. Preview does not ask Homebrew, so it does not have this one. `ref` names the package. Additive in schema `1.0`.
 - `interrupted_restore_undone` (`apply`, `restore`, `rollback`; for `rebuild` in `data.apply.warnings`): the command first undid what it could of an interrupted restore, and its own results do not list what that changed back. One warning names every file, registry value and desktop setting that has its earlier state again. In a dry run it names the ones that a live run would change back, and says that the preview shows them as they are now. A command that is refused or fails after this recovery says it in `error.message` too, also when the recovery itself stopped part way. It is advisory. Additive in schema `1.0`.
+- `additions_unread`, `additions_gone`, `additions_not_carried`, `additions_refused`, `additions_limit`, `additions_shop_asked` and `additions_are_programs` (`capture`, `plan`, `apply`; for `rebuild` in `data.apply.warnings`): see [the extensions and tools of a person](#what-a-person-added-to-an-app-additions). Additive in schema 1.x.
 - `skip_package_shared`, `skip_replacement_conflict` and `skip_name_unused` (`plan`, `apply`, `verify`; for `rebuild` in `data.apply.warnings`): what a skip of the [choices file](#cross-os-bundles) did beside leaving out its app. Another app still installs the package, a chosen replacement is the package of an app that is left out, or the skip reached no app.
 - `restore_stopped_early` (`apply`, `restore`, `rollback`, `revert`; for `rebuild` in `data.apply.warnings`): an earlier restore stopped before it finished. One warning per restore, in the first live command after the stop and in each dry run before it. The message names the run, each target that may be unfinished, and the next step. It also names a registry value that cannot be undone, with the copy of its earlier value, and records that are damaged or of a newer Endstate, with their folder. A command that fails says it in `error.message`. It is advisory; see "Restores that stopped early". Additive in schema `1.0`.
 - `recovery_required` (`apply`, `restore`, `rollback`): an interrupted restore that cannot be undone yet holds a target of the command. For an inline `restore` entry (Linux), which was not restored, the message holds the target, the cause and the next step. For an app's preferences, which were not written or not undone, there is one warning per app and interrupted restore: `moduleId` names the app, and the message holds the preferences, the cause and the next step. When the record of an interrupted restore does not say what the restore wrote, every preference waits, and the message names the folder of the record. In a rollback the message also names the packages that stay with the app. Additive in schema `1.0`.
@@ -396,7 +397,8 @@ endstate capabilities --json
       "parallelInstall": true,
       "configModules": true,
       "profileInspection": true,
-      "profileArchives": true
+      "profileArchives": true,
+      "additions": true
     },
     "platform": {
       "os": "windows",
@@ -445,6 +447,10 @@ treat an absent object as an engine without this limit.
 `capture` has `modulesWithoutApp`, and `excludeId`, `names` and `moduleIds` at each app
 (see *The same app in two answers*). A client that needs them asks here before the
 capture. An absent value means `false`.
+
+`features.additions` is an additive boolean. When it is `true`, a save names the extensions and
+command-line tools that a person added, `plan` and `apply` answer for each, and `apply` and
+`rebuild` have `--install-added`. An absent value means `false`.
 
 `features.previewNetworkPaths` is an additive boolean. When it is `true`, `apply --dry-run`
 has `networkPaths`, as `plan` has, and with `--show-left-out` it has the warning
@@ -754,6 +760,8 @@ The names of the casks of Homebrew's own tap come from `catalog/app-descriptions
 An installed cask of another tap has its tap in the reference, such as `cask:example/tools/example-viewer`, because Homebrew's own tap can have another app under the token `example-viewer`. It gets no name from the catalogue or the list, because they name the other app. `cask:homebrew/cask/example-viewer` gets the name of `example-viewer`. A cask that Homebrew cannot read any more has its token alone in the reference, and the warning `capture_cask_unreadable` names it. When a save has exactly one cask of this token, as an app, as a left-out one or as one that waits, the installed one is that one: `scan` and `capture --update` show the reference of the save, and the update keeps it. When Homebrew does not say its version either, its change in `scan` is `not_checked` with the reason `no_version`. When Homebrew fails to name the taps, `brew` has failed, and the casks whose tap is not known are not in the answer.
 
 One cask that Homebrew cannot read hides no other. `plan`, `apply` and `verify` find it installed for a reference without a tap, without a version, and `updates` has it in `notChecked` with the reason `no_version`. When Homebrew does not finish its list, nobody knows what is installed. `verify` then has the status `fail` with the reason `install_failed`, not `missing`, and `updates` has no list of Homebrew. `plan` and `apply --dry-run` can still call the package missing. Beside a cask of a tap that is not trusted, Homebrew gives no version of any cask.
+
+An app that a person put on the Mac without Homebrew is present for `plan`, `apply` and `verify`, without a version. For that, every app that the cask names must be in `/Applications` or `~/Applications`. A cask with only an installer package names no app, so such an app counts as missing.
 
 When Homebrew gives an installed cask a new name, it leaves a link under the former one. Such a former name is no app of its own in `capture`, `scan` and `updates`. `plan`, `apply` and `verify` find a reference with the former name installed when it has the tap of the cask or none. Without a link, they ask Homebrew what the name means today. `apply` asks before it installs, so an app that the person has under its new name is `present` and not installed by the run. When Homebrew does not answer, the row is `failed`, and nothing is installed. `plan` and `verify` ask once for all names that are not there. When Homebrew gives no answer to that, because it does not know one of them or cannot answer at all, and they are more than five, all of them count as missing. An install that ends without an error and brings no cask is `failed`. While Homebrew has the link, `scan` and `capture --update` take a row of the save with the former name for the cask, and the update gives it the reference of today and keeps its `id`. When the save has both names then, the update takes out the row with the former one if a capture on this computer made it and nobody named it. Else it stays, and `scan` calls it `gone`. Without a link, `scan` calls the row with the former name `gone` and shows the cask as another app. The update then adds a second row, also when the former name was left out, and later updates keep both.
 
@@ -1116,6 +1124,7 @@ Executes provisioning plan. A run that you start on the command line does not as
 endstate apply --manifest ./manifest.jsonc --json
 endstate apply --manifest ./manifest.jsonc --dry-run --json
 endstate apply --manifest ./manifest.jsonc --only git,vscode --json
+endstate apply --manifest ./manifest.jsonc --install-added npm:example-tool,vscode:example.linter --json
 endstate apply --manifest ./manifest.jsonc --bootstrap-backends --json
 ```
 
@@ -1314,6 +1323,74 @@ emitted, so an empty picker is distinguishable from a profile that genuinely
 carries no settings.
 
 `entryCount` is additive within schema 1.x.
+
+### What a Person Added to an App (`additions`)
+
+A save names the extensions of editors and the command-line tools that a person installed with npm, pipx, uv and the like. `features.additions` is `true` when the engine knows them. The form of an entry is in [profile-contract.md](profile-contract.md#what-a-person-added-to-an-app).
+
+**`capture`** gives the list in `data.additions[]`, as it is in the save. It reads files and starts none of the programs. An update (`--update`) keeps what an earlier save had and takes the versions that this computer has now. `--only` takes the additions of the modules and the apps that it names, and `--exclude` leaves out those of an app that it leaves out. A file for others has none.
+
+**`plan`** and **`apply`** give `data.additions[]` with one row for each entry, and `rebuild` gives it in `data.apply`. The fields of the save stay, and these come with them:
+
+| Field | Meaning |
+|-------|---------|
+| `shop` | The public shop of this kind |
+| `status` | See below |
+| `reason`, `message` | Why, as a code and as a sentence. Absent when there is nothing to say |
+| `command` | A line for a terminal, when the person brings it and the name alone is enough for that |
+| `place` | The folder whose list has it now |
+| `commandsIn` | The folder with its command, when a terminal does not look there yet |
+| `afterApp` | In a preview: the app that the same run installs first |
+
+| `status` | Meaning |
+|----------|---------|
+| `present` | It is there, in any version |
+| `can_install` | A preview. `--install-added` installs it |
+| `not_asked` | `--install-added` does not name it, or the run has no such option |
+| `by_hand` | Endstate does not install it. `reason` says why |
+| `refused` | The name has not the form of its kind (`invalid_name`). Endstate starts nothing for it |
+| `waiting_for_app` | Its program is not there. It can come once the app is installed |
+| `installed` | The list of the program has it after the run |
+| `not_in_shop` | The shop does not have it, or not for this system |
+| `failed` | The list does not have it after the run |
+
+| `reason` | With | Meaning |
+|----------|------|---------|
+| `unknown_kind` | `by_hand` | A newer engine made the entry |
+| `other_source` | `by_hand` | It did not come from the public shop |
+| `not_installed_by_endstate` | `by_hand` | Windsurf, Cargo, Go and .NET |
+| `no_tool` | `by_hand` | Endstate found no program of this kind, and the setup brings none |
+| `no_desktop_session` | `by_hand` | The editor needs a desktop, and nobody is signed in to one |
+| `no_version`, `not_confirmed`, `shop_no_answer` | `by_hand` | The list does not say where the tool came from, and the public shop does not have this name in this version, or gave no answer |
+| `shop_not_asked` | `can_install` | Only with `plan --target`. A run asks the shop first |
+| `list_unreadable` | `by_hand`, `failed` | The list of the program could not be read |
+| `too_slow`, `tool_failed`, `not_found_after` | `failed` | The program took too long, ended with an error, or said that it was done and its list does not have it |
+| `not_recorded` | `failed` | The history could not be written. Without it an undo would not know the addition, so it was not installed |
+
+**`--install-added <kind:name[,...]|all>`** of `apply` and `rebuild` installs additions after the apps and the settings, each in the newest version.
+
+- Without the option a run installs none.
+- A name that the save does not have, or an option without a value, is the error `MANIFEST_VALIDATION_ERROR` before anything starts.
+- `all` is everything that a preview shows as `can_install`. With `--only` it is only what belongs to an app that `--only` names.
+- An addition that fails stops no other one. When one that was asked for is `failed`, `not_in_shop` or `waiting_for_app`, the outcome is `partial`. `by_hand` and `refused` count only for an addition that the option names.
+- When this account cannot write in the global folder of npm, the tool goes into `~/.local`, and `message` says so. The settings of npm stay as they are.
+- The environment of a program has only what the program needs.
+
+**What leaves the computer.** A list of npm, pipx or uv does not prove that a tool came from the public shop. Before it is `can_install`, Endstate asks `registry.npmjs.org` or `pypi.org` for the name and the version, also in a preview. A name of a private package is in that question too. The warning `additions_shop_asked` says so. `plan --target` and a run without the option ask nobody.
+
+**Warnings**, all additive:
+
+| Code | Command | Meaning |
+|------|---------|---------|
+| `additions_unread` | `capture`, `plan`, `apply` | A list could not be read. `moduleId` names the app, when the catalogue has it |
+| `additions_gone` | `capture` | A folder that had additions at an earlier save is gone. It comes once |
+| `additions_not_carried` | `capture` | What a save does not hold: global packages of pnpm, Yarn and Bun, packages that were put into a tool of pipx or uv, the features of a Cargo program and the extensions of other profiles of an editor |
+| `additions_refused` | `capture` | Names in no known form, which are not in the save |
+| `additions_limit` | `capture` | There are more than a save holds |
+| `additions_shop_asked` | `plan`, `apply` | A preview asked a public shop |
+| `additions_are_programs` | `plan`, `apply` | A preview has an addition that can be installed. It is a program of its maker and runs with the rights of the person |
+
+**The undo.** A run writes down each addition before it starts, and after it what the list has more than before, with the members of a pack of extensions. [`rollback`](#what-an-undo-does-with-the-additions) removes these.
 
 ### Driver Selection and Bootstrap
 
@@ -2393,7 +2470,7 @@ The engine reports unresolved items under driver `catalog`, and also programs wi
 An unresolved app whose capture recorded no `displayName` takes the display name of its module, else the `name` of its entry in `catalog/app-facts.json`, else its captured package reference. `displayName` is absent only when neither is known.
 An unresolved package from `sourceInventory` takes the display name of the module that claims it, else the `name` of its entry in `catalog/app-facts.json`, else the one of its package catalogue entry, else the package name without its manager (`example-tool`, not `apt:example-tool`). `mapping.sourceId` keeps the full identity.
 The Linux driver `flatpak` installs in user scope. The host can report `host_provided` through the local package manager. The item's driver is then the source that provides the app: `flatpak`, or the package manager (`apt`, `dnf`, `pacman`, `zypper`).
-A `sourceInventory` package that no module claims can still resolve through a package catalogue entry (`catalog/packages/*.jsonc`) whose `aliases` name it. The plan then shows an exact Nix install with an empty `moduleId`.
+A `sourceInventory` package that no module claims can still resolve through a package catalogue entry (`catalog/packages/*.jsonc`) whose `aliases` name it. On Linux the plan then shows an exact Nix install with an empty `moduleId`. On macOS it shows the Homebrew package that the entry names in `homebrew`, a formula or `cask:<token>`. The same holds on macOS for an app of a Linux save from Nix or Flatpak that no module installs. An entry without `homebrew` installs nothing there.
 A `sourceInventory` package that a lossy or unfree module claims is `skipped` with reason `consent_required` or `unfree_consent_required`, once per module, until the choices give any package of that module `allowLossy` or `allowUnfree`. Consent on one package of the module then installs the module once.
 A package or app with only a counterpart is `skipped` with reason `unsupported_on_<os>` and lists the counterparts in `mapping.suggestions[]`. Selecting one in the choices (`alternative`, using the package's `mapping.sourceId`) installs it as a `lossy` mapping. When neither a module nor the `leftBehind` list explains the skip, the engine supplies a generic note that says the person can name a suggestion in the choices or leave it out. Whatever the note's source, the engine appends which suggestions install through PackageKit and need an administrator step.
 A package that the capture filed under a library, font or debug section (`sourceInventorySections`: `libs`, `oldlibs`, `libdevel`, `fonts`, `debug`, with any archive-area prefix such as `universe/` ignored) and that nothing else maps is a dependency: the plan lists it in one `source_inventory_dependencies` warning and does not list it in `source_inventory_unmapped`. The section decides, never the package name, and any mapping, module claim, suggestion or `leftBehind` note for the package wins over it.
@@ -2873,6 +2950,7 @@ endstate rebuild --from ./machine.jsonc --no-restore --json
 | `--dry-run` | Preview only: previews the plan without installing, restoring, or verifying. Needs no `--confirm`. The result carries no `verify` data. |
 | `--no-restore` | Install and verify without restoring configuration. Non-destructive, so it needs no `--confirm`. Verification does not look at the entries of `verify` whose path leads to a network share. The result reports `restore: "disabled"`. |
 | `--bootstrap-backends` | Propagated unchanged to the underlying apply stage; authorizes bootstrap and verification of selected missing optional backends. |
+| `--install-added <kind:name[,...]\|all>` | Propagated unchanged to the underlying apply stage: installs these [extensions and tools](#what-a-person-added-to-an-app-additions) of the save after the apps and the settings. |
 | `--no-bootstrap` | Propagated unchanged to the underlying apply stage; unavailable backend lanes are visibly skipped. |
 | `--events jsonl` | Stream events to stderr. `rebuild` composes the apply stream (including config-resolution/config-migration events when applicable) and verify stream unchanged; it defines no rebuild-only event type. |
 
@@ -3701,6 +3779,9 @@ undo or a `savedIn` needs.
 Reads the installed apps, as `scan` does, and puts new apps and other versions into the save. It never
 saves settings, and never removes an app: only a save by hand does. It never adds a source to `unreadSources`. When a marked source was read now, the mark goes, and that alone can make a new kept save with an empty `changes` list.
 
+- It also brings the `additions` of the save up to date: an extension or a tool that came or went makes a new
+  save, another version alone does not. What was in a list that nobody can read now stays. When only the
+  additions changed, `changes` of the new save is empty.
 - Without `--by-hand` it is an automatic save. It does nothing while the switch "Save what changed" is off.
   `compareWith` stays, so `scan` goes on showing the change until the person answers it.
 - With `--by-hand` it is the answer of the person, also while the switch is off. It saves what changed, it
@@ -3878,7 +3959,7 @@ Lists recorded Provisioning Generations, newest first. Read-only. Additive in sc
 }
 ```
 
-`backend` is the stable backend name (`"nix"`, `"winget"`, `"chocolatey"`, or `"brew"`). `native` is the backend-native generation number (the Nix generation) or empty for non-atomic drivers. `partial` identifies an incomplete apply that committed state. A Nix package batch remains atomic when a later configuration stage fails. Mixed-driver applies write a separate backend-scoped generation per driver and give those generations the same apply `runId`; refs never cross backend records. `addedRefs` lists only refs installed in that run (status `installed`); additive `addedPackages` retains `{ref,source}` coordinates for source-aware WinGet rollback while keeping `addedRefs` for compatibility. Already-present refs appear in `items` but not the added arrays. An item has the optional `tap` (additive in schema 1.x), such as `example/tools`, when Homebrew installed the package of a reference without a tap from another tap than its own. A generation is recorded when at least one package was installed in the run **or** a home-manager configuration was activated by the config stage. `rollback` (optional, omitted when false; additive in schema 1.x) is `true` when the generation was produced by a `rollback` rather than an `apply`; such generations snapshot the now-active set and have an empty `addedRefs`. `homeManager` (optional, omitted when absent; additive in schema 1.x) records a home-manager configuration activated by `apply --enable-restore`: `{ "flake": "<flakeref>", "generation": <hm generation number> }`.
+`backend` is the stable backend name (`"nix"`, `"winget"`, `"chocolatey"`, or `"brew"`). It is `"additions"` for the extensions and tools that `--install-added` brought. Such a generation has an additive `additions[]` with the `kind`, `name`, `version` and `place` of each, and `addedRefs` has them as `kind:name`. `native` is the backend-native generation number (the Nix generation) or empty for non-atomic drivers. `partial` identifies an incomplete apply that committed state. A Nix package batch remains atomic when a later configuration stage fails. Mixed-driver applies write a separate backend-scoped generation per driver and give those generations the same apply `runId`; refs never cross backend records. `addedRefs` lists only refs installed in that run (status `installed`); additive `addedPackages` retains `{ref,source}` coordinates for source-aware WinGet rollback while keeping `addedRefs` for compatibility. Already-present refs appear in `items` but not the added arrays. An item has the optional `tap` (additive in schema 1.x), such as `example/tools`, when Homebrew installed the package of a reference without a tap from another tap than its own. A generation is recorded when at least one package was installed in the run **or** a home-manager configuration was activated by the config stage. `rollback` (optional, omitted when false; additive in schema 1.x) is `true` when the generation was produced by a `rollback` rather than an `apply`; such generations snapshot the now-active set and have an empty `addedRefs`. `homeManager` (optional, omitted when absent; additive in schema 1.x) records a home-manager configuration activated by `apply --enable-restore`: `{ "flake": "<flakeref>", "generation": <hm generation number> }`.
 
 **The record grows with the run.** `apply` and `rebuild` write it directly after each installed app, before the `installed` event, and again after a prune and after an activated Home Manager configuration. With Nix this comes directly after the switch of the profile, before Endstate reads the new profile back. All of these go into one record per backend, which has `partial: true` until the run ends. Each write is brought to the disk before the run goes on. So whatever ends the engine in the middle, a closed terminal, a crash or a power cut, [`rollback`](#command-rollback) takes back what was installed until then. The exception is several Chocolatey packages under one question of Windows: they are written together when that one command ends, so after an end in its middle the record does not have them.
 
@@ -4049,6 +4130,23 @@ On Linux, package and preference undo remove a Flatpak app only when one branch 
 A live rollback that fails or stops part way lists only what it did. `removedRefs`, and `removedPackages` where the path has it, hold the packages that are gone, `failedRefs` the ones whose removal failed, and `settings[]` has status `reverted` only for a preference that has its earlier value again. `toNative` is there only when the package profile went back. A rollback that is refused before its first change has no `data`. One whose Home Manager step fails after the package step lists the packages that it removed, and `error.message` says that it switched the package profile when Endstate could read the profile before and after. When a package cannot be removed, `error.message` or `error.remediation` gives the next step. A preference that cannot be written back has status `failed` with reason `setting_write_failed`, or `setting_conflict` when its value changed in the meantime; a warning with that code names the preference, its app, its file or registry key and the next step. The rollback goes on with the other preferences, then removes no package and returns `ROLLBACK_FAILED`. The run stays open, so the same undo finishes later.
 
 With no `--to`, rollback finds the newest non-rollback generation and selects every generation sharing that generation's `runId`; this makes all backend generations written by one mixed-driver apply a single rollback unit. Backend groups run newest-generation first, with deterministic ref order inside each group. Each ref is sent only to the uninstaller named by its recorded `backend`; an unknown or unavailable recorded backend fails only that backend's refs, contributes to `partial`, and is never substituted with the platform default. Chocolatey rollback never requests recursive dependency removal. A result spanning more than one backend reports `backend: "mixed"`; `newGeneration` is the newest backend-scoped rollback generation written by that operation.
+
+### What an undo does with the additions
+
+`data.additions[]` has a row for each extension and tool that the run added, with `kind`, `name`, `version`, `status`, `reason`, `message` and `command`. They go before the packages, because an editor or npm has to be there to remove them. When the run added nothing else, `backend` is `additions`.
+
+| `status` | Meaning |
+|----------|---------|
+| `planned` | A preview. The undo removes it |
+| `removed` | It is gone. With `already_gone` the person had removed it before |
+| `left` | It stays, and the undo goes on. `another_version`: a tool of npm, pipx or uv has another version than after the run. `no_tool`: its program is not there |
+| `failed` | It is still there, or nobody can tell. The undo ends with `ROLLBACK_FAILED` before it removes an app, and the same undo can run again |
+| `put_back` | An extension that was there before the undo and is not of the run went away with another one. Endstate installed it again |
+| `not_put_back` | The same, and it is missing now. `command` is the line that brings it back, when there is one |
+
+- The version of an extension does not count, because an editor updates its extensions by itself.
+- What a preview of the undo refuses, such as preferences without `--enable-restore`, is refused before the first removal.
+- The list decides what is gone, not the exit code of the program.
 
 ---
 

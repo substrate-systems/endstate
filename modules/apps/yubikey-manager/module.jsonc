@@ -12,6 +12,13 @@
     "uninstallDisplayName": ["^YubiKey Manager"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Yubico no longer supports YubiKey Manager and recommends its app Yubico Authenticator."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Yubico\\YubiKey Manager\\ykman-gui.exe" }
   ],

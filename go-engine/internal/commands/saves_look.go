@@ -277,8 +277,8 @@ func renewed(was manifest.App, now capturedApp) map[string]any {
 	return fields
 }
 
-// write records app changes and clears the marks of the sources that answered now. It adds no mark: the
-// save holds what an earlier capture read of a source that fails today. Without a change it returns the
+// write records app changes and what the person added to an app since, and clears the marks of the
+// sources that answered now. It adds no mark: the save holds what an earlier capture read of a source that fails today. Without a change it returns the
 // same save.
 func (l *savesLook) write(folder, name string, save keptSave, differences []keep.Difference) (keptSave, error) {
 	held := map[string]bool{}
@@ -287,7 +287,11 @@ func (l *savesLook) write(folder, name string, save keptSave, differences []keep
 	}
 	unread := l.states.stillUnread(save.save.UnreadSources, held)
 	isCleared := len(unread) < len(save.save.UnreadSources)
-	if len(differences) == 0 && !isCleared {
+	added, err := refreshedAdditions(save)
+	if err != nil {
+		return keptSave{}, err
+	}
+	if len(differences) == 0 && !isCleared && added == nil {
 		return save, nil
 	}
 	changes, err := l.changes(save.save, differences)
@@ -300,6 +304,12 @@ func (l *savesLook) write(folder, name string, save keptSave, differences []keep
 			return keptSave{}, err
 		}
 		changes.Record["unreadSources"] = text
+	}
+	if added != nil {
+		if changes.Record == nil {
+			changes.Record = map[string]json.RawMessage{}
+		}
+		changes.Record["additions"] = added
 	}
 	next := keptSave{path: filepath.Join(folder, name+manifest.BundleExt)}
 	if err := bundle.ReplaceApps(save.path, next.path, changes); err != nil {

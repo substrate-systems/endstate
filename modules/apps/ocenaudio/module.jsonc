@@ -20,6 +20,10 @@
     "linux": {
       "class": "unsupported",
       "note": "Not installed. The download that the Linux package is built from is gone, and Flathub does not have ocenaudio. Download it from https://www.ocenaudio.com/download."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:ocenaudio" }
     }
   },
 

@@ -95,6 +95,18 @@ func WriteTo(dir string, g *Generation) error {
 	return nil
 }
 
+// Forget removes the record of a run that changed nothing in the end. An undo would find nothing in it.
+func Forget(g *Generation) error {
+	if g.Number == 0 {
+		return nil
+	}
+	err := os.Remove(filepath.Join(Dir(), fmt.Sprintf("%06d.json", g.Number)))
+	if err == nil {
+		g.Number = 0
+	}
+	return err
+}
+
 // RemoveUnfinished removes the files of writes that something ended in the middle. The caller holds the
 // lock of the machine state, so no run is writing now.
 func RemoveUnfinished() {

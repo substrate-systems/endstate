@@ -28,6 +28,10 @@
       // The package of Chocolatey carries an installer of its own, and it is not always the one of the maker
       "class": "unsupported",
       "note": "Winget has no MusicBee. Download it from the MusicBee website, getmusicbee.com."
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. MusicBee has no macOS version."
     }
   },
 

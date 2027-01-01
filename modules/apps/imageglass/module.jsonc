@@ -12,6 +12,13 @@
     "uninstallDisplayName": ["^ImageGlass"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of ImageGlass. Preview, which comes with macOS, shows pictures."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\ImageGlass\\ImageGlass.exe" }
   ],

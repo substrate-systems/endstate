@@ -3,6 +3,7 @@
   "id": "keepassxc",
   "displayName": "KeePassXC",
   "nix": { "attribute": "keepassxc" },
+  "homebrew": "cask:keepassxc",
   "aliases": {
     "debian": ["keepassxc", "keepassxc-full", "keepassxc-minimal"],
     "rpm": ["keepassxc"],

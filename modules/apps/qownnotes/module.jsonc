@@ -22,6 +22,10 @@
       "matches": { "exe": ["QOwnNotes"] },
       "install": { "ref": "org.qownnotes.QOwnNotes", "driver": "flatpak" },
       "equivalents": { "dnf": ["qownnotes"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. QOwnNotes has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the QOwnNotes website."
     }
   },
 

@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^SumatraPDF"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of SumatraPDF. Preview, which comes with macOS, opens PDF files."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\SumatraPDF\\SumatraPDF-settings.txt" }
   ],

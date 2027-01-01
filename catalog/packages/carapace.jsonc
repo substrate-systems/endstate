@@ -3,6 +3,7 @@
   "id": "carapace",
   "displayName": "Carapace",
   "nix": { "attribute": "carapace" },
+  "homebrew": "carapace",
   "aliases": {
     "executable": ["carapace"]
   }

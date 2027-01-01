@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Cakewalk by BandLab", "^Cakewalk Sonar", "^Cakewalk\\b"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Cakewalk makes this program for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Cakewalk\\Cakewalk Core\\Cakewalk.exe" }
   ],

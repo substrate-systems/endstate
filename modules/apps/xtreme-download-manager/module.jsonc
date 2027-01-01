@@ -12,6 +12,13 @@
     "uninstallDisplayName": ["^Xtreme Download Manager"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Homebrew has no Xtreme Download Manager. Its website says what there is for macOS."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\XDM\\xdm-app.exe" }
   ],

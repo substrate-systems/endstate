@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "apps.pipx",
+  "moduleRevision": "de5ce9d1ddb19ccc31ca7096bfb12b4e34907442af414ce32801d4518358884f",
+  "synthetic": {
+    "scenarios": [
+      {
+        "id": "install-v1",
+        "mode": "install-contract"
+      }
+    ]
+  },
+  "live": {
+    "mode": "manual"
+  }
+}

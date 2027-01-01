@@ -24,6 +24,10 @@
       "note": "The Flatpak opens capture files and cannot capture network data.",
       "install": { "ref": "org.wireshark.Wireshark", "driver": "flatpak" },
       "equivalents": { "apt": ["wireshark"], "dnf": ["wireshark"], "pacman": ["wireshark-qt"], "zypper": ["wireshark", "wireshark-ui-qt"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:wireshark-app" }
     }
   },
 

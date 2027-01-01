@@ -25,6 +25,10 @@
       "class": "exact",
       "install": { "ref": "org.musescore.MuseScore", "driver": "flatpak" },
       "equivalents": { "dnf": ["musescore"], "pacman": ["musescore"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:musescore" }
     }
   },
 

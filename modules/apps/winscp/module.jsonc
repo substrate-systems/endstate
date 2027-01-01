@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^WinSCP"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. WinSCP is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\WinSCP\\WinSCP.exe" }
   ],

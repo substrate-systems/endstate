@@ -35,6 +35,13 @@
       "verify": [
         { "type": "command-exists", "command": "mvn" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "maven" },
+      "verify": [
+        { "type": "command-exists", "command": "mvn" }
+      ]
     }
   },
 

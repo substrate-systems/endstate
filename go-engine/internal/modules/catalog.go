@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Artexis10/endstate/go-engine/internal/additions"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -406,6 +407,9 @@ func validateModule(mod *Module, filePath string) error {
 	}
 	if mod.DisplayName == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'displayName' field")
+	}
+	if mod.Additions != "" && !additions.IsKind(mod.Additions) {
+		return validationError(mod, filePath, DiagnosticInvalidAdditions, "additions: no kind has the name %q", mod.Additions)
 	}
 	if err := mod.validatePortableSettings(); err != nil {
 		return validationError(mod, filePath, DiagnosticInvalidPlatform, "portableSettings: %s", err)

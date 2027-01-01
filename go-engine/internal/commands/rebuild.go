@@ -47,6 +47,8 @@ type RebuildFlags struct {
 	// ids, propagated to apply so installs, config restore, and verification all
 	// see the same selection. Lets a recipient take part of a shared setup.
 	Only string
+	// InstallAdded names the additions to install, as for apply.
+	InstallAdded string
 }
 
 // RebuildBundleInfo describes the extracted capture bundle. It is nil for a
@@ -316,6 +318,7 @@ func rebuildApplyFlags(flags RebuildFlags, manifestPath string) ApplyFlags {
 		BootstrapBackends: flags.BootstrapBackends,
 		NoBootstrap:       flags.NoBootstrap,
 		Only:              flags.Only,
+		InstallAdded:      flags.InstallAdded,
 		validationRebuild: true,
 	}
 }

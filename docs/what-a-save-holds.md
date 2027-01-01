@@ -16,6 +16,15 @@ Some apps keep a connection to a running program beside their settings. That is 
 
 An app that no list here names has its settings saved and restored as its module describes.
 
+## Extensions and command-line tools
+
+A save names the extensions of VS Code, VSCodium, Cursor and Windsurf, and the tools that you installed with npm, pipx, uv, Cargo, Go and .NET. It holds the name and the version of each, and not the extension or the tool itself.
+It does not hold the address of a tool that came from another place than the public shop. It says only that there was one.
+On the new computer you choose which ones Endstate installs. It installs extensions of VS Code, VSCodium and Cursor and the tools of npm, pipx and uv. For the others it names what you install yourself.
+On Windows, Endstate knows no package of pipx, so install pipx yourself before you set up its tools.
+A save holds no global packages of pnpm, Yarn or Bun, no packages that you put into a tool of pipx or uv, no features of a Cargo program, and no extensions that only another profile of an editor has. The save says so when it finds them.
+The settings of an extension come with the settings of its editor. Its logins do not.
+
 ## Environment variables
 
 A save does not hold the environment variables of the system, `PATH` included: on Windows neither your own nor those of the whole computer, and on Linux and macOS none that you set outside the files and settings that a save holds.
@@ -55,7 +64,7 @@ Endstate has no package for Cobian Reflector, FastRawViewer, GPU Tweak III, Marm
 
 The other apps:
 
-> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, Kate, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, MuseScore Studio 4, MusicBrainz Picard, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Prism Launcher, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, TeXstudio, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
+> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, Kate, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, MuseScore Studio 4, MusicBrainz Picard, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, pipx, Plex Media Server, PostgreSQL 18, PotPlayer, Prism Launcher, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, TeXstudio, Tixati, Transmission, Ultimate Vocal Remover, uv, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
 
 For digiKam, Heroic Games Launcher, Joplin, Kate, Kdenlive, KeePassXC, MuseScore Studio 4, MusicBrainz Picard, OBS Studio, Prism Launcher, QOwnNotes, Strawberry, TeXstudio, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
 It never holds the bookmarks, the passwords or the extensions of a browser.
@@ -197,7 +206,6 @@ Only a part of the settings of these apps is saved: see [Another part stays behi
 A restore leaves these alone. The files are in the save, so you can copy them yourself.
 
 - Everything of dBpoweramp, Parsec, RealVNC Viewer, Serato DJ, StaxRip and TigerVNC.
-- The lists of extensions of Cursor, VS Code, VSCodium and Windsurf.
 - The connections of Azure Data Studio (in `settings.json`) and MySQL Workbench. A restore would replace the connections of the new computer, and with them the way to the passwords that are stored there.
 
 ## Saved only in part

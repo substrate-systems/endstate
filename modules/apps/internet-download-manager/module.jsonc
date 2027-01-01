@@ -14,6 +14,13 @@
     "uninstallDisplayName": ["^Internet Download Manager"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Its maker publishes Internet Download Manager for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\DownloadManager" }
   ],

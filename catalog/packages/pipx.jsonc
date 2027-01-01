@@ -3,6 +3,7 @@
   "id": "pipx",
   "displayName": "pipx",
   "nix": { "attribute": "pipx" },
+  "homebrew": "pipx",
   "aliases": {
     "debian": ["pipx"],
     "rpm": ["pipx"],

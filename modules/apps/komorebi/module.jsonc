@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^komorebi"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. komorebi has a macOS version, as a download of its own that Endstate does not install from. Get it from its website."
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "komorebic" }
   ],

@@ -23,6 +23,10 @@
       "install": { "ref": "io.mgba.mGBA", "driver": "flatpak" },
       "equivalents": { "apt": ["mgba-qt"], "pacman": ["mgba-qt"] },
       "matches": { "exe": ["mgba-qt"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mgba-app" }
     }
   },
 

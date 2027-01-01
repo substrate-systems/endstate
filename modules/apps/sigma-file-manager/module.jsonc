@@ -24,6 +24,10 @@
     "windows": {
       "class": "exact",
       "install": { "ref": "AlekseyHoffman.SigmaFileManager", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of Sigma File Manager. Its page on GitHub says what there is."
     }
   },
 

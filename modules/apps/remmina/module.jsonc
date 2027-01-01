@@ -26,6 +26,10 @@
       "class": "exact",
       "install": { "ref": "org.remmina.Remmina", "driver": "flatpak" },
       "equivalents": { "apt": ["remmina"], "dnf": ["remmina"], "pacman": ["remmina"], "zypper": ["remmina"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of Remmina."
     }
   },
 

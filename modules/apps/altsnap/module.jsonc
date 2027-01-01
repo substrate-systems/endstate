@@ -16,6 +16,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It moves and resizes a window when you hold Alt and drag it."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\AltSnap\\AltSnap.ini" }
   ],

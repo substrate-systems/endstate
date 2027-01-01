@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Total Commander"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. On computers, Total Commander is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\GHISLER\\wincmd.ini" }
   ],

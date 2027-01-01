@@ -79,6 +79,10 @@ type RollbackResult struct {
 	// would remove) by the app that asked for it and by its package ref.
 	RemovedPackages []RollbackPackage `json:"removedPackages,omitempty"`
 
+	// Additions says what the undo did with each extension of an editor and each tool of npm and its like that
+	// the run brought. They go before the packages.
+	Additions []RollbackAddition `json:"additions,omitempty"`
+
 	// HomeManager carries the opt-in (--enable-restore) home-manager config
 	// rollback outcome; nil when no config stage ran.
 	HomeManager *RollbackHomeResult `json:"homeManager,omitempty"`
@@ -153,10 +157,10 @@ func runRollback(notes *commandNotes, flags RollbackFlags) (interface{}, *envelo
 	if err := flags.selectRollback(); err != nil {
 		return nil, err
 	}
-	if flags.selection.target == nil {
-		return undoSettings(notes, flags, flags.selection.pending)
+	if added := flags.selection.takeAdditions(); len(added) > 0 {
+		return undoWithAdditions(notes, flags, added)
 	}
-	return rollbackPackages(notes, flags)
+	return undoRest(notes, flags)
 }
 
 type rollbackSelection struct {

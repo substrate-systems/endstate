@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Waveform\\b"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Waveform has a macOS version, as a download of its own that Endstate does not install from. Get it from the Tracktion website."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Tracktion" }
   ],

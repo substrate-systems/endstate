@@ -33,6 +33,10 @@
       "class": "exact",
       "install": { "ref": "org.filezillaproject.Filezilla", "driver": "flatpak" },
       "equivalents": { "apt": ["filezilla"], "dnf": ["filezilla"], "pacman": ["filezilla"], "zypper": ["filezilla"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. FileZilla has a macOS version, as a download of its own that Endstate does not install from. Get it from the FileZilla website."
     }
   },
 

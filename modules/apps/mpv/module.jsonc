@@ -32,6 +32,10 @@
       "note": "mpv from Flathub. mpv.net settings stay on Windows.",
       "install": { "ref": "io.mpv.Mpv", "driver": "flatpak" },
       "equivalents": { "apt": ["mpv"], "dnf": ["mpv"], "pacman": ["mpv"], "zypper": ["mpv"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "mpv" }
     }
   },
 

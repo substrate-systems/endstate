@@ -24,6 +24,10 @@
       "class": "exact",
       "install": { "ref": "net.pcsx2.PCSX2", "driver": "flatpak" },
       "equivalents": { "zypper": ["pcsx2"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:pcsx2" }
     }
   },
 

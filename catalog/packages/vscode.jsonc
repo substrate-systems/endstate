@@ -3,6 +3,7 @@
   "id": "vscode",
   "displayName": "Visual Studio Code",
   "nix": { "attribute": "vscode" },
+  "homebrew": "cask:visual-studio-code",
   "aliases": {
     "debian": ["code"],
     "rpm": ["code"],

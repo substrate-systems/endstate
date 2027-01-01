@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.vscodium",
-  "moduleRevision": "42074c540aa41210703d41dd2e6b64e2721914518d6e4327b69e57d228dd728b",
+  "moduleRevision": "d567e55d8c1788ee7f850dd45484ee5b0d94ff5a15d6f7213c19851c260164f1",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "non-restorable-inventory",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the VSCodium extension inventory, which has no executable extension-install restore contract and is intentionally inventory-only."
+          "evidence": "At the review the module captured the VSCodium extension inventory, which no restore could execute. The save now names the extensions in its own list and the module captures no inventory. The scenario stays one-way until the ledger of known failures authorizes its removal."
         }
       }
     ]

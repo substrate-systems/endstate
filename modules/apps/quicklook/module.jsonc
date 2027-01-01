@@ -16,6 +16,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It shows a file when you press the space bar. On a Mac, the Finder does that without another program."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\pooi.moe\\QuickLook" }
   ],

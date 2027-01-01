@@ -31,6 +31,10 @@
       "class": "exact",
       "install": { "ref": "com.borgbase.Vorta", "driver": "flatpak" },
       "equivalents": { "apt": ["vorta"], "dnf": ["vorta"], "pacman": ["vorta"], "zypper": ["vorta"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:vorta" }
     }
   },
 

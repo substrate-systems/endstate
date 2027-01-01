@@ -67,9 +67,6 @@ func ownPackages(m *modules.Module, goos string) (apps []manifest.App) {
 // package of the catalogue and for a package of the same program that it does not name.
 func TestTheSettingsOfEachAppArriveWithIt(t *testing.T) {
 	for _, goos := range playedSystems() {
-		if goos == modules.PlatformDarwin {
-			continue // no module names a package for macOS yet
-		}
 		t.Run(goos, func(t *testing.T) {
 			newComputer(t, goos)
 			was := captureGOOSFn

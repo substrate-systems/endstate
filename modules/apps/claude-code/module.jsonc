@@ -31,6 +31,13 @@
       "verify": [
         { "type": "command-exists", "command": "claude" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:claude-code" },
+      "verify": [
+        { "type": "command-exists", "command": "claude" }
+      ]
     }
   },
 

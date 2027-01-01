@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.vscode",
-  "moduleRevision": "ba62896dd4191754e89844115b7f5012b900eb73162ee05527aebbbfabd6f6c1",
+  "moduleRevision": "b613cf591348c909daf590d7ae2abcc800dd6324b75a8081fa0e69edc474c87a",
   "synthetic": {
     "scenarios": [
       {
@@ -12,7 +12,7 @@
           "reasonCode": "non-restorable-inventory",
           "reviewer": "endstate-maintainers",
           "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the VS Code extension inventory, which has no executable extension-install restore contract and is intentionally inventory-only."
+          "evidence": "At the review the module captured the VS Code extension inventory, which no restore could execute. The save now names the extensions in its own list and the module captures no inventory. The scenario stays one-way until the ledger of known failures authorizes its removal."
         }
       }
     ]

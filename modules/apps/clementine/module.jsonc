@@ -32,6 +32,10 @@
       "class": "exact",
       "install": { "ref": "org.clementine_player.Clementine", "driver": "flatpak" },
       "equivalents": { "apt": ["clementine"], "dnf": ["clementine"], "zypper": ["clementine"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:clementine" }
     }
   },
 

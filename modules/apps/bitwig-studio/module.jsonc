@@ -22,6 +22,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.bitwig.BitwigStudio", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:bitwig-studio" }
     }
   },
 

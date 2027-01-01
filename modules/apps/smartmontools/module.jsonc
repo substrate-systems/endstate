@@ -20,6 +20,10 @@
       "class": "exact",
       "install": { "ref": "smartmontools" },
       "equivalents": { "dnf": ["smartmontools"], "zypper": ["smartmontools"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "smartmontools" }
     }
   }
 }

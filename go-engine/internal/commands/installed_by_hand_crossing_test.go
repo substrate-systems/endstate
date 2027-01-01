@@ -95,6 +95,22 @@ func TestTheWayToLinuxNeedsTheWholeCatalogue(t *testing.T) {
 	}
 }
 
+// A Mac has answers for a program that no package names, as Linux does.
+func TestAProgramWithoutAPackageHasAnAnswerOnAMac(t *testing.T) {
+	catalog := readableCatalog(t)
+	for name, want := range map[string]string{"FileZilla": "chocolatey:filezilla", "Waveform": "catalog:waveform"} {
+		for _, goos := range []string{modules.PlatformLinux, modules.PlatformDarwin} {
+			mf := &manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, Apps: []manifest.App{
+				{ID: "a", DisplayName: name, Fingerprint: &manifest.InstallFingerprint{Key: name, Publisher: map[string]string{"Waveform": "Tracktion Software"}[name]}}}}
+			projectTransfer(mf, goos)
+			addModuleRows(mf, catalog, nil, "", goos)
+			if got := mf.Apps[0].OwnPackage; got != want {
+				t.Errorf("%s on %s: %q, want %q", name, goos, got, want)
+			}
+		}
+	}
+}
+
 // Most modules name no package to install on Windows and recognise their app by one. That package
 // is enough on the way to Linux, and changes nothing on Windows.
 func TestTheOnlyPackageOfAModuleNamesTheAppOnLinux(t *testing.T) {

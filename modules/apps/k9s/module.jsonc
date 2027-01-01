@@ -26,6 +26,13 @@
       "verify": [
         { "type": "command-exists", "command": "k9s" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "k9s" },
+      "verify": [
+        { "type": "command-exists", "command": "k9s" }
+      ]
     }
   },
 

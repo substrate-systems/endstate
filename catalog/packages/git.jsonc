@@ -3,6 +3,7 @@
   "id": "git",
   "displayName": "Git",
   "nix": { "attribute": "git" },
+  "homebrew": "git",
   "aliases": {
     "debian": ["git"],
     "rpm": ["git"],

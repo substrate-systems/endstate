@@ -170,6 +170,12 @@
           ]
         }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:gimp" },
+      "realization": "endstate-restore",
+      "matches": { "exe": ["gimp"] }
     }
   },
   "notes": "Brings brushes and palettes from GIMP 3.2 on Windows to the official GIMP 3.2 Flatpak on Linux. Start GIMP once on the new computer, then close it before restoring its settings. The app uses its default profile in the host XDG configuration folder. GIMP rewrites keyboard shortcuts on exit. Plug-in data, shortcuts, machine preferences and other releases stay with the original profile."

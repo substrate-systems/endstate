@@ -19,6 +19,13 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "deno" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "deno" },
+      "verify": [
+        { "type": "command-exists", "command": "deno" }
+      ]
     }
   }
 }

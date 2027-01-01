@@ -31,6 +31,10 @@
       // https://flathub.org/apps/org.ghidra_sre.Ghidra
       "install": { "ref": "org.ghidra_sre.Ghidra", "driver": "flatpak" },
       "note": "The package on Flathub. The maker of Ghidra does not make or support it."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "ghidra" }
     }
   },
 

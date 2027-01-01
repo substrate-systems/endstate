@@ -1,0 +1,89 @@
+## ADDED Requirements
+
+### Requirement: A save names what a person added to an app
+`capture` SHALL name each editor extension and each tool that was installed through npm, pipx, uv, Cargo, Go or .NET, in one list with the kind, the name and the version, also when no app row exists for the tool. It SHALL read the lists that those tools keep and SHALL NOT start them.
+
+#### Scenario: Two tools from npm
+- **WHEN** a person installed two tools with `npm install -g` and saves the computer
+- **THEN** the save names both with the kind npm, and no program of npm was started
+
+### Requirement: A save says which additions are not in it
+A warning SHALL name each list that cannot be read, and once each place where an earlier save found additions and that is gone. A warning SHALL also name what a save does not carry: global packages of pnpm, Yarn and Bun, packages injected with pipx, `--with` and extras of uv, features of Cargo, and extensions of other profiles in an editor.
+
+#### Scenario: A list that cannot be read
+- **WHEN** the list of an editor is damaged
+- **THEN** the save is made, and a warning says that the extensions of this editor are not in it
+
+#### Scenario: A tool of pnpm
+- **WHEN** a person installed a tool with pnpm for the whole account
+- **THEN** the save is made, and a warning names pnpm
+
+### Requirement: The address of another source stays out of the save
+When the list says that an addition came from somewhere other than the public shop, the save SHALL hold only its name, its version and that fact. `plan` and `apply` SHALL report it as `by_hand` and SHALL NOT install anything for it.
+
+#### Scenario: A tool from a private address
+- **WHEN** a tool was installed with pipx or uv from a Git address that holds a login
+- **THEN** no part of the address is in the save or in the answer, and the setup names the tool as one to install by hand
+
+#### Scenario: npm and a Git address
+- **WHEN** a tool came to npm from a Git address, and the public shop has that name in that version
+- **THEN** the setup offers it, and the row says that it comes from the public shop of npm
+
+#### Scenario: A list that does not name its source
+- **WHEN** a tool came from a private registry, npm does not say so, and the public shop does not have that name in that version
+- **THEN** the setup does not install the public one, and names the tool as `by_hand`
+
+### Requirement: Additions are installed only when asked for
+`plan` SHALL list each addition with its kind, its source and its shop. `apply` SHALL install only the additions that `--install-added` names, or all that can be installed with `all`. Without the option it SHALL install none and name them as not asked for. A name that the save does not have SHALL be an error before anything starts.
+
+#### Scenario: A setup without the option
+- **WHEN** a save names three extensions and `apply` runs without `--install-added`
+- **THEN** nothing is added to the editor, and the result names the three
+
+#### Scenario: Only the named ones
+- **WHEN** `--install-added` names one of three extensions
+- **THEN** that one is installed and the other two are not
+
+### Requirement: The shop that is asked is the shop that installs
+For npm, pipx and uv the engine SHALL ask the public shop itself, and SHALL install from that same shop, whatever the settings of the tool name. An addition that the shop does not confirm by name and version SHALL be `by_hand`, also when `--install-added` names it. An extension SHALL come from the shop of its editor, which the editor asks itself.
+
+#### Scenario: A private registry in the settings
+- **WHEN** the settings of npm name a private registry, and the person ticks a tool that the public shop has in the saved version
+- **THEN** the tool comes from the public shop
+
+#### Scenario: The shop has another version only
+- **WHEN** the public shop answers and does not have the saved version
+- **THEN** the tool is `by_hand`
+
+#### Scenario: No connection
+- **WHEN** the public shop does not answer
+- **THEN** nothing of that kind is installed, and each one is named as `by_hand`
+
+### Requirement: A name from a save is never read as a command
+The engine SHALL accept only names in the form of their kind, and SHALL start programs with a list of arguments and without a shell. Another name SHALL be reported and SHALL NOT be installed.
+
+#### Scenario: A name with a command in it
+- **WHEN** a save holds the name `tool & calc`
+- **THEN** no program starts for it, and the result names it as refused
+
+### Requirement: The app says what is there afterwards
+After the installation the engine SHALL read the list of the app again. An addition SHALL be `installed` only when that list has it. A failed addition SHALL NOT stop the others or turn its app into a failed one.
+
+#### Scenario: The shop does not have it
+- **WHEN** the shop of the editor does not have one of three extensions
+- **THEN** two are installed, the third is `not_in_shop`, and the run ends as `partial`
+
+### Requirement: An undo removes only what the run added
+`rollback` SHALL remove the additions that this run brought and no others, before it removes an app that the run brought. It SHALL put back an addition that was there before the run and went away with one of them, and SHALL name what it could not take away or put back.
+
+#### Scenario: One was there before
+- **WHEN** the editor had one of the extensions before the setup, and the person takes the setup back
+- **THEN** that one stays, and the others are gone
+
+#### Scenario: A pack of extensions
+- **WHEN** the run added a pack, one of its members was there before, and the editor removes the members with the pack
+- **THEN** that member is in the editor again after the undo, or the result names it
+
+#### Scenario: The run also brought the tool
+- **WHEN** a run installed Node and a tool of npm, and the person takes it back
+- **THEN** the tool goes first, and then Node

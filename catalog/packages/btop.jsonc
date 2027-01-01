@@ -3,6 +3,7 @@
   "id": "btop",
   "displayName": "btop++",
   "nix": { "attribute": "btop" },
+  "homebrew": "btop",
   "aliases": {
     "debian": ["btop"],
     "rpm": ["btop"],

@@ -23,6 +23,10 @@
       "class": "exact",
       "install": { "ref": "com.github.marktext.marktext", "driver": "flatpak" },
       "matches": { "exe": ["marktext"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. MarkText has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from its page on GitHub."
     }
   },
 

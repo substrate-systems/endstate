@@ -28,6 +28,13 @@
       "verify": [
         { "type": "command-exists", "command": "vagrant" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:vagrant" },
+      "verify": [
+        { "type": "command-exists", "command": "vagrant" }
+      ]
     }
   },
 

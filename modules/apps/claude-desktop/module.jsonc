@@ -24,6 +24,10 @@
     "linux": {
       "class": "unsupported",
       "note": "Not installed. Anthropic ships its Linux beta only as a Debian package and from its own apt repository, and Endstate installs from neither. Use claude.ai in a browser, or on Debian or Ubuntu add Anthropic's repository yourself."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:claude" }
     }
   },
 

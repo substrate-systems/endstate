@@ -14,6 +14,13 @@
     "uninstallDisplayName": ["^simplewall"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It sets up a part of Windows that decides which programs may use the network."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Henry++\\simplewall\\profile.xml" }
   ],

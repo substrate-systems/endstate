@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Rufus"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Rufus is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Akeo Consulting\\Rufus" }
   ],

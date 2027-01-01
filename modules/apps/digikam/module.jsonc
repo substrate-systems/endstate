@@ -24,6 +24,10 @@
       "install": { "ref": "org.kde.digikam", "driver": "flatpak" },
       "equivalents": { "dnf": ["digikam"], "zypper": ["digikam"] },
       "matches": { "exe": ["digikam"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. digiKam has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the digiKam website."
     }
   },
   "portableSettingsRequireAppClosed": true,

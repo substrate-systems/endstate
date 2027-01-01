@@ -13,6 +13,16 @@
     "uninstallDisplayName": ["^LMMS"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. LMMS has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the LMMS website.",
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/lmms/.lmmsrc.xml", "target": "~/.lmmsrc.xml", "backup": true, "optional": true }
+      ]
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\.lmmsrc.xml" }
   ],

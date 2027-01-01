@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Affinity Photo 2 has ended. The app Affinity takes its place."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Affinity\\Photo 2\\user" }
   ],

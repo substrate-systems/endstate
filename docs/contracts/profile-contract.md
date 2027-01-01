@@ -140,6 +140,35 @@ A file is considered a **valid profile manifest** if and only if:
 | `exclude` | `string[]` | Package refs to remove from merged app list (composition); an app that carries one for any platform is removed |
 | `excludeConfigs` | `string[]` | Config module IDs to suppress from restore (composition) |
 | `configCaptures` | array | Version-2 per-instance/per-config-set provenance and payload records; required for version 2 |
+| `additions` | array | What the person added to an app, see [What a person added to an app](#what-a-person-added-to-an-app) |
+
+### What a Person Added to an App
+
+`capture` lists the extensions of editors and the tools that a package manager of a language installed. It reads the files that those programs keep and starts none of them. An addition is in the list also when the save has no row for its app.
+
+```jsonc
+"additions": [
+  { "kind": "vscode", "name": "example.linter", "version": "1.2.3", "source": "shop", "app": "apps.vscode" },
+  { "kind": "npm", "name": "@example/tool", "version": "1.0.0", "source": "unknown", "app": "apps.nodejs" },
+  { "kind": "uv", "name": "own-tool", "version": "0.1.0", "source": "other", "app": "apps.uv" }
+]
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `kind` | string | `vscode`, `vscodium`, `cursor`, `windsurf`, `npm`, `pipx`, `uv`, `cargo`, `go` or `dotnet` |
+| `name` | string | The name in the form of its kind: `publisher.name` for an extension, the package for a tool |
+| `version` | string | The installed version. Absent when the list does not have it. A setup installs the newest version |
+| `source` | string | `shop`: the list names the public shop. `other`: it names an address, another index or another registry. `unknown`: it does not say |
+| `app` | string | The module of the app that has the addition, when the catalogue has one |
+
+- The address of another source is in no field. The save says only that there was one.
+- A list has at most 20000 entries in a bundle. `capture` writes at most 5000.
+- `name` is data. An engine starts nothing for a name that has not the form of its kind, and names the entry as `refused`.
+- No run installs an addition unless `--install-added` asks for it. See [cli-json-contract.md](cli-json-contract.md#what-a-person-added-to-an-app-additions).
+- An engine that does not know the list ignores it. An unknown `kind` is no error: it is `by_hand`.
+- A save of an earlier release has no list, but it can hold the `extensions.json` of an editor. A setup takes the names out of that file.
+- A file made with `--share` or `--sanitize` has no list.
 
 ### What a Capture Saw
 

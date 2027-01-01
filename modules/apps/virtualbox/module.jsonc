@@ -16,6 +16,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:virtualbox" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\.VirtualBox\\VirtualBox.xml" }
   ],

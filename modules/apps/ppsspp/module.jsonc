@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "org.ppsspp.PPSSPP", "driver": "flatpak" },
       "equivalents": { "pacman": ["ppsspp"], "zypper": ["ppsspp"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:ppsspp-emulator" }
     }
   },
 

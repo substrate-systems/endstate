@@ -122,6 +122,7 @@ func TestCapabilitiesGiveTheWordForEntriesWithoutAModuleAndSayThatCaptureNamesTh
 			RestoreFilter map[string]any `json:"restoreFilter"`
 			CaptureNames  bool           `json:"captureNames"`
 			NetworkPaths  bool           `json:"previewNetworkPaths"`
+			Additions     bool           `json:"additions"`
 		} `json:"features"`
 	}
 	if err := json.Unmarshal(encoded, &got); err != nil {
@@ -129,6 +130,9 @@ func TestCapabilitiesGiveTheWordForEntriesWithoutAModuleAndSayThatCaptureNamesTh
 	}
 	if filter := got.Features.RestoreFilter; len(filter) != 1 || filter["manifestEntries"] != "_manifest" {
 		t.Errorf("features.restoreFilter = %v", filter)
+	}
+	if !got.Features.Additions {
+		t.Error("features.additions is not true")
 	}
 	if !got.Features.CaptureNames {
 		t.Error("features.captureNames is not true")

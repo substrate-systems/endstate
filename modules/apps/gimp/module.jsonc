@@ -21,6 +21,10 @@
       "class": "exact",
       "install": { "ref": "gimp" },
       "equivalents": { "apt": ["gimp"], "dnf": ["gimp"], "pacman": ["gimp"], "zypper": ["gimp"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed as GIMP 2. Endstate gives a Mac the newest GIMP: choose it here."
     }
   },
 

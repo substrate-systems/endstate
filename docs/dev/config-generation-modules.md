@@ -79,6 +79,12 @@ in `capture.files` of a schema-v1 module.
 
 Generation-relative `source`, `dest`, and validation paths are portable paths. They must be clean, relative, and contained. Host destinations may use the existing environment-variable allowlist or `${instance.*}` placeholders supported by the engine.
 
+## Extensions and tools of an app
+
+`additions` names the kind of extensions or tools that belongs to the app: `"additions": "npm"` in the module of Node.js. A save lists them by name, and a setup installs those that a person chooses once the app is there. The engine has the code of each kind, so a module cannot add one. The known kinds are `vscode`, `vscodium`, `cursor`, `windsurf`, `npm`, `pipx`, `uv`, `cargo`, `go` and `dotnet`. At most one module has a kind.
+
+Do not capture the list that the app itself keeps, such as `extensions.json` of an editor. It has full paths of the old computer.
+
 ## Platform host coordinates
 
 Schema-v3 modules declare executable settings under `platforms.windows`,

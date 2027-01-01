@@ -3,6 +3,7 @@
   "id": "tree",
   "displayName": "tree",
   "nix": { "attribute": "tree" },
+  "homebrew": "tree",
   "aliases": {
     "debian": ["tree"],
     "rpm": ["tree"],

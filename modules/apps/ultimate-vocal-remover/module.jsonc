@@ -18,6 +18,10 @@
     "linux": {
       "class": "unsupported",
       "note": "Not installed. UVR 5 runs on Linux from its source tree in a Python environment, which Endstate cannot set up. Follow the project's Linux instructions if you want it."
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Ultimate Vocal Remover has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from its page on GitHub."
     }
   }
 }

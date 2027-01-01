@@ -3,6 +3,7 @@
   "id": "syncthing",
   "displayName": "Syncthing",
   "nix": { "attribute": "syncthing" },
+  "homebrew": "cask:syncthing-app",
   "aliases": {
     "executable": ["syncthing"]
   }
