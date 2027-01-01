@@ -52,8 +52,8 @@ func TestALinkIsATakenName(t *testing.T) {
 	}
 }
 
-// The folder has another name at the end, as a disk that went away: the rename and the removal both
-// answer "not found", and the whole save can be read where the folder is now.
+// The folder has another name at the end. The run finds no place for the last name, and still removes its
+// file. On a disk that went away the removal answers "not found" too, and the whole save can be read there.
 func TestADiskThatGoesAwayKeepsAReadableCopy(t *testing.T) {
 	onADiskThatKeepsNames(t)
 	locked, parent := lockedFile(t, []byte("content")), t.TempDir()
@@ -69,6 +69,23 @@ func TestADiskThatGoesAwayKeepsAReadableCopy(t *testing.T) {
 		}
 	})()
 	err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil)
+	var told *LeftError
+	for _, name := range names(t, away) { // the empty folder of the file can stay
+		if inside := names(t, filepath.Join(away, name)); len(inside) != 0 {
+			t.Errorf("left %v", inside)
+		}
+	}
+	if !errors.Is(err, os.ErrNotExist) || errors.As(err, &told) {
+		t.Errorf("a folder that was moved: %v", err)
+	}
+
+	if err := errors.Join(os.RemoveAll(away), os.Mkdir(folder, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	remove := removeFile
+	defer func() { removeFile = remove }()
+	removeFile = func(_ *held, path string) error { return &os.PathError{Op: "remove", Path: path, Err: os.ErrNotExist} }
+	err = Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil)
 	left := names(t, away)
 	if len(left) != 1 || string(read(t, filepath.Join(away, left[0], unfinished))) != "content" {
 		t.Fatalf("this test shows nothing: %v", left)
@@ -82,11 +99,11 @@ func TestANameThatTheDiskGaveWithoutSayingSo(t *testing.T) {
 	onADiskThatKeepsNames(t)
 	noRenameWithoutReplace(t, true)
 	link := linkFile
-	linkFile = func(from, to string) error {
-		if err := link(from, to); err != nil {
+	linkFile = func(in int, from, to string) error {
+		if err := link(in, from, to); err != nil {
 			return err
 		}
-		return link(from, to)
+		return link(in, from, to)
 	}
 	folder := t.TempDir()
 	if err := Unlock(lockedFile(t, []byte("content")), filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil {
@@ -103,9 +120,9 @@ func noRenameWithoutReplace(t *testing.T, links bool) {
 	t.Helper()
 	rename, link := renameNew, linkFile
 	t.Cleanup(func() { renameNew, linkFile = rename, link })
-	renameNew = func(string, string) error { return unix.EINVAL }
+	renameNew = func(int, string, string) error { return unix.EINVAL }
 	if !links {
-		linkFile = func(from, to string) error { return &os.LinkError{Op: "link", Old: from, New: to, Err: unix.EPERM} }
+		linkFile = func(int, string, string) error { return unix.EPERM }
 	}
 }
 
@@ -130,9 +147,9 @@ func TestADiskWithoutARenameThatRefusesATakenName(t *testing.T) {
 	noRenameWithoutReplace(t, true)
 	out := filepath.Join(t.TempDir(), "out.endstate")
 	link := linkFile
-	linkFile = func(from, to string) error {
+	linkFile = func(in int, from, to string) error {
 		write(t, out, []byte("of another program"))
-		return link(from, to)
+		return link(in, from, to)
 	}
 	if err := Unlock(lockedFile(t, []byte("content")), out, password, anySave, nil); !errors.Is(err, ErrOutputExists) || string(read(t, out)) != "of another program" {
 		t.Errorf("%v, %q", err, read(t, out))
@@ -154,21 +171,115 @@ func TestAnEmptyFolderThatAnotherRunRemoves(t *testing.T) {
 	before, failed := dropAccess, errors.New("no answer about the folder")
 	t.Cleanup(func() { dropAccess = before })
 	locked, folder, calls := lockedFile(t, []byte("content")), t.TempDir(), 0
-	dropAccess = func(path string) error {
-		if calls++; calls == 1 {
-			return errors.Join(os.Remove(path), failed)
+	dropAccess = func(inside *os.File, name string) error {
+		if name == "." {
+			if calls++; calls == 1 {
+				return errors.Join(os.Remove(inside.Name()), failed)
+			}
 		}
-		return before(path)
+		return before(inside, name)
 	}
 	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil || calls != 2 || !slices.Equal(names(t, folder), []string{"out.endstate"}) {
 		t.Errorf("%v after %d folders, left %v", err, calls, names(t, folder))
 	}
 
-	// Any other failure is one of the run.
-	folder = t.TempDir()
-	dropAccess = func(string) error { return failed }
-	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); !errors.Is(err, failed) || len(names(t, folder)) != 0 {
-		t.Errorf("%v, left %v", err, names(t, folder))
+	// Any other failure is one of the run, for the folder and for the file in it.
+	for _, fails := range []string{".", unfinished} {
+		folder = t.TempDir()
+		dropAccess = func(inside *os.File, name string) error {
+			if name == fails {
+				return failed
+			}
+			return before(inside, name)
+		}
+		if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); !errors.Is(err, failed) || len(names(t, folder)) != 0 {
+			t.Errorf("%s: %v, left %v", fails, err, names(t, folder))
+		}
+	}
+}
+
+// swap does what another account can do that may rename in the folder of the new file: it takes the
+// temporary folder away and puts a link to other in its place. It returns where the folder is then.
+func swap(t *testing.T, path, other string) (away string) {
+	t.Helper()
+	away = filepath.Join(t.TempDir(), "away")
+	if err := errors.Join(os.Rename(path, away), os.Symlink(other, path)); err != nil {
+		t.Fatal(err)
+	}
+	return away
+}
+
+func TestAnotherFolderInThePlaceOfTheTemporaryOne(t *testing.T) {
+	onADiskThatKeepsNames(t)
+	locked, before := lockedFile(t, []byte("content")), dropAccess
+	t.Cleanup(func() { dropAccess = before })
+
+	// Between the look at the folder and the making of the file.
+	folder, other, away := t.TempDir(), t.TempDir(), ""
+	out := filepath.Join(folder, "out.endstate")
+	dropAccess = func(inside *os.File, name string) error {
+		err := before(inside, name)
+		if name == "." {
+			away = swap(t, inside.Name(), other)
+		}
+		return err
+	}
+	stop := checkpoint.Observe(func(step, _ string) {
+		if in := names(t, other); len(in) != 0 {
+			t.Errorf("%s: the other folder holds %v", step, in)
+		}
+	})
+	err := Unlock(locked, out, password, anySave, nil)
+	stop()
+	dropAccess = before
+	// macOS looks at the rights of the file once more, and does not find the folder then.
+	if err == nil && string(read(t, out)) != "content" || err != nil && (!errors.Is(err, errNotOwn) || !absent(out)) {
+		t.Errorf("%v", err)
+	}
+	if away == "" || len(names(t, away)) != 0 {
+		t.Errorf("left %v in %q", names(t, away), away)
+	}
+
+	// Between the last byte and the name.
+	folder, other = t.TempDir(), t.TempDir()
+	out = filepath.Join(folder, "out.endstate")
+	write(t, filepath.Join(other, unfinished), []byte("of another account"))
+	defer checkpoint.Observe(func(step, path string) {
+		if step == "written" {
+			swap(t, filepath.Dir(path), other)
+		}
+	})()
+	if err := Unlock(locked, out, password, anySave, nil); err != nil || string(read(t, out)) != "content" || len(names(t, other)) != 1 {
+		t.Errorf("%v, and the other folder holds %v", err, names(t, other))
+	}
+}
+
+// Before this run holds its folder, a link or a folder of another account can be there.
+func TestWhatIsNotTheTemporaryFolder(t *testing.T) {
+	own := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(own, link); err != nil {
+		t.Fatal(err)
+	}
+	if folder, err := openFolder(link); err == nil {
+		_ = folder.Close()
+		t.Error("a link was followed")
+	}
+
+	write(t, filepath.Join(own, "file"), nil)
+	for path, want := range map[string]bool{own: true, "/": os.Geteuid() == 0} {
+		folder, err := openFolder(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := os.Open(filepath.Join(own, "file"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sameOwner(folder, file) != want {
+			t.Errorf("%s: the owner is the same: %v", path, !want)
+		}
+		_, _ = folder.Close(), file.Close()
 	}
 }
 

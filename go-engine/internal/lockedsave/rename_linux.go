@@ -43,8 +43,8 @@ const (
 var suspendKeys = []int{unix.VSUSP}
 
 // dropAccessList has nothing to do: the mode of a new file limits what its folder passes on.
-func dropAccessList(string) error { return nil }
+func dropAccessList(*os.File, string) error { return nil }
 
-func renameNoReplace(from, to string) error {
-	return unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
+func renameNoReplace(folder int, from, to string) error {
+	return unix.Renameat2(folder, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
 }

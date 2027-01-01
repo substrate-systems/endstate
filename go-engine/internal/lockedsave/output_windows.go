@@ -91,8 +91,16 @@ func renameHeld(handle windows.Handle, path string) error {
 	return windows.SetFileInformationByHandle(handle, windows.FileRenameInfo, (*byte)(unsafe.Pointer(&buffer[0])), uint32(size))
 }
 
+func (*held) remove(path string) error { return os.Remove(path) }
+
 // removeUnused removes the file. Windows refuses it for a file that a run still holds.
 func removeUnused(path string) { _ = os.Remove(path) }
+
+// removeUnusedFolder removes what a run on another system left on this disk.
+func removeUnusedFolder(path string) {
+	removeUnused(filepath.Join(path, unfinished))
+	_ = os.Remove(path) // only when it is empty
+}
 
 func (o *output) giveName() error {
 	handle := windows.Handle(o.file.Fd())

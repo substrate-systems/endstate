@@ -140,7 +140,9 @@ Neither command replaces an existing file. The disk itself refuses a taken name,
 
 **One exception:** a disk without file locks cannot say whether a run still uses an unfinished file. There `unlock` removes no leftover of an interrupted run, on Linux and macOS.
 
-**macOS:** a folder can pass on entries of its access list, which the modes 0600 and 0700 do not stop. `unlock` makes a folder of its own, takes the entries away while that folder is empty, and stops when they stay. The file is made inside, so another account never had a way to it.
+**macOS:** a folder can pass on entries of its access list, which the modes 0600 and 0700 do not stop. `unlock` makes a folder of its own, takes the entries away while that folder is empty, and stops when they stay. The file is made inside, so another account never had a way to it. `unlock` looks at the list of the empty file once more before the first byte.
+
+**The folder of its own, on macOS and on other disks of Linux:** another account that may rename in the target folder can put a link or another folder in its place. So `unlock` opens its folder once, and makes, names and removes the file through the open folder, wherever that is by then. It does not follow a link at the path. It knows a folder of another account by the owner: the new file in it has another one. `chmod` and `ls` know only paths. On macOS they run inside the folder, and only after its number is the same as that of the open one. **Best alternative:** ask the system for the access list of an open file without another program. Go has no call for that, and we would have to copy the form of the data from the system.
 
 ## 8. What stays readable, and what is not protected
 

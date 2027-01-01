@@ -36,7 +36,9 @@ func noRemoval(t *testing.T) {
 	t.Helper()
 	remove := removeFile
 	t.Cleanup(func() { removeFile = remove })
-	removeFile = func(path string) error { return &os.PathError{Op: "remove", Path: path, Err: fs.ErrPermission} }
+	removeFile = func(_ *held, path string) error {
+		return &os.PathError{Op: "remove", Path: path, Err: fs.ErrPermission}
+	}
 }
 
 // onADiskThatKeepsNames makes each unfinished file one with a name, as on a USB stick or a Mac.

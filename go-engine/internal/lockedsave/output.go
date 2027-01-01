@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"sync"
+	"syscall"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
@@ -29,7 +30,8 @@ type held struct {
 	nameless bool
 	// dies: the system removes the file when the program ends, whatever ends it.
 	dies   bool
-	folder string // made for this file alone
+	folder string   // made for this file alone
+	inside *os.File // that folder, open until the end. What its path leads to can change
 }
 
 // output is a new file that gets its name when it is complete. It is made with the first byte, or with
@@ -58,7 +60,7 @@ type output struct {
 // The calls to the disk that a test lets fail.
 var (
 	syncFile   = (*os.File).Sync
-	removeFile = os.Remove
+	removeFile = (*held).remove
 	// vanishing lets the system remove an unfinished file by itself, where it can.
 	vanishing = true
 )
@@ -90,8 +92,7 @@ func (o *output) removeLeftovers() error {
 		case entry.Type().IsRegular():
 			removeUnused(path)
 		case entry.IsDir():
-			removeUnused(filepath.Join(path, unfinished))
-			_ = os.Remove(path) // only when it is empty
+			removeUnusedFolder(path)
 		}
 	}
 	return nil
@@ -236,7 +237,7 @@ func (o *output) discard() (left []string, failed error) {
 	_ = o.file.Close() // Windows removes no open file
 	checkpoint.Reached("removing", o.path)
 	for _, name := range o.names {
-		if err := removeFile(name); err != nil {
+		if err := removeFile(&o.held, name); err != nil {
 			left, failed = append(left, name), errors.Join(failed, err)
 		}
 	}
@@ -250,7 +251,7 @@ func (o *output) discard() (left []string, failed error) {
 
 func (o *output) removeFolder() {
 	if o.folder != "" {
-		_ = os.Remove(o.folder) // only when it is empty
+		_ = syscall.Rmdir(o.folder) // only an empty folder, and no file that is there now
 	}
 }
 
@@ -269,6 +270,7 @@ func (o *output) end(cause error) error {
 	defer o.release() // last: a signal must not end the program before the removal is done
 	o.lock.Lock()
 	defer o.lock.Unlock()
+	defer func() { _ = o.inside.Close() }() // also when there is none
 	o.ended = true
 	if o.finished {
 		_ = o.file.Close()

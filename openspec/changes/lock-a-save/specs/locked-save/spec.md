@@ -188,6 +188,11 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **WHEN** the folder on macOS or Windows gives each new file entries for other accounts
 - **THEN** the file of `unlock` has none of them before its first byte is written
 
+#### Scenario: Another account changes the target folder during the run
+- **WHEN** another account may rename entries in the target folder, and puts a link or a folder in the place of the temporary folder of `unlock`
+- **THEN** no part of the save goes there, and no other folder loses an entry of its access list
+- **AND** `unlock` completes its own file, or fails and leaves none
+
 #### Scenario: Power cut while writing
 - **WHEN** an `unlock` was interrupted and another one runs into the same folder of a disk that knows file locks
 - **THEN** the temporary file of the first is gone
