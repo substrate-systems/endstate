@@ -124,6 +124,30 @@ func TestTheWindowNamesTheSourceOfAStrangeCask(t *testing.T) {
 	}
 }
 
+func TestATitleComesOnlyFromHomebrewsOwnList(t *testing.T) {
+	cask := func(token, whole string) string {
+		return `{"token": "` + token + `", "full_token": "` + whole + `", "name": ["Zoom Workplace"]}`
+	}
+	for answer, want := range map[string]string{
+		`{"casks": [` + cask("zoom", "zoom") + `]}`:                                      "Zoom Workplace",
+		`{"casks": [` + cask("zoom", "homebrew/cask/zoom") + `]}`:                        "Zoom Workplace",
+		`{"casks": [` + cask("new-zoom", "new-zoom") + `]}`:                              "Zoom Workplace", // its new token
+		`{"casks": [` + cask("zoom", "example/tools/zoom") + `]}`:                        "example/tools/zoom",
+		`{"casks": [` + cask("zoom", "homebrew/cask-fonts/zoom") + `]}`:                  "homebrew/cask-fonts/zoom",
+		`{"casks": [` + cask("zoom", "") + `]}`:                                          "zoom",
+		`{"casks": [{"token": "zoom", "name": ["Zoom Workplace"]}]}`:                     "zoom",
+		`{"casks": [` + cask("zoom", "zoom") + `, ` + cask("zoom", "example/a/b") + `]}`: "zoom",
+		`{"casks": [{"token": "zoom", "full_token": "zoom", "name": []}]}`:               "zoom",
+		`{"casks": []}`: "zoom",
+		`{`:             "zoom",
+		``:              "zoom",
+	} {
+		if got := titleIn(answer, "zoom"); got != want {
+			t.Errorf("%s gives %q, want %q", answer, got, want)
+		}
+	}
+}
+
 // An installer package stops Homebrew for certain. Another line of its output does not hide that.
 func TestAMissingPasswordComesBeforeAnotherCause(t *testing.T) {
 	has := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: "zoom", Version: "1", Newer: "2", Cask: true, Installer: "us.zoom.pkg.videomeeting"}}}

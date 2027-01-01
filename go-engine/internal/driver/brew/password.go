@@ -45,18 +45,25 @@ func (b *BrewDriver) title(name string) string {
 	if err != nil {
 		return token
 	}
+	return titleIn(answer, token)
+}
+
+// titleIn is the title of the only cask in an answer of Homebrew, when that cask is in Homebrew's own list. One of
+// another source gives its whole name, and an answer that does not say which cask it is gives the token.
+func titleIn(answer, token string) string {
 	var found struct {
 		Casks []struct {
 			FullToken string `json:"full_token"`
 		} `json:"casks"`
 	}
 	list, err := caskmatch.ReadInstalled(strings.NewReader(answer))
-	if err != nil || json.Unmarshal([]byte(answer), &found) != nil || len(found.Casks) != 1 {
+	if err != nil || json.Unmarshal([]byte(answer), &found) != nil || len(found.Casks) != 1 || found.Casks[0].FullToken == "" {
 		return token
 	}
 	whole := found.Casks[0].FullToken
-	if own := lastPart(whole); own != whole && !strings.EqualFold(whole, "homebrew/cask/"+own) {
+	own := lastPart(whole)
+	if own != whole && !strings.EqualFold(whole, "homebrew/cask/"+own) {
 		return whole
 	}
-	return cmp.Or(list.Name(token), token)
+	return cmp.Or(list.Name(own), own)
 }
