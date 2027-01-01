@@ -36,6 +36,7 @@ var signals struct {
 func Watch() { signals.start.Do(answerSignals) }
 
 func answerSignals() {
+	keepMemoryOffTheDisk()
 	came := make(chan os.Signal, 16)
 	signal.Notify(came, slices.DeleteFunc(slices.Clone(stopSignals), signal.Ignored)...)
 	go func() {

@@ -14,7 +14,7 @@ A save (`<name>.endstate`) is an ordinary ZIP file. Whoever finds it on a USB st
 
 ## Not in this change
 
-- **Logins.** Endstate leaves files that it knows to hold logins out of a save, with or without a password. Carrying them needs its own design and approval.
+- **Carrying logins.** Endstate leaves a login that it knows out of a save, also out of a locked one. A way to keep one by choice comes with its own design. Such a save then gets the suggestion of this change.
 - **Photos and documents on a disk.** `endstate files` copies them as ordinary files, and they stay ordinary files.
 - **Endstate Cloud.** It encrypts on the computer before the upload already.
 - A second password, a recovery key, or a change of password. To change it, unlock and lock again.

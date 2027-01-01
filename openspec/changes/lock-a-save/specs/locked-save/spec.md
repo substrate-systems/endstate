@@ -261,7 +261,7 @@ When `unlock` fails after it began to write and cannot remove its file, the erro
 - **THEN** the error is the same, and its text says that the file may be damaged
 
 ### Requirement: Commands that read a save refuse a locked one
-Every command that reads the content of a save, except `unlock` and `files`, SHALL fail with `SAVE_LOCKED` for a locked one, before it changes anything. This includes `schedule enable`. The text SHALL say that the save is not damaged and name `unlock`. No command SHALL wait for a password that nobody was asked for.
+Every command that reads the content of a save, except `unlock` and `files`, SHALL fail with `SAVE_LOCKED` for a locked one, before it changes anything. This includes `schedule enable`. The text SHALL name `unlock`. It SHALL NOT say that the file is whole, because such a command reads only the first line. No command SHALL wait for a password that nobody was asked for.
 
 #### Scenario: Apply on a locked save
 - **WHEN** `apply --manifest <locked save>` runs
@@ -332,9 +332,10 @@ Before `lock` runs, the app SHALL say that nobody can open the file without the 
 - **THEN** the app names the apps and suggests a password
 - **AND** the person can go on without one
 
-#### Scenario: Logins stay out
-- **WHEN** a file is known to hold a login
-- **THEN** it is left out of the save, also when the person chooses a password
+#### Scenario: A login that the person kept
+- **WHEN** a save holds a login because the person chose to keep it
+- **THEN** `privateContent[]` names its app with the reason `login`
+- **AND** the app suggests a password also when the person turned the suggestion down before
 
 ### Requirement: The app offers only what its engine can do
 The capabilities of the engine SHALL name `lock` and `unlock`, and the app SHALL offer a password only when its engine names both.

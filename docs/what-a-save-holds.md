@@ -407,6 +407,8 @@ A save of an earlier version can hold more logins than a new one. Keep it privat
 A save opens without a password. `endstate lock` makes a copy that opens only with one, so that a lost stick or a cloud folder shows nothing of your settings.
 
 - It protects that one file. The save that you locked, and each copy that you sent earlier, still opens without a password. So does the save that `endstate unlock` makes. Delete them when you no longer need them.
+- Before you clear the old computer, open the locked save once on the other one. Only that shows that the copy is whole.
+- Write the readable copy to the disk of the computer. A cloud folder uploads it at once, and a stick keeps a deleted file until its space is used again.
 - It does not protect the photos and documents beside the save. Anybody who has the disk can open them.
 - The name of the file, its date and its size stay readable.
 - `endstate unlock` writes a readable copy. When you stop it, it removes what it wrote. When the run is killed or the power goes in that moment, a copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. On a Linux disk that can keep a file without a name, nothing stays. Everywhere else, `unlock` says the place before it writes. Delete the copy. Another `unlock` into the same folder also removes it, but not on a disk without file locks, for example some network folders.

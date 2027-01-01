@@ -24,6 +24,10 @@ func endBy(os.Signal) {
 // surviveClosedOutput has nothing to do: here such a write only fails.
 func surviveClosedOutput(bool) {}
 
+// keepMemoryOffTheDisk has nothing to do: Windows writes the memory of a program to the disk only when
+// somebody has set that up.
+func keepMemoryOffTheDisk() {}
+
 // pipeName gives the name of a pipe, and "" for anything else.
 func pipeName(file *os.File) string {
 	handle := windows.Handle(file.Fd())

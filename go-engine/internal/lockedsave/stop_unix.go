@@ -30,6 +30,12 @@ func endBy(by os.Signal) {
 	os.Exit(128 + int(number))
 }
 
+// keepMemoryOffTheDisk asks the system for no copy of the memory when the program crashes: the password
+// is in it. Without that the run goes on, because such a copy is off on most computers.
+func keepMemoryOffTheDisk() {
+	_ = unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{})
+}
+
 var closedOutput = make(chan os.Signal, 1)
 
 // surviveClosedOutput says whether a write to a pipe without a reader fails, or ends the program with

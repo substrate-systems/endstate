@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/age"
 	agetest "c2sp.org/CCTV/age"
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
@@ -338,6 +339,40 @@ func TestThePassword(t *testing.T) {
 		}
 		_ = os.Remove(out)
 	}
+}
+
+// Another age program can take an accented letter as two code points, or lock a file for a key.
+func TestWhatAnotherProgramLocked(t *testing.T) {
+	lockedFor := func(recipient age.Recipient) []byte {
+		t.Helper()
+		var file bytes.Buffer
+		content, err := age.Encrypt(&file, recipient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := content.Write([]byte("content")); err != nil {
+			t.Fatal(err)
+		}
+		if err := content.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return file.Bytes()
+	}
+	typed := "Vier Wo\u0308rter ohne Bezug"
+	byPassword, err := age.NewScryptRecipient(typed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPassword.SetWorkFactor(lowCost)
+	if content, err := open(lockedFor(byPassword), typed); err != nil || string(content) != "content" {
+		t.Errorf("the letters as they were typed: %q, %v", content, err)
+	}
+
+	key, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlockFails(t, "a file for a key", lockedFor(key.Recipient()), password, ErrForKey)
 }
 
 // The text of an error can repeat a line of the file, and nobody prints the password by accident.

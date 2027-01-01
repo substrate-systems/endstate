@@ -58,7 +58,7 @@ const (
 	ErrConfirmationRequired ErrorCode = "CONFIRMATION_REQUIRED"
 
 	// Codes of a save that is locked with a password. Additive in schema 1.x.
-	ErrSaveLocked            ErrorCode = "SAVE_LOCKED"              // it is not damaged: unlock opens it
+	ErrSaveLocked            ErrorCode = "SAVE_LOCKED"              // unlock opens it, and shows whether it is whole
 	ErrSaveNotLocked         ErrorCode = "SAVE_NOT_LOCKED"          // unlock got an ordinary save
 	ErrSavePasswordWrong     ErrorCode = "SAVE_PASSWORD_WRONG"      // or the key part of the file is damaged
 	ErrSavePasswordTooShort  ErrorCode = "SAVE_PASSWORD_TOO_SHORT"  // lock wants 12 characters

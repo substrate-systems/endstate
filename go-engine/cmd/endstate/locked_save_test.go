@@ -142,7 +142,7 @@ func TestACommandThatReadsASaveRefusesALockedOne(t *testing.T) {
 				continue
 			}
 			_, eerr := dispatch(line)
-			if eerr == nil || eerr.Code != envelope.ErrSaveLocked || !strings.Contains(eerr.Message, "not damaged") || !strings.Contains(eerr.Remediation, "endstate unlock") {
+			if eerr == nil || eerr.Code != envelope.ErrSaveLocked || strings.Contains(eerr.Message, "not damaged") || !strings.Contains(eerr.Message, "Only unlock shows whether the file is whole") || !strings.Contains(eerr.Remediation, "endstate unlock") {
 				t.Errorf("%q with %s: %+v, want SAVE_LOCKED", input, name, eerr)
 			}
 		}

@@ -46,7 +46,7 @@ func AskAt(stdin *os.File, say io.Writer) Asker {
 	case shownWhileTyped.MatchString(pipeName(stdin)):
 		asker.refuse = ErrPasswordShown
 	default:
-		asker.note = "Endstate reads the password from standard input, as one line."
+		asker.note = "Endstate reads the password from standard input, as one line. If you type it here, it can be visible."
 	}
 	return asker
 }
@@ -56,7 +56,7 @@ func AskAt(stdin *os.File, say io.Writer) Asker {
 var shownWhileTyped = regexp.MustCompile(`^(?:\\Device\\NamedPipe)?\\(?:msys|cygwin)-[0-9a-f]+-pty[0-9]+-`)
 
 // ErrPasswordShown says that the terminal would show the password.
-var ErrPasswordShown = errors.New("this terminal would show the password while you type it")
+var ErrPasswordShown = errors.New("this terminal would show the password while you type it: write winpty before the command, or use PowerShell or Windows Terminal")
 
 // line reads the password without a question.
 func (a Asker) line() (string, error) {
@@ -141,8 +141,12 @@ type Hidden struct {
 	Done  func() // after the last question
 }
 
-// Hidden returns nil without a terminal, and has read nothing then.
+// Hidden returns nil without a terminal, and has read nothing then. It fails at a terminal that would
+// show the secret.
 func (a Asker) Hidden() (*Hidden, error) {
+	if a.refuse != nil {
+		return nil, a.refuse
+	}
 	if a.hide == nil {
 		return nil, nil
 	}

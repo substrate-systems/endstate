@@ -315,7 +315,7 @@ Endstate asks for the password and shows nothing while you type. Ctrl-Z does not
 
 **Nobody can open the locked file without the password. Endstate cannot reset it or look it up.** Write it down. If you forget it and the old computer still works, make a new save there.
 
-- `lock` leaves your save as it is, and `unlock` the locked file. Delete the readable copy yourself when you no longer need it. Neither command replaces a file that exists.
+- `lock` leaves your save as it is, and `unlock` the locked file. Delete the readable copy yourself when you no longer need it, and keep it out of cloud folders and off sticks: a deleted file can often be brought back from there. Neither command replaces a file that exists.
 - The password protects only the save. Photos and documents beside it on a disk stay readable for anybody who has the disk.
 - `plan`, `apply` and all other commands need the ordinary save, so unlock it first. For a locked one they say `SAVE_LOCKED` and change nothing. `backup push` uploads it as it is.
 - The other computer needs an Endstate that has `unlock`. An older one cannot read the file.

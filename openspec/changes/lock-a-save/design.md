@@ -5,7 +5,7 @@
 Only `unlock` decrypts. After it, `plan`, `apply` and all others work on an ordinary save. **Best alternative:** every command takes the password. No readable copy, but a password path in some ten commands and the app's reader. We limit the copy instead:
 
 - **Saving in the app:** it captures into its own folder and locks straight to the chosen place. No ordinary save is ever written there. For a disk with documents, it locks in its own folder, and `files copy` carries the locked file.
-- **Opening in the app:** each opened save gets a folder with its logs below `opened-saves` in the app's local data, which no service syncs. The unlocked ZIP goes after unpacking. When no setup was started, the folder goes too, at the latest at the next start.
+- **Opening in the app:** each opened save gets a folder with its logs below `opened-saves` in the app's local data, which the usual sync services leave out. A backup of the whole computer copies it. The unlocked ZIP goes after unpacking. When no setup was started, the folder goes too, at the latest at the next start.
 - **After a setup was started,** a readable copy stays, as with every ordinary save. A run, "Try again" or, on Linux, a later save can still need it. The result screen says where it is and has a button that removes it. After a crash during a setup, nothing reminds the person of it.
 - **At a terminal:** `unlock` names the readable copy and leaves it.
 
@@ -61,7 +61,7 @@ The screen says: "The password does not protect the documents on this disk. Anyb
 
 `unlock` first reads the whole file, checks every part and the end, and checks that the content is a save within the size limits. Only then does it write, to an unfinished file that gets its name at the end.
 
-**No end leaves readable content unnoticed.** For an end that the program notices, it removes the file itself. For one that it cannot notice, the system removes the file where it can. Else the person has read the place before the first byte.
+**No end leaves a readable file unnoticed.** A removed file is not erased: on a stick its bytes stay until the space is used again. For an end that the program notices, it removes the file itself. For one that it cannot notice, the system removes the file where it can. Else Endstate has written the place to standard error before the first byte, and the app shows it.
 
 | End | Linux, disk with nameless files | Windows | macOS, and other disks on Linux |
 |---|---|---|---|
@@ -127,7 +127,7 @@ An unfinished file of `lock` is locked. It goes in the same ways, but nobody is 
 
 **The unfinished file cannot be removed:** a stick or a network folder goes away during the writing, or its rights change. Then a part of the save, or all of it, can stay there unencrypted. `unlock` fails with the reason and names each place where a readable copy can still be. Any removal that failed counts, also with "not found", because a disk that went away answers that. A network disk can also give the last name and go away before it says so, so that name is then told too. The app shows the place and says: "Connect the disk again and delete this file."
 
-`lock` opens its result again and checks that the content is a save before it reports success. An unfinished file of `lock` is locked, so it needs no such message.
+`lock` opens its result again and checks that the content is a save before it reports success. It reads what the system gives back, before the disk has confirmed it. So the result tells the person to open the locked save once on the other computer. An unfinished file of `lock` is locked, so it needs no such message.
 
 Neither command replaces an existing file. The disk itself refuses a taken name, in a rename or when the file gets a second name. A disk that can do neither leaves a very short moment between the look at the name and the rename, in which another program could take it.
 
@@ -142,6 +142,7 @@ Readable from outside: the file name, date and size, and that it is locked with 
 Not protected:
 
 - an ordinary copy that still exists: kept saves, a file sent earlier, the source of `lock` at a terminal, the opened copy after a setup
+- the folder `endstate-apply-…` in the system's place for temporary files: a run that reads a save unpacks it there and removes it at its end. After a power cut the settings stay there until the system clears that place.
 - a password that is easy to guess, or that travels with the file
 - a computer that somebody else controls
 - the origin: a stranger cannot change the file unseen, but can send another one with a password of their own. An unlocked save is checked like any received file.

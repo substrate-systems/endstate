@@ -109,7 +109,7 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `MANIFEST_CHANGED` | `apply --expect-manifest-hash` got another hash than that of the setup file, or the file changed while a command read it. Nothing was installed or restored. With another hash, nothing was looked up either. `detail` has `path`, `expected` and `actual`. Additive in schema 1.x. See *Manifest hash*. |
 | `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty. For [`saves`](#command-saves), a kept save could not be written |
 | `SAVE_NOT_NEWEST`, `SAVE_NOT_KEPT` | [`saves undo`](#command-saves) cannot take back or go back to this save |
-| `SAVE_LOCKED` | The save is locked with a password. It is not damaged. `endstate unlock` makes an ordinary save of it. `detail` has `path`. This and the other `SAVE_` codes are additive in schema 1.x. |
+| `SAVE_LOCKED` | The save is locked. Only its first line was read, so the answer does not say whether the file is whole. `endstate unlock` checks that and makes an ordinary save of it. `detail` has `path`. This and the other `SAVE_` codes are additive in schema 1.x. |
 | `SAVE_NOT_LOCKED` | `unlock` got a file that is not locked. It asked for no password. |
 | `SAVE_PASSWORD_WRONG` | The password does not open the locked save, or the key part of the file is damaged: the two look the same. Nothing was written, and another try can follow at once. |
 | `SAVE_PASSWORD_MISSING` | Standard input ended without a password, or its line was empty. Nothing was written. |

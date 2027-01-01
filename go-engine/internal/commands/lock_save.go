@@ -103,7 +103,7 @@ func runLock(from, out string, asker lockedsave.Asker, check saveCheck) (*Locked
 	return &LockedSaveResult{
 		LockedSave:   out,
 		ReadableCopy: from,
-		Note:         "Nobody can open the locked save without the password. Endstate cannot reset it or look it up. It protects only this file, and not photos and documents beside it. The readable copy still opens without a password. The other computer needs an Endstate that has the command unlock. Update it first: an older one cannot read the file.",
+		Note:         "Nobody can open the locked save without the password. Endstate cannot reset it or look it up. It protects only this file, and not photos and documents beside it. The readable copy still opens without a password. The other computer needs an Endstate that has the command unlock. Update it first: an older one cannot read the file. Before you clear the old computer, open the locked save once on the other one.",
 	}, nil
 }
 
@@ -126,7 +126,7 @@ func runUnlock(from, out string, asker lockedsave.Asker, check saveCheck, tell f
 	return &LockedSaveResult{
 		LockedSave:   from,
 		ReadableCopy: out,
-		Note:         "The readable copy opens without a password. Delete it when you no longer need it.",
+		Note:         "The readable copy opens without a password. Delete it when you no longer need it. Keep it on the disk of this computer: a cloud folder uploads it at once, and a deleted file can often be brought back from a stick.",
 	}, nil
 }
 
@@ -165,7 +165,7 @@ func passwordInputError(err error) *envelope.Error {
 
 // saveLockedError is the answer of every command that got a locked save and cannot use it.
 func saveLockedError(path string) *envelope.Error {
-	return envelope.NewError(envelope.ErrSaveLocked, "This save is locked with a password. It is not damaged.").
+	return envelope.NewError(envelope.ErrSaveLocked, "This save is locked, so this command cannot read it. Only unlock shows whether the file is whole.").
 		WithDetail(map[string]string{"path": path}).
 		WithRemediation("Make an ordinary save of it first: endstate unlock --from <file> --out <new file>.endstate")
 }
@@ -216,6 +216,10 @@ func lockedSaveError(err error, from string) *envelope.Error {
 		return envelope.NewError(envelope.ErrManifestParseError, "The locked save is damaged or incomplete.").
 			WithDetail(map[string]string{"path": from, "error": err.Error()}).
 			WithRemediation("Copy the file again from where it came.")
+	case errors.Is(err, lockedsave.ErrForKey):
+		return envelope.NewError(envelope.ErrManifestParseError, "This file is locked for a key and not with a password, so Endstate cannot open it.").
+			WithDetail(map[string]string{"path": from}).
+			WithRemediation("Open it with the program that made it, or ask for a save that is locked with a password.")
 	case errors.Is(err, lockedsave.ErrLocked):
 		return saveLockedError(from)
 	case errors.Is(err, lockedsave.ErrNotLocked):

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -45,8 +46,9 @@ var (
 	ErrStopped          = errors.New("the run was stopped before the new file was complete")
 	ErrNotTold          = errors.New("nobody can be told where a readable copy can stay")
 	ErrCostTooHigh      = errors.New("the file asks for more work on the password than is allowed")
-	// ErrDamaged also stands for a file of the format that no password opens.
-	ErrDamaged = errors.New("the locked save is damaged or incomplete")
+	ErrDamaged          = errors.New("the locked save is damaged or incomplete")
+	// ErrForKey is a whole header of the format, for a person's key.
+	ErrForKey = errors.New("the file is locked for a key and not with a password")
 )
 
 // IsLocked looks at the first line of a file, and not at its name.
@@ -65,11 +67,16 @@ func IsLocked(file io.ReaderAt) (bool, error) {
 // Open gives the content of a locked save and its size. It has read the whole file by then, so
 // every part and the end are known to be as they were written.
 func Open(file io.ReaderAt, size int64, password string) (io.ReaderAt, int64, error) {
-	password, err := onePassword(password)
+	composed, err := onePassword(password)
 	if err != nil {
 		return nil, 0, err
 	}
-	return openWith(file, size, passwordIdentity(password), io.Discard)
+	content, contentSize, err := openWith(file, size, passwordIdentity(composed), io.Discard)
+	if errors.Is(err, ErrPasswordWrong) && composed != password {
+		// Another program can have taken the letters as they were typed.
+		return openWith(file, size, passwordIdentity(password), io.Discard)
+	}
+	return content, contentSize, err
 }
 
 // openWith is Open for any key. The whole content also goes to also.
@@ -115,6 +122,10 @@ func newPassword(password string) (string, error) {
 	return password, nil
 }
 
+// keyTypes are the ways in which the released age programs lock a file for a key. Any other type can be a
+// changed byte.
+var keyTypes = []string{"X25519", "mlkem768x25519", "p256tag", "mlkem768p256tag", "piv-p256", "ssh-ed25519", "ssh-rsa"}
+
 // passwordIdentity opens the key of a file, and refuses a cost that is too high before the work.
 type passwordIdentity string
 
@@ -122,8 +133,11 @@ type passwordIdentity string
 func (passwordIdentity) String() string { return "a password" }
 
 func (password passwordIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
+	if len(stanzas) > 0 && !slices.ContainsFunc(stanzas, func(s *age.Stanza) bool { return !slices.Contains(keyTypes, s.Type) }) {
+		return nil, ErrForKey
+	}
 	if len(stanzas) != 1 || stanzas[0].Type != "scrypt" || len(stanzas[0].Args) != 2 {
-		return nil, ErrDamaged // also a file for a key and not for a password
+		return nil, ErrDamaged
 	}
 	cost, err := strconv.Atoi(stanzas[0].Args[1])
 	if errors.Is(err, strconv.ErrRange) || err == nil && cost > maxCost {
@@ -163,7 +177,7 @@ func (s *source) explain(err error) error {
 	switch {
 	case s.failed != nil:
 		return s.failed
-	case errors.Is(err, ErrPasswordWrong), errors.Is(err, ErrCostTooHigh), errors.Is(err, ErrDamaged):
+	case errors.Is(err, ErrPasswordWrong), errors.Is(err, ErrCostTooHigh), errors.Is(err, ErrDamaged), errors.Is(err, ErrForKey):
 		return err
 	}
 	return fmt.Errorf("%w: %.200s", ErrDamaged, err) // the text can repeat a part of the file, of any length
