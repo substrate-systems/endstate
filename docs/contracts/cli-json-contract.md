@@ -678,6 +678,7 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
       "winget:Microsoft.VisualStudioCode": ["apps.vscode"],
       "chocolatey:git.install": ["apps.git"]
     },
+    "privateContent": [{ "moduleId": "apps.example-notes", "displayName": "Example Notes", "reason": "can_hold_login" }],
     "captureWarnings": [],
     "warnings": [],
     "configCapture": {
@@ -732,6 +733,7 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
 | `configsCaptureErrors` | array | No | Config capture error descriptions |
 | `configModuleMap` | object | Yes | Maps winget package refs to config module IDs (empty `{}` when no mappings) |
 | `packageModuleMap` | object | Yes | Maps namespaced `driver:ref` package identities to arrays of config module IDs (empty `{}` when no mappings) |
+| `privateContent` | array | No | The apps whose saved settings can hold a login or other private text, so that a client can suggest [a password](#command-lock-and-unlock) for the file. Each row has `displayName`, `reason` and, unless the files belong to no module, `moduleId`. `login_found`: an address with a login is in a saved file. `can_hold_login`: the files are of a kind in which people keep one. Those with `login_found` come first. An empty list does not say that the save holds no login. Additive in schema 1.x |
 | `captureWarnings` | array | No | General capture warnings, and the sentences about [a login in saved settings](#a-login-in-saved-settings) and about an address that [a save for others](#redaction) leaves out |
 | `warnings` | array | No | Structured `CommandWarning` entries. `null` or `[]` on a success means that nothing failed: see [What failed](#what-failed-capture) |
 | `configCapture.modules` | array | No | The modules that this run read, each with `id`, `displayName`, `entries` and `files`. `files` holds the `dest` of each capture file of the module that is in the save, and `entries` is the number of its restore entries that have their file there or need none. What this computer does not have, and what gave way to another module, does not count |

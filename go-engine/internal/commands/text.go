@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -731,6 +732,20 @@ func (r *CaptureResult) String() string {
 	}
 	p.names("Notes about the settings", problems)
 	p.warnings(r.Warnings)
+	if len(r.PrivateContent) > 0 {
+		var private []string
+		for _, app := range r.PrivateContent {
+			name := app.DisplayName
+			if app.Reason == privateFound {
+				name += ": an address with a login is in it"
+			}
+			private = append(private, name)
+		}
+		p.names("Saved settings in which people can keep a login", private)
+		p.line("This file opens without a password.")
+		p.command("Before you send it, or copy it to a stick or a cloud folder, lock a copy with", newCommand(runtime.GOOS, "lock").
+			with("--from", r.OutputPath).with("--out", strings.TrimSuffix(r.OutputPath, filepath.Ext(r.OutputPath))+"-locked.endstate"))
+	}
 
 	var kept, saved tally
 	kept.always(c.Included, "in the save")

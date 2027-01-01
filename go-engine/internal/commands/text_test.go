@@ -157,6 +157,9 @@ func TestCaptureIsReadable(t *testing.T) {
 	result := &CaptureResult{
 		namesLeftOut: true,
 		OutputPath:   "setup.endstate",
+		PrivateContent: []PrivateContent{
+			{"apps.example-notes", "Example Notes", privateFound}, {"", homeManagerName, privatePossible},
+		},
 		AppsIncluded: []CaptureApp{
 			{ID: "Example.Notes", Name: "Example Notes", ManifestID: "example-notes", Source: "winget", SettingIDs: []string{"theme"}},
 			{ID: "ripgrep", ManifestID: "ripgrep", Source: "nix"},
@@ -253,6 +256,12 @@ Notes about the settings (4):
 
 Warnings (1):
   One source did not answer.
+
+Saved settings in which people can keep a login (2):
+  Example Notes: an address with a login is in it
+  Home Manager
+This file opens without a password.
+Before you send it, or copy it to a stick or a cloud folder, lock a copy with: endstate lock --from setup.endstate --out setup-locked.endstate
 
 Apps: 2 in the save.
 Saved settings: 3 in the save, 1 of them in part or with a note, 3 not in the save.

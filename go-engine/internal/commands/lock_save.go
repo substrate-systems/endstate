@@ -211,7 +211,7 @@ func lockedSaveError(err error, from string) *envelope.Error {
 	case errors.Is(err, errNoSave):
 		return envelope.NewError(envelope.ErrManifestParseError, "The file holds no save that Endstate can use.").
 			WithDetail(map[string]string{"path": from, "error": err.Error()}).
-			WithRemediation("Choose a file that endstate capture wrote.")
+			WithRemediation("Choose a save that Endstate wrote.")
 	case errors.Is(err, lockedsave.ErrDamaged):
 		return envelope.NewError(envelope.ErrManifestParseError, "The locked save is damaged or incomplete.").
 			WithDetail(map[string]string{"path": from, "error": err.Error()}).

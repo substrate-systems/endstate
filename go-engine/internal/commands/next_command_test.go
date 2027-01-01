@@ -23,6 +23,7 @@ var fixedAdvice = regexp.MustCompile("^(" + strings.Join([]string{
 	`backup delete-version --backup-id <id> --version-id <id> --confirm`,
 	`(saves|schedule) --help`, `updates --json`,
 	`schedule (set --save-changes on|enable)'`, `schedule run has no option`, `schedule discard-upload --artifact-sha256 <sha> --confirm`, `saves (list|refresh)'`, `scan --manifest <file>`, `capture --out <file>`,
+	`unlock --from <file> --out <new file>.endstate$`,
 	`import --from unigetui".\n`,                                     // the first line of an imported setup says where it comes from
 	`restore --manifest <setup> --enable-restore --restore-filter $`, // planner.RestoreAlone, for a client
 }, "|") + ")")

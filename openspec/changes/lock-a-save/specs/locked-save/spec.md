@@ -317,7 +317,7 @@ Before `lock` runs, the app SHALL say that nobody can open the file without the 
 - **THEN** the app names the ways that are left: a new or kept save on the old computer, and the Cloud
 
 ### Requirement: Capture names what can hold private text
-`capture` SHALL report `privateContent[]` with each app that has saved files which can hold private text, and a reason code. The marks SHALL cover every app that `docs/what-a-save-holds.md` names under "What can still hold a login", whatever its `sensitivity`. The list SHALL include kept settings that the engine cannot check. No client SHALL present an empty list as proof that a save holds nothing private.
+`capture` SHALL report `privateContent[]` with each app that has saved files which can hold private text, and a reason code. The engine's list SHALL cover every app that `docs/what-a-save-holds.md` names under "What can still hold a login", whatever its `sensitivity`. Every app with the `sensitivity` `medium` or `high` SHALL count too. The list SHALL include kept settings that the engine cannot check. No client SHALL present an empty list as proof that a save holds nothing private.
 
 #### Scenario: A token in a script
 - **WHEN** the shell profile of a module with the sensitivity `low` is saved
@@ -332,9 +332,9 @@ Before `lock` runs, the app SHALL say that nobody can open the file without the 
 - **THEN** the app names the apps and suggests a password
 - **AND** the person can go on without one
 
-#### Scenario: A login that the person kept
-- **WHEN** a save holds a login because the person chose to keep it
-- **THEN** `privateContent[]` names its app with the reason `login`
+#### Scenario: A login that was found
+- **WHEN** a saved file holds an address with a login, also one that the person chose to keep
+- **THEN** `privateContent[]` names its app first, with the reason `login_found`
 - **AND** the app suggests a password also when the person turned the suggestion down before
 
 ### Requirement: The app offers only what its engine can do

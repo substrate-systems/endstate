@@ -35,7 +35,14 @@ The password is one line of UTF-8 on standard input. At a terminal the engine as
 
 ## 4. When a password is suggested
 
-`capture` adds `privateContent[]`: each app with saved files that can hold private text, and a reason. It comes from a mark in the catalogue. The marks start from "What can still hold a login" in `docs/what-a-save-holds.md`, whatever the `sensitivity` of the module, because most apps there are `low`. A test keeps page and marks equal. Then a person looks once at each `high` and `medium` module. Settings of an earlier save that Endstate cannot check count too.
+`capture` adds `privateContent[]`: each app with saved files that can hold private text, and a reason. An app counts when one of these holds:
+
+- An address with a login was found in its saved files. The reason is then `login_found`, and the app comes first.
+- It is in a list of the engine, which has the apps of "What can still hold a login" in `docs/what-a-save-holds.md`. Most of them have a `low` sensitivity. A test keeps page and list equal.
+- Its module has the sensitivity `medium` or `high`.
+- Its settings come from an earlier save, and Endstate cannot check them.
+
+**Best alternative:** a mark in each module. It would change the revision of some seventy modules, and a save records that revision.
 
 The app says: "Settings of 3 programs can hold private text. We suggest a password." "Go on without one" stands beside it. An empty list never means "safe". **Best alternative:** search the files for secrets. It misses many, and silence would look like a promise.
 
