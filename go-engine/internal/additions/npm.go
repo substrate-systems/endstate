@@ -150,7 +150,12 @@ func (h Host) programFolders() []string {
 }
 
 func (h Host) nixFolders() []string {
-	return h.unique(h.home(".nix-profile", "bin"), h.home(".local", "state", "nix", "profile", "bin"),
+	state := h.env("XDG_STATE_HOME")
+	if state == "" {
+		state = h.home(".local", "state")
+	}
+	// The first one is where Endstate installs.
+	return h.unique(below(state, "endstate", "nix-profile", "bin"), h.home(".nix-profile", "bin"), h.home(".local", "state", "nix", "profile", "bin"),
 		h.fixed("/nix/var/nix/profiles/default/bin"))
 }
 

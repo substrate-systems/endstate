@@ -118,6 +118,22 @@ func (r *recorder) run(_ context.Context, c Command) (string, int, error) {
 	return r.output, r.exit, r.err
 }
 
+// The same run can install a tool, and then only the profile of Endstate has it.
+func TestToolThatEndstateInstalled(t *testing.T) {
+	moved := t.TempDir()
+	for _, state := range []string{"", moved} {
+		h := testHost(t, "linux", map[string]string{"XDG_STATE_HOME": state})
+		profile := []string{h.Home, ".local", "state"}
+		if state != "" {
+			profile = []string{state}
+		}
+		program := put(t, "", append(profile, "endstate", "nix-profile", "bin", "uv")...)
+		if tool, err := h.FindTool(UV, ""); err != nil || tool.program != program {
+			t.Errorf("state %q: %v, %v; want %s", state, tool, err, program)
+		}
+	}
+}
+
 func TestToolsOfPython(t *testing.T) {
 	env := map[string]string{"UV_INDEX_URL": "https://" + secret + "@pypi.example.com", "PIP_INDEX_URL": "https://pypi.example.com", "API_TOKEN": secret, "LANG": "C.UTF-8", "UV_TOOL_DIR": ""}
 	for _, test := range []struct {
