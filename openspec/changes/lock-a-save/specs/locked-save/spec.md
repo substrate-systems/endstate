@@ -153,6 +153,10 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR`, the error for a damaged save
 - **AND** no file was written, not even a temporary one
 
+#### Scenario: Three reasons why a file does not open
+- **WHEN** the right password came in and the rest is damaged, or the file is locked for a key, or what is in it is no save
+- **THEN** `detail.reason` is `damaged`, `locked_with_key` or `not_a_save`, so that an app needs no words of a message to tell them apart
+
 #### Scenario: Cut file
 - **WHEN** the end of the file is missing, also exactly at the border of a part
 - **THEN** `unlock` fails with `MANIFEST_PARSE_ERROR` and writes nothing

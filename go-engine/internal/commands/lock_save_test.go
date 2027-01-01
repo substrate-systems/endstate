@@ -157,6 +157,20 @@ func TestADiskErrorSaysNothingAboutTheContent(t *testing.T) {
 	}
 }
 
+// Three files that cannot be opened have one code. A program tells them apart by the reason and not by the words.
+func TestAFileThatCannotBeOpenedHasAReason(t *testing.T) {
+	for want, err := range map[string]error{
+		"damaged":         fmt.Errorf("%w: cut", lockedsave.ErrDamaged),
+		"locked_with_key": lockedsave.ErrForKey,
+		"not_a_save":      fmt.Errorf("%w: cut", errNoSave),
+	} {
+		got := lockedSaveError(err, "/disk/save")
+		if detail, _ := got.Detail.(map[string]string); got.Code != envelope.ErrManifestParseError || detail["reason"] != want {
+			t.Errorf("%v: %+v, want the reason %s", err, got, want)
+		}
+	}
+}
+
 // A person reads what happened and what to do. The words of the system and of the library stand only in the
 // detail.
 func TestAPersonReadsPlainWords(t *testing.T) {

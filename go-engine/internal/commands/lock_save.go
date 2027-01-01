@@ -210,15 +210,15 @@ func lockedSaveError(err error, from string) *envelope.Error {
 	switch {
 	case errors.Is(err, errNoSave):
 		return envelope.NewError(envelope.ErrManifestParseError, "The file holds no save that Endstate can use.").
-			WithDetail(map[string]string{"path": from, "error": err.Error()}).
+			WithDetail(map[string]string{"reason": "not_a_save", "path": from, "error": err.Error()}).
 			WithRemediation("Choose a save that Endstate wrote.")
 	case errors.Is(err, lockedsave.ErrDamaged):
 		return envelope.NewError(envelope.ErrManifestParseError, "The locked save is damaged or incomplete.").
-			WithDetail(map[string]string{"path": from, "error": err.Error()}).
+			WithDetail(map[string]string{"reason": "damaged", "path": from, "error": err.Error()}).
 			WithRemediation("Copy the file again from where it came.")
 	case errors.Is(err, lockedsave.ErrForKey):
 		return envelope.NewError(envelope.ErrManifestParseError, "This file is locked for a key and not with a password, so Endstate cannot open it.").
-			WithDetail(map[string]string{"path": from}).
+			WithDetail(map[string]string{"reason": "locked_with_key", "path": from}).
 			WithRemediation("Open it with the program that made it, or ask for a save that is locked with a password.")
 	case errors.Is(err, lockedsave.ErrLocked):
 		return saveLockedError(from)

@@ -25,7 +25,7 @@ The password is one line of UTF-8 on standard input. At a terminal the engine as
 
 ## 3. What a person sees
 
-- **Before locking:** "Nobody can open this file without the password. Endstate cannot reset it or look it up. Write it down." The button stays off until the password is typed twice.
+- **Before locking:** "Nobody can open this file without the password. Endstate cannot reset it or look it up. Write it down." The button is always on. Who presses it too early gets the focus in the field that needs something, and the reason below it.
 - **After locking:** "The other computer needs Endstate X or newer. Update it first. An older one cannot read the file." The result of `lock` says the same.
 - **Wrong password:** "This password does not open the save. Check capital letters and the keyboard language. If you are sure, copy the file again: it may be damaged." A changed key part looks the same. No limit on attempts.
 - **No password:** an empty line or an empty standard input is no wrong password: "No password came in."
