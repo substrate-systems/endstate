@@ -241,6 +241,13 @@ func ResolveWithPreferences(catalog map[string]*Module, apps []manifest.App, inv
 		if app.AnotherMaker {
 			mod = catalog[app.NamedLike]
 		}
+		if mod == nil && reason != ReasonAmbiguousInstall && !app.AnotherMaker {
+			if target, ok := prefs.packageOfApp(app, ids, goos); ok {
+				resolution.Class, resolution.Ref, resolution.Driver = ClassExact, target.Refs[goos], target.Driver
+				mapped = append(mapped, mappedApp{app: target, resolution: resolution})
+				continue
+			}
+		}
 		if mod == nil {
 			resolution.Reason = reason
 			if reason == ReasonNoPackageIdentity {
@@ -488,17 +495,18 @@ func substitute(resolution *AppResolution, appID string, option Alternative, goo
 }
 
 // packageApp gives a distribution package the install that the package
-// catalogue records for the program it names. Only a Linux host takes the
-// mapping in this release: CI evaluates each entry's Nix attribute for the two
-// Linux systems only, so nothing has checked those attributes for a macOS
-// host, which the Nix realizer also serves.
+// catalogue records for the program it names. A Linux host takes the Nix attribute
+// and a Mac the Homebrew package: CI evaluates the attributes for Linux only.
 func (p Preferences) packageApp(manager, name, goos string) (manifest.App, bool) {
 	source := distro.Manager(manager).AliasSource()
-	if goos != PlatformLinux || source == "" {
+	if source == "" {
 		return manifest.App{}, false
 	}
 	entry, ok := p.packages.Resolve(source, name)
-	if !ok {
+	if ok && goos == PlatformDarwin && entry.Homebrew != "" {
+		return manifest.App{ID: entry.ID, DisplayName: entry.DisplayName, Driver: "brew", Refs: map[string]string{goos: entry.Homebrew}}, true
+	}
+	if !ok || goos != PlatformLinux {
 		return manifest.App{}, false
 	}
 	// The same names let the host check find the program already installed by
@@ -510,6 +518,26 @@ func (p Preferences) packageApp(manager, name, goos string) (manifest.App, bool)
 		}
 	}
 	return manifest.App{ID: entry.ID, DisplayName: entry.DisplayName, Refs: map[string]string{goos: entry.Nix.Attribute}, Equivalents: equivalents}, true
+}
+
+// packageOfApp gives a Mac the Homebrew package that the package catalogue records for an app
+// that a Linux save has from Nix or Flatpak and that no module installs.
+func (p Preferences) packageOfApp(app manifest.App, identities []string, goos string) (manifest.App, bool) {
+	if goos != PlatformDarwin {
+		return app, false
+	}
+	for _, entry := range p.packages.Entries() {
+		names := []string{PackageIdentity(PlatformLinux, "", entry.Nix.Attribute)}
+		for _, ref := range entry.Aliases["flatpak"] {
+			names = append(names, PackageIdentity(PlatformLinux, "flatpak", ref))
+		}
+		if entry.Homebrew == "" || !slices.ContainsFunc(names, func(name string) bool { return slices.Contains(identities, name) }) {
+			continue
+		}
+		install := PlatformVariant{Install: &PlatformInstall{Driver: "brew", Ref: entry.Homebrew}}
+		return hostApp(app, &Module{DisplayName: entry.DisplayName, Platforms: map[string]PlatformVariant{goos: install}}, goos), true
+	}
+	return app, false
 }
 
 // packageName names a captured distribution package for a person: by the module

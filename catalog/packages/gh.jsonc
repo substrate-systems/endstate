@@ -3,6 +3,7 @@
   "id": "gh",
   "displayName": "GitHub CLI",
   "nix": { "attribute": "gh" },
+  "homebrew": "gh",
   "aliases": {
     "debian": ["gh"],
     "rpm": ["gh"],

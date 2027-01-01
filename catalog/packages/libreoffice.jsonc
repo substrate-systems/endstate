@@ -3,6 +3,7 @@
   "id": "libreoffice",
   "displayName": "LibreOffice",
   "nix": { "attribute": "libreoffice" },
+  "homebrew": "cask:libreoffice",
   "aliases": {
     "debian": ["libreoffice", "libreoffice-core", "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-draw", "libreoffice-math", "libreoffice-base"],
     "rpm": ["libreoffice", "libreoffice-core", "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-draw", "libreoffice-math", "libreoffice-base"],

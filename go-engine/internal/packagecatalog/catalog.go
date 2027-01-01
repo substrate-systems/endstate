@@ -26,6 +26,7 @@ import (
 
 var (
 	portableIDPattern = regexp.MustCompile(`^[a-z0-9]+(?:[-._][a-z0-9]+)*$`)
+	homebrewRef       = regexp.MustCompile(`^(?:cask:)?[a-z0-9][a-z0-9@.+_-]*$`)
 	nixAttribute      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+_-]*(?:\.[A-Za-z0-9][A-Za-z0-9+_-]*)*$`)
 )
 
@@ -42,12 +43,14 @@ type NixTarget struct {
 
 // Entry is one reviewed portable application mapping.
 type Entry struct {
-	SchemaVersion int                 `json:"schemaVersion"`
-	ID            string              `json:"id"`
-	DisplayName   string              `json:"displayName"`
-	Nix           NixTarget           `json:"nix"`
-	Aliases       map[string][]string `json:"aliases"`
-	ConfigModule  string              `json:"configModule,omitempty"`
+	SchemaVersion int       `json:"schemaVersion"`
+	ID            string    `json:"id"`
+	DisplayName   string    `json:"displayName"`
+	Nix           NixTarget `json:"nix"`
+	// Homebrew is what a Mac installs: a formula, or "cask:" with the name of a cask.
+	Homebrew     string              `json:"homebrew,omitempty"`
+	Aliases      map[string][]string `json:"aliases"`
+	ConfigModule string              `json:"configModule,omitempty"`
 
 	Revision string `json:"-"`
 	FilePath string `json:"-"`
@@ -106,6 +109,9 @@ func validateEntry(entry *Entry) error {
 	}
 	if !nixAttribute.MatchString(entry.Nix.Attribute) {
 		return fmt.Errorf("nix attribute %q is not a portable attribute path", entry.Nix.Attribute)
+	}
+	if entry.Homebrew != "" && !homebrewRef.MatchString(entry.Homebrew) {
+		return fmt.Errorf("homebrew %q is not a formula or a cask of Homebrew itself", entry.Homebrew)
 	}
 	if len(entry.Aliases) == 0 {
 		return fmt.Errorf("at least one source-qualified alias is required")

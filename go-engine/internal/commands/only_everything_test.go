@@ -37,7 +37,7 @@ func catalogueFiles(t *testing.T, catalog map[string]*modules.Module, source str
 		}
 		tier, name, _ := strings.Cut(id, ".")
 		own := ownPackages(catalog[id], source)
-		if source == modules.PlatformDarwin && tier == "apps" { // no module names a package for macOS yet
+		if source == modules.PlatformDarwin && tier == "apps" && len(own) == 0 { // a Mac has no package for it
 			own = []manifest.App{{DisplayName: catalog[id].DisplayName, Driver: "brew", Refs: map[string]string{source: "cask:" + name}}}
 		}
 		if len(own) != 0 && !packages[own[0].Refs[source]] {

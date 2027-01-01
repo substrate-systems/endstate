@@ -3,6 +3,7 @@
   "id": "fd",
   "displayName": "fd",
   "nix": { "attribute": "fd" },
+  "homebrew": "fd",
   "aliases": {
     "debian": ["fd-find"],
     "rpm": ["fd-find"],

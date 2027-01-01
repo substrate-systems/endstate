@@ -3,6 +3,7 @@
   "id": "atuin",
   "displayName": "Atuin",
   "nix": { "attribute": "atuin" },
+  "homebrew": "atuin",
   "aliases": {
     "debian": ["atuin"],
     "rpm": ["atuin"],

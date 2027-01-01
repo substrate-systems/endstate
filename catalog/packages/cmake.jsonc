@@ -3,6 +3,7 @@
   "id": "cmake",
   "displayName": "CMake",
   "nix": { "attribute": "cmake" },
+  "homebrew": "cmake",
   "aliases": {
     "debian": ["cmake"],
     "rpm": ["cmake"],

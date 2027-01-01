@@ -3,6 +3,7 @@
   "id": "fastfetch",
   "displayName": "Fastfetch",
   "nix": { "attribute": "fastfetch" },
+  "homebrew": "fastfetch",
   "aliases": {
     "debian": ["fastfetch"],
     "rpm": ["fastfetch"],

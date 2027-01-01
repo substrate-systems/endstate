@@ -3,6 +3,7 @@
   "id": "helix",
   "displayName": "Helix",
   "nix": { "attribute": "helix" },
+  "homebrew": "helix",
   "aliases": {
     "debian": ["helix"],
     "rpm": ["helix"],
