@@ -353,40 +353,80 @@
     "apps.zoom": ["Zoom", "Zoom Video Communications, Inc."],
     "apps.zotero": ["Corporation for Digital Scholarship"],
     "apps.zoxide": ["Ajeet D'Souza"],
+    "winget:AcroSoftware.CutePDFWriter": ["Acro Software Inc."],
     "winget:Adobe.CreativeCloud": ["Adobe Inc."],
+    "winget:AgileBits.1Password": ["AgileBits Inc."],
+    "winget:Apache.OpenOffice": ["Apache Software Foundation"],
     "winget:Apple.AppleMobileDeviceSupport": ["Apple Inc."],
     "winget:Apple.AppleSoftwareUpdate": ["Apple Inc."],
+    "winget:Balena.Etcher": ["Balena Ltd."],
+    "winget:Bambulab.Bambustudio": ["Bambulab"],
     "winget:BrechtSanders.WinLibs.POSIX.MSVCRT": ["Brecht Sanders"],
     "winget:Brother.iPrintScan": ["Brother Industries, Ltd."],
     "winget:ByteDance.CapCut": ["Bytedance Pte. Ltd."],
+    "winget:CPUID.CPU-Z": ["CPUID, Inc."],
+    "winget:CeruleanStudios.Trillian": ["Cerulean Studios, LLC"],
     "winget:Chocolatey.Chocolatey": ["Chocolatey Software, Inc."],
+    "winget:ChristianKindahl.InfraRecorder": ["Christian Kindahl"],
+    "winget:CodeSector.TeraCopy": ["Code Sector"],
+    "winget:CodecGuide.K-LiteCodecPack.Standard": ["KLCP"],
     "winget:CrystalDewWorld.CrystalDiskMark": ["Crystal Dew World"],
+    "winget:Dropbox.Dropbox": ["Dropbox, Inc."],
     "winget:EpicGames.EpicGamesLauncher": ["Epic Games, Inc."],
     "winget:EpicGames.EpicOnlineServices": ["Epic Games"],
+    "winget:Evernote.Evernote": ["Evernote Corporation"],
+    "winget:Famatech.AdvancedIPScanner": ["Famatech"],
     "winget:FocusriteAudioEngineeringLtd.FocusriteControl": ["Focusrite Audio Engineering Ltd."],
+    "winget:Foxit.FoxitReader": ["Foxit Software Inc."],
     "winget:GOG.Galaxy": ["GOG.com", "GOG"],
+    "winget:GeoGebra.Classic": ["International GeoGebra Institute"],
     "winget:GermanCoding.SyncTrayzor": ["SyncTrayzor"],
+    "winget:GitHub.GitHubDesktop": ["GitHub, Inc."],
+    "winget:GlavSoft.TightVNC": ["GlavSoft LLC."],
+    "winget:Google.EarthPro": ["Google"],
     "winget:Google.GoogleDrive": ["Google LLC"],
+    "winget:Grammarly.Grammarly": ["Grammarly"],
+    "winget:IPVanish.SugarSync": ["KeepItSafe, Inc."],
+    "winget:Iterate.Cyberduck": ["iterate GmbH"],
     "winget:Kopia.KopiaCLI": ["Kopia Authors"],
     "winget:LIGHTNINGUK.ImgBurn": ["LIGHTNING UK!"],
+    "winget:MiKTeX.MiKTeX": ["MiKTeX.org"],
     "winget:Microsoft.AppInstaller": ["Microsoft Corporation"],
     "winget:Microsoft.GameInput": ["Microsoft Corporation"],
+    "winget:Microsoft.OneDrive": ["Microsoft Corporation"],
     "winget:Microsoft.Outlook": ["Microsoft Corporation"],
+    "winget:Microsoft.Teams": ["Microsoft Corporation"],
     "winget:Microsoft.WinAppCli": ["Microsoft Corporation"],
     "winget:Microsoft.WingetCreate": ["Microsoft Corporation"],
     "winget:Microsoft.XNARedist": ["Microsoft Corporation"],
     "winget:NSSM.NSSM": ["NSSM"],
+    "winget:NVAccess.NVDA": ["NV Access"],
+    "winget:Nevcairiel.LAVFilters": ["Hendrik Leppkes"],
     "winget:Nvidia.PhysX": ["NVIDIA Corporation"],
+    "winget:Open-Shell.Open-Shell-Menu": ["The Open-Shell Team"],
     "winget:OpenAI.ChatGPT": ["OpenAI"],
+    "winget:Opera.Opera": ["Opera Software"],
     "winget:PACE.iLokLicenseManager": ["PACE Anti-Piracy, Inc."],
+    "winget:Perplexity.Comet": ["The Comet Authors", "Perplexity"],
     "winget:PlayStation.PlayStationAccessories": ["Sony Interactive Entertainment Inc."],
     "winget:Python.PythonInstallManager": ["Python Software Foundation"],
     "winget:Qobuz.Qobuz": ["Qobuz"],
     "winget:RODE.RODECentral": ["RØDE Microphones"],
+    "winget:RProject.R": ["R Core Team"],
     "winget:RamenSoftware.Windhawk": ["Ramen Software"],
+    "winget:SUPERAntiSpyware.SUPERAntiSpyware": ["SUPERAntiSpyware.com"],
+    "winget:SaferNetworking.SpybotAntiBeacon": ["Safer-Networking Ltd."],
     "winget:Seagate.SeaTools": ["Seagate"],
+    "winget:TeamViewer.TeamViewer": ["TeamViewer"],
+    "winget:Ultimaker.Cura": ["UltiMaker"],
+    "winget:Vivaldi.Vivaldi": ["Vivaldi Technologies AS."],
+    "winget:WinDirStat.WinDirStat": ["The WinDirStat Team"],
     "winget:WinFsp.WinFsp": ["Navimatics LLC"],
-    "winget:namazso.PawnIO": ["namazso"]
+    "winget:WinMerge.WinMerge": ["Thingamahoochie Software"],
+    "winget:ZeroTier.ZeroTierOne": ["ZeroTier, Inc."],
+    "winget:geeksoftwareGmbH.PDF24Creator": ["geek software GmbH"],
+    "winget:namazso.PawnIO": ["namazso"],
+    "winget:uvncbvba.UltraVNC": ["uvnc bvba"]
   },
   "apps": [
     {
@@ -477,7 +517,7 @@
       }}
     },
     {
-      "from": ["winget:OpenAI.ChatGPT"], "name": "ChatGPT", "what": "AI assistant",
+      "from": ["winget:OpenAI.ChatGPT", "winget:9NT1R1C2HH7J"], "name": "ChatGPT", "what": "AI assistant",
       "on": {"linux": {
         "outcome": "elsewhere",
         "need": "It needs Ubuntu 24.04 or 26.04, Debian 13, or Fedora 43 or 44.",
@@ -1172,6 +1212,243 @@
         "outcome": "no_match",
         "sources": {"outcome": "https://keypirinha.com/"}
       }}
+    },
+    {
+      "moduleId": "apps.aimp", "what": "Music player",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the AIMP website.",
+        "sources": {"outcome": "https://www.aimp.ru/?do=download", "do": "https://www.aimp.ru/?do=download"}
+      }}
+    },
+    {
+      "moduleId": "apps.virtualbox", "what": "Virtual computers",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs administrator rights to install.",
+        "do": "Get it from virtualbox.org.",
+        "sources": {"outcome": "https://www.virtualbox.org/manual/topics/installation.html", "need": "https://www.virtualbox.org/manual/topics/installation.html", "do": "https://www.virtualbox.org/manual/topics/installation.html"}
+      }}
+    },
+    {"moduleId": "apps.filezilla", "what": "File transfer"},
+    {"moduleId": "apps.mediamonkey", "what": "Music player"},
+    {"moduleId": "apps.musicbee", "what": "Music player"},
+    {"from": ["winget:9P4CLT2RJ1RS"], "name": "MusicBee (Microsoft Store)", "what": "Music player"},
+    {"from": ["winget:VentisMedia.MediaMonkey.2024"], "name": "MediaMonkey 2024", "what": "Music player"},
+    {"from": ["winget:VentisMedia.MediaMonkey.4"], "name": "MediaMonkey 4", "what": "Music player"},
+    {"from": ["winget:Opera.Opera"], "name": "Opera", "what": "Web browser"},
+    {"from": ["winget:Vivaldi.Vivaldi"], "name": "Vivaldi", "what": "Web browser"},
+    {"from": ["winget:Perplexity.Comet"], "name": "Comet", "what": "Web browser"},
+    {"from": ["winget:Microsoft.Teams", "winget:Microsoft.Teams.Free", "winget:Microsoft.Teams.Classic"], "name": "Microsoft Teams", "what": "Meetings and chat"},
+    {"from": ["winget:9NKSQGP7F2NH"], "name": "WhatsApp", "what": "Messages and calls"},
+    {
+      "from": ["winget:CeruleanStudios.Trillian"], "name": "Trillian", "what": "Chat",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs Ubuntu, Debian, Linux Mint or a system like them.",
+        "do": "Download it from the Trillian website.",
+        "sources": {"outcome": "https://trillian.im/get/linux/", "need": "https://trillian.im/get/linux/", "do": "https://trillian.im/get/linux/"}
+      }}
+    },
+    {"from": ["winget:Bambulab.Bambustudio"], "name": "Bambu Studio", "what": "3D printing"},
+    {"from": ["winget:Ultimaker.Cura"], "name": "UltiMaker Cura", "what": "3D printing"},
+    {"from": ["winget:Foxit.FoxitReader"], "name": "Foxit PDF Reader", "what": "PDF reader"},
+    {"from": ["winget:geeksoftwareGmbH.PDF24Creator"], "name": "PDF24 Creator", "what": "PDF tools"},
+    {
+      "from": ["catalog:ghostscript"], "name": "Ghostscript", "what": "PDF and print helper",
+      "listed": {"names": ["GPL Ghostscript( [0-9.]+)?"], "publisher": "Artifex.*"}
+    },
+    {"from": ["chocolatey:ghostscript", "chocolatey:ghostscript.app"], "name": "Ghostscript", "what": "PDF and print helper"},
+    {
+      "from": ["winget:Apache.OpenOffice"], "name": "OpenOffice", "what": "Office program",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the OpenOffice website.",
+        "sources": {"outcome": "https://www.openoffice.org/dev_docs/source/sys_reqs.html", "do": "https://www.openoffice.org/dev_docs/source/sys_reqs.html"}
+      }}
+    },
+    {
+      "from": ["winget:MiKTeX.MiKTeX"], "name": "MiKTeX", "what": "LaTeX typesetting",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs some setup in a terminal.",
+        "do": "Follow the Linux steps on the MiKTeX website.",
+        "sources": {"outcome": "https://miktex.org/download", "need": "https://miktex.org/download", "do": "https://miktex.org/download"}
+      }}
+    },
+    {"from": ["winget:Dropbox.Dropbox"], "name": "Dropbox", "what": "Cloud storage"},
+    {"from": ["winget:Microsoft.OneDrive"], "name": "Microsoft OneDrive", "what": "Cloud storage"},
+    {
+      "from": ["winget:IPVanish.SugarSync"], "name": "SugarSync", "what": "Cloud storage",
+      "on": {"linux": {
+        "outcome": "no_match",
+        "sources": {"outcome": "https://www.sugarsync.com/downloads"}
+      }}
+    },
+    {"from": ["winget:Evernote.Evernote"], "name": "Evernote", "what": "Notes"},
+    {"from": ["winget:Google.EarthPro"], "name": "Google Earth Pro", "what": "Globe and maps"},
+    {"from": ["winget:AgileBits.1Password"], "name": "1Password", "what": "Password manager"},
+    {"from": ["winget:NVAccess.NVDA"], "name": "NVDA", "what": "Screen reader"},
+    {
+      "from": ["winget:Microsoft.Copilot", "winget:9NHT9RB2F4HD"], "name": "Microsoft Copilot", "what": "AI assistant",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Open copilot.microsoft.com in your browser.",
+        "sources": {"outcome": "https://copilot.microsoft.com/", "do": "https://copilot.microsoft.com/"}
+      }}
+    },
+    {
+      "from": ["winget:Grammarly.Grammarly"], "name": "Grammarly for Windows", "what": "Writing help",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "lose": "It checks what you write in the browser, not in other programs.",
+        "do": "Add the Grammarly extension to your browser.",
+        "sources": {"outcome": "https://www.grammarly.com/browser", "lose": "https://www.grammarly.com/browser", "do": "https://www.grammarly.com/browser"}
+      }}
+    },
+    {"from": ["winget:GeoGebra.Classic"], "name": "GeoGebra Classic", "what": "Maths program"},
+    {
+      "from": ["winget:TeamViewer.TeamViewer"], "name": "TeamViewer", "what": "Remote control",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from the TeamViewer website.",
+        "sources": {"outcome": "https://www.teamviewer.com/en/download/linux/", "do": "https://www.teamviewer.com/en/download/linux/"}
+      }}
+    },
+    {"from": ["winget:Microsoft.WindowsApp"], "name": "Windows App", "what": "Remote desktop"},
+    {"from": ["winget:GlavSoft.TightVNC"], "name": "TightVNC", "what": "Remote control"},
+    {"from": ["winget:uvncbvba.UltraVNC"], "name": "UltraVNC", "what": "Remote control"},
+    {
+      "from": ["winget:ZeroTier.ZeroTierOne"], "name": "ZeroTier One", "what": "Private network",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "need": "It needs administrator rights to install.",
+        "do": "Follow the Linux steps on the ZeroTier website.",
+        "sources": {"outcome": "https://www.zerotier.com/download/", "need": "https://www.zerotier.com/download/", "do": "https://www.zerotier.com/download/"}
+      }}
+    },
+    {
+      "from": ["catalog:cdburnerxp"], "name": "CDBurnerXP", "what": "Disc burner",
+      "listed": {"names": ["CDBurnerXP( [0-9.]+)?( \\((32|64) ?-?bit\\))?"], "publisher": "Canneverbe.*"}
+    },
+    {"from": ["chocolatey:cdburnerxp"], "name": "CDBurnerXP", "what": "Disc burner"},
+    {"from": ["winget:ChristianKindahl.InfraRecorder"], "name": "InfraRecorder", "what": "Disc burner"},
+    {"from": ["chocolatey:launchy"], "name": "Launchy", "what": "Search launcher"},
+    {"from": ["winget:WinDirStat.WinDirStat"], "name": "WinDirStat", "what": "Disk space viewer"},
+    {"from": ["winget:Famatech.AdvancedIPScanner"], "name": "Advanced IP Scanner", "what": "Network scanner"},
+    {"from": ["winget:CPUID.CPU-Z"], "name": "CPUID CPU-Z", "what": "Processor details"},
+    {
+      "from": ["winget:Balena.Etcher"], "name": "balenaEtcher", "what": "USB stick writer",
+      "on": {"linux": {
+        "outcome": "elsewhere",
+        "do": "Download it from its page on GitHub.",
+        "sources": {"outcome": "https://raw.githubusercontent.com/balena-io/etcher/master/README.md", "do": "https://raw.githubusercontent.com/balena-io/etcher/master/README.md"}
+      }}
+    },
+    {"from": ["winget:GitHub.GitHubDesktop"], "name": "GitHub Desktop", "what": "Developer tool"},
+    {"from": ["winget:Iterate.Cyberduck"], "name": "Cyberduck", "what": "File transfer"},
+    {"from": ["winget:WinMerge.WinMerge"], "name": "WinMerge", "what": "File comparison"},
+    {"from": ["winget:EclipseFoundation.Eclipse.Java"], "name": "Eclipse IDE for Java Developers", "what": "Code editor"},
+    {"from": ["winget:RProject.R"], "name": "R for Windows", "what": "Statistics"},
+    {
+      "from": ["winget:CodecGuide.K-LiteCodecPack.Standard", "winget:CodecGuide.K-LiteCodecPack.Basic", "winget:CodecGuide.K-LiteCodecPack.Full", "winget:CodecGuide.K-LiteCodecPack.Mega"], "name": "K-Lite Codec Pack", "what": "Video formats",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.videolan.org/vlc/features.html"}
+      }}
+    },
+    {
+      "from": ["winget:Nevcairiel.LAVFilters"], "name": "LAV Filters", "what": "Video formats",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.videolan.org/vlc/features.html"}
+      }}
+    },
+    {
+      "from": ["chocolatey:cccp"], "name": "Combined Community Codec Pack", "what": "Video formats",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.videolan.org/vlc/features.html"}
+      }}
+    },
+    {
+      "from": ["winget:AcroSoftware.CutePDFWriter"], "name": "CutePDF Writer", "what": "PDF printer",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "do": "In the print window, choose to print to a file.",
+        "sources": {"outcome": "https://help.gnome.org/users/gnome-help/stable/printing-to-file.html.en", "do": "https://help.gnome.org/users/gnome-help/stable/printing-to-file.html.en"}
+      }}
+    },
+    {
+      "from": ["winget:XPDNZJFNCR1B07"], "name": "Avast Free Antivirus", "what": "Virus protection",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"}
+      }}
+    },
+    {
+      "from": ["winget:XP8BX2DWV7TF50"], "name": "AVG AntiVirus Free", "what": "Virus protection",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"}
+      }}
+    },
+    {
+      "from": ["winget:XPFD23M0L795KD"], "name": "Avira Security", "what": "Virus protection",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"}
+      }}
+    },
+    {
+      "from": ["catalog:spybot"], "name": "Spybot", "what": "Spyware protection",
+      "listed": {"names": ["Spybot ?- ?Search (&|and) Destroy( [0-9.]+)?"], "publisher": "Safer.Networking.*"},
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"}
+      }}
+    },
+    {
+      "from": ["chocolatey:spybot"], "name": "Spybot", "what": "Spyware protection",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"}
+      }}
+    },
+    {
+      "from": ["winget:SaferNetworking.SpybotAntiBeacon"], "name": "Spybot Anti-Beacon", "what": "Privacy tool",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/s/SaferNetworking/SpybotAntiBeacon/6.11/SaferNetworking.SpybotAntiBeacon.locale.en-US.yaml"}
+      }}
+    },
+    {
+      "from": ["winget:SUPERAntiSpyware.SUPERAntiSpyware"], "name": "SUPERAntiSpyware", "what": "Spyware protection",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://help.gnome.org/users/gnome-help/stable/net-antivirus.html.en"}
+      }}
+    },
+    {
+      "from": ["winget:Glarysoft.GlaryUtilities"], "name": "Glary Utilities", "what": "Windows cleaner",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.glarysoft.com/glary-utilities/"}
+      }}
+    },
+    {
+      "from": ["winget:Open-Shell.Open-Shell-Menu"], "name": "Open-Shell", "what": "Start menu",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://raw.githubusercontent.com/Open-Shell/Open-Shell-Menu/master/README.md"}
+      }}
+    },
+    {
+      "from": ["winget:CodeSector.TeraCopy"], "name": "TeraCopy", "what": "File copying",
+      "on": {"linux": {
+        "outcome": "not_needed",
+        "sources": {"outcome": "https://www.codesector.com/teracopy"}
+      }}
     }
   ],
   "suggestions": [
@@ -1465,6 +1742,82 @@
       "platform": "linux", "id": "wezterm", "what": "Terminal",
       "sameApp": true,
       "sources": {"sameApp": "https://flathub.org/api/v2/appstream/org.wezfurlong.wezterm"}
-    }
+    },
+    {
+      "platform": "linux", "id": "opera", "what": "Web browser",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/flathub/com.opera.Opera/master/com.opera.Opera.yaml"}
+    },
+    {
+      "platform": "linux", "id": "vivaldi", "what": "Web browser",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/flathub/com.vivaldi.Vivaldi/master/com.vivaldi.Vivaldi.yaml"}
+    },
+    {
+      "platform": "linux", "id": "bambu-studio", "what": "3D printing",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/com.bambulab.BambuStudio"}
+    },
+    {
+      "platform": "linux", "id": "ultimaker-cura", "what": "3D printing",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/flathub/com.ultimaker.cura/master/com.ultimaker.cura.yml"}
+    },
+    {
+      "platform": "linux", "id": "ghostscript", "what": "PDF and print helper",
+      "sameApp": true,
+      "sources": {"sameApp": "https://src.fedoraproject.org/rpms/ghostscript/raw/f45/f/ghostscript.spec"}
+    },
+    {
+      "platform": "linux", "id": "dropbox", "what": "Cloud storage",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/flathub/com.dropbox.Client/master/com.dropbox.Client.json"}
+    },
+    {
+      "platform": "linux", "id": "google-earth-pro", "what": "Globe and maps",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/flathub/com.google.EarthPro/master/com.google.EarthPro.yaml"}
+    },
+    {
+      "platform": "linux", "id": "1password", "what": "Password manager",
+      "sameApp": true,
+      "sources": {"sameApp": "https://flathub.org/api/v2/appstream/com.onepassword.OnePassword"}
+    },
+    {
+      "platform": "linux", "id": "geogebra", "what": "Maths program",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/flathub/org.geogebra.GeoGebra/master/org.geogebra.GeoGebra.yaml"}
+    },
+    {
+      "platform": "linux", "id": "eclipse-java", "what": "Code editor",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/flathub/org.eclipse.Java/master/org.eclipse.Java.json"}
+    },
+    {
+      "platform": "linux", "id": "r", "what": "Statistics",
+      "sameApp": true,
+      "sources": {"sameApp": "https://raw.githubusercontent.com/NixOS/nixpkgs/11059ad89cac3bcc4be50a035eeceb52e0545eec/pkgs/by-name/r/R/package.nix"}
+    },
+    {"platform": "linux", "id": "chromium", "what": "Web browser"},
+    {"platform": "linux", "id": "teams-for-linux", "what": "Meetings and chat"},
+    {"platform": "linux", "id": "zapzap", "what": "Messages"},
+    {"platform": "linux", "id": "pdfarranger", "what": "PDF tools"},
+    {"platform": "linux", "id": "libreoffice-openoffice", "what": "Office program"},
+    {"platform": "linux", "id": "texlive", "what": "LaTeX typesetting"},
+    {"platform": "linux", "id": "alto", "what": "Cloud storage"},
+    {"platform": "linux", "id": "joplin", "what": "Notes"},
+    {"platform": "linux", "id": "orca", "what": "Screen reader"},
+    {"platform": "linux", "id": "tigervnc", "what": "Remote control"},
+    {"platform": "linux", "id": "ulauncher", "what": "Search launcher"},
+    {"platform": "linux", "id": "angry-ip-scanner", "what": "Network scanner"},
+    {"platform": "linux", "id": "cpu-x", "what": "Processor details"},
+    {"platform": "linux", "id": "gnome-boxes", "what": "Virtual computers"},
+    {"platform": "linux", "id": "github-desktop", "what": "Developer tool"},
+    {"platform": "linux", "id": "meld", "what": "File comparison"},
+    {"platform": "linux", "id": "okular", "what": "PDF reader"},
+    {"platform": "linux", "id": "impression", "what": "USB stick writer"},
+    {"platform": "linux", "id": "filezilla", "what": "File transfer"},
+    {"platform": "linux", "id": "remmina", "what": "Remote desktop"},
+    {"platform": "linux", "id": "strawberry", "from": ["winget:AIMP.AIMP", "winget:VentisMedia.MediaMonkey.2024", "winget:VentisMedia.MediaMonkey.4", "winget:9P4CLT2RJ1RS", "winget:VentisMedia.MediaMonkey.5"], "what": "Music player"}
   ]
 }
