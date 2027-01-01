@@ -18,6 +18,7 @@ import (
 const (
 	doubleQuoted = `"(?:[^"\\\n]|\\.)*"`
 	windowsName  = `(?:windows|win32|win64|mswin)`
+	linuxName    = `(?:linux|unix)`
 )
 
 var (
@@ -25,12 +26,8 @@ var (
 	quotedOrComment = regexp.MustCompile(`(?m)` + doubleQuoted + "|'[^'\n]*'|`[^`\n]*`" +
 		`|--\[\[(?s:.*?)(?:\]\]|\z)|<!--(?s:.*?)(?:-->|\z)|<#(?s:.*?)(?:#>|\z)|(?:^|\s)/\*(?s:.*?)(?:\*/|\z)` +
 		`|(?:^|[ \t])(?:#|//|;|--(?:[\s\[-]|$)|"[^"\n]*$)[^\n]*`)
-	jsonToken    = regexp.MustCompile(doubleQuoted + `|//[^\n]*|/\*(?s:.*?)(?:\*/|\z)|[{}\[\],]`)
-	windowsPaths = regexp.MustCompile("(?:[A-Za-z]:|%\\w+%)[\\\\/][^\"'`,;]*")
-	humps        = regexp.MustCompile(`([a-z])([A-Z])`)
-	namesWindows = regexp.MustCompile(`(?i)(?:^|[^a-z\\/]|[^a-z]is_?)` + windowsName + `(?:[^a-z]|$)`)
-	// nosemgrep: ep-word-search-go -- keys of a settings file, not free text
-	oneSystem     = regexp.MustCompile(`(?i)^\s*(?:-\s+)?["']?(?:[\w.]*_)?(?:os|platform|system|for|when)["']?\s*[:=]\s*["']?(?:is_?)?` + windowsName + `["']?\s*,?\s*$`)
+	jsonToken     = regexp.MustCompile(doubleQuoted + `|//[^\n]*|/\*(?s:.*?)(?:\*/|\z)|[{}\[\],]`)
+	humps         = regexp.MustCompile(`([a-z])([A-Z])`)
 	header        = regexp.MustCompile(`^\s*\[+\s*[\w.-][^\],]*\]+\s*$`)
 	listItem      = regexp.MustCompile(`^\s*-\s+`)
 	quotedText    = regexp.MustCompile("\"((?:[^\"\\\\]|\\\\.)*)\"|'([^']*)'|`([^`]*)`")
@@ -41,6 +38,29 @@ var (
 	// nosemgrep: ep-word-search-go -- keywords at the start of a line of a script, not free text
 	asksFirst = regexp.MustCompile(`(?m)^\s*(?:if|elif|elseif)\b`)
 	noProgram = regexp.MustCompile(`[*?<>|"]|://|^//`)
+)
+
+// oldSystem is what the search knows of the system that a file comes from.
+type oldSystem struct {
+	names   *regexp.Regexp // a text that names it
+	only    *regexp.Regexp // a setting that says that what stands around it is for this system alone
+	paths   *regexp.Regexp // whose folders can have such a name too
+	program func(value string) string
+}
+
+func systemNamed(name, paths string, program func(string) string) *oldSystem {
+	return &oldSystem{
+		names: regexp.MustCompile(`(?i)(?:^|[^a-z\\/]|[^a-z]is_?)` + name + `(?:[^a-z]|$)`),
+		// nosemgrep: ep-word-search-go -- keys of a settings file, not free text
+		only:    regexp.MustCompile(`(?i)^\s*(?:-\s+)?["']?(?:[\w.]*_)?(?:os|platform|system|for|when)["']?\s*[:=]\s*["']?(?:is_?)?` + name + `["']?\s*,?\s*$`),
+		paths:   regexp.MustCompile(paths),
+		program: program,
+	}
+}
+
+var (
+	oldWindows = systemNamed(windowsName, "(?:[A-Za-z]:|%\\w+%)[\\\\/][^\"'`,;]*", windowsProgram)
+	oldLinux   = systemNamed(linuxName, "(?:^|[\\s\"'`=:])~?/[^\"'`,;]*", linuxProgram)
 )
 
 // A setting whose last word is one of running runs its value. With a word of comparing it only
@@ -66,9 +86,9 @@ func runsItsValue(setting string) bool {
 		!slices.ContainsFunc(words, comparing.MatchString)
 }
 
-// isForWindows says whether text names Windows, other than as a folder of a path.
-func isForWindows(text string) bool {
-	return namesWindows.MatchString(humps.ReplaceAllString(windowsPaths.ReplaceAllString(text, ""), "$1 $2"))
+// isFor says whether text names the system, other than as a folder of a path.
+func (old *oldSystem) isFor(text string) bool {
+	return old.names.MatchString(humps.ReplaceAllString(old.paths.ReplaceAllString(text, ""), "$1 $2"))
 }
 
 func isJSON(name string) bool {
@@ -87,18 +107,18 @@ func blank(text string) string {
 	return string(out)
 }
 
-// foundProgram is a program of Windows with the line that runs it, from 1.
+// foundProgram is a program of the old system with the line that runs it, from 1.
 type foundProgram struct {
 	line int
 	name string
 }
 
-// windowsPrograms gives the programs of Windows that the file name runs, and the text without the parts for Windows. A file for several systems has such parts, and
-// what they name is right there. In JSON the names above a value say that, in other files the
+// programsIn gives the programs of the system that the file name runs, and the text without the parts for
+// that system. A file for several systems has such parts, and what they name is right there. In JSON the names above a value say that, in other files the
 // lines and the sections.
-func windowsPrograms(name, text string) (programs []foundProgram, rest string) {
+func (old *oldSystem) programsIn(name, text string) (programs []foundProgram, rest string) {
 	if isJSON(name) {
-		return windowsProgramsInJSON(text)
+		return old.programsInJSON(text)
 	}
 	code := strings.Split(quotedOrComment.ReplaceAllStringFunc(text, func(found string) string {
 		if last := len(found) - 1; last > 0 && found[0] == found[last] && strings.Contains("\"'`", found[:1]) {
@@ -108,12 +128,12 @@ func windowsPrograms(name, text string) (programs []foundProgram, rest string) {
 	}), "\n")
 	lines := strings.Split(text, "\n")
 	above := ""
-	for i, part := range windowsParts(code, lines) {
+	for i, part := range old.parts(code, lines) {
 		switch {
 		case part:
 			lines[i] = ""
 		case strings.TrimSpace(code[i]) != "":
-			if program := windowsProgramIn(code[i], above, strings.EqualFold(path.Ext(name), ".kdl")); program != "" {
+			if program := old.programIn(code[i], above, strings.EqualFold(path.Ext(name), ".kdl")); program != "" {
 				if near := above + "\n" + code[i]; !asksFirst.MatchString(near) || strings.Count(near, program) == 1 {
 					programs = append(programs, foundProgram{i + 1, program}) // the file does not ask before whether it is there
 				}
@@ -124,10 +144,10 @@ func windowsPrograms(name, text string) (programs []foundProgram, rest string) {
 	return programs, strings.Join(lines, "\n")
 }
 
-// windowsParts says of each line whether it is for Windows only: it says so itself, it is further
+// parts says of each line whether it is for the system only: it says so itself, it is further
 // in than a line above it that says so, or it is in a section or a list item that says so. code
 // is lines without the comments.
-func windowsParts(code, lines []string) []bool {
+func (old *oldSystem) parts(code, lines []string) []bool {
 	parts, open, section := make([]bool, len(lines)), -1, false
 	indent := func(line string) int { return len(line) - len(strings.TrimLeft(line, " \t")) }
 	for i, line := range code {
@@ -137,21 +157,21 @@ func windowsParts(code, lines []string) []bool {
 			continue
 		}
 		if header.MatchString(line) {
-			section = isForWindows(line)
+			section = old.isFor(line)
 		}
 		parts[i] = section || open >= 0 && in > open
 		if parts[i] && !section {
 			continue
 		}
 		open = -1
-		if !section && isForWindows(line) {
+		if !section && old.isFor(line) {
 			parts[i], open = true, in
 		}
 	}
 	done := map[int]int{} // by the column of a block, where the last such block ends
 	for i, line := range code {
 		column := max(indent(line), len(listItem.FindString(line)))
-		if i < done[column] || !oneSystem.MatchString(line) {
+		if i < done[column] || !old.only.MatchString(line) {
 			continue
 		}
 		first, last := i, i+1
@@ -175,16 +195,16 @@ func windowsParts(code, lines []string) []bool {
 	return parts
 }
 
-// windowsProgramsInJSON is windowsPrograms for JSON, with or without comments.
-func windowsProgramsInJSON(text string) (programs []foundProgram, rest string) {
+// programsInJSON is programsIn for JSON, with or without comments.
+func (old *oldSystem) programsInJSON(text string) (programs []foundProgram, rest string) {
 	type part struct {
 		start, name int // where it begins, and where the last name in it does
 		key         string
 		list, used  bool // used is set after the first item of a list
-		windows     bool
-		before      int // how many programs were found before it
+		ours        bool // for the system
+		before      int  // how many programs were found before it
 	}
-	var others [][2]int // what is for Windows
+	var others [][2]int // what is for the system
 	remove := func(from, to int) {
 		for len(others) > 0 && others[len(others)-1][0] >= from {
 			others = others[:len(others)-1]
@@ -199,7 +219,7 @@ func windowsProgramsInJSON(text string) (programs []foundProgram, rest string) {
 		case ',':
 			top.used = true
 		case '{', '[':
-			below := &part{start: at[0], list: token == "[", windows: !top.list && isForWindows(top.key), before: len(programs)}
+			below := &part{start: at[0], list: token == "[", ours: !top.list && old.isFor(top.key), before: len(programs)}
 			if below.list {
 				below.key = top.key
 			}
@@ -209,7 +229,7 @@ func windowsProgramsInJSON(text string) (programs []foundProgram, rest string) {
 				continue
 			}
 			open = open[:len(open)-1]
-			if top.windows {
+			if top.ours {
 				remove(top.start, at[1])
 				programs = programs[:top.before]
 			}
@@ -218,12 +238,12 @@ func windowsProgramsInJSON(text string) (programs []foundProgram, rest string) {
 			switch {
 			case !top.list && strings.HasPrefix(strings.TrimLeft(text[at[1]:], " \t\r\n"), ":"):
 				top.key, top.name = value, at[0]
-			case !top.list && isForWindows(top.key):
+			case !top.list && old.isFor(top.key):
 				remove(top.name, at[1])
-			case !top.list && oneSystem.MatchString(top.key+":"+value):
-				top.windows = true
+			case !top.list && old.only.MatchString(top.key+":"+value):
+				top.ours = true
 			case (!top.list || !top.used) && runsItsValue(top.key):
-				if program := windowsProgram(value); program != "" {
+				if program := old.program(value); program != "" {
 					programs = append(programs, foundProgram{line, program})
 				}
 			}
@@ -236,10 +256,10 @@ func windowsProgramsInJSON(text string) (programs []foundProgram, rest string) {
 	return programs, string(kept)
 }
 
-// windowsProgramIn gives the name of a program of Windows that a setting on line runs, or "".
+// programIn gives the name of a program of the system that a setting on line runs, or "".
 // above is the line before it, which can hold the name of the setting. noSign says that the file
 // has no sign between a name and its value.
-func windowsProgramIn(line, above string, noSign bool) string {
+func (old *oldSystem) programIn(line, above string, noSign bool) string {
 	runs := func(before string) bool {
 		before = before[max(0, len(before)-200):] // enough for a name
 		if strings.Trim(before, " \t-[{") == "" {
@@ -256,14 +276,14 @@ func windowsProgramIn(line, above string, noSign bool) string {
 			if at[group] < 0 {
 				continue
 			}
-			if name := windowsProgram(line[at[group]:at[group+1]]); name != "" && runs(line[:at[0]]) {
+			if name := old.program(line[at[group]:at[group+1]]); name != "" && runs(line[:at[0]]) {
 				return name
 			}
 		}
 	}
 	plain := quotedText.ReplaceAllString(line, `""`)
 	if at := plainValue.FindStringSubmatchIndex(plain); at != nil && runs(plain[:at[2]]) {
-		return windowsProgram(plain[at[2]:at[3]])
+		return old.program(plain[at[2]:at[3]])
 	}
 	return ""
 }
@@ -284,6 +304,25 @@ func windowsProgram(value string) string {
 	}
 	name := program[strings.LastIndexAny(program, `\/`)+1:]
 	if lower := strings.ToLower(name); strings.HasSuffix(lower, ".exe") && lower != ".exe" || slices.Contains([]string{"powershell", "pwsh", "cmd", "wsl"}, lower) {
+		return name
+	}
+	return ""
+}
+
+// linuxShells are the shells that a terminal of Linux starts and that Windows does not have. PowerShell and
+// Nushell are on both.
+// nosemgrep: ep-word-set-hint-go -- names of programs, not free text
+var linuxShells = []string{"sh", "bash", "dash", "zsh", "fish", "ksh", "tcsh", "csh"}
+
+// linuxProgram gives the name of the shell of Linux that value starts, with or without a path and
+// arguments. Every other program is missed: its name does not say that only Linux has it.
+func linuxProgram(value string) string {
+	program, rest, _ := strings.Cut(strings.TrimSpace(strings.TrimLeft(value, `"' `)), " ")
+	program = strings.TrimRight(program, `"'`)
+	if noProgram.MatchString(program) || rest != "" && !argument.MatchString(" "+rest) {
+		return ""
+	}
+	if name := path.Base(program); slices.Contains(linuxShells, name) && (name == program || startsAPath.MatchString(program)) {
 		return name
 	}
 	return ""

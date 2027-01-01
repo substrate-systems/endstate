@@ -40,32 +40,34 @@ var (
 	windowsText     = regexp.MustCompile(windowsPath)
 	bareWindowsText = regexp.MustCompile(windowsPath + barePath)
 	// nosemgrep: ep-word-search-go -- names of folders in a path, not free text
-	linuxText = regexp.MustCompile(`(?:^|file://|[^\w./~*})-])/(?:home|usr|etc|opt|var|bin|nix)/[^\s/"']`)
+	linuxText = regexp.MustCompile(`(?:^|file://|[^\w./~*})-])/(?:home|usr|etc|opt|var|bin|nix|mnt|media|run|tmp)/[^\s/"']`)
 )
 
 // foreignIn gives the first line of the text of the file name that has a place of the system
-// from, and the first that starts a program of Windows that is not there, or 0. What is in the
-// part of a file for Windows counts for none.
+// from, and the first that starts a program of that system that is not there, or 0. What is in the
+// part of a file for that system counts for none, and neither does the first line of a script of Linux,
+// which names its interpreter.
 func foreignIn(from, name string, text []byte, there func(program string) bool) (atPlace, atProgram int) {
 	if len(text) > maxForeignText || slices.ContainsFunc(text, func(b byte) bool {
 		return b < ' ' && !strings.ContainsRune("\t\n\f\r\x1b", rune(b))
 	}) {
 		return 0, 0 // too large, or no text
 	}
-	place := linuxText
+	place, old := linuxText, oldLinux
 	if from != modules.PlatformLinux {
-		place = bareWindowsText
+		place, old = bareWindowsText, oldWindows
 		if isJSON(name) {
 			place = windowsText
 		}
 	}
 	rest := string(text)
-	if from != modules.PlatformLinux {
-		var programs []foundProgram
-		programs, rest = windowsPrograms(name, rest)
-		if at := slices.IndexFunc(programs, func(p foundProgram) bool { return !there(p.name) }); at >= 0 {
-			atProgram = programs[at].line
-		}
+	if from == modules.PlatformLinux && strings.HasPrefix(rest, "#!") {
+		first, _, _ := strings.Cut(rest, "\n")
+		rest = blank(first) + rest[len(first):]
+	}
+	programs, rest := old.programsIn(name, rest)
+	if at := slices.IndexFunc(programs, func(p foundProgram) bool { return !there(p.name) }); at >= 0 {
+		atProgram = programs[at].line
 	}
 	return slices.IndexFunc(strings.Split(rest, "\n"), place.MatchString) + 1, atProgram
 }
@@ -91,11 +93,12 @@ func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegac
 			continue
 		}
 		app := appName(lane.moduleID, o.catalog[lane.moduleID])
+		from := ""
 		found, starts := CommandWarning{Code: WarningNamesOtherSystem, ModuleID: lane.moduleID}, false
 		for i, action := range convertToActions(lane.restoreEntries) {
 			entry := lane.restoreEntries[i]
 			singleFile := len(entry.Files) == 1 && entry.Files[""]
-			if entry.Place == "" || results != nil && singleFile && !written[actionKey{lane.captureID, action.ID}] {
+			if entry.From == "" || results != nil && singleFile && !written[actionKey{lane.captureID, action.ID}] {
 				continue
 			}
 			for _, name := range o.textsOf(entry) {
@@ -103,6 +106,7 @@ func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegac
 				if place+program == 0 {
 					continue
 				}
+				from = systemName(entry.From)
 				if found.Files++; found.Files == 1 || program > 0 && !starts {
 					found.Path, found.Line, starts = name, cmp.Or(program, place), program > 0
 				}
@@ -110,9 +114,9 @@ func (o *restoreEntryOwners) foreignPlacesWithResults(lanes []configRestoreLegac
 		}
 		switch {
 		case found.Files == 1 && starts:
-			found.Message = fmt.Sprintf("A settings file of %s starts a program of Windows that is not on this system, in line %d of %s. The file comes unchanged. %s may not start, or what this line runs may not work, until you change it.", app, found.Line, path.Base(found.Path), app)
+			found.Message = fmt.Sprintf("A settings file of %s starts a program of %s that is not on this system, in line %d of %s. The file comes unchanged. %s may not start, or what this line runs may not work, until you change it.", app, from, found.Line, path.Base(found.Path), app)
 		case starts:
-			found.Message = fmt.Sprintf("%d settings files of %s name a place or a program of the old computer. Line %d of %s starts a program of Windows that is not on this system. The files come unchanged. %s may not start, or what this line runs may not work, until you change it.", found.Files, app, found.Line, path.Base(found.Path), app)
+			found.Message = fmt.Sprintf("%d settings files of %s name a place or a program of the old computer. Line %d of %s starts a program of %s that is not on this system. The files come unchanged. %s may not start, or what this line runs may not work, until you change it.", found.Files, app, found.Line, path.Base(found.Path), from, app)
 		case found.Files == 1:
 			found.Message = fmt.Sprintf("A settings file of %s names a place of the old computer, in line %d of %s. The file comes unchanged, so correct the line there if %s needs it.", app, found.Line, path.Base(found.Path), app)
 		case found.Files > 1:

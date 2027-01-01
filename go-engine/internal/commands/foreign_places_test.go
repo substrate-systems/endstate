@@ -51,6 +51,19 @@ func TestAPlaceOfTheOtherSystemIsFound(t *testing.T) {
 		{"linux", "a.conf", "x\nshell=/usr/bin/tool", 2},
 		{"linux", "a.json", `{ "dir": "/home/someone/pictures", "link": "https://example.org/a" }`, 1},
 		{"linux", "a.json", `{ "dir": "file:///opt/tool" }`, 1},
+		{"linux", "a.conf", "x\ndir=/mnt/disk/one", 2},
+		{"linux", "a.conf", "x\n\ndir = '/media/one/two'", 3},
+		{"linux", "a.toml", `socket = "/run/user/1000/one.sock"`, 1},
+		{"linux", "a.json", `{ "dir": "/tmp/one" }`, 1},
+		{"linux", "a.conf", "https://example.org/mnt/a https://example.org/tmp/a ~/run/a one/media/a /running/a", 0},
+		{"linux", "one.sh", "#!/bin/bash\nls", 0}, // the first line of a script names its interpreter
+		{"linux", "one.sh", "#!/usr/bin/env python\ncat /etc/one", 2},
+		{"linux", "one.sh", "#!/usr/bin/env python\r\n#!/usr/bin/two", 2},
+		// A part for Linux is right in every copy of the file.
+		{"linux", "settings.json", `{ "terminal.integrated.profiles.linux": { "one": { "path": "/usr/bin/one" } }, "one.linux": "/opt/one" }`, 0},
+		{"linux", "settings.json", "{ \"one.linux\": { \"path\": \"/usr/bin/one\" },\n \"two\": \"/opt/two\" }", 2},
+		{"linux", "a.toml", "[one.linux]\nshell = \"/usr/bin/one\"\n\n[two]\ndir = \"/opt/two\"", 5},
+		{"linux", "a.conf", "dir = /home/linux/one", 1}, // the name of a folder names no system
 		{"linux", "a.conf", "https://example.org/usr/a ./etc/a ${ROOT}/var/a ~/bin/a **/opt/** C:\\Tools\\a", 0},
 	} {
 		if line, _ := foreignIn(test.from, test.file, []byte(test.text), nowhere); line != test.line {
@@ -164,6 +177,32 @@ func TestAProgramOfWindowsIsFound(t *testing.T) {
 	// Here it is there, as PowerShell can be.
 	if _, line := foreignIn("windows", "a.kdl", []byte("default_shell \"pwsh\"\ncopy_command \"clip.exe\""), func(name string) bool { return name == "pwsh" }); line != 2 {
 		t.Errorf("line %d, want 2", line)
+	}
+}
+
+func TestAShellOfLinuxIsFound(t *testing.T) {
+	for _, test := range []struct {
+		file, text string
+		line       int
+	}{
+		{"alacritty.toml", "[window]\nopacity = 1\n[terminal.shell]\nprogram = \"fish\"\n", 4},
+		{"alacritty.toml", `terminal.shell = { program = "/usr/bin/fish", args = ["-l"] }`, 1},
+		{"config.kdl", "theme \"one\"\ndefault_shell \"zsh\"", 2},
+		{"config.yml", "os:\n  shell: bash -l", 2},
+		{"settings.json", `{ "one.shell": "bash" }`, 1},
+		{"settings.json", `{ "terminal.integrated.profiles.linux": { "one": { "path": "bash" } } }`, 0},
+		{"config.toml", "[one.linux]\nshell = [\"sh\"]\n\n[one.windows]\nshell = [\"pwsh\"]", 0},
+		{"config.toml", "# shell = \"bash\"", 0},
+		{"snippets.json", `{ "language": "bash", "scope": "fish" }`, 0},
+		{"config.toml", `editor = "fish-editor"`, 0},
+		{"config.toml", `editor = "vim"`, 0}, // missed: its name does not say that only Linux has it
+	} {
+		if _, line := foreignIn("linux", test.file, []byte(test.text), nowhere); line != test.line {
+			t.Errorf("%s: line %d, want %d: %s", test.file, line, test.line, test.text)
+		}
+	}
+	if _, line := foreignIn("linux", "a.kdl", []byte("default_shell \"bash\""), func(name string) bool { return name == "bash" }); line != 0 {
+		t.Errorf("a shell that is there: line %d", line)
 	}
 }
 
@@ -458,7 +497,7 @@ func TestAFileThatDoesNotComeIsNotSearched(t *testing.T) {
 	dir := t.TempDir()
 	putHome(t, dir, map[string]string{"configs/paint/brushes/cache/a": `C:\Tools\a`, "configs/paint/brushes/b": `C:\Tools\b`})
 	owners := newRestoreEntryOwners(nil, filepath.Join(dir, "manifest.jsonc"), "")
-	entry := manifest.RestoreEntry{Type: "copy", Source: "./configs/paint/brushes", Target: "~/brushes", Place: "~/brushes", FromModule: "apps.paint", Files: map[string]bool{"": true, "b": true}}
+	entry := manifest.RestoreEntry{Type: "copy", Source: "./configs/paint/brushes", Target: "~/brushes", Place: "~/brushes", From: "windows", FromModule: "apps.paint", Files: map[string]bool{"": true, "b": true}}
 	lane := configRestoreLegacyLane{moduleID: "apps.paint", selected: true, restoreEntries: []manifest.RestoreEntry{entry}}
 	if got := owners.foreignPlaces([]configRestoreLegacyLane{lane}, nowhere); len(got) != 1 || got[0].Path != "configs/paint/brushes/b" {
 		t.Errorf("%+v", got)
