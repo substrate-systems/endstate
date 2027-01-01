@@ -154,7 +154,8 @@ The options of lazygit and the files of Dolphin stay in the save on the way back
 A save does not hold the right to execute a file, also not one from Linux. When you start a script of these folders yourself, give it that right again with `chmod +x`.
 An Endstate older than this version writes the files of a save from Linux to the usual folders of a Linux computer, without a look at the app, also when `XDG_CONFIG_HOME` names another folder. So update Endstate there first.
 Nothing else of these apps is in such a save, apart from their single preferences.
-When an app is there as a Flatpak and as a package, the save has the files of the copy with more of them, and the answer names the other one.
+When an app is there as a Flatpak and as a package, the save has the settings of one of them: of the copy with more settings files, and of the Flatpak when both have as many. The answer names both.
+Of some apps, Endstate knows the place of only a part of the settings files on Linux, for example of Emacs, Dolphin and Freeplane. A save on Linux then holds only that part, and its answer names these apps. Copy the other files yourself.
 Windows cannot store every name that Linux can, such as one with a colon, and it takes `Night.css` and `night.css` for one file. A save on Linux leaves out such a file, or the second of the two, and names it.
 No save brings a settings file from another system to macOS.
 

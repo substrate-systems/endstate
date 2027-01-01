@@ -122,7 +122,7 @@ An entry with a Windows path or a registry key SHALL count as from Windows, what
 
 ### Requirement: A save on Linux holds the declared files and brings them to Windows
 
-A save on Linux SHALL hold the files for which a version 1 module names a place on Linux, when the save has an installed app whose package the module names. It SHALL read them from the copy of the app that is there, and SHALL write the declared place as their target. A module that names no such place SHALL stay out. On Windows, the engine SHALL write such a file to the place that the module declares there, when the app is there after the install step, and SHALL undo it with the run. On Linux, it SHALL take every step for such a file that it takes for the same file from Windows: the same checks, the same place and the same reasons.
+A save on Linux SHALL hold the files for which a version 1 module names a place on Linux, when the save has an installed app whose package the module names. It SHALL read them from the copy that is there, and keep the declared place as their target. On Windows, such a file SHALL go to its place there when the app is there after the install step. On Linux, it SHALL take every step that the same file from Windows takes: the same checks, place and reasons.
 
 #### Scenario: A save from Linux on another Linux computer
 
@@ -141,9 +141,14 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 
 #### Scenario: Two copies have settings files
 
-- **WHEN** an app is there as a Flatpak and as a distribution package, and both have different files
-- **THEN** the save has the files of the copy with more of them, and of the Flatpak when both have as many
-- **AND** `two_copies_installed` names the other copy
+- **WHEN** an app is there as a Flatpak and as a distribution package, and both have settings files of their own
+- **THEN** the save has the preferences and the files of one copy: the one with more settings files, and the Flatpak when both have as many
+- **AND** one `two_copies_installed` names the copy whose settings the save has, and the copy whose settings stay behind
+
+#### Scenario: A module names a place for some of its files only
+
+- **WHEN** a save on Linux reads the files of an app, and the module saves another file on Windows without a place on Linux
+- **THEN** the answer has one warning `settings_files_in_part` that names each such app
 
 #### Scenario: A computer with another configuration folder
 
@@ -267,6 +272,16 @@ A crossing file SHALL keep its bytes when it names a place of the system that it
 - **THEN** the file is written unchanged
 - **AND** the preview and the result name the file and the line, and say that the app may not start, or what the line runs may not work, until the line is changed
 
+#### Scenario: A terminal starts a shell of Linux
+
+- **WHEN** a save from Linux opens on Windows, and a setting that runs its value names a shell of Linux such as `fish`, which is not there
+- **THEN** the file comes unchanged, and `file_names_other_system` names the line and says that the app may not start
+
+#### Scenario: A file from Linux has a part for Linux
+
+- **WHEN** a file from Linux names a path in its part for Linux, or in the first line of a script
+- **THEN** that line gives no warning
+
 #### Scenario: The host has the program
 
 - **WHEN** a crossing file starts `pwsh`, and the host has it or the run installs it
@@ -342,6 +357,7 @@ On Linux, the engine SHALL save the declared files of the apps that it finds as 
 - **THEN** each file that the module copies has its first bytes again
 - **AND** each file that the module merges has its first values again
 - **AND** a file that stayed behind is not changed
+- **AND** a file with more than one place on Windows stays in the save
 
 #### Scenario: A file that holds a login lies in a declared folder
 

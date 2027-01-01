@@ -52,5 +52,8 @@ the settings of the computer that runs them.
 - [x] 3.9 Give `addSaved` in `formertargets` the `across` places for Linux. Test that a place which changes later stands in `catalog/former-targets.json`, and that a save with the older place keeps its owner.
 - [x] 3.10 Update `docs/contracts/capture-artifact-contract.md`.
 - [x] 3.11 Give a file of a save from Linux on Linux the steps of a file from Windows, by design parts 7 and 9, and let `restore` leave it to `apply`. Test every declared file of the catalogue: from Windows and from Linux, with `apply` and `restore`, with the app missing, running, never started, there as a Flatpak and there as a package.
-- [x] 3.13 Leave a file of a save from Linux in the save on Windows when its module names more than one place for it there, by design part 9. Find these files in the catalogue.
 - [x] 3.12 Name the file that was read in the notice about a login, and say in the docs that a save holds no right to execute and what an older engine on Linux does.
+- [x] 3.13 Leave a file of a save from Linux in the save on Windows when its module names more than one place for it there, by design part 9. Find these files in the catalogue.
+- [x] 3.14 Choose one copy of an app for its preferences and its files, by design part 9. Test more files in the one copy and in the other, as many in both, and the one sentence.
+- [x] 3.15 Name in the answer of a save the apps of which it holds only a part of the settings files.
+- [x] 3.16 Find the places and the shells of Linux in a file that comes to Windows, by design part 5. Test a part for Linux and the first line of a script.

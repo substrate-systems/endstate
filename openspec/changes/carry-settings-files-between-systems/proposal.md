@@ -45,6 +45,9 @@ The change ships in this order:
 - `config_not_carried` keeps its meaning: nothing of this module comes. Only its effect on
   the outcome changes.
 - Nothing is written that the preview did not show.
+- A save on Linux holds no settings file that the catalogue names no place on Linux for. The
+  answer of the save names the apps of which it has only a part for this reason. More files
+  for Linux alone are a later change.
 
 ## What a person has to do
 

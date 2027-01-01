@@ -399,7 +399,7 @@ func (side sideLanes) copyWarnings(actions []ApplyAction, wrote map[string]bool,
 			message = "%s was already installed as %s. Endstate installed its Flatpak beside it" + with(" and writes preferences only there") + "."
 		default:
 			// The rule, not a result: Endstate can refuse one preference and write the others.
-			message = "%s is installed as a Flatpak and as %s. Endstate writes preferences only to the Flatpak."
+			message = "%s is installed as a Flatpak and as %s. Endstate writes settings only to the Flatpak."
 		}
 		out = append(out, CommandWarning{Code: WarningTwoCopiesInstalled, ModuleID: app.module.ID, Message: fmt.Sprintf(message, app.module.DisplayName, app.beside)})
 	}

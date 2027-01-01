@@ -239,7 +239,12 @@ What counts as a place of the other system, in a text file of at most 1 MiB:
 | The save comes from | These count |
 |---|---|
 | Windows | a drive letter with a path, a network share, `%NAME%\`, and a program of Windows that is not on this system: a value that ends in `.exe` or is `powershell`, `pwsh`, `cmd` or `wsl`, with or without a path |
-| Linux | a path below `/home`, `/usr`, `/etc`, `/opt`, `/var`, `/bin` or `/nix` |
+| Linux | a path below `/home`, `/usr`, `/etc`, `/opt`, `/var`, `/bin`, `/nix`, `/mnt`, `/media`, `/run` or `/tmp`, and a shell of Linux that is not on this system: `sh`, `bash`, `dash`, `zsh`, `fish`, `ksh`, `tcsh` or `csh`, with or without a path |
+
+The part of a file for the system that the save comes from gives no warning: the part for Windows
+in a file from Windows, and the part for Linux in a file from Linux, such as
+`terminal.integrated.profiles.linux` of VS Code. The first line of a script (`#!`) gives none
+either, because no app of Windows reads a path there.
 
 A place in a comment counts as well. That costs the reader one sentence. A program in a
 comment does not count, because the sentence about it is a stronger one: the documentation
@@ -256,7 +261,11 @@ makes the next warning worth less, so the rule prefers the first. These are miss
 - a call in a script, for example `Start-Process one.exe`;
 - a line that names Windows for another reason, for example a title on the same line, and
   the part of a script for "not Windows";
-- the second program, because a warning names one line of an app.
+- the second program, because a warning names one line of an app;
+- a program of Linux that is no shell, because its name does not say that only Linux has it;
+- PowerShell and Nushell in a file from Linux, because both systems can have them;
+- a path below another first folder of Linux, such as `/srv` or `/root`, and a first line of a
+  script that names an interpreter which Windows does not have.
 
 A font that is not there gives no warning. Endstate cannot know the fonts of an app
 that is not installed yet, and an app takes another font.
@@ -352,8 +361,16 @@ without the field stays out, as today.
 - **Which app.** A module belongs to an app when it names the package of the app, the
   same question as for preferences. Settings of a program from another source
   stay out.
-- **Which copy.** `portable.place` decides. `two_copies_installed` says which copy
-  stays behind.
+- **Which copy.** One copy of an app, for its preferences and its files together. It is the copy
+  with more of the settings files that the module reads on Linux: the files of its
+  preferences and the files of its `across` entries, each counted once. The Flatpak goes first
+  when both have as many. A file counts for nothing when this version of the app does not read
+  it, or when the app still has to take it over from an older one. `portable.place` gives the
+  places of the copy. One `two_copies_installed` names the copy whose settings the save has,
+  and the one whose settings stay behind.
+- **A part of an app.** A module can name a place on Linux for some of its files only. Endstate
+  does not know where the others are on Linux, and does not guess. So the answer of the save
+  has one warning `settings_files_in_part` with the names of these apps.
 - **Logins.** The rules of a save hold. A path in `secrets.files` or a pattern below a
   declared folder counts at the same place below its Linux folder.
 - **The target in the save** is the declared place, whatever copy was read. So a save
@@ -400,6 +417,7 @@ that it does not name.
 | `plan --target`, `modules[].files` | `restored` when all files of the module cross, `stays` when none does |
 | | New: `partly`, with `modules[].staying[]` in the same form |
 | `file_names_other_system` | New warning, part 5: `moduleId`, `files`, `path`, `line` |
+| `settings_files_in_part` | New warning of `capture`, part 9: one for all apps, without a `moduleId`. It names them in its message |
 | Undo | `revert` for files, as today. The record holds the place that was written |
 
 A desktop app reads `config_not_carried` as "these settings do not come" and leaves the
@@ -457,6 +475,9 @@ writes every other entry of such a save.
 - **Whole folders of the saves up to 2.38.1**, and any change to a file on its way, such
   as other line endings. Both can come later without a change to the field.
 - **macOS**, until a run on a Mac has shown one module.
+- **More files for Linux alone.** A file that an app keeps on Linux and that has no place on
+  Windows, or none that the catalogue knows, such as the options of an app beside its key map.
+  A save on Linux does not hold it and says so. Naming more places is a later change.
 
 ## 12. In the code
 

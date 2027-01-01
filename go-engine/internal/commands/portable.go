@@ -111,6 +111,7 @@ func (copies installedCopies) rowsOf(catalog map[string]*modules.Module, apps []
 			known = append(known, manifest.App{ID: id, DisplayName: catalog[id].DisplayName, Driver: p.Install.Driver, Refs: map[string]string{linux: p.Install.Ref}, Equivalents: p.Equivalents})
 		}
 	}
+	nameNativePackages(known)
 	// A system without a supported package manager has no package to name.
 	packages, manager, err := distributionCopies(known)
 	unanswered := err != nil && !errors.Is(err, distro.ErrUnavailable)
@@ -152,8 +153,14 @@ func (copies installedCopies) rowsOf(catalog map[string]*modules.Module, apps []
 		}
 		carried := slices.ContainsFunc(inventory[string(manager)], func(name string) bool {
 			id := modules.InventoryIdentity(string(manager), name)
-			return packaged && app.Copy.Package == id || !packaged && unanswered && slices.Contains(names, id)
+			return packaged && (app.Copy.Package == id || app.Driver == modules.NativeDriver && slices.Contains(app.Equivalents[string(manager)], name)) || !packaged && unanswered && slices.Contains(names, id)
 		})
+		if app.Driver == modules.NativeDriver && packaged {
+			// The list of packages has a label of its own for this package, so the row does not name the module.
+			carried = carried || slices.ContainsFunc(apps, func(row manifest.App) bool {
+				return row.Installed && modules.PackageIdentity(linux, row.Driver, row.Refs[linux]) == modules.PackageIdentity(linux, nixDriver, app.Refs[linux])
+			})
+		}
 		if !seen && !selected && carried {
 			app.ID, app.Installed = modules.InventoryAppID(app.ID), true
 			if copies.listing != discovery.SourceSucceeded {
@@ -279,7 +286,7 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 		warning.Message = "This computer has no settings file with the preferences of " + name + ", so they were not read." + kept + " To leave them out, capture without --update."
 	case note.Reason == portable.ReasonTwoCopies:
 		warning.Code = WarningTwoCopiesInstalled
-		warning.Message = fmt.Sprintf("%s is installed as a Flatpak and as %s, and both have a settings file. The transfer carries the preferences of the Flatpak. To carry the other copy's, uninstall the Flatpak and capture again.", name, cmp.Or(note.Copy.Name, "its Nix package"))
+		warning.Message = twoCopiesMessage(name, note.Used, note.Beside)
 	case note.Reason == portable.ReasonOtherCopy:
 		warning.Message = name + " is installed from a source that Endstate does not know. Endstate does not read the preferences of that copy." + kept + " Install the Flatpak of " + name + ", set it up there and capture again."
 	case note.Reason == portable.ReasonCopyUnknown && note.Copy.Name != "":

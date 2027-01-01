@@ -10,16 +10,18 @@ import (
 	"os"
 	"slices"
 
-	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 )
 
+// WarningSettingsFilesInPart names the apps of which a save can hold only some settings files, because
+// their module knows the place of the others on Windows only.
+const WarningSettingsFilesInPart = "settings_files_in_part"
+
 // copiedFiles takes out of catalog, off Windows, the modules of which only the files that they
 // name a place for there are saved, and gives those whose app is here, each with the places of
-// the copy whose files this save takes. The copy follows the rule for preferences: the one with
-// more of the files, and the Flatpak before another one that has as many.
+// the copy whose files this save takes. portable.ChooseCopy decides it, for the preferences too.
 //
 // A module whose app is here only in a copy with unknown places leaves catalog for good, so an
 // update keeps what the earlier save has of it. waiting has the others without an app.
@@ -42,43 +44,27 @@ func copiedFiles(request captureConfigFinalizeRequest, everything, catalog map[s
 	if hidden != nil {
 		warnings = append(warnings, packageQueryWarning(hidden, "Of an app that is installed as a Flatpak, this capture read only the settings files of the Flatpak. Check the package manager, then capture again."))
 	}
+	home, _ := os.UserHomeDir()
+	inPart := []string{}
 	for _, id := range slices.Sorted(maps.Keys(forms)) {
 		m := forms[id]
-		var best *modules.Module
-		var chosen, other manifest.App
-		named, beside, most := false, false, 0
-		for _, app := range rows {
-			if !app.Installed || !m.Names(app, request.Platform) {
-				continue
-			}
-			named = true
-			known := true
-			moved := m.ReadFrom(func(declared string) string {
-				place, ok := portable.FilePlace(m, app, request.Platform, declared)
-				known = known && ok
-				return cmp.Or(place, declared)
-			})
-			if !known {
-				continue
-			}
-			there := filesThere(moved)
-			if best == nil || there > most || there == most && portable.IsFlatpak(app) && !portable.IsFlatpak(chosen) {
-				if best != nil && most > 0 && !sameSources(best, moved) {
-					beside, other = true, chosen
-				}
-				best, chosen, most = moved, app, there
-			} else if there > 0 && !sameSources(best, moved) {
-				beside, other = true, app
-			}
+		use, known := portable.CopyInUse{}, false
+		if request.Platform == modules.PlatformLinux {
+			use, known = portable.ChooseCopy(home, m, rows)
 		}
 		switch {
-		case best != nil:
-			placed[id] = best
-			if beside {
-				warnings = append(warnings, CommandWarning{Code: WarningTwoCopiesInstalled, ModuleID: id,
-					Message: fmt.Sprintf("%s is installed twice, and both copies have settings files. This save has the files of %s. Those of %s stay behind.", m.DisplayName, copyName(chosen), copyName(other))})
+		case known:
+			placed[id] = m.ReadFrom(func(declared string) string {
+				place, _ := portable.FilePlace(m, use.App, request.Platform, declared)
+				return cmp.Or(place, declared)
+			})
+			if use.Beside != nil {
+				warnings = append(warnings, CommandWarning{Code: WarningTwoCopiesInstalled, ModuleID: id, Message: twoCopiesMessage(m.DisplayName, use.App, *use.Beside)})
 			}
-		case named:
+			if everything[id].HasFilesWithoutPlace(request.Platform) {
+				inPart = append(inPart, id)
+			}
+		case slices.ContainsFunc(rows, func(app manifest.App) bool { return app.Installed && m.Names(app, request.Platform) }):
 			warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable", ModuleID: id,
 				Message: fmt.Sprintf("%[1]s is installed, and Endstate does not know which copy of it is in use, so this save has no settings files of %[1]s from this computer.", m.DisplayName)})
 		default:
@@ -89,7 +75,16 @@ func copiedFiles(request captureConfigFinalizeRequest, everything, catalog map[s
 			}
 		}
 	}
+	if len(inPart) > 0 {
+		warnings = append(warnings, CommandWarning{Code: WarningSettingsFilesInPart,
+			Message: fmt.Sprintf("Of these apps, a save on %s holds only a part of the settings files: %s. Endstate knows the place of the other files on Windows only, so it cannot say which of them you have here. Copy what you need of them yourself.", systemName(request.Platform), appNames(inPart, everything))})
+	}
 	return placed, waiting, warnings
+}
+
+// twoCopiesMessage says which of two copies of an app a save takes, for its preferences and its files.
+func twoCopiesMessage(app string, used, beside manifest.App) string {
+	return fmt.Sprintf("%[1]s is installed twice, and both copies have settings files. The save has the settings of %[2]s. Those of %[3]s stay on this computer. To save them, uninstall %[2]s and capture again.", app, copyName(used), copyName(beside))
 }
 
 // copyName names a copy of an app in a sentence.
@@ -97,33 +92,7 @@ func copyName(app manifest.App) string {
 	if portable.IsFlatpak(app) {
 		return "the Flatpak"
 	}
-	return cmp.Or(app.Copy.Name, "the other package")
-}
-
-// filesThere counts the files and folders of m that this computer has.
-func filesThere(m *modules.Module) (count int) {
-	for _, file := range m.Capture.Files {
-		place, err := config.ResolveHostEnginePath(homeCoordinate(file.Source))
-		if err != nil {
-			continue
-		}
-		if _, err := os.Lstat(place); err == nil {
-			count++
-		}
-	}
-	return count
-}
-
-// homeCoordinate writes a place below "~/" with the coordinate for the home folder.
-func homeCoordinate(place string) string {
-	if len(place) > 2 && place[:2] == "~/" {
-		return "${home}/" + place[2:]
-	}
-	return place
-}
-
-func sameSources(a, b *modules.Module) bool {
-	return slices.EqualFunc(a.Capture.Files, b.Capture.Files, func(x, y modules.CaptureFile) bool { return x.Source == y.Source })
+	return cmp.Or(app.Copy.Name, "its Nix package")
 }
 
 // withCopiedFiles adds to planning the modules that copiedFiles placed.

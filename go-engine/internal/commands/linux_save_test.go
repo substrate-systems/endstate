@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
-	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
@@ -95,9 +95,10 @@ func TestASaveOnLinuxHasTheFilesOfTheCopyThatIsThere(t *testing.T) {
 		want    map[string]string // files of the save
 		warning string            // its code, and a text in it
 	}{
-		"the Flatpak":                 {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}}, home: both, want: map[string]string{"configs/vscode/keybindings.json": "flatpak"}},
-		"a package":                   {sources: linuxSources{rpm: []string{"code"}}, home: both, want: map[string]string{"configs/vscode/keybindings.json": "package"}},
-		"a package that only is here": {sources: linuxSources{rpm: []string{"bat"}}, home: map[string]string{".config/bat/config": "--theme=x"}, want: map[string]string{"configs/bat/config": "--theme=x"}},
+		"the Flatpak":                        {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}}, home: both, want: map[string]string{"configs/vscode/keybindings.json": "flatpak"}},
+		"a package":                          {sources: linuxSources{rpm: []string{"code"}}, home: both, want: map[string]string{"configs/vscode/keybindings.json": "package"}},
+		"a package that only is here":        {sources: linuxSources{rpm: []string{"bat"}}, home: map[string]string{".config/bat/config": "--theme=x"}, want: map[string]string{"configs/bat/config": "--theme=x"}},
+		"a package that PackageKit installs": {sources: linuxSources{rpm: []string{"alacritty"}}, home: map[string]string{".config/alacritty/alacritty.toml": "[font]"}, want: map[string]string{"configs/alacritty/alacritty.toml": "[font]"}},
 		"both": {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}, rpm: []string{"code"}}, home: both,
 			want: map[string]string{"configs/vscode/keybindings.json": "flatpak"}, warning: "two_copies_installed the dnf package code"},
 		"both, and the Flatpak was never used": {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}, rpm: []string{"code"}},
@@ -109,6 +110,11 @@ func TestASaveOnLinuxHasTheFilesOfTheCopyThatIsThere(t *testing.T) {
 			want: map[string]string{"configs/vscode/keybindings.json": "flatpak"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			release := hostReleaseFn
+			t.Cleanup(func() { hostReleaseFn = release })
+			hostReleaseFn = func() (distro.Release, error) {
+				return distro.Release{ID: "fedora", Version: "45", Manager: distro.DNF}, nil
+			}
 			_, warnings, save := captureFromSources(t, test.sources, homeOfLinux(t, test.home), test.flags)
 			files, entries := settingsInSave(t, save)
 			if !maps.Equal(files, test.want) {
@@ -124,7 +130,7 @@ func TestASaveOnLinuxHasTheFilesOfTheCopyThatIsThere(t *testing.T) {
 			}
 			code, text, _ := strings.Cut(test.warning, " ")
 			found := false
-			for _, w := range slices.Concat(warnings["apps.vscode"], warnings["apps.bat"]) {
+			for _, w := range slices.Concat(warnings["apps.vscode"], warnings["apps.bat"], warnings["apps.alacritty"]) {
 				found = found || w.Code == code && strings.Contains(w.Message, text)
 				if test.warning == "" {
 					t.Errorf("warning = %+v", w)
@@ -196,28 +202,21 @@ func TestASaveFromLinuxFollowsTheFoldersOfThisComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 	save = unpacked(t, save)
-	for name, run := range map[string]func() *envelope.Error{
-		"apply": func() *envelope.Error {
-			_, e := RunApply(ApplyFlags{Manifest: save, EnableRestore: true})
-			return e
-		},
-		"restore": func() *envelope.Error {
-			_, e := RunRestore(RestoreFlags{Manifest: save, EnableRestore: true, RestoreFilter: "apps.bat"}) // finds it by its module
-			return e
-		},
-	} {
+	for name, flags := range map[string]ApplyFlags{"everything": {}, "the module": {RestoreFilter: "apps.bat"}, "the app": {Only: "apps.bat"}} {
 		t.Run(name, func(t *testing.T) {
 			home := linuxHost{catalog: catalog, present: []string{"bat"}}.use(t) // its XDG_CONFIG_HOME is ~/settings
 			putHome(t, home, map[string]string{"settings/bat/config": "here"})
-			raw, e := RunRestore(RestoreFlags{Manifest: save, EnableRestore: true, DryRun: true})
+			flags.Manifest, flags.EnableRestore, flags.DryRun = save, true, true
+			raw, e := RunApply(flags)
 			if e != nil {
 				t.Fatalf("%+v", e)
 			}
-			rows := raw.(*RestoreData).RestoreEntries
+			rows := raw.(*ApplyResult).RestoreEntries
 			if len(rows) == 0 || rows[0].Module != "apps.bat" || rows[0].Target != filepath.Join(home, "settings", "bat", "config") {
 				t.Errorf("rows %+v", rows)
 			}
-			if e := run(); e != nil {
+			flags.DryRun = false
+			if _, e := RunApply(flags); e != nil {
 				t.Fatalf("%+v", e)
 			}
 			if got := readTree(t, home); got["settings/bat/config"] != "saved" || got[".config/bat/config"] != "" {
@@ -254,5 +253,92 @@ func TestASaveFromLinuxGoesToTheCopyOfTheNextComputer(t *testing.T) {
 		if got := readTree(t, home); len(got) != 1 || got[place] != "[]" {
 			t.Errorf("files %v, want %s (%+v)", got, place, raw.(*ApplyResult).Actions)
 		}
+	}
+}
+
+// The notice about a login names the file that this save read. The module declares the place of another
+// copy, and the person can have moved the folder.
+func TestTheNoticeAboutALoginNamesTheFileThatWasRead(t *testing.T) {
+	const withLogin = `{"http.proxy": "https://ann:sample-word@proxy.example.test"}`
+	for name, test := range map[string]struct {
+		sources linuxSources
+		file    string
+		moved   bool // XDG_CONFIG_HOME
+		want    string
+	}{
+		"the Flatpak":              {linuxSources{flatpak: []string{"com.visualstudio.code"}}, codeFlatpak + "settings.json", false, "~/" + codeFlatpak + "settings.json"},
+		"a package":                {linuxSources{rpm: []string{"code"}}, ".config/Code/User/settings.json", false, "~/.config/Code/User/settings.json"},
+		"a package, another place": {linuxSources{rpm: []string{"code"}}, "own/Code/User/settings.json", true, "$XDG_CONFIG_HOME/Code/User/settings.json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := homeOfLinux(t, map[string]string{test.file: withLogin})
+			if test.moved {
+				t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "own"))
+			}
+			answer := answerFromSources(t, test.sources, home, CaptureFlags{})
+			if !slices.ContainsFunc(answer.CaptureWarnings, func(said string) bool { return strings.Contains(said, " a login in one file, at "+test.want+".") }) {
+				t.Errorf("nothing names %s: %q", test.want, answer.CaptureWarnings)
+			}
+		})
+	}
+}
+
+// An app has one copy in use, for its preferences and its files together, and one sentence says what
+// stays behind.
+func TestASaveHasTheSettingsOfOneCopy(t *testing.T) {
+	const flatpak, personal = ".var/app/org.geany.Geany/config/geany/", ".config/geany/"
+	for name, test := range map[string]struct {
+		home map[string]string
+		want string // the copy whose settings the save has
+		says string
+	}{
+		"the package has more": {home: map[string]string{flatpak + "geany.conf": "[geany]\nuse_folding=true\n", personal + "geany.conf": "[geany]\nuse_folding=false\n", personal + "keybindings.conf": "package"},
+			want: "package", says: "The save has the settings of the dnf package geany. Those of the Flatpak stay"},
+		"the Flatpak has preferences, the package files": {home: map[string]string{flatpak + "geany.conf": "[geany]\nuse_folding=true\n", personal + "keybindings.conf": "package", personal + "colorschemes/one.conf": "x"},
+			want: "package", says: "The save has the settings of the dnf package geany. Those of the Flatpak stay"},
+		"the Flatpak has more": {home: map[string]string{flatpak + "geany.conf": "[geany]\nuse_folding=true\n", flatpak + "keybindings.conf": "flatpak", personal + "geany.conf": "[geany]\nuse_folding=false\n"},
+			want: "flatpak", says: "The save has the settings of the Flatpak. Those of the dnf package geany stay"},
+		"as many": {home: map[string]string{flatpak + "keybindings.conf": "flatpak", personal + "geany.conf": "[geany]\nuse_folding=false\n"},
+			want: "flatpak", says: "The save has the settings of the Flatpak. Those of the dnf package geany stay"},
+		"only the package has any": {home: map[string]string{personal + "geany.conf": "[geany]\nuse_folding=false\n", personal + "keybindings.conf": "package"}, want: "package"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			values, warnings, save := captureFromSources(t, linuxSources{rpm: []string{"geany"}, flatpak: []string{"org.geany.Geany"}}, homeOfLinux(t, test.home), CaptureFlags{})
+			files, _ := settingsInSave(t, save)
+			folder := map[string]string{"package": personal, "flatpak": flatpak}[test.want]
+			if got, want := files["configs/geany/keybindings.conf"], test.home[folder+"keybindings.conf"]; got != want {
+				t.Errorf("keybindings of %q, want %q", got, want)
+			}
+			var want []string
+			if text := test.home[folder+"geany.conf"]; text != "" {
+				want = []string{"apps.geany/editor.folding=" + strings.TrimSpace(strings.TrimPrefix(text, "[geany]\nuse_folding="))}
+			}
+			if !slices.Equal(values, want) {
+				t.Errorf("preferences %v, want %v", values, want)
+			}
+			said := warnings["apps.geany"]
+			if test.says == "" && len(said) != 0 || test.says != "" && (len(said) != 1 || said[0].Code != WarningTwoCopiesInstalled || !strings.Contains(said[0].Message, test.says)) {
+				t.Errorf("warnings %+v, want %q", said, test.says)
+			}
+		})
+	}
+}
+
+// A module can name a place on Linux for some of its files only. The answer names these apps once.
+func TestASaveOnLinuxNamesTheAppsOfWhichItHasAPart(t *testing.T) {
+	home := homeOfLinux(t, map[string]string{".config/bat/config": "--theme=x", ".emacs.d/init.el": "(x)", ".emacs.d/early-init.el": "(y)"})
+	answer := answerFromSources(t, linuxSources{rpm: []string{"bat", "emacs"}}, home, CaptureFlags{})
+	var said []string
+	for _, w := range answer.Warnings {
+		if w.Code == WarningSettingsFilesInPart {
+			said = append(said, w.Message)
+		}
+	}
+	if len(said) != 1 || !strings.Contains(said[0], "a part of the settings files: GNU Emacs.") && !strings.Contains(said[0], "a part of the settings files: Emacs.") {
+		t.Errorf("warnings %q", said)
+	}
+	answer = answerFromSources(t, linuxSources{rpm: []string{"bat"}}, home, CaptureFlags{})
+	if slices.ContainsFunc(answer.Warnings, func(w CommandWarning) bool { return w.Code == WarningSettingsFilesInPart }) {
+		t.Errorf("bat has every file: %+v", answer.Warnings)
 	}
 }

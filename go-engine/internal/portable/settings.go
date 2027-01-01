@@ -95,6 +95,9 @@ type Unread struct {
 	Listed   string                 // the app's name in the system's own list
 	IDs      []string
 	Kept     []string
+	// Used and Beside are the copy whose settings were read and the one whose settings were not, with
+	// ReasonTwoCopies.
+	Used, Beside manifest.App
 }
 
 // Capture reads each preference from the copy of its app that is installed. An
@@ -130,15 +133,23 @@ func (catalog Catalog) CaptureOf(home, platform string, copies func(*modules.Mod
 		if len(m.PortableSettings) > 0 {
 			apps = copies(m)
 		}
+		var beside *manifest.App
+		var used manifest.App
+		if platform == modules.PlatformLinux && len(apps) > 1 {
+			if use, ok := ChooseCopy(home, m, apps); ok && use.Files > 0 {
+				apps, used, beside = []manifest.App{use.App}, use.App, use.Beside
+			}
+		}
 		for id, def := range m.PortableSettings {
 			target, ok := def.Targets[platform]
 			if !ok {
 				continue
 			}
-			value, app, beside, reason := capturePreference(home, platform, m, apps, def, target)
+			value, app, reason := capturePreference(home, platform, m, apps, def, target)
 			reasons[key{m.ID, id}] = reason
 			if beside != nil {
-				add(m.ID, ReasonTwoCopies, id).Copy = beside.Copy
+				note := add(m.ID, ReasonTwoCopies, id)
+				note.Copy, note.Used, note.Beside = beside.Copy, used, *beside
 			}
 			if reason != "" {
 				note := add(m.ID, reason, id)
@@ -219,11 +230,10 @@ func (catalog Catalog) withOthers(settings []manifest.PortableSetting, alone fun
 // neither a value nor a reason. An app without an ID has no row in the save, so
 // nothing is read for it. Several copies of the app can be installed: the one
 // that says most counts, and the Flatpak before another one that says as much,
-// here as on apply. beside is the copy that has a settings file of its own next
-// to the Flatpak's.
-func capturePreference(home, platform string, m *modules.Module, apps []manifest.App, def modules.PortableSettingDef, target modules.SettingTarget) (value json.RawMessage, from manifest.App, beside *manifest.App, reason string) {
+// here as on apply.
+func capturePreference(home, platform string, m *modules.Module, apps []manifest.App, def modules.PortableSettingDef, target modules.SettingTarget) (value json.RawMessage, from manifest.App, reason string) {
 	reason, most := ReasonNoCopy, 0
-	for i, app := range apps {
+	for _, app := range apps {
 		if !app.Installed {
 			continue
 		}
@@ -257,19 +267,13 @@ func capturePreference(home, platform string, m *modules.Module, apps []manifest
 				says = 3
 			default:
 				says = 4 // its settings file is there
-				if inFlatpak(target) && !isFlatpak(app) {
-					beside = &apps[i]
-				}
 			}
 		}
 		if says > most || says == most && isFlatpak(app) && !isFlatpak(from) {
 			value, from, reason, most = read, app, why, says
 		}
 	}
-	if !isFlatpak(from) {
-		beside = nil
-	}
-	return value, from, beside, reason
+	return value, from, reason
 }
 
 // capture reads one preference from p's file.

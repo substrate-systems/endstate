@@ -77,6 +77,14 @@ func (m *Module) savedCrossings(goos string) (out []Crossing) {
 	return out
 }
 
+// HasFilesWithoutPlace reports that m saves a file on Windows for which it names no place on goos. A file
+// of a login is none of them, because no save has it.
+func (m *Module) HasFilesWithoutPlace(goos string) bool {
+	return m != nil && m.Capture != nil && slices.ContainsFunc(m.Capture.Files, func(file CaptureFile) bool {
+		return file.Across[goos] == "" && !m.holdsLogin(file.Source)
+	})
+}
+
 // ReadFrom gives form with the files of another copy of its app: place gives each declared place
 // its place in that copy. The targets stay, and so do the secrets, with those of the copy.
 func (m *Module) ReadFrom(place func(declared string) string) *Module {
