@@ -172,6 +172,7 @@ func TestNoSourceBringsALogin(t *testing.T) {
 	for source, test := range sources {
 		for _, field := range test.fields {
 			t.Run(source+"/"+field, func(t *testing.T) {
+				resolveCaptureEnumeratorFn, discoverLinuxFn, readARPInventoryFn = enumerate, discover, listed // the cases come in any order
 				test.put(t, field)
 				out := filepath.Join(t.TempDir(), "setup.jsonc")
 				var result interface{}
