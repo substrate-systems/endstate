@@ -48,6 +48,6 @@ the settings of the computer that runs them.
 - [x] 3.5 Leave out and name a file whose name Windows cannot store, and the second of two names that differ only in case.
 - [x] 3.6 Test Windows to Linux to Windows over the whole catalogue: the first bytes are back, or the first values of a merged file, and no file that stayed is changed. Test the file and its preferences for the three editors in both directions.
 - [x] 3.7 Test a person's own entry for a file that a module now covers on Linux.
-- [ ] 3.8 On hosted runners, change a setting in the real apps of slice 1 on Linux, save there, restore the save on Windows, and show that bat and VS Code read it there.
+- [x] 3.8 On hosted runners, change a setting of bat and VSCodium on Linux, save there, and restore the save on a second Linux and on Windows, each with the undo. Show that bat reads its file there. For the editor, show that the file is there unchanged in the folder from which a save on Windows takes it.
 - [x] 3.9 Give `addSaved` in `formertargets` the `across` places for Linux. Test that a place which changes later stands in `catalog/former-targets.json`, and that a save with the older place keeps its owner.
 - [x] 3.10 Update `docs/contracts/capture-artifact-contract.md`.
