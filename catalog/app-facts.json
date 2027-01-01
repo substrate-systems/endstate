@@ -679,6 +679,56 @@
     {"moduleId": "apps.rivatuner-statistics-server", "what": "Performance overlay"},
     {"moduleId": "apps.notepad-plus-plus", "what": "Text editor"},
     {"moduleId": "apps.irfanview", "what": "Image viewer"},
+    {"moduleId": "apps.affinity-photo", "what": "Photo editor"},
+    {"moduleId": "apps.antidupl", "what": "Finds duplicate pictures"},
+    {"moduleId": "apps.ardour", "what": "Music studio"},
+    {"moduleId": "apps.capture-one", "what": "Photo editor"},
+    {"moduleId": "apps.cemu", "what": "Wii U emulator"},
+    {"moduleId": "apps.cinema-4d", "what": "3D modelling"},
+    {"moduleId": "apps.claws-mail", "what": "Mail"},
+    {"moduleId": "apps.cmder", "what": "Terminal"},
+    {"moduleId": "apps.cubase", "what": "Music studio"},
+    {"moduleId": "apps.dxo-photolab", "what": "Photo editor"},
+    {"moduleId": "apps.equalizer-apo", "what": "Equaliser"},
+    {"moduleId": "apps.evga-precision-x1", "what": "Graphics card tuning"},
+    {"moduleId": "apps.fastrawviewer", "what": "Raw photo viewer"},
+    {"moduleId": "apps.filezilla", "what": "File transfer"},
+    {"moduleId": "apps.flycast", "what": "Dreamcast emulator"},
+    {"moduleId": "apps.freefilesync", "what": "Folder sync and backup"},
+    {"moduleId": "apps.geany", "what": "Code editor"},
+    {"moduleId": "apps.ghidra", "what": "Reverse engineering"},
+    {"moduleId": "apps.ghostty", "what": "Terminal"},
+    {"moduleId": "apps.gpu-tweak-iii", "what": "Graphics card tuning"},
+    {"moduleId": "apps.gradle", "what": "Build tool"},
+    {"moduleId": "apps.heroic", "what": "Game launcher"},
+    {"moduleId": "apps.kate", "what": "Text editor"},
+    {"moduleId": "apps.kleopatra", "what": "Encryption and keys"},
+    {"moduleId": "apps.lightroom-classic", "what": "Photo library"},
+    {"moduleId": "apps.macrium-reflect", "what": "Disk backup"},
+    {"moduleId": "apps.maven", "what": "Build tool"},
+    {"moduleId": "apps.musescore", "what": "Sheet music editor"},
+    {"moduleId": "apps.musicbee", "what": "Music player"},
+    {"moduleId": "apps.npm", "what": "JavaScript packages"},
+    {"moduleId": "apps.picard", "what": "Music tag editor"},
+    {"moduleId": "apps.pip", "what": "Python package manager"},
+    {"moduleId": "apps.poetry", "what": "Python package manager"},
+    {"moduleId": "apps.premiere-pro", "what": "Video editor"},
+    {"moduleId": "apps.prism-launcher", "what": "Minecraft launcher"},
+    {"moduleId": "apps.prusaslicer", "what": "3D print slicer"},
+    {"moduleId": "apps.remmina", "what": "Remote desktop"},
+    {"moduleId": "apps.resilio-sync", "what": "Folder sync"},
+    {"moduleId": "apps.rpcs3", "what": "PlayStation 3 emulator"},
+    {"moduleId": "apps.rustdesk", "what": "Remote desktop"},
+    {"moduleId": "apps.scoop", "what": "Package manager"},
+    {"moduleId": "apps.serato-dj", "what": "DJ software"},
+    {"moduleId": "apps.staxrip", "what": "Video converter"},
+    {"moduleId": "apps.strawberry", "what": "Music player"},
+    {"moduleId": "apps.texstudio", "what": "LaTeX editor"},
+    {"moduleId": "apps.tmux", "what": "Terminal windows"},
+    {"moduleId": "apps.vorta", "what": "Backup"},
+    {"moduleId": "apps.weechat", "what": "Chat in the terminal"},
+    {"moduleId": "apps.yarn", "what": "JavaScript packages"},
+    {"moduleId": "apps.zbrush", "what": "3D sculpting"},
     {"moduleId": "apps.foobar2000", "what": "Music player"},
     {"moduleId": "apps.sharex", "what": "Screenshot tool"},
     {"moduleId": "apps.powertoys", "what": "Windows tools"},
@@ -727,6 +777,7 @@
     {"from": ["apt:openssh-server"], "name": "OpenSSH server", "what": "Remote login"},
     {
       "moduleId": "apps.davinci-resolve",
+      "what": "Video editor",
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Download it from the Blackmagic Design website.",
@@ -743,6 +794,7 @@
     },
     {
       "moduleId": "apps.vmware-workstation",
+      "what": "Virtual machines",
       "on": {"linux": {
         "outcome": "elsewhere",
         "need": "It needs a Broadcom account.",
@@ -752,6 +804,7 @@
     },
     {
       "moduleId": "apps.after-effects",
+      "what": "Motion graphics",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://helpx.adobe.com/after-effects/system-requirements.html"}
@@ -759,6 +812,7 @@
     },
     {
       "moduleId": "apps.substance-painter",
+      "what": "3D texture painting",
       "on": {"linux": {
         "outcome": "elsewhere",
         "need": "The version on Steam needs Ubuntu 22.04.",
@@ -768,6 +822,7 @@
     },
     {
       "moduleId": "apps.aseprite",
+      "what": "Pixel art editor",
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Download it again from the shop where you bought it.",
@@ -777,6 +832,7 @@
     },
     {
       "moduleId": "apps.houdini",
+      "what": "3D effects",
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Download it from the SideFX website.",
@@ -785,6 +841,7 @@
     },
     {
       "moduleId": "apps.renoise",
+      "what": "Music studio",
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Download it from the Renoise website.",
@@ -793,6 +850,7 @@
     },
     {
       "moduleId": "apps.nuke",
+      "what": "Visual effects",
       "on": {"linux": {
         "outcome": "elsewhere",
         "need": "It needs Rocky Linux 9.",
@@ -802,6 +860,7 @@
     },
     {
       "moduleId": "apps.waveform",
+      "what": "Music studio",
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Download it from the Tracktion website.",
@@ -810,6 +869,7 @@
     },
     {
       "moduleId": "apps.windsurf",
+      "what": "AI code editor",
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Download Devin Desktop from the Devin website.",
@@ -818,6 +878,7 @@
     },
     {
       "moduleId": "apps.fl-studio",
+      "what": "Music studio",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://www.image-line.com/fl-studio-download/"}
@@ -825,6 +886,7 @@
     },
     {
       "moduleId": "apps.rhinoceros",
+      "what": "3D modelling",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://www.rhino3d.com/system-requirements/"}
@@ -832,6 +894,7 @@
     },
     {
       "moduleId": "apps.virtualdj",
+      "what": "DJ software",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://www.virtualdj.com/download/index.html"}
@@ -839,6 +902,7 @@
     },
     {
       "moduleId": "apps.wave-link",
+      "what": "Microphone mixer",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://www.elgato.com/us/en/s/downloads"}
@@ -846,6 +910,7 @@
     },
     {
       "moduleId": "apps.dbpoweramp",
+      "what": "Music converter",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://www.dbpoweramp.com/"}
@@ -1090,6 +1155,7 @@
     },
     {
       "moduleId": "apps.3ds-max",
+      "what": "3D modelling",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://help.autodesk.com/cloudhelp/2024/ENU/Max-Developer-Help/about_the_3ds_max_sdk/sdk_requirements.html"}
@@ -1097,6 +1163,7 @@
     },
     {
       "moduleId": "apps.maya",
+      "what": "3D modelling",
       "on": {"linux": {
         "outcome": "elsewhere",
         "need": "It needs Red Hat Enterprise Linux or Rocky Linux.",
@@ -1106,6 +1173,7 @@
     },
     {
       "moduleId": "apps.modo",
+      "what": "3D modelling",
       "on": {"linux": {
         "outcome": "elsewhere",
         "need": "It needs Rocky Linux 9.",
@@ -1116,6 +1184,7 @@
     },
     {
       "moduleId": "apps.marmoset-toolbag",
+      "what": "3D rendering",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://docs.marmoset.co/docs/system-requirements/"}
@@ -1123,6 +1192,7 @@
     },
     {
       "moduleId": "apps.ableton-live",
+      "what": "Music studio",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://www.ableton.com/en/live/compare-editions/"}
@@ -1130,6 +1200,7 @@
     },
     {
       "moduleId": "apps.studio-one",
+      "what": "Music studio",
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Get the Linux version from PreSonus.",
@@ -1138,6 +1209,7 @@
     },
     {
       "moduleId": "apps.cobian-reflector",
+      "what": "Backup",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://www.cobiansoft.com/cobianbackup.html"}
@@ -1145,6 +1217,7 @@
     },
     {
       "moduleId": "apps.ryujinx",
+      "what": "Nintendo Switch emulator",
       "on": {"linux": {
         "outcome": "elsewhere",
         "do": "Download it from ryujinx.app.",
@@ -1168,6 +1241,7 @@
     },
     {
       "moduleId": "apps.keypirinha",
+      "what": "App launcher",
       "on": {"linux": {
         "outcome": "no_match",
         "sources": {"outcome": "https://keypirinha.com/"}
