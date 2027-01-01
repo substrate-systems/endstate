@@ -34,6 +34,8 @@ type addedWorld struct {
 	// missing are names that the shop does not have, and broken names with which the program fails. kept are
 	// names that the program does not remove.
 	missing, broken, kept map[string]bool
+	// fromFile are extensions that came from a file and not from the shop.
+	fromFile map[string]bool
 	// before runs before each command.
 	before func(name string)
 	log    []string
@@ -84,7 +86,11 @@ func (w *addedWorld) RoundTrip(r *http.Request) (*http.Response, error) {
 func (w *addedWorld) writeList() {
 	var entries []string
 	for name, version := range w.extensions {
-		entries = append(entries, fmt.Sprintf(`{"identifier":{"id":%q},"version":%q,"metadata":{"source":"gallery"}}`, name, version))
+		source := "gallery"
+		if w.fromFile[name] {
+			source = "vsix"
+		}
+		entries = append(entries, fmt.Sprintf(`{"identifier":{"id":%q},"version":%q,"metadata":{"source":%q}}`, name, version, source))
 	}
 	slices.Sort(entries)
 	w.put("["+strings.Join(entries, ",")+"]", w.host.Home, ".vscode", "extensions", "extensions.json")

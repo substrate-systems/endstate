@@ -425,8 +425,7 @@ func (row *AdditionRow) install(tool *additions.Tool, before additions.Reading, 
 		}
 		return provision.Write(journal)
 	}
-	place := tool.Place
-	if err := record(append(slices.Clone(sure), provision.AdditionRecord{Kind: row.Kind, Name: row.Name, Place: place})); err != nil {
+	if err := record(append(slices.Clone(sure), provision.AdditionRecord{Kind: row.Kind, Name: row.Name, Place: tool.Puts()})); err != nil {
 		journal.Additions = sure
 		row.say(additionFailed, "not_recorded", "Endstate could not write down what it does, and without that an undo would not know it. It was not installed.")
 		return before

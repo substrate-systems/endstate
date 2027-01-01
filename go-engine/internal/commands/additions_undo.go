@@ -121,15 +121,23 @@ type addedOnce struct {
 	records     []provision.AdditionRecord
 }
 
-func groupAdditions(added []*provision.Generation) (groups []addedOnce) {
+// groupAdditions puts together what one program removes in one place. The record of a run that ended in the middle
+// can lack the place, because only pipx or uv knew it. Then the lists of today say where the tool is.
+func groupAdditions(host additions.Host, added []*provision.Generation) (groups []addedOnce) {
 	kinds := additions.Kinds()
 	slices.Reverse(kinds)
 	seen := map[string]bool{}
 	for _, kind := range kinds {
 		for _, g := range added {
 			for _, one := range g.Additions {
+				if one.Kind != kind || !slices.Contains(g.AddedRefs, one.Kind+":"+one.Name) { // an earlier undo took it away
+					continue
+				}
+				if one.Place == "" {
+					one.Place = host.PlaceOf(kind, one.Name)
+				}
 				id := one.Place + "\x00" + additions.Identity(manifest.Addition{Kind: one.Kind, Name: one.Name})
-				if one.Kind != kind || seen[id] || !slices.Contains(g.AddedRefs, one.Kind+":"+one.Name) { // an earlier undo took it away
+				if seen[id] {
 					continue
 				}
 				seen[id] = true
@@ -147,7 +155,7 @@ func groupAdditions(added []*provision.Generation) (groups []addedOnce) {
 
 // undoAdditions removes the additions of these runs. stopped says that one is still there which should be gone.
 func undoAdditions(host additions.Host, added []*provision.Generation, preview bool) (rows []RollbackAddition, removed []string, stopped bool) {
-	for _, group := range groupAdditions(added) {
+	for _, group := range groupAdditions(host, added) {
 		more := group.undo(host, preview)
 		for _, row := range more {
 			switch row.Status {
@@ -244,15 +252,16 @@ func (group addedOnce) undo(host additions.Host, preview bool) []RollbackAdditio
 			continue
 		}
 		row := RollbackAddition{Kind: one.Kind, Name: one.Name, Version: one.Version}
-		if additions.IsEditor(one.Kind) { // an editor has one shop. Another tool could bring something else
+		fromShop := additions.IsEditor(one.Kind) && one.Source == additions.FromShop
+		if fromShop { // an editor has one shop. Another tool could bring something else
 			_ = tool.Install(context.Background(), one.Name)
 			after = host.ReadAt(group.kind, group.place)
 		}
 		if after.Has(one.Kind, one.Name) {
 			say(&row, undoPutBack, "", "It was there before the run and went away with one that the run added. It is there again.")
 		} else {
-			say(&row, undoNotPutBack, "", "It was there before the run, went away with one that the run added, and could not be put back. Install it again yourself.")
-			if additions.IsEditor(one.Kind) {
+			say(&row, undoNotPutBack, "", "It was there before the run and went away with one that the run added. Endstate did not get it back. Install it again yourself, from where you had it.")
+			if fromShop {
 				row.Command = host.Line(one.Kind, one.Name)
 			}
 		}

@@ -6,6 +6,7 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -133,6 +134,24 @@ func TestUndoOfAPackPutsBackWhatWasThereBefore(t *testing.T) {
 	}
 	if r.Backend != additionsBackend || r.NewGeneration == 0 {
 		t.Errorf("result = %+v", r)
+	}
+}
+
+// An extension from a file can have the name of another one in the shop, so its name does not go there.
+func TestUndoAsksNoShopAboutAnExtensionFromElsewhere(t *testing.T) {
+	w := newAddedWorld(t)
+	w.fromFile = map[string]bool{"example.mine": true}
+	w.packs["example.pack"] = []string{"example.mine"}
+	w.has("example.mine", "1.0.0")
+	w.has("example.pack", "9.0.0")
+	w.seedAdditions("run-1", "vscode:example.pack@9.0.0")
+	r, failure := rollBack(t, &fakeUninstaller{}, RollbackFlags{Confirm: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	wantUndo(t, r, "vscode:example.pack removed", "vscode:example.mine not_put_back")
+	if slices.Contains(w.log, "install example.mine") || slices.ContainsFunc(r.Additions, func(row RollbackAddition) bool { return row.Command != "" }) {
+		t.Errorf("log %v, rows %+v", w.log, r.Additions)
 	}
 }
 
@@ -365,6 +384,58 @@ func TestTheLastAdditionGoesOnce(t *testing.T) {
 	w.has("example.other", "1.0.0")
 	if look() == nil {
 		t.Error("an extension that came later is not seen")
+	}
+}
+
+// The run ended while pipx or uv put a tool there, so only the first record of it exists.
+func TestUndoFindsAToolOfAnInterruptedRun(t *testing.T) {
+	save := `{"version": 1, "name": "example", "apps": [{"id": "uv", "refs": {"windows": "astral-sh.uv"}}],
+	  "additions": [{"kind": "uv", "name": "example-tool", "version": "1.0.0", "source": "unknown"}, {"kind": "pipx", "name": "other-tool", "version": "1.0.0", "source": "unknown"}]}`
+	for _, named := range []bool{false, true} {
+		w := newAddedWorld(t)
+		w.put("", w.host.Root, "opt", "homebrew", "bin", "pipx")
+		w.shop["example-tool/1.0.0"], w.shop["other-tool/1.0.0"] = true, true
+		variables := map[string]string{}
+		if named {
+			variables["UV_TOOL_DIR"], variables["PIPX_HOME"] = filepath.Dir(w.toolFolder("x")), w.pipxFolder()
+		}
+		w.host.Getenv = func(name string) string { return variables[name] }
+		places := map[string]string{}
+		w.before = func(name string) { // what the history has while the program works
+			history, _ := provision.List()
+			for _, g := range history {
+				for _, one := range g.Additions {
+					if one.Name == name {
+						places[one.Kind] = one.Place
+					}
+				}
+			}
+		}
+		if _, failure := applyAdded(t, ApplyFlags{Manifest: saveFile(t, save), InstallAdded: "all"}); failure != nil {
+			t.Fatal(failure)
+		}
+		if want := map[string]string{"uv": variables["UV_TOOL_DIR"], "pipx": variables["PIPX_HOME"]}; !maps.Equal(places, want) {
+			t.Errorf("the record before the installation has the places %v, want %v", places, want)
+		}
+		w.before = nil
+
+		t.Setenv("ENDSTATE_ROOT", t.TempDir()) // only the record of a run that ended in the middle
+		w.hasTool("example-tool", "9.0.0")
+		w.hasPipxTool("other-tool", "1.0.0")
+		g := &provision.Generation{Backend: additionsBackend, RunID: "run-1", Items: []provision.ProvItem{}, AddedRefs: []string{"uv:example-tool", "pipx:other-tool", "uv:gone-tool"},
+			Additions: []provision.AdditionRecord{{Kind: "uv", Name: "example-tool", Place: places["uv"]}, {Kind: "pipx", Name: "other-tool", Place: places["pipx"]}, {Kind: "uv", Name: "gone-tool"}}}
+		if err := provision.Write(g); err != nil {
+			t.Fatal(err)
+		}
+		variables = map[string]string{} // the undo starts without them
+		r, failure := rollBack(t, &fakeUninstaller{}, RollbackFlags{Confirm: true})
+		if failure != nil {
+			t.Fatal(failure)
+		}
+		wantUndo(t, r, "uv:example-tool removed", "pipx:other-tool removed", "uv:gone-tool removed already_gone")
+		if w.toolIsThere("example-tool") {
+			t.Error("the tool is still there")
+		}
 	}
 }
 

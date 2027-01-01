@@ -128,6 +128,14 @@ After the installation the engine SHALL read the list of the app again. An addit
 - **WHEN** the run added a pack, one of its members was there before, and the editor removes the members with the pack
 - **THEN** that member is in the editor again after the undo, or the result names it
 
+#### Scenario: A pack with an extension from a file
+- **WHEN** the editor removes an extension that came from a file together with the pack
+- **THEN** no shop is asked about that extension, and the result names it
+
+#### Scenario: A run that ended in the middle
+- **WHEN** the run ended while pipx or uv installed a tool, and the person takes the run back
+- **THEN** the undo finds the tool in the folder where it is, and removes it
+
 #### Scenario: The run also brought the tool
 - **WHEN** a run installed Node and a tool of npm, and the person takes it back
 - **THEN** the tool goes first, and then Node

@@ -339,15 +339,36 @@ func (t *Tool) environment() []string {
 }
 
 // Reads gives what the list has that this tool changes.
-func (t *Tool) Reads() Reading {
-	if t.Place == "" { // pipx and uv say themselves where they put a tool
-		return t.host.ReadKinds(t.Kind)
+func (t *Tool) Reads() Reading { return t.host.ReadAt(t.Kind, t.Place) }
+
+// Puts is the folder in which the tool puts what it installs, or "" when only the tool knows it.
+func (t *Tool) Puts() string {
+	switch {
+	case t.Place == "" && t.Kind == Pipx:
+		return t.host.env("PIPX_HOME")
+	case t.Place == "" && t.Kind == UV:
+		return t.host.env("UV_TOOL_DIR")
 	}
-	return t.host.ReadAt(t.Kind, t.Place)
+	return t.Place
 }
 
-// ReadAt reads the list in one place.
+// PlaceOf finds the folder whose list has an addition, for a record that does not name it. It is "" when no list
+// has it.
+func (h Host) PlaceOf(kindName, name string) string {
+	for _, one := range h.ReadKinds(kindName).Found {
+		if Same(kindName, one.Name, name) {
+			return one.Place
+		}
+	}
+	return ""
+}
+
+// ReadAt reads the list in one place, and without a place those in every place of the kind: pipx and uv say
+// themselves where they put a tool.
 func (h Host) ReadAt(kindName, folder string) Reading {
+	if folder == "" {
+		return h.ReadKinds(kindName)
+	}
 	reading := Reading{Refused: map[string]int{}, seen: map[string]bool{}}
 	h.take(&reading, kindName, folder, h.origins(kindName))
 	return reading
