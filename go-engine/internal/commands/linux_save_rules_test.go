@@ -150,7 +150,7 @@ func TestEachCommandNamesTheAppsOfASaveWithoutTheirSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := homeOfLinux(t, map[string]string{".config/bat/config": "--theme=x", ".emacs.d/init.el": "(x)"})
+	home := homeOfLinux(t, map[string]string{".config/bat/config": "--theme=x", ".emacs.d/init.el": "(x)", ".emacs.d/early-init.el": "(y)"})
 	captured := answerFromSources(t, linuxSources{rpm: []string{"bat", "emacs", "wezterm"}, flatpak: []string{"org.blender.Blender", "org.claws_mail.Claws-Mail"}}, home, CaptureFlags{})
 	const lists = "The save has no settings of these apps from this computer: Blender, Claws Mail, WezTerm. It has only a part of the settings of these apps: GNU Emacs. "
 	said := missingIn(captured.Warnings, WarningSettingsFilesInPart)
@@ -369,7 +369,7 @@ func TestAKnownCopyDoesNotHideTheOneInUse(t *testing.T) {
 		"preferences, both":                      {sources: media, home: map[string]string{vlc: "[MainWindow]\n", "." + player: "[MainWindow]\n"}, want: "VLC Media Player"},
 		"preferences, only the Flatpak":          {sources: media, home: map[string]string{vlc: "[MainWindow]\n"}},
 		"preferences, a snap":                    {sources: media, home: map[string]string{"snap/vlc/12/." + player: "[MainWindow]\n"}, links: map[string]string{"snap/vlc/current": "12"}, want: "VLC Media Player"},
-		"preferences, and a file for others":     {sources: media, home: map[string]string{"." + player: "[MainWindow]\n"}, flags: CaptureFlags{Share: true}},
+		"preferences, and a file for others":     {sources: media, home: map[string]string{"." + player: "[MainWindow]\n"}, flags: CaptureFlags{Share: true, Only: "org.videolan.VLC"}},
 		"two known copies and a snap":            {sources: linuxSources{rpm: []string{"vlc"}, flatpak: media.flatpak}, home: map[string]string{vlc: "x", "." + player: "x", "snap/vlc/common/." + player: "x"}, want: "VLC Media Player"},
 		"two known copies":                       {sources: linuxSources{rpm: []string{"vlc"}, flatpak: media.flatpak}, home: map[string]string{vlc: "x", "." + player: "x"}},
 		"an older file of another copy":          {sources: linuxSources{flatpak: []string{"com.obsproject.Studio"}}, home: map[string]string{".config/obs-studio/global.ini": olderOfOBS}, want: "OBS Studio"},
