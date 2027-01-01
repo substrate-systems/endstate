@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"slices"
 	"sync"
-	"syscall"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
@@ -42,6 +41,7 @@ type output struct {
 	private     bool
 	tell        func(path string) error // hears where a private file can stay after a sudden end
 	named       bool                    // the disk gives no name to a nameless file
+	around      *os.File                // the folder of a private file, see holdPlace
 
 	release func()     // see holding
 	held               // only the run itself changes this and what follows, and only with lock
@@ -68,14 +68,25 @@ var (
 // unfinished is the name of the file in a folder that was made for it.
 const unfinished = "unfinished-copy"
 
-// newOutput refuses a name that is taken, and removes what an interrupted run of the same kind left
-// in the folder.
+// newOutput refuses a name that is taken, and for a private file a folder of somebody else. It removes what
+// an interrupted run of the same kind left in the folder.
 func newOutput(destination, kind string, private bool, tell func(path string) error) (*output, error) {
 	if err := exists(destination); err != nil {
 		return nil, err
 	}
 	o := &output{destination: destination, prefix: ".endstate-" + kind + "-", private: private, tell: tell, release: func() {}}
-	return o, o.removeLeftovers()
+	if private {
+		around, err := holdPlace(filepath.Dir(destination))
+		if err != nil {
+			return nil, err
+		}
+		o.around = around
+	}
+	if err := o.removeLeftovers(); err != nil {
+		_ = o.around.Close() // also when there is none
+		return nil, err
+	}
+	return o, nil
 }
 
 func (o *output) removeLeftovers() error {
@@ -120,7 +131,7 @@ func (o *output) open() error {
 			return err
 		}
 		path := filepath.Join(filepath.Dir(o.destination), o.prefix+hex.EncodeToString(random)+".tmp")
-		made, err := createHeld(path, o.private, vanishing && !o.named)
+		made, err := createHeld(o.around, path, o.private, vanishing && !o.named)
 		if errors.Is(err, errTaken) && attempt < 10 {
 			continue
 		}
@@ -252,12 +263,6 @@ func (o *output) discard() (left []string, failed error) {
 	return left, failed
 }
 
-func (o *output) removeFolder() {
-	if o.folder != "" {
-		_ = syscall.Rmdir(o.folder) // only an empty folder, and no file that is there now
-	}
-}
-
 // absent reports whether there is surely no such file. A disk that went away says "not found" too.
 func absent(path string) bool {
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
@@ -273,7 +278,7 @@ func (o *output) end(cause error) error {
 	defer o.release() // last: a signal must not end the program before the removal is done
 	o.lock.Lock()
 	defer o.lock.Unlock()
-	defer func() { _ = o.inside.Close() }() // also when there is none
+	defer func() { _, _ = o.inside.Close(), o.around.Close() }() // also when there is none
 	o.ended = true
 	if o.finished {
 		_ = o.file.Close()

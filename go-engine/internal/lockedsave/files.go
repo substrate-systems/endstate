@@ -57,6 +57,13 @@ func canStart(from, out string, wantLocked bool) error {
 	if err := canMakeFile(filepath.Dir(out)); err != nil {
 		return err
 	}
+	if wantLocked {
+		place, err := holdPlace(filepath.Dir(out))
+		if err != nil {
+			return err
+		}
+		_ = place.Close()
+	}
 	return exists(out)
 }
 

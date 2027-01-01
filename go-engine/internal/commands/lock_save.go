@@ -248,7 +248,7 @@ func lockedSaveError(err error, from string) *envelope.Error {
 	case errors.Is(err, lockedsave.ErrNotPrivate):
 		return envelope.NewError(envelope.ErrManifestWriteFailed, "No readable copy was made, because other accounts could get at it in this folder.").
 			WithDetail(map[string]string{"error": err.Error()}).
-			WithRemediation("Choose another folder for --out, for example one of your own on the disk of this computer.")
+			WithRemediation(ownFolder(os.Geteuid() == 0))
 	case errors.Is(err, lockedsave.ErrStopped):
 		return envelope.NewError(envelope.ErrSaveStopped, "This run was stopped before the new file was complete.").
 			WithRemediation("Start it again when you want the file.")
@@ -259,4 +259,13 @@ func lockedSaveError(err error, from string) *envelope.Error {
 	return envelope.NewError(envelope.ErrManifestWriteFailed, "The new file could not be written.").
 		WithDetail(map[string]string{"error": err.Error()}).
 		WithRemediation("Check that the folder exists and that its disk is connected and has room, or choose another folder for --out.")
+}
+
+// ownFolder says which folder takes a readable copy. For root the folders of a person belong to somebody else.
+func ownFolder(root bool) string {
+	text := "Choose another folder for --out, for example one of your own on the disk of this computer."
+	if root {
+		text += " If you used sudo, start the command without it."
+	}
+	return text
 }

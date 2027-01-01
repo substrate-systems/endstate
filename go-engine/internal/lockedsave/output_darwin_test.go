@@ -85,17 +85,18 @@ func TestAnEntryThatComesBackBeforeTheFile(t *testing.T) {
 
 func TestADiskThatGivesEverythingOneOwner(t *testing.T) {
 	for _, disk := range []struct {
-		kind  string
-		flags uint32
-		want  bool
+		kind    string
+		flags   uint32
+		want    bool
+		noModes bool
 	}{
-		{"apfs", 0, false},
-		{"apfs", unix.MNT_IGNORE_OWNERSHIP, true},
-		{"hfs", unix.MNT_LOCAL, false},
-		{"msdos", 0, true},
-		{"exfat", 0, true},
-		{"smbfs", 0, false},
-		{"nfs", 0, false},
+		{"apfs", unix.MNT_LOCAL, false, false},
+		{"apfs", unix.MNT_LOCAL | unix.MNT_IGNORE_OWNERSHIP, true, true},
+		{"hfs", unix.MNT_LOCAL, false, false},
+		{"msdos", unix.MNT_LOCAL, true, true},
+		{"exfat", unix.MNT_LOCAL, true, true},
+		{"smbfs", 0, false, true},
+		{"nfs", 0, false, true},
 	} {
 		about := unix.Statfs_t{Flags: disk.flags}
 		for i := range disk.kind {
@@ -104,6 +105,20 @@ func TestADiskThatGivesEverythingOneOwner(t *testing.T) {
 		if givesOneOwner(&about) != disk.want {
 			t.Errorf("%s with %#x gives everything one owner: %v", disk.kind, disk.flags, !disk.want)
 		}
+		if givesNoModes(&about) != disk.noModes {
+			t.Errorf("%s with %#x gives no modes: %v", disk.kind, disk.flags, !disk.noModes)
+		}
+	}
+}
+
+func TestTheSystemMountedTheDiskOfThisFolder(t *testing.T) {
+	place, err := holdPlace(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer place.Close()
+	if by, err := mounter(place); err != nil || by != 0 {
+		t.Errorf("%d mounted it: %v", by, err)
 	}
 }
 
@@ -146,12 +161,12 @@ func TestTheAccessListOfAnotherFolder(t *testing.T) {
 	// The other account moved a folder of this person there.
 	other := thatPassesOn(t)
 	write(t, filepath.Join(other, "of the person"), nil)
-	folder, err := openFolder(other)
+	folder, err := openFolder(unix.AT_FDCWD, other, other)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	disk, err := diskNumber(other)
+	disk, err := diskNumber(folder)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -203,6 +203,12 @@ func TestAPersonReadsPlainWords(t *testing.T) {
 	}
 }
 
+func TestRootHearsToLeaveSudoOut(t *testing.T) {
+	if root, person := ownFolder(true), ownFolder(false); !strings.HasPrefix(root, person) || !strings.Contains(root, "sudo") || strings.Contains(person, "sudo") {
+		t.Errorf("%q and %q", root, person)
+	}
+}
+
 func TestNoPasswordIsNoWrongOne(t *testing.T) {
 	if got := passwordInputError(lockedsave.ErrNoPassword); got.Code != envelope.ErrSavePasswordMissing || !strings.Contains(got.Message, "No password came in") {
 		t.Errorf("%+v", got)

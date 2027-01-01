@@ -5,6 +5,7 @@ package lockedsave
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,8 +49,38 @@ func TestADiskThatGivesEverythingOneOwner(t *testing.T) {
 	}
 }
 
+func TestWhoMountedADisk(t *testing.T) {
+	const mounts = `30 1 0:30 / / rw,relatime shared:1 - ext4 /dev/disk rw
+7 30 0:57 / /home/second/a rw,nosuid,nodev,relatime shared:5 - fuse.sshfs server:/a rw,user_id=5,group_id=5
+77 30 0:60 / /home/second/with\040room rw,nosuid,nodev,relatime shared:9 master:2 - fuse.sshfs server:/b rw,user_id=1001,group_id=1001,allow_other
+78 30 0:61 / /mnt/shared rw,relatime - virtiofs shared rw
+`
+	for number, want := range map[string]int{"7": 5, "77": 1001, "78": 0, "30": 0} {
+		if user, err := fuseUser("pos:\t0\nflags:\t012200000\nmnt_id:\t"+number+"\nino:\t2\n", mounts); err != nil || user != want {
+			t.Errorf("%s: %d, %v, want %d", number, user, err, want)
+		}
+	}
+	for _, about := range []string{"", "pos:\t0\n", "mnt_id:\t8\n"} {
+		if user, err := fuseUser(about, mounts); err == nil {
+			t.Errorf("%q: %d, and the disk is not there", about, user)
+		}
+	}
+
+	// The system writes both texts in this form.
+	place, err := holdPlace(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer place.Close()
+	about, aboutErr := os.ReadFile(fmt.Sprintf("/proc/self/fdinfo/%d", place.Fd()))
+	now, mountsErr := os.ReadFile("/proc/self/mountinfo")
+	if _, err := fuseUser(string(about), string(now)); errors.Join(err, aboutErr, mountsErr) != nil {
+		t.Errorf("%v\n%s", errors.Join(err, aboutErr, mountsErr), about)
+	}
+}
+
 // whenLinking lets a nameless file get its name in another way.
-func whenLinking(t *testing.T, link func(file *os.File, name string) error) {
+func whenLinking(t *testing.T, link func(file *os.File, target int, name string) error) {
 	t.Helper()
 	before := linkNameless
 	t.Cleanup(func() { linkNameless = before })
@@ -60,7 +91,7 @@ func whenLinking(t *testing.T, link func(file *os.File, name string) error) {
 func TestADiskThatGivesANamelessFileNoName(t *testing.T) {
 	content := pattern(2*part + 7)
 	locked := lockedFile(t, content)
-	whenLinking(t, func(*os.File, string) error { return unix.EPERM })
+	whenLinking(t, func(*os.File, int, string) error { return unix.EPERM })
 	for name, late := range map[string]string{"free": "", "taken": "of another program"} {
 		folder := t.TempDir()
 		out := filepath.Join(folder, "out.endstate")
@@ -98,15 +129,17 @@ func TestADiskThatGivesANamelessFileNoName(t *testing.T) {
 // A network disk gives the name and answers something else, or goes away with an open answer.
 func TestANamelessFileThatGetsItsNameWithoutAWord(t *testing.T) {
 	locked, folder := lockedFile(t, []byte("content")), t.TempDir()
-	whenLinking(t, func(file *os.File, name string) error { return errors.Join(giveNameless(file, name), unix.EEXIST) })
+	whenLinking(t, func(file *os.File, target int, name string) error {
+		return errors.Join(giveNameless(file, target, name), unix.EEXIST)
+	})
 	if err := Unlock(locked, filepath.Join(folder, "out.endstate"), password, anySave, nil); err != nil || !slices.Equal(names(t, folder), []string{"out.endstate"}) {
 		t.Errorf("%v, left %v", err, names(t, folder))
 	}
 
 	// Something has the name, and the disk does not say that it is this file.
 	out := filepath.Join(t.TempDir(), "out.endstate")
-	whenLinking(t, func(_ *os.File, name string) error {
-		write(t, name, []byte("content"))
+	whenLinking(t, func(*os.File, int, string) error {
+		write(t, out, []byte("content"))
 		return unix.EIO
 	})
 	tellsWhatIsLeft(t, Unlock(locked, out, password, anySave, nil), out)
@@ -117,8 +150,8 @@ func TestANamelessFileThatGetsItsNameWithoutAWord(t *testing.T) {
 		t.Fatal(err)
 	}
 	out = filepath.Join(folder, "out.endstate")
-	whenLinking(t, func(file *os.File, name string) error {
-		return errors.Join(giveNameless(file, name), os.Rename(folder, filepath.Join(parent, "away")), unix.EIO)
+	whenLinking(t, func(file *os.File, target int, name string) error {
+		return errors.Join(giveNameless(file, target, name), os.Rename(folder, filepath.Join(parent, "away")), unix.EIO)
 	})
 	tellsWhatIsLeft(t, Unlock(locked, out, password, anySave, nil), out)
 }

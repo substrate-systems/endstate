@@ -203,6 +203,29 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **THEN** the temporary file of the first is gone
 - **AND** the temporary file of an `unlock` that is still running stays
 
+### Requirement: The unlocked file goes only to a place of the person or of the system
+On Linux and macOS, `unlock` SHALL write only into a folder that its own account or root owns, on a disk that its own account or root mounted. In every other place it SHALL fail before it asks for a password and before it writes anything, and name a way on. Every step after that look SHALL use the folder that was looked at, wherever its path leads by then.
+
+#### Scenario: The folder belongs to another account
+- **WHEN** another account owns the folder of `--out`, and lets everybody write into it
+- **THEN** `unlock` fails with `MANIFEST_WRITE_FAILED`, writes nothing, and names a folder of one's own as the way on
+
+#### Scenario: Another account put a disk over the folder
+- **WHEN** another account opened a disk image that ignores owners over the folder of `--out` on macOS, or a FUSE disk on Linux
+- **THEN** `unlock` fails in the same way, whatever owner the folder shows
+
+#### Scenario: Places of ordinary people
+- **WHEN** the folder is one of the person, `/Users/Shared` or `/tmp`, or is on a stick, on a disk image of the person, or on a network folder that the person connected
+- **THEN** this rule does not stop `unlock`
+
+#### Scenario: The path leads elsewhere during the run
+- **WHEN** somebody moves the folder, or changes a link on the way to it, before the file has its last name
+- **THEN** `unlock` fails, and no file is left in the folder that is at the path now or in the first one
+
+#### Scenario: A run as root
+- **WHEN** `unlock` runs as root, and the folder of `--out` belongs to another account
+- **THEN** it fails with `MANIFEST_WRITE_FAILED`, and says to leave `sudo` out
+
 ### Requirement: The folder of the unfinished file belongs to the person alone
 On Linux and macOS no other account SHALL own or be able to change the folder in which `unlock` makes a file with a name, from before the file is made until it has its last name. Where `unlock` cannot make sure of that, it SHALL fail and name another folder as the way on. A disk that knows no owners is the only exception, and only the system SHALL say which disk is one.
 
@@ -218,6 +241,10 @@ On Linux and macOS no other account SHALL own or be able to change the folder in
 #### Scenario: A disk that knows no owners
 - **WHEN** the system says that the disk is FAT or exFAT, or that it ignores who owns a file
 - **THEN** `unlock` writes the file there, whatever owner the disk shows
+
+#### Scenario: A disk that refuses a mode
+- **WHEN** a network folder, or a disk of Windows below Linux, refuses to close the temporary folder to others
+- **THEN** `unlock` goes on, because the server or the system decides who reads there
 
 #### Scenario: Another account changes the target folder during the run
 - **WHEN** another account may rename entries in the target folder, and puts a link or a folder in the place of the temporary folder of `unlock`

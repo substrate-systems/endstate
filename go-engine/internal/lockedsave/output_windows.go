@@ -18,7 +18,7 @@ import (
 // tells. The file is empty, and Windows removes it when it is closed.
 func canMakeFile(folder string) error {
 	path := filepath.Join(folder, ".endstate-try-"+strings.ToLower(rand.Text())+".tmp")
-	made, err := createHeld(path, false, true)
+	made, err := createHeld(nil, path, false, true)
 	if err != nil {
 		return err
 	}
@@ -29,11 +29,14 @@ func canMakeFile(folder string) error {
 	return err
 }
 
+// holdPlace has nothing to hold: createHeld gives the file its rights in the same step in which it makes it.
+func holdPlace(string) (*os.File, error) { return nil, nil }
+
 // createHeld makes a new file that nobody else can open or remove until it is closed. A private one
 // takes no rights from its folder: only this person, the system and the administrators have any. A
 // disk that knows no rights ignores this. With mayVanish, Windows removes the file when it is closed or
 // the program ends, until giveName keeps it. A disk that cannot do that gets an ordinary file.
-func createHeld(path string, private, mayVanish bool) (held, error) {
+func createHeld(_ *os.File, path string, private, mayVanish bool) (held, error) {
 	name, err := nameOf(path)
 	if err != nil {
 		return held{}, err
@@ -92,6 +95,8 @@ func renameHeld(handle windows.Handle, path string) error {
 }
 
 func (*held) remove(path string) error { return os.Remove(path) }
+
+func (*output) removeFolder() {} // a file has no folder of its own here
 
 // removeUnused removes the file. Windows refuses it for a file that a run still holds.
 func removeUnused(path string) { _ = os.Remove(path) }

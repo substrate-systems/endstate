@@ -60,13 +60,30 @@ func givesOneOwner(disk *unix.Statfs_t) bool {
 	return disk.Flags&unix.MNT_IGNORE_OWNERSHIP != 0 || kind == "msdos" || kind == "exfat"
 }
 
+// givesNoModes names the disks where the owner of a folder may be refused a mode: a server decides there, or
+// nobody owns anything. On a disk of this computer such a refusal means that somebody locked the folder.
+func givesNoModes(disk *unix.Statfs_t) bool {
+	return disk.Flags&unix.MNT_LOCAL == 0 || givesOneOwner(disk)
+}
+
+// mounter is the account that mounted the disk. Any account can do that here, over a folder of its own. For
+// a disk that somebody plugs in it is root, for a disk image or a network folder who opened it.
+func mounter(place *os.File) (int, error) {
+	var disk unix.Statfs_t
+	err := again(func() error { return unix.Fstatfs(int(place.Fd()), &disk) })
+	return int(disk.Owner), err
+}
+
+// searchOnly is O_SEARCH of this system: it opens a folder that may be used and not listed.
+const searchOnly = 0x40000000 | unix.O_DIRECTORY
+
 func refuseMemoryCopies() {} // the limit of zero is enough here
 
 // This system makes no file without a name.
-func createNameless(string, os.FileMode) *os.File { return nil }
-func pathOf(file *os.File) string                 { return file.Name() }
-func giveNameless(*os.File, string) error         { return unix.ENOTSUP }
+func createNameless(int, string, os.FileMode) *os.File { return nil }
+func pathOf(file *os.File) string                      { return file.Name() }
+func giveNameless(*os.File, int, string) error         { return unix.ENOTSUP }
 
-func renameNoReplace(folder int, from, to string) error {
-	return unix.RenameatxNp(folder, from, unix.AT_FDCWD, to, unix.RENAME_EXCL)
+func renameNoReplace(folder int, from string, target int, to string) error {
+	return unix.RenameatxNp(folder, from, target, to, unix.RENAME_EXCL)
 }
