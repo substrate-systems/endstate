@@ -3296,7 +3296,7 @@ Consumers MUST NOT say that an app is up to date because it has no row. They rea
 - `not_offered`: no source has the package. This is so for a Flatpak app whose remote is switched off, or that came from a file.
 - `no_version`: the installed version is not known, so nobody can say whether the offered one is newer.
 - `updates_itself`: Homebrew leaves the update to the app.
-- `list_not_refreshed`: the package is from another tap than Homebrew's own, and its list is as old as the last `brew update` of the person. That list names no update. Additive in schema 1.x.
+- `list_not_refreshed`: the person set `HOMEBREW_NO_AUTO_UPDATE`, and the package is from another tap than Homebrew's own. Its list is as old as the last `brew update` of the person, and names no update. Additive in schema 1.x.
 - `remote_failed`: the Flatpak remote of the app gave no answer, and the source has the status `failed`.
 
 `sources[].status` is one of these:
@@ -3325,7 +3325,7 @@ no Homebrew formula that was installed only because another one needs it.
 
 What a package manager knows limits the answer:
 
-- Homebrew fetches its own package list when that is some minutes old, and does not update itself. Without internet it compares with the list that it has. It does not fetch the lists of other taps, see `list_not_refreshed`.
+- Homebrew fetches its own package list when that is some minutes old. About once a day it also updates itself and the lists of other taps, as it does for `brew outdated` in a terminal. `HOMEBREW_NO_AUTO_UPDATE` switches the second part off, see `list_not_refreshed`. Without internet it compares with the lists that it has.
 - Flatpak reads the offered version from the AppStream data on the computer, which can be old or absent. Some versions of Flatpak refresh that data when Endstate asks for updates, and older ones do not. The update itself comes from the remote.
 - Winget keeps a copy of its list for some minutes, and answers from it also without internet.
 - A pin of Winget can let in only a part of the newer versions. `available` is then the newest one that the pin lets in. It is absent when Winget does not say it for certain.
@@ -3432,7 +3432,7 @@ A run with a save ends with, for example:
 | `apps[].message` | string | No | A text for the person. It never holds text of a package manager, and names no version that the engine did not see. On Windows and for a Homebrew cask, a `to_update` row without `open` always has one: Endstate cannot tell whether the app is open, and the update can close an open app. In a run, the event `updating` of the app has this text |
 | `apps[].permission` | string | Yes | Whether the system asks: `needed` for a Chocolatey package, for a Homebrew cask with an installer package and for a Winget app of the computer, `not_needed` for a Winget app of the user, for a Homebrew package without such a step, for Flatpak and for everything when Endstate has the rights already, and `unknown` for a Winget app without an entry in the uninstall list. `unknown` also for a Homebrew cask without an installer package whose removal stops a service or deletes files outside the app: Homebrew looks for them first |
 | `apps[].ask` | number | No | The number of the window that covers the app |
-| `apps[].open` | boolean | No | Whether the app is open now. Absent when the engine does not know its program. It is also absent when it knows only the program of the uninstall icon, which is closed, and another program in the same folder runs: the icon can be of one that only starts the app. The same holds when Endstate cannot compare the folder of the icon. `false` can be wrong when the app runs from another folder than its icon |
+| `apps[].open` | boolean | No | Whether the app is open now. Absent when the engine does not know its program. It is also absent when it knows only the program of the uninstall icon, which is closed, and another program in the same folder runs: the icon can be of one that only starts the app. The same holds when Endstate cannot compare the folder of the icon. `false` can be wrong when the app runs from another folder than its icon. For a Homebrew cask it is `true` when the main program of the app runs, or another one in its `Contents/Resources`, and `false` when nothing of it runs except a login helper, a widget or a service. It is absent for any other part, for a cask whose app nobody knows and for one with an installer of its own |
 | `apps[].rebootRequired` | boolean | No | `true`: the new version works after a restart of the computer. Until then `installedVersion` can still be the old one, and the save has that one |
 | `apps[].newVersionPresent` | boolean | No | `true`: the row is not `updated`, and a new version is there now all the same, whatever the `reason` is. Either the installed version changed during the update, also to another one than `available`, or it is `available` already. For example, the installer reported an error after its work. Absent otherwise, also when nobody could look |
 | `apps[].canRetry` | boolean | Yes | `true`: the same command can work for this app later |
@@ -3462,7 +3462,7 @@ A run with a save ends with, for example:
 | | `reboot_required` | The computer must restart first, also in a dry run: the last update of this app still waits for a restart (`restartDue` of `scan`), or Winget asks for one. Nothing was installed |
 | | `not_offered` | The source no longer has the offered version |
 | | `unreachable` | No answer of the source, for example without internet |
-| | `needs_administrator` | The account may not do this. For Homebrew also when its installer asked for the password and nobody gave it |
+| | `needs_administrator` | The account may not do this. Also for a Homebrew cask whose installer package needs the password of the Mac: an update has no terminal to ask in, so it does not start. It starts when the person has a `SUDO_ASKPASS`, or when `sudo` needs no password from them |
 | | `needs_app_permission` | macOS: Endstate may not change other apps. The person allows it in System Settings, Privacy & Security, App Management. Additive in schema 1.x |
 | | `blocked_by_policy` | A rule of the organisation forbids it |
 | | `disk_full` | |

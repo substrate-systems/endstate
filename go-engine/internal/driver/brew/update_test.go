@@ -25,6 +25,7 @@ func aMac() *fakebrew.Homebrew {
 }
 
 func TestStates(t *testing.T) {
+	t.Setenv("SUDO_ASKPASS", "")
 	homebrew := aMac()
 	homebrew.Programs = []string{"/sbin/launchd", "/Applications/Notes.app/Contents/MacOS/Notes", "/Applications/Other.app/Contents/MacOS/Other", "-zsh"}
 	states, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).States(context.Background())
@@ -34,12 +35,28 @@ func TestStates(t *testing.T) {
 	for ref, want := range map[string]driver.AppState{
 		"tool":                  {OpenKnown: true},
 		"cask:notes":            {Name: "Example Notes", Open: true, OpenKnown: true},
-		"cask:calls":            {Name: "Example Calls", NeedsPermission: true}, // nobody knows which app its installer brings
+		"cask:calls":            {Name: "Example Calls", NeedsPermission: true, NoPermission: true}, // nobody knows which app its installer brings
 		"cask:example/tap/font": {Name: "Font", OpenKnown: true},
 	} {
 		got := states[ref]
-		if len(got.Versions) != 1 || got.Name != want.Name || got.Open != want.Open || got.OpenKnown != want.OpenKnown || got.NeedsPermission != want.NeedsPermission {
+		if len(got.Versions) != 1 || got.Name != want.Name || got.Open != want.Open || got.OpenKnown != want.OpenKnown || got.NeedsPermission != want.NeedsPermission || got.NoPermission != want.NoPermission {
 			t.Errorf("%s: %+v, want %+v", ref, got, want)
+		}
+	}
+}
+
+func TestWhoCanAllowAnInstaller(t *testing.T) {
+	for _, test := range []struct {
+		own        string
+		noPassword bool
+		want       bool
+	}{{"", false, false}, {"/own/program", false, true}, {"", true, true}} {
+		t.Setenv("SUDO_ASKPASS", test.own)
+		homebrew := aMac()
+		homebrew.NoPassword = test.noPassword
+		states, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).States(context.Background())
+		if state := states["cask:calls"]; err != nil || state.NoPermission == test.want {
+			t.Errorf("%+v: %+v, %v", test, state, err)
 		}
 	}
 }
@@ -54,6 +71,26 @@ func TestAPartOfAClosedAppIsNotTheApp(t *testing.T) {
 	states, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).States(context.Background())
 	if state := states["cask:notes"]; err != nil || state.Open || !state.OpenKnown {
 		t.Errorf("%+v, %v", state, err)
+	}
+}
+
+// Some apps are a launcher, which becomes another program of the app. Their work that is not saved counts too.
+func TestAnAppThatALauncherStarted(t *testing.T) {
+	for program, want := range map[string]driver.AppState{
+		"/Applications/Notes.app/Contents/Resources/bin/notes":                                  {Open: true, OpenKnown: true},
+		"/Applications/Notes.app/Contents/MacOS/engine/notes":                                   {},
+		"/Applications/Notes.app/Contents/Frameworks/Engine.app/Contents/MacOS/Engine":          {},
+		"/Applications/Notes.app/Contents/Resources/Helper.app/Contents/MacOS/Helper":           {},
+		"/Applications/Notes.app/Contents/XPCServices/Look.xpc/Contents/MacOS/Look":             {OpenKnown: true},
+		"/Applications/Notes.app/Contents/Library/LaunchServices/org.example.notes.installer":   {OpenKnown: true},
+		"/Applications/Not installed by Homebrew.app/Contents/Resources/bin/notes -with /a.app": {OpenKnown: true},
+	} {
+		homebrew := aMac()
+		homebrew.Programs = []string{program}
+		states, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).States(context.Background())
+		if state := states["cask:notes"]; err != nil || state.Open != want.Open || state.OpenKnown != want.OpenKnown {
+			t.Errorf("%s: %+v, %v", program, state, err)
+		}
 	}
 }
 
@@ -166,6 +203,12 @@ func TestAnOldListSaysNothing(t *testing.T) {
 		{Name: "example/tap/font", Version: "1", Cask: true},
 		{Name: "example/tap/paint", Version: "1", Newer: "2", Cask: true},
 	}}
+	// Homebrew fetches them about once a day, except for a person who switched that off.
+	t.Setenv("HOMEBREW_NO_AUTO_UPDATE", "")
+	if list, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).ListUpdates(context.Background()); err != nil || len(list.NotChecked) != 0 {
+		t.Errorf("%+v, %v", list, err)
+	}
+	t.Setenv("HOMEBREW_NO_AUTO_UPDATE", "1")
 	list, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).ListUpdates(context.Background())
 	want := []driver.NotChecked{{Ref: "example/tap/other", Reason: "list_not_refreshed"}, {Ref: "cask:example/tap/font", Reason: "list_not_refreshed"}}
 	if err != nil || !slices.Equal(list.NotChecked, want) || len(list.Updates) != 1 {

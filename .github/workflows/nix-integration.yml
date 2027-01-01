@@ -70,4 +70,5 @@ jobs:
       # Kept saves, updates and the daily run, with the real Homebrew and the real launchd.
       - name: Run the daily life of a Mac (macOS)
         if: runner.os == 'macOS'
+        timeout-minutes: 20
         run: bash scripts/smoke/mac-daily-life-smoke.sh

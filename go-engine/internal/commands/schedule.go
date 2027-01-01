@@ -317,7 +317,10 @@ func runScheduleEnable(flags ScheduleFlags) (interface{}, *envelope.Error) {
 	if err := reg.Enable(ctx, intent, cfg, save); err != nil {
 		// Windows and macOS go back to the config before. Linux retains the
 		// persisted per-unit recovery evidence after any native mutation.
-		if reg.Availability(ctx, cfg).Backend != "systemd-user" {
+		// A job that the person does not allow in macOS keeps the new config, because it goes on once they allow it.
+		var refused *schedule.RegistrationError
+		waits := errors.As(err, &refused) && refused.Reason == "NOT_STARTED"
+		if !waits && reg.Availability(ctx, cfg).Backend != "systemd-user" {
 			var rollbackErr error
 			if hadPriorFile {
 				rollbackErr = scheduleWriteConfigFn(cfgPath, previous)

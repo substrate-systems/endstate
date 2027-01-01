@@ -33,7 +33,8 @@ ENGINE="$WORK/endstate"
 export ENDSTATE_ROOT="$ROOT"
 
 # ask FILE COMMAND...: runs the engine and keeps its answer
-ask() { local out="$WORK/$1.json"; shift; "$ENGINE" "$@" --json > "$out" || { cat "$out"; fail "endstate $*"; }; }
+limited() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has no timeout
+ask() { local out="$WORK/$1.json"; shift; echo "  endstate $*"; limited 600 "$ENGINE" "$@" --json > "$out" || { cat "$out"; fail "endstate $*"; }; }
 # check FILE EXPRESSION: the answer, as d, fits
 check() { python3 - "$WORK/$1.json" "$2" <<'PY' || { cat "$WORK/$1.json"; fail "$2"; }
 import json, sys
@@ -61,7 +62,9 @@ ask updates updates
 check updates "row('$FORMULA').get('version') == '0.1' and row('cask:$CASK').get('version') == '0.1'"
 
 phase "an open app stays, and the other package gets its update"
-open -a "/Applications/$APP.app"; sleep 5
+xattr -dr com.apple.quarantine "/Applications/$APP.app" # else macOS asks whether to open it, and nobody is here
+limited 60 open -g -a "/Applications/$APP.app"; sleep 5
+pgrep -x "$APP" >/dev/null || fail "the app did not open"
 ask dry install-updates --from "$WORK/updates.json" --only "brew:$FORMULA,brew:cask:$CASK" --dry-run
 check dry "row('cask:$CASK')['reason'] == 'app_open' and row('$FORMULA')['status'] == 'to_update'"
 ask first install-updates --from "$WORK/updates.json" --only "brew:$FORMULA,brew:cask:$CASK"
@@ -69,7 +72,7 @@ check first "row('cask:$CASK')['reason'] == 'app_open' and row('$FORMULA')['stat
 pgrep -x "$APP" >/dev/null || fail "somebody ended the open app"
 
 phase "the closed app gets its update"
-osascript -e "quit app \"$APP\""; sleep 3
+limited 60 osascript -e "quit app \"$APP\""; sleep 3
 ask second install-updates --from "$WORK/updates.json" --only "brew:cask:$CASK"
 check second "row('cask:$CASK')['status'] == 'updated' and d['save']['status'] == 'saved'"
 brew list --cask --versions "$CASK"

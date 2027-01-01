@@ -220,9 +220,11 @@ func (b *BrewDriver) listRows(args ...string) (rows [][]string, err error) {
 	return rows, err
 }
 
-// onlyReads are the settings of a brew command that only reads. The first one keeps Homebrew itself as it is. The
-// other two are the settings of a person who wants --greedy on every call.
-var onlyReads = []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_UPGRADE_GREEDY=", "HOMEBREW_UPGRADE_GREEDY_CASKS="}
+// onlyReads are the settings of a brew command that only reads. The first one keeps Homebrew itself as it is.
+var onlyReads = append([]string{"HOMEBREW_NO_AUTO_UPDATE=1"}, notGreedy...)
+
+// notGreedy takes back the settings of a person who wants --greedy on every call.
+var notGreedy = []string{"HOMEBREW_UPGRADE_GREEDY=", "HOMEBREW_UPGRADE_GREEDY_CASKS="}
 
 // reads makes a brew command that only reads.
 func (b *BrewDriver) reads(args ...string) *exec.Cmd {

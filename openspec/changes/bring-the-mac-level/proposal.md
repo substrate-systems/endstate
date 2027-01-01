@@ -9,14 +9,14 @@ On a Mac, Endstate saves the apps, sets a computer up from a save and takes that
 ## What Changes
 
 - `saves` works on macOS as it does elsewhere, and `commands.saves` says so. A new app in the folders of apps goes into the save by itself, as a new package does.
-- `install-updates` installs updates through Homebrew. It skips an open app with `app_open`, as on Windows, and looks once more after the download.
-- `updates` lets Homebrew fetch its list of packages first. Otherwise a person who never uses a terminal would never see an update. For a package from another tap it says that the list is old.
+- `install-updates` installs updates through Homebrew. It skips an app that it sees open with `app_open`, and looks once more after the download. When it cannot tell, it says to close the app first.
+- `updates` lets Homebrew update itself and its lists first, as Homebrew does for anybody in a terminal. Otherwise a person who never uses one would never see an update.
 - When macOS does not let Endstate change an app, the row says so and names the place in the system settings.
 - `schedule` registers a daily run with `launchd`.
 
 ## Out of scope
 
-- The password, which apps with an installer package need, such as Zoom, and some others when they are updated or removed. Without it their update fails with `needs_administrator`, and their setup fails as it does today. The change `ask-for-the-password-of-a-mac` brings the window for it.
+- The password of the Mac, which apps with an installer package need, such as Zoom. Their update does not start and says `needs_administrator`, and their setup fails as it does today. A change of its own will bring a window for it.
 - Updates of apps from the App Store or from a website. Many of them update themselves, and Endstate does not say which do not.
 - Signing the app. Until then, macOS warns at the first start.
 

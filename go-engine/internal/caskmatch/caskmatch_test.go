@@ -141,3 +141,11 @@ func TestMayNeedRoot(t *testing.T) {
 		}
 	}
 }
+
+// A program of its own can bring anything, also an app that is open now.
+func TestACaskWithAnInstallerOfItsOwn(t *testing.T) {
+	list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "blocks", "artifacts": [{"installer": [{"script": {"executable": "Install.app/Contents/MacOS/Install"}}]}]}, {"token": "font", "artifacts": [{"font": ["Font.ttf"]}]}]}`))
+	if err != nil || list.NamesApps("blocks") || !list.NamesApps("font") {
+		t.Errorf("%v, %v, %v", list.NamesApps("blocks"), list.NamesApps("font"), err)
+	}
+}

@@ -37,6 +37,7 @@ func refsOf(packages []driver.InstalledPackage) (refs []string) {
 }
 
 func TestAFormerNameIsTheRenamedCask(t *testing.T) {
+	t.Setenv(noAutoUpdate, "")
 	for _, worn := range []bool{false, true} {
 		homebrew, d := renamed(t, worn)
 		for ref, version := range map[string]string{
@@ -58,11 +59,7 @@ func TestAFormerNameIsTheRenamedCask(t *testing.T) {
 			t.Errorf("worn %v: a capture has %+v, %v, want %q", worn, packages, err, want)
 		}
 		updates, err := d.ListUpdates(context.Background())
-		notChecked := 1 // the one of another tap
-		if worn {
-			notChecked++
-		}
-		if len(updates.Updates) > 0 || len(updates.NotChecked) != notChecked || err != nil {
+		if len(updates.Updates) > 0 || (len(updates.NotChecked) == 1) != worn || err != nil {
 			t.Errorf("worn %v: the updates are %+v, %v", worn, updates, err)
 		}
 

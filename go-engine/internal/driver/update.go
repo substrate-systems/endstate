@@ -117,6 +117,9 @@ type AppState struct {
 	OpenKnown bool
 	// NeedsPermission says that an update of the app asks for the rights of an administrator.
 	NeedsPermission bool
+	// NoPermission says that nobody can give them here. The package manager could take parts of the app away before it
+	// fails, so such an update does not start.
+	NoPermission bool
 	// MayNeedPermission says that nobody knows beforehand whether the update asks for them.
 	MayNeedPermission bool
 }

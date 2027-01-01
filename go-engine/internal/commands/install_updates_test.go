@@ -160,6 +160,7 @@ func TestInstallUpdates_AnOpenAppOfAMac(t *testing.T) {
 		"closed":              {driver.AppState{OpenKnown: true}, "to_update", "not_needed", false, false},
 		"nobody knows":        {driver.AppState{}, "to_update", "not_needed", false, true},
 		"it has an installer": {driver.AppState{OpenKnown: true, NeedsPermission: true}, "to_update", "needed", false, false},
+		"nobody can type":     {driver.AppState{OpenKnown: true, NeedsPermission: true, NoPermission: true}, "failed needs_administrator", "needed", false, true},
 		"it has a service":    {driver.AppState{OpenKnown: true, MayNeedPermission: true}, "to_update", "unknown", false, false},
 	} {
 		t.Run(name, func(t *testing.T) {

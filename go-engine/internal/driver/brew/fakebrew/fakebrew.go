@@ -60,6 +60,8 @@ type Homebrew struct {
 	Untapped []string
 	// Programs are the paths of the programs that run on this Mac.
 	Programs []string
+	// NoPassword means that sudo asks this person for none.
+	NoPassword bool
 	// Fetched runs after a download, as what the person does meanwhile.
 	Fetched func()
 	// Idle means that an install or an upgrade ends well and brings nothing.
@@ -130,6 +132,8 @@ func (h *Homebrew) Command(name string, args ...string) *exec.Cmd {
 	out, wrongs, code := "", cmp.Or(h.Says, "Error: this command is down")+"\n", 1
 	if name == "/bin/ps" && h.Programs != nil {
 		out, wrongs, code = strings.Join(h.Programs, "\n")+"\n", "", 0
+	} else if name == "/usr/bin/sudo" && h.NoPassword {
+		out, wrongs, code = "", "", 0
 	} else if name != "brew" {
 		wrongs = "no such program in a test\n"
 	} else if !slices.Contains(h.Down, line) {

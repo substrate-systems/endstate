@@ -274,6 +274,12 @@ func (f *updateFacts) decide(update AvailableUpdate) UpdatedApp {
 		app.Message = isOpen(app.title())
 		return skip(driver.ReasonAppOpen)
 	}
+	if state.NoPermission {
+		app.Status, app.Reason = driver.StatusFailed, driver.ReasonNeedsAdministrator
+		app.InstalledVersion = update.Version
+		app.Message, app.CanRetry = app.explain(f.goos), false
+		return app
+	}
 	if closes && app.Open == nil {
 		app.Message = "Endstate cannot tell whether " + app.title() + " is open. Save your work and close it first."
 	}

@@ -37,6 +37,7 @@ type cask struct {
 	receipts  []string // identifiers of its installer packages, as the cask has them
 	brought   []string // the paths of the apps that these packages brought
 	installer bool     // it has an installer package
+	script    bool     // another program installs it, and nobody knows what
 	byRoot    bool     // a step that takes it away can need an administrator
 }
 
@@ -49,7 +50,8 @@ type item struct {
 
 type artifact struct {
 	App, Suite, Pkg json.RawMessage
-	Target          string // where it goes, with the name that the cask gives it
+	Installer       json.RawMessage // a program or a script that brings the app
+	Target          string          // where it goes, with the name that the cask gives it
 	Uninstall       []step
 }
 
@@ -126,6 +128,7 @@ func read(one item) *cask {
 	}
 	for _, artifact := range one.Artifacts {
 		found.installer = found.installer || artifact.Pkg != nil
+		found.script = found.script || artifact.Installer != nil
 		if place := strings.ToLower(artifact.target()); artifact.Suite != nil {
 			if !path.IsAbs(place) && !filepath.IsAbs(place) {
 				place = "/applications/" + place
@@ -197,7 +200,7 @@ func (l *List) MayNeedRoot(token string) bool {
 // NamesApps says that Token finds each app of the cask with this token, also when it has none.
 func (l *List) NamesApps(token string) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
-		known := !one.silent() || len(one.brought)+len(one.deletes) > 0 || !one.installer && len(one.receipts)+len(one.quits) == 0
+		known := !one.silent() || len(one.brought)+len(one.deletes) > 0 || !one.installer && !one.script && len(one.receipts)+len(one.quits) == 0
 		return slices.Contains(one.names, token) && known
 	})
 }

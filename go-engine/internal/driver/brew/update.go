@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -33,7 +34,7 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 	limited.ExecCommand = query.Within(ctx, b.ExecCommand)
 	var formulae, casks installedList
 	var brought *caskmatch.List
-	var open map[string]bool
+	var open map[string]runs
 	var errs [4]error
 	var calls sync.WaitGroup
 	calls.Go(func() { formulae, errs[0] = limited.installed(false, true, true) })
@@ -54,16 +55,29 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 	for _, one := range formulae.inOrder() {
 		states[strings.ToLower(one.ref(false))] = driver.AppState{Versions: one.versions(), OpenKnown: true}
 	}
+	mayInstall := sync.OnceValue(func() bool { return b.withoutTerminal(ctx) })
 	for _, one := range casks.inOrder() {
 		state := driver.AppState{Versions: one.versions()}
 		if brought != nil {
 			state.Name, state.NeedsPermission = brought.Name(one.token), brought.HasInstaller(one.token)
 			state.MayNeedPermission = !state.NeedsPermission && brought.MayNeedRoot(one.token)
-			state.Open, state.OpenKnown = open[one.token], errs[3] == nil && brought.NamesApps(one.token)
+			state.NoPermission = state.NeedsPermission && !mayInstall()
+			state.Open = open[one.token].app
+			state.OpenKnown = errs[3] == nil && brought.NamesApps(one.token) && (state.Open || !open[one.token].part)
 		}
 		states[strings.ToLower(one.ref(true))] = state
 	}
 	return states, nil
+}
+
+// withoutTerminal says that sudo can work for Homebrew in an update, which gets no terminal: the person has a program
+// that asks, or sudo needs no password from them. A password of some minutes ago does not count there.
+func (b *BrewDriver) withoutTerminal(ctx context.Context) bool {
+	if os.Getenv("SUDO_ASKPASS") != "" {
+		return true
+	}
+	_, err := b.askOther(ctx, "/usr/bin/sudo", "-k", "-n", "/usr/bin/true")
+	return err == nil
 }
 
 // ref is the package as a save names it.
@@ -81,18 +95,23 @@ func (p installedPackage) ref(cask bool) string {
 // versions has one empty text when Homebrew does not say the version.
 func (p installedPackage) versions() []string { return []string{p.version} }
 
-// openCasks gives the tokens of the casks with an open app.
-func (b *BrewDriver) openCasks(ctx context.Context, casks *caskmatch.List) (map[string]bool, error) {
+// runs says what runs of an app. Only part means that nobody can tell whether the app is open.
+type runs struct{ app, part bool }
+
+// openCasks says for the tokens of casks what runs of their apps.
+func (b *BrewDriver) openCasks(ctx context.Context, casks *caskmatch.List) (map[string]runs, error) {
 	programs, err := b.askOther(ctx, ps, "-Axo", "comm=")
 	if err != nil {
 		return nil, err
 	}
-	open := map[string]bool{}
+	open := map[string]runs{}
 	for program := range strings.Lines(programs) {
-		if app := appOfProgram(strings.TrimSpace(program)); app != "" {
-			if token, _ := casks.Token(app, ""); token != "" {
-				open[token] = true
-			}
+		app, what := appOfProgram(strings.TrimSpace(program))
+		if what == (runs{}) {
+			continue
+		}
+		if token, _ := casks.Token(app, ""); token != "" {
+			open[token] = runs{open[token].app || what.app, open[token].part || what.part}
 		}
 	}
 	return open, nil
@@ -100,14 +119,21 @@ func (b *BrewDriver) openCasks(ctx context.Context, casks *caskmatch.List) (map[
 
 const ps = "/bin/ps"
 
-// appOfProgram is the app whose main program runs, or "". macOS also runs parts of an app that is not open, such as a
-// widget or a helper that starts at login. They lie deeper in it.
-func appOfProgram(program string) string {
+// The places for parts of an app that macOS starts by itself, also while the app is closed: helpers that start at
+// login, widgets and services.
+var partsOfClosedApps = []string{"library/", "plugins/", "xpcservices/"}
+
+// appOfProgram is the app that a program belongs to, and what its running says. The main program lies in
+// Contents/MacOS. Some apps only start another one from there, which then lies elsewhere in the app.
+func appOfProgram(program string) (string, runs) {
 	app := outerApp(program)
-	if rest, below := strings.CutPrefix(strings.ToLower(program[len(app):]), "/contents/macos/"); app != "" && below && !strings.Contains(rest, "/") {
-		return app
+	rest, below := strings.CutPrefix(strings.ToLower(program[len(app):]), "/contents/")
+	if app == "" || !below || slices.ContainsFunc(partsOfClosedApps, func(place string) bool { return strings.HasPrefix(rest, place) }) {
+		return "", runs{}
 	}
-	return ""
+	main, isMain := strings.CutPrefix(rest, "macos/")
+	whole := isMain && !strings.Contains(main, "/") || strings.HasPrefix(rest, "resources/") && outerApp(rest) == ""
+	return app, runs{app: whole, part: !whole}
 }
 
 // Installed implements driver.Updater.
@@ -175,7 +201,7 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 			return fail(whyNotUpdated(text), cmp.Or(err, fmt.Errorf("brew fetch ended with exit code %d", code)))
 		}
 		if casks, err := b.InstalledCasks(ctx); err == nil {
-			if open, err := b.openCasks(ctx, casks); err == nil && open[lastPart(name)] {
+			if open, err := b.openCasks(ctx, casks); err == nil && open[lastPart(name)].app {
 				return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonAppOpen, Version: old}, nil
 			}
 		}

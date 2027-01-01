@@ -28,6 +28,11 @@ On macOS, `install-updates` SHALL skip an open app of a cask with `app_open`, an
 - **WHEN** the person opens the app while Homebrew downloads the update
 - **THEN** the update does not start, and the row is `skipped` with `app_open`
 
+#### Scenario: A launcher started the app
+
+- **WHEN** no program runs in `Contents/MacOS` of the app, and one runs in its `Contents/Resources`
+- **THEN** the row is `skipped` with `app_open`
+
 #### Scenario: Only a helper runs
 
 - **WHEN** the person has closed the app, and its helper from the login still runs
@@ -47,16 +52,25 @@ When macOS does not let Endstate change an app, the row SHALL be `failed` with `
 - **WHEN** Homebrew says that App Management is not allowed
 - **THEN** the message names App Management in Privacy & Security, and the next app goes on
 
-### Requirement: The list of Homebrew is fresh
+### Requirement: An update that nobody can allow does not start
 
-`updates` SHALL let Homebrew fetch its own list of packages before it asks for updates, and SHALL leave Homebrew itself as it is. Without a connection it SHALL answer from the list that is there. An installed package from another tap for which that answer has no update SHALL be in `notChecked` with `list_not_refreshed`.
+When an update certainly needs the password of an administrator, and nobody can type it in this run, `install-updates` SHALL start nothing for it. The row SHALL be `failed` with `needs_administrator`.
+
+#### Scenario: An app with an installer package
+
+- **WHEN** the cask has an installer package, and the run has no way to ask for the password
+- **THEN** nothing of the app is downloaded, stopped or removed, and the next app goes on
+
+### Requirement: Homebrew and its lists are fresh
+
+The first question of `updates` SHALL let Homebrew update itself and its lists as often as Homebrew does by default, and fetch its own list of packages. A `HOMEBREW_NO_AUTO_UPDATE` of the person SHALL stay in force. Without a connection `updates` SHALL answer from the lists that are there.
 
 #### Scenario: Nobody uses a terminal
 
 - **WHEN** Homebrew last fetched its list a month ago, and an app has a new version since
 - **THEN** `updates` names it
 
-#### Scenario: A package from another tap
+#### Scenario: The person updates Homebrew by hand
 
-- **WHEN** a cask is from another tap, and its old list has no newer version
-- **THEN** `updates` has it in `notChecked`, and does not call it up to date
+- **WHEN** `HOMEBREW_NO_AUTO_UPDATE` is set, and the list of another tap names no update for its package
+- **THEN** the package is in `notChecked` with `list_not_refreshed`

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -30,9 +31,12 @@ type outdatedApp struct {
 	Pinned            bool     `json:"pinned"`
 }
 
-// freshList lets Homebrew fetch its list of packages when that is some minutes old, and leaves Homebrew itself as it
-// is. An older Homebrew does not know it, and without a connection it takes the list that it has.
+// freshList lets Homebrew fetch its own list of packages when that is some minutes old. An older Homebrew does not know
+// it, and without a connection it takes the list that it has.
 const freshList = "HOMEBREW_FORCE_API_AUTO_UPDATE=1"
+
+// noAutoUpdate is the setting of a person who wants to update Homebrew by hand. Then the lists of other taps can be old.
+const noAutoUpdate = "HOMEBREW_NO_AUTO_UPDATE"
 
 // ListUpdates asks Homebrew which formulae and Casks have a newer version. Homebrew compares with
 // its own copy of the package lists.
@@ -99,9 +103,9 @@ func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error)
 			offer(app.Name, app)
 		}
 	}
-	// Homebrew fetches only its own lists now. Those of other taps are as old as the last `brew update` of the person.
+	oldTaps := os.Getenv(noAutoUpdate) != ""
 	for name := range strings.FieldsSeq(chosen) {
-		if withTap(name) && !offeredFormulae[name] {
+		if oldTaps && withTap(name) && !offeredFormulae[name] {
 			keep(list.Skip(driver.NotChecked{Ref: name, Reason: driver.UpdateOldList}))
 		}
 	}
@@ -125,7 +129,7 @@ func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error)
 		// A cask without any version is one that Homebrew cannot read, or whose version it did not say.
 		if one.version == "latest" || one.version == "" && !offered[one.token] {
 			keep(list.Skip(driver.NotChecked{Ref: cask(one.token), Reason: driver.UpdateNoVersion}))
-		} else if withTap(one.name) && !offered[one.token] {
+		} else if oldTaps && withTap(one.name) && !offered[one.token] {
 			keep(list.Skip(driver.NotChecked{Ref: cask(one.token), Reason: driver.UpdateOldList}))
 		}
 	}
@@ -146,15 +150,21 @@ func (b *BrewDriver) outdated(ctx context.Context, more ...string) (outdatedList
 	return readOutdated(b.ask(ctx, append([]string{"outdated", "--json=v2"}, more...)...))
 }
 
-// outdatedNow is outdated with the list of packages of now.
+// outdatedNow is outdated with the lists of now. As for any person who types it, Homebrew then updates itself and the
+// other taps when the last time was a day ago. Nobody else does that for a person without a terminal, and an old
+// Homebrew can stop working after an update of macOS.
 func (b *BrewDriver) outdatedNow(ctx context.Context) (outdatedList, error) {
-	return readOutdated(b.askWith(ctx, append([]string{freshList}, onlyReads...), "brew", "outdated", "--json=v2"))
+	return readOutdated(b.askWith(ctx, append([]string{freshList}, notGreedy...), "brew", "outdated", "--json=v2"))
 }
 
 func readOutdated(out string, err error) (outdatedList, error) {
 	var list outdatedList
 	if err != nil {
 		return list, err
+	}
+	// Before it, an older Homebrew can tell of its own update.
+	if at := strings.Index("\n"+out, "\n{"); at > 0 {
+		out = out[at:]
 	}
 	if err := json.Unmarshal([]byte(out), &list); err != nil || list.Formulae == nil || list.Casks == nil {
 		return list, fmt.Errorf("%w: brew outdated gave other JSON", driver.ErrUpdatesUnreadable)
