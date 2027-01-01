@@ -97,6 +97,7 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 #### Scenario: Password from a pipe
 - **WHEN** standard input is no terminal
 - **THEN** the engine says on standard error that it reads the password from standard input
+- **AND** before that, `lock` says there that nobody can open the file without the password
 
 #### Scenario: A terminal that would show the password
 - **WHEN** standard input on Windows is the pipe that Git Bash, MSYS2 or Cygwin put in the place of a terminal
@@ -308,7 +309,7 @@ Every command that reads the content of a save, except `unlock` and `files`, SHA
 - **AND** the result says that the setup holds no record of the documents
 
 ### Requirement: The person learns the consequences
-Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. At a terminal, `lock` SHALL say the same before it asks. After locking, the app and the result of `lock` SHALL say that the other computer needs an Endstate with the command `unlock`, and that an older one cannot read the file. The app MAY name the oldest version that has it.
+Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. `lock` SHALL say the same on standard error before it reads the password, at a terminal and from a pipe. After locking, the app and the result of `lock` SHALL say that the other computer needs an Endstate with the command `unlock`, and that an older one cannot read the file. The app MAY name the oldest version that has it.
 
 #### Scenario: Before the password
 - **WHEN** a person chooses to lock a save

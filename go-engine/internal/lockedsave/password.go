@@ -93,10 +93,14 @@ func (a Asker) Existing() (string, error) {
 	return password, err
 }
 
-// New reads the password for a new file. A person reads Warning first and types it twice.
+// New reads the password for a new file. Warning comes first, also for a pipe: a person can have written
+// the command. At a terminal the person types the password twice.
 func (a Asker) New() (string, error) {
 	checkpoint.Reached("asking", "")
 	if a.hide == nil {
+		if a.refuse == nil {
+			fmt.Fprintln(a.say, Warning)
+		}
 		return a.line()
 	}
 	read, shown, err := a.hide()

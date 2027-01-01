@@ -320,7 +320,9 @@ Endstate asks for the password and shows nothing while you type. Ctrl-Z does not
 - `plan`, `apply` and all other commands need the ordinary save, so unlock it first. For a locked one they say `SAVE_LOCKED` and change nothing. `backup push` uploads it as it is.
 - The other computer needs an Endstate that has `unlock`. An older one cannot read the file.
 - Ctrl-C or a closed window removes the unfinished file, and Ctrl-C also ends a script around the command. When a run is killed or the power goes during `unlock`, a readable copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. `unlock` tells you the place before it writes, wherever that can happen. Delete that copy. Another `unlock` into the same folder also removes it, but not on a disk without file locks, for example some network folders.
-- A script gives the password as one line on standard input. There is no option and no environment variable for it. A pipe in Windows PowerShell 5.1 turns letters outside ASCII into `?`, so use PowerShell 7 or type the password.
+- A script gives the password as one line on standard input. There is no option and no environment variable for it. Every character of the line counts:
+  - In the Windows Command Prompt (`cmd`), `echo words | endstate lock …` adds a space to the password, and quotation marks count too. Write `echo words| endstate lock …`.
+  - A pipe in Windows PowerShell 5.1 turns letters outside ASCII, such as `ä`, into `?`. Use PowerShell 7, or type the password.
 - The terminal of Git Bash cannot hide what you type, so Endstate asks for no password there. Write `winpty` before the command, or use PowerShell.
 - The locked file is an [`age`](https://age-encryption.org/v1) file, so other `age` programs open it with the password too.
 

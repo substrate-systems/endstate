@@ -193,21 +193,30 @@ func TestThePipeOfAnotherTerminal(t *testing.T) {
 	}
 }
 
-func TestAPipeIsSaidOnce(t *testing.T) {
-	in, app, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer in.Close()
-	defer app.Close()
-	if _, err := app.WriteString("four words of mine\n"); err != nil {
-		t.Fatal(err)
-	}
-	var said bytes.Buffer
-	if password, err := AskAt(in, &said).New(); err != nil || password != "four words of mine" {
-		t.Errorf("%q, %v", password, err)
-	}
-	if said.String() != "Endstate reads the password from standard input, as one line. If you type it here, it can be visible.\n" {
-		t.Errorf("said %q", said.String())
+// A person can have written the command with the pipe, and nobody can take a lost password back.
+func TestWhatIsSaidBeforeAPipeIsRead(t *testing.T) {
+	const note = "Endstate reads the password from standard input, as one line. If you type it here, it can be visible.\n"
+	for _, c := range []struct {
+		ask  func(Asker) (string, error)
+		want string
+	}{
+		{Asker.New, Warning + "\n" + note},
+		{Asker.Existing, note},
+	} {
+		in, app, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.WriteString("four words of mine\n"); err != nil {
+			t.Fatal(err)
+		}
+		var said bytes.Buffer
+		if password, err := c.ask(AskAt(in, &said)); err != nil || password != "four words of mine" {
+			t.Errorf("%q, %v", password, err)
+		}
+		if said.String() != c.want {
+			t.Errorf("said %q, want %q", said.String(), c.want)
+		}
+		_, _ = in.Close(), app.Close()
 	}
 }
