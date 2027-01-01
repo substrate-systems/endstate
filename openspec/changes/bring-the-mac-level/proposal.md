@@ -9,7 +9,7 @@ On a Mac, Endstate saves the apps, sets a computer up from a save and takes that
 ## What Changes
 
 - `saves` works on macOS as it does elsewhere, and `commands.saves` says so. A new app in the folders of apps goes into the save by itself, as a new package does.
-- `install-updates` installs updates through Homebrew. It skips an app that it sees open with `app_open`, and looks once more after the download. When it cannot tell, it says to close the app first.
+- `install-updates` installs updates through Homebrew. It starts one for a cask only when it knows each step that Homebrew takes there. Otherwise the row says that the person has to do it by hand. It skips an app that it sees open with `app_open`, and looks once more after the download. When it cannot tell, it says to close the app first.
 - `updates` lets Homebrew update itself and its lists first, as Homebrew does for anybody in a terminal. Otherwise a person who never uses one would never see an update.
 - When macOS does not let Endstate change an app, the row says so and names the place in the system settings.
 - `schedule` registers a daily run with `launchd`.
