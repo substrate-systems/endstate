@@ -66,3 +66,29 @@ func TestPrefixOfNPM(t *testing.T) {
 		t.Errorf("the undo uses the prefix of the run: %+v, %v", earlier, err)
 	}
 }
+
+// People keep their settings in one collection and link to them.
+func TestSettingsBehindALink(t *testing.T) {
+	for _, test := range []struct{ name, text, source string }{
+		{"the public registry", "registry=https://registry.npmjs.org/", FromUnknown},
+		{"another registry", "registry=https://" + secret + "@registry.example.com/", FromOther},
+		{"a target that is gone", "", FromOther},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := npmHost(t, nil)
+			target := filepath.Join(h.Root, "collection", "npmrc")
+			if test.text != "" {
+				put(t, test.text, target)
+			}
+			link(t, target, h.Home, ".npmrc")
+			wantSource(t, h, test.source)
+		})
+	}
+	t.Run("a folder that is gone", func(t *testing.T) {
+		h := testHost(t, "linux", nil)
+		pipxTool(t, h, "black", "black", "[]", "{}")
+		wantSource(t, h, FromUnknown)
+		link(t, filepath.Join(h.Root, "gone"), h.Home, ".config", "pip")
+		wantSource(t, h, FromOther)
+	})
+}

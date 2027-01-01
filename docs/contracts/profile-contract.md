@@ -159,7 +159,7 @@ A file is considered a **valid profile manifest** if and only if:
 | `kind` | string | `vscode`, `vscodium`, `cursor`, `windsurf`, `npm`, `pipx`, `uv`, `cargo`, `go` or `dotnet` |
 | `name` | string | The name in the form of its kind: `publisher.name` for an extension, the package for a tool |
 | `version` | string | The installed version. Absent when the list does not have it. A setup installs the newest version |
-| `source` | string | `shop`: the list names the public shop. `other`: it names an address, another index or another registry. `unknown`: it does not say |
+| `source` | string | `shop`: the list names the public shop. `other`: it names an address, another index or another registry, or the settings of the tool name one, or Endstate could not read or understand them all. `unknown`: neither the list nor these settings name one |
 | `app` | string | The module of the app that has the addition, when the catalogue has one |
 
 - The address of another source is in no field. The save says only that there was one.

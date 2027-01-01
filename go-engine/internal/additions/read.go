@@ -85,12 +85,9 @@ func (h Host) Read() Reading { return h.ReadKinds(Kinds()...) }
 func (h Host) ReadKinds(names ...string) Reading {
 	reading := Reading{Refused: map[string]int{}, seen: map[string]bool{}}
 	known := h.knownPlaces()
-	var npm npmSettings
-	if slices.Contains(names, NPM) {
-		npm = h.npmSettings()
-	}
+	from := h.origins(names...)
 	for _, name := range names {
-		usual := h.places(name, npm)
+		usual := h.places(name, from.npm)
 		all := slices.Clone(usual)
 		for _, one := range known {
 			if one.Kind == name {
@@ -99,7 +96,7 @@ func (h Host) ReadKinds(names ...string) Reading {
 		}
 		for _, folder := range h.unique(all...) {
 			was := slices.Contains(known, place{name, folder})
-			if !h.take(&reading, name, folder, npm) && was {
+			if !h.take(&reading, name, folder, from) && was {
 				reading.Gone = appendNew(reading.Gone, name)
 			} else if was {
 				reading.keep(name, folder) // also one that holds nothing now, or that nobody can read today
@@ -126,8 +123,8 @@ func (r *Reading) keep(kindName, folder string) {
 }
 
 // take reads one place, and says whether it is there.
-func (h Host) take(r *Reading, kindName, folder string, npm npmSettings) bool {
-	l, err := h.readPlace(kindName, folder, npm)
+func (h Host) take(r *Reading, kindName, folder string, from origins) bool {
+	l, err := h.readPlace(kindName, folder, from)
 	if isGone(err) {
 		return false
 	}

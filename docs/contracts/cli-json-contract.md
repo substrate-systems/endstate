@@ -1358,7 +1358,8 @@ A save names the extensions of editors and the command-line tools that a person 
 | `reason` | With | Meaning |
 |----------|------|---------|
 | `unknown_kind` | `by_hand` | A newer engine made the entry |
-| `other_source` | `by_hand` | It did not come from the public shop |
+| `other_source` | `by_hand` | It did not come from the public shop, or the settings of its tool can name another index |
+| `unknown_source` | `by_hand` | The list of an editor does not say where the extension came from, or this engine does not know the `source` in the save. Nobody asks a shop |
 | `not_installed_by_endstate` | `by_hand` | Windsurf, Cargo, Go and .NET |
 | `no_tool` | `by_hand` | Endstate found no program of this kind, and the setup brings none |
 | `no_desktop_session` | `by_hand` | The editor needs a desktop, and nobody is signed in to one |

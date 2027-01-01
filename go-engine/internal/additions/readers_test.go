@@ -28,6 +28,12 @@ func testHost(t *testing.T, goos string, env map[string]string) Host {
 	}
 	h := Host{GOOS: goos, Home: filepath.Join(root, "home"), Root: filepath.Join(root, "system"), State: filepath.Join(root, "state")}
 	h.Getenv = func(name string) string { return env[name] }
+	h.Environ = func() (all []string) {
+		for name, value := range env {
+			all = append(all, name+"="+value)
+		}
+		return all
+	}
 	if err := os.MkdirAll(h.Home, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -182,6 +188,7 @@ func TestNPMSettings(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h := testHost(t, "linux", test.env)
 			put(t, "prefix=~/tools\n"+test.settings+"\n", h.Home, ".npmrc")
+			npmPackage(t, "npm", "npm", "11.0.0", h.Home, "tools", "lib", "node_modules")
 			npmPackage(t, "typescript", "typescript", "5.0.0", h.Home, "tools", "lib", "node_modules")
 			wantList(t, h.Read(), manifest.Addition{Kind: NPM, Name: "typescript", Version: "5.0.0", Source: test.source})
 		})

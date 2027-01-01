@@ -4,31 +4,42 @@
 package additions
 
 import (
+	"cmp"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
-
-// maxSettingsBytes limits one settings file of npm.
-const maxSettingsBytes = 1 << 20
 
 // npmSettings is the part of the settings of npm that says where a package comes from and where it goes.
 // The same files hold logins, so a reader takes these lines only and nobody writes them anywhere.
 type npmSettings struct {
 	prefix     string
-	registry   string            // for a name without a scope of its own
-	registries map[string]string // by scope, such as @example
+	registries map[string][]string // by scope, such as @example, and "" for a name without one of its own
+	scopes     []string            // the setting scope: npm asks the registry of such a scope for every name
+	node       bool                // a Node with its npm was found
+	unsure     bool                // something could not be read or has another form, and can name a registry
 }
 
-// public says that npm took name from its public registry, as far as its settings tell.
+// npmPaths are the places that one source of settings names.
+type npmPaths struct{ prefix, userconfig, globalconfig string }
+
+// public says that no settings of npm name another registry for name, and that all of them were read. Which one
+// wins in npm does not count: a package can be there since before the setting that wins today.
 func (s npmSettings) public(name string) bool {
-	if scope, _, scoped := strings.Cut(name, "/"); scoped {
-		if registry, ok := s.registries[scope]; ok {
-			return isNPMRegistry(registry)
-		}
+	if s.unsure {
+		return false
 	}
-	return s.registry == "" || isNPMRegistry(s.registry)
+	named := slices.Clone(s.registries[""])
+	for _, scope := range s.scopes {
+		named = append(named, s.registries[scope]...)
+	}
+	if scope, _, scoped := strings.Cut(strings.ToLower(name), "/"); scoped && len(s.registries[scope]) > 0 {
+		named = s.registries[scope]
+	}
+	return !slices.ContainsFunc(named, func(address string) bool { return !isNPMRegistry(address) })
 }
 
 func isNPMRegistry(address string) bool {
@@ -36,74 +47,114 @@ func isNPMRegistry(address string) bool {
 	return address == "https://"+shopNPM || address == "http://"+shopNPM
 }
 
-// npmSettings reads the settings in the order in which npm lets one win over the other.
+// npmSettings reads the variables and the files of npm: its own, that of the person and the global one. A project
+// has one too, which npm passes over for a global package.
 func (h Host) npmSettings() npmSettings {
-	s := npmSettings{registries: map[string]string{}}
-	for _, name := range []string{"NPM_CONFIG_PREFIX", "npm_config_prefix"} {
-		if s.prefix == "" {
-			s.prefix = h.env(name)
-		}
+	s := npmSettings{registries: map[string][]string{}}
+	var variables, builtin, user, global npmPaths
+	list, ok := h.variables("npm_config_")
+	s.unsure = !ok
+	for _, one := range list {
+		h.takeNPM(&s, &variables, strings.ReplaceAll(strings.ToLower(one.name), "_", "-"), one.value)
 	}
-	for _, name := range []string{"NPM_CONFIG_REGISTRY", "npm_config_registry"} {
-		if s.registry == "" {
-			s.registry = strings.TrimSpace(h.Getenv(name))
-		}
-	}
-	own := h.env("NPM_CONFIG_USERCONFIG")
-	if own == "" {
-		own = h.env("npm_config_userconfig")
-	}
-	if own == "" {
-		own = h.home(".npmrc")
-	}
-	h.takeNPM(&s, own)
 	node := h.findNode()
-	prefix := s.prefix
-	if prefix == "" {
-		prefix = h.usualPrefix(node)
+	if s.node = node != nil; s.node {
+		builtin = h.readNPMSettings(&s, filepath.Join(filepath.Dir(filepath.Dir(node.script)), "npmrc"))
 	}
-	h.takeNPM(&s, below(prefix, "etc", "npmrc"))
-	if node != nil {
-		h.takeNPM(&s, filepath.Join(filepath.Dir(filepath.Dir(node.script)), "npmrc")) // what came with npm itself
+	own := h.unique(variables.userconfig, builtin.userconfig, h.home(".npmrc"))
+	s.unsure = s.unsure || len(own) == 0
+	for i, place := range own {
+		if named := h.readNPMSettings(&s, place); i == 0 {
+			user = named
+		}
 	}
+	usual := ""
+	if value := h.Getenv("PREFIX"); value != "" { // npm takes its usual prefix from here
+		usual = h.npmPath(&s, value)
+	}
+	for _, place := range h.unique(variables.globalconfig, user.globalconfig, builtin.globalconfig,
+		below(variables.prefix, "etc", "npmrc"), below(user.prefix, "etc", "npmrc"), below(builtin.prefix, "etc", "npmrc"),
+		below(usual, "etc", "npmrc"), below(h.usualPrefix(node), "etc", "npmrc")) {
+		if named := h.readNPMSettings(&s, place); global.prefix == "" {
+			global = named
+		}
+	}
+	s.prefix = cmp.Or(variables.prefix, user.prefix, global.prefix, builtin.prefix)
 	return s
 }
 
-func (h Host) takeNPM(s *npmSettings, place string) {
-	if place == "" {
-		return
+// npmSettingsAt adds the settings that belong to one prefix: another Node can have put its packages there.
+func (h Host) npmSettingsAt(s npmSettings, prefix string) npmSettings {
+	npm := filepath.Join(h.listFolder(NPM, prefix), "npm")
+	if !s.node && !isFile(filepath.Join(npm, "package.json")) {
+		s.unsure = true // nobody knows which npm made this folder, and so not where its global settings are
+		return s
 	}
-	data, err := readFile(place, maxSettingsBytes)
+	s.registries = maps.Clone(s.registries)
+	h.readNPMSettings(&s, filepath.Join(prefix, "etc", "npmrc"))
+	h.readNPMSettings(&s, filepath.Join(npm, "npmrc"))
+	return s
+}
+
+func (h Host) readNPMSettings(s *npmSettings, place string) (named npmPaths) {
+	data, err := readSettings(place)
 	if err != nil {
-		return
+		s.unsure = s.unsure || !isGone(err)
+		return npmPaths{}
 	}
-	for line := range strings.Lines(string(data)) {
+	for _, line := range settingLines(data) {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok || strings.HasPrefix(key, "#") || strings.HasPrefix(key, ";") {
 			continue
 		}
-		key, value = strings.TrimSpace(key), strings.Trim(strings.TrimSpace(value), `"'`)
-		switch scope, scoped := strings.CutSuffix(key, ":registry"); {
-		case key == "prefix" && s.prefix == "":
-			s.prefix = onThisComputer(h.expand(value))
-		case key == "registry" && s.registry == "":
-			s.registry = value
-		case scoped && strings.HasPrefix(scope, "@"):
-			if _, there := s.registries[scope]; !there {
-				s.registries[scope] = value
-			}
-		}
+		key = strings.TrimSuffix(strings.Trim(strings.TrimSpace(key), `"'`), "[]")
+		h.takeNPM(s, &named, strings.ToLower(key), strings.Trim(strings.TrimSpace(value), `"'`))
+	}
+	return named
+}
+
+// noRegistry are settings of npm that have the word in their name and lead nowhere.
+var noRegistry = []string{"metrics-registry", "replace-registry-host", "omit-lockfile-registry-resolved"}
+
+func (h Host) takeNPM(s *npmSettings, named *npmPaths, key, value string) {
+	scope, scoped := strings.CutSuffix(key, ":registry")
+	switch {
+	case strings.HasPrefix(key, "//"): // a login for one address, which sends no package there
+	case strings.Contains(key, "${"):
+		s.unsure = true
+	case value == "":
+	case key == "prefix":
+		named.prefix = h.npmPath(s, value)
+	case key == "userconfig":
+		named.userconfig = h.npmPath(s, value)
+	case key == "globalconfig":
+		named.globalconfig = h.npmPath(s, value)
+	case key == "scope":
+		s.scopes = append(slices.Clip(s.scopes), "@"+strings.TrimPrefix(strings.ToLower(value), "@"))
+	case key == "registry":
+		s.registries[""] = append(slices.Clip(s.registries[""]), value)
+	case scoped && strings.HasPrefix(scope, "@"):
+		s.registries[scope] = append(slices.Clip(s.registries[scope]), value)
+	case strings.Contains(key, "registry") && !slices.Contains(noRegistry, key):
+		s.unsure = true
 	}
 }
 
 var npmVariable = regexp.MustCompile(`\$\{([^}]+)\}`)
 
-// expand fills in what npm allows in a folder: ${NAME} and ~ at the start.
-func (h Host) expand(value string) string {
-	value = npmVariable.ReplaceAllStringFunc(value, func(text string) string { return h.Getenv(text[2 : len(text)-1]) })
+// npmPath gives the place that a setting names, with what npm fills in: ${NAME}, and ~ at the start. A place that
+// this reader does not know can have settings too.
+func (h Host) npmPath(s *npmSettings, value string) string {
+	value = npmVariable.ReplaceAllStringFunc(value, func(text string) string {
+		filled := h.Getenv(text[2 : len(text)-1])
+		s.unsure = s.unsure || filled == ""
+		return filled
+	})
 	if rest, ok := strings.CutPrefix(value, "~"); ok && (rest == "" || rest[0] == '/' || rest[0] == '\\') {
-		return h.home(rest)
+		value = h.home(rest)
 	}
+	value = onThisComputer(value)
+	s.unsure = s.unsure || value == ""
 	return value
 }
 

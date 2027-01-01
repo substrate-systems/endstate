@@ -60,7 +60,7 @@ func (l *list) add(kindName, name, version, source string) {
 
 // readPlace reads the list of one kind at one place. The error says only that the list is not there
 // (fs.ErrNotExist) or cannot be read; its text has the name of a file and goes to nobody.
-func (h Host) readPlace(kindName, place string, rules npmSettings) (l list, err error) {
+func (h Host) readPlace(kindName, place string, from origins) (l list, err error) {
 	root, err := os.OpenRoot(h.listFolder(kindName, place))
 	if err != nil {
 		return list{}, err
@@ -68,15 +68,15 @@ func (h Host) readPlace(kindName, place string, rules npmSettings) (l list, err 
 	defer root.Close()
 	switch kindName {
 	case NPM:
-		err = l.readNPM(root, rules)
+		err = l.readNPM(root, h.npmSettingsAt(from.npm, place))
 	case Pipx:
-		err = l.readPipx(root)
+		err = l.readPipx(root, from, func(tool string) bool { return h.pipElsewhereIn(filepath.Join(place, "venvs", tool)) })
 	case UV:
-		err = l.readUV(root)
+		err = l.readUV(root, from.uv)
 	case Cargo:
-		err = l.readCargo(root)
+		err = l.readCargo(root, h.cargoElsewhere(place))
 	case Go:
-		err = l.readGo(root)
+		err = l.readGo(root, from.golang)
 	case DotNet:
 		err = l.readDotNet(root)
 	default:
@@ -218,7 +218,8 @@ func (l *list) npmPackage(root *os.Root, name string, entry fs.DirEntry, rules n
 // plainSpec is a name of PyPI with extras and versions behind it, and no address.
 var plainSpec = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[A-Za-z0-9._,\s-]*\])?\s*(?:[=<>!~][=<>!~0-9A-Za-z.*+,\s-]*)?$`)
 
-func (l *list) readPipx(root *os.Root) error {
+// readPipx reads the tools of pipx. elsewhere says that the settings in the folder of one tool can name another index.
+func (l *list) readPipx(root *os.Root, from origins, elsewhere func(tool string) bool) error {
 	entries, err := listIn(root, ".")
 	if err != nil {
 		return err
@@ -234,6 +235,7 @@ func (l *list) readPipx(root *os.Root) error {
 				Version string   `json:"package_version"`
 				PipArgs []string `json:"pip_args"`
 			} `json:"main_package"`
+			Backend  string                     `json:"backend"`
 			Injected map[string]json.RawMessage `json:"injected_packages"`
 		}
 		data, err := readIn(root, entry.Name()+"/pipx_metadata.json", maxEntryBytes)
@@ -245,8 +247,16 @@ func (l *list) readPipx(root *os.Root) error {
 			continue
 		}
 		main := about.Main
+		public := !from.pip && !otherIndex(main.PipArgs) && !elsewhere(entry.Name())
+		switch about.Backend {
+		case "", "pip":
+		case "uv": // pipx gave the work to uv, which has settings of its own
+			public = public && !from.uvPip
+		default:
+			public = false
+		}
 		source := FromOther
-		if spec := plainSpec.FindStringSubmatch(strings.TrimSpace(main.Spec)); spec != nil && Same(Pipx, spec[1], main.Package) && !otherIndex(main.PipArgs) {
+		if spec := plainSpec.FindStringSubmatch(strings.TrimSpace(main.Spec)); spec != nil && Same(Pipx, spec[1], main.Package) && public {
 			source = FromUnknown
 			if spec[2] != "" {
 				l.leave(LeftExtras)
@@ -266,31 +276,8 @@ func (l *list) leave(what string) {
 	}
 }
 
-// indexOptions are the options of pip that name where a package comes from.
-var indexOptions = []string{"-i", "--index-url", "--extra-index-url", "-f", "--find-links", "-e", "--editable", "--index", "--default-index"}
-
-func otherIndex(args []string) bool {
-	for i, arg := range args {
-		name, value, joined := strings.Cut(arg, "=")
-		if !joined && i+1 < len(args) {
-			value = args[i+1]
-		}
-		if slices.Contains(indexOptions, name) && !isPyPI(value) {
-			return true
-		}
-		// The short options of pip can hold their value themselves.
-		if !strings.HasPrefix(arg, "--") && len(arg) > 2 && slices.Contains([]string{"-i", "-f", "-e"}, arg[:2]) && !isPyPI(arg[2:]) {
-			return true
-		}
-	}
-	return false
-}
-
-func isPyPI(address string) bool {
-	return strings.TrimSuffix(strings.TrimSpace(address), "/") == strings.TrimSuffix(PyPIIndex, "/")
-}
-
-func (l *list) readUV(root *os.Root) error {
+// readUV reads the tools of uv. elsewhere says that the settings of uv can name another index.
+func (l *list) readUV(root *os.Root, elsewhere bool) error {
 	entries, err := listIn(root, ".")
 	if err != nil {
 		return err
@@ -303,6 +290,8 @@ func (l *list) readUV(root *os.Root) error {
 		var receipt struct {
 			Tool struct {
 				Requirements []map[string]any `toml:"requirements"`
+				Constraints  []map[string]any `toml:"constraints"`
+				Overrides    []map[string]any `toml:"overrides"`
 				Options      map[string]any   `toml:"options"`
 			} `toml:"tool"`
 		}
@@ -335,29 +324,12 @@ func (l *list) readUV(root *os.Root) error {
 				source = FromOther // git, url, path, index and what a later version of uv adds
 			}
 		}
-		if namesAddress(receipt.Tool.Options) {
+		if elsewhere || uvNamesIndex(receipt.Tool.Options, false) || slices.ContainsFunc(slices.Concat(receipt.Tool.Constraints, receipt.Tool.Overrides), moreThanAVersion) {
 			source = FromOther
 		}
 		l.add(UV, name, versionIn(root, folder, name), source)
 	}
 	return nil
-}
-
-// namesAddress says that the options of uv name another index than that of PyPI, or a folder.
-func namesAddress(value any) bool {
-	switch value := value.(type) {
-	case string:
-		return strings.Contains(value, "://") && !isPyPI(value)
-	case []any:
-		return slices.ContainsFunc(value, namesAddress)
-	case map[string]any:
-		for key, inner := range value {
-			if places, _ := inner.([]any); key == "find-links" && len(places) > 0 || namesAddress(inner) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // versionIn reads the version of a tool from the name of its .dist-info folder. uv keeps it nowhere else.
@@ -392,7 +364,9 @@ var cargoEntry = regexp.MustCompile(`^(\S+) (\S+) \((.*)\)$`)
 // cratesIO are the two names that Cargo has for the public registry.
 var cratesIO = []string{"registry+https://github.com/rust-lang/crates.io-index", "sparse+https://index.crates.io/"}
 
-func (l *list) readCargo(root *os.Root) error {
+// readCargo reads the tools of Cargo. elsewhere says that the settings of Cargo can put another source in the place
+// of the public one: its list names the public one then too.
+func (l *list) readCargo(root *os.Root, elsewhere bool) error {
 	data, err := readIn(root, ".crates2.json", maxListBytes)
 	if err != nil {
 		return err
@@ -413,7 +387,7 @@ func (l *list) readCargo(root *os.Root) error {
 			continue
 		}
 		source := FromOther
-		if slices.Contains(cratesIO, parts[3]) {
+		if slices.Contains(cratesIO, parts[3]) && !elsewhere {
 			source = FromShop
 		}
 		l.add(Cargo, parts[1], parts[2], source)
@@ -429,7 +403,8 @@ func (l *list) readCargo(root *os.Root) error {
 	return nil
 }
 
-func (l *list) readGo(root *os.Root) error {
+// readGo reads the programs of Go. elsewhere says that a path can have come from another proxy than the public one.
+func (l *list) readGo(root *os.Root, elsewhere func(path string) bool) error {
 	entries, err := listIn(root, ".")
 	if err != nil {
 		return err
@@ -452,7 +427,11 @@ func (l *list) readGo(root *os.Root) error {
 			l.add(Go, about.Path, "", FromOther)
 			continue
 		}
-		l.add(Go, about.Path, about.Main.Version, FromUnknown)
+		source := FromUnknown
+		if elsewhere == nil || elsewhere(about.Path) {
+			source = FromOther
+		}
+		l.add(Go, about.Path, about.Main.Version, source)
 	}
 	return nil
 }

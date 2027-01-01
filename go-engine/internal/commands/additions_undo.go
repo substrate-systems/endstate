@@ -166,11 +166,8 @@ func (group addedOnce) undo(host additions.Host, preview bool) []RollbackAdditio
 	say := func(row *RollbackAddition, status, reason, format string, args ...any) {
 		row.Status, row.Reason, row.Message = status, reason, fmt.Sprintf(format, args...)
 	}
-	name, prefix := additions.ToolName(group.kind), ""
-	if group.kind == additions.NPM {
-		prefix = group.place
-	}
-	tool, toolErr := host.FindTool(group.kind, prefix)
+	name := additions.ToolName(group.kind)
+	tool, toolErr := host.FindTool(group.kind, group.place) // today's variables can name another folder
 	if toolErr == nil && additions.IsEditor(group.kind) && tool.Place != group.place {
 		toolErr = additions.ErrNoTool // it is another copy of the editor
 	}

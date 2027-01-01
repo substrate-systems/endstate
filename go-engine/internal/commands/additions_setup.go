@@ -214,7 +214,10 @@ func (s additionSetup) look(host additions.Host) (rows []AdditionRow, tools map[
 			row.say(additionByHand, "list_unreadable", "The list of the %s on this computer could not be read, so Endstate adds nothing there.", additions.Shown(kind))
 		case row.Source == additions.FromOther:
 			row.Shop = ""
-			row.say(additionByHand, "other_source", "It did not come from the public shop. Install it again from where you had it.")
+			row.say(additionByHand, "other_source", "It did not come from the public shop, or the settings of its tool leave that open. Install it again from where you had it.")
+		case row.Source != additions.FromShop && (additions.IsEditor(kind) || row.Source != additions.FromUnknown):
+			row.Shop = "" // another one in the shop can have its name
+			row.say(additionByHand, "unknown_source", "Nothing says that it came from the shop, so Endstate does not take the one in the shop. Install it again from where you had it.")
 		case !additions.Installs(kind):
 			row.say(additionByHand, "not_installed_by_endstate", "Endstate does not install %s. Install it yourself.", additions.Shown(kind))
 			if row.Source == additions.FromShop || kind == additions.Go { // its path is its address
