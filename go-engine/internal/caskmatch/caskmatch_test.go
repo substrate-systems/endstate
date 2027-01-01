@@ -126,9 +126,12 @@ func TestWhoNeedsAnAdministrator(t *testing.T) {
 	there := func(pattern string) bool {
 		return pattern == "/Library/Example/*" || pattern == "/Applications/Old.app"
 	}
+	locked := func(place Place) bool {
+		return place == Place{Path: "/Applications/Of Root.app"} || place == Place{Path: "/usr/local/bin/{note,notes}", Pattern: true, Link: "/Notes.app/"} || place == Place{Path: "/Library/Of Root", Pattern: true}
+	}
 	for name, test := range map[string]struct {
-		artifact       string
-		needs, service bool
+		artifact   string
+		needs, may bool
 	}{
 		"nothing":                     {`{"uninstall": [{}]}`, false, false},
 		"it only ends the app":        {`{"uninstall": [{"quit": "org.example.notes"}]}`, false, false},
@@ -144,10 +147,23 @@ func TestWhoNeedsAnAdministrator(t *testing.T) {
 		"an installer that is root":   {`{"installer": [{"script": {"executable": "install.sh", "sudo": true}}]}`, true, false},
 		"an installer package":        {`{"pkg": ["Notes.pkg"]}`, true, false},
 		"only a package for the undo": {`{"uninstall": [{"pkgutil": "org.example.notes"}]}`, true, false},
+		"a part of the system":        {`{"uninstall": [{"kext": "org.example.driver"}]}`, true, false},
+		"a keyboard layout":           {`{"keyboard_layout": ["Notes.bundle"], "target": "/Library/Keyboard Layouts/Notes.bundle"}`, true, false},
+		"an app of this account":      {`{"app": ["Mine.app"], "target": "/Applications/Mine.app"}`, false, false},
+		"an app of root":              {`{"app": ["Of Root.app"], "target": "/Applications/Of Root.app"}`, true, false},
+		"a last step of root":         {`{"postflight_steps": [{"steps": [{"type": "mkdir_p"}, {"name": "sound", "sudo": true, "type": "terminate_process"}]}]}`, true, false},
+		"a step of root at the undo":  {`{"uninstall_postflight_steps": [{"steps": [{"command": {"path": "/bin/ls"}, "sudo": true, "type": "run"}]}]}`, true, false},
+		"a certificate":               {`{"uninstall_postflight_steps": [{"steps": [{"name": "Notes", "type": "delete_keychain_certificate"}]}]}`, true, false},
+		"a file that root gets":       {`{"postflight_steps": [{"steps": [{"paths": [{"base": "staged_path", "path": "notes"}], "user": "root", "type": "set_ownership"}]}]}`, true, false},
+		"its own files for itself":    {`{"postflight_steps": [{"steps": [{"paths": [{"base": "staged_path", "path": "."}, {"path": "/Library/Mine"}], "type": "set_ownership"}]}]}`, false, false},
+		"files of root for itself":    {`{"uninstall_preflight_steps": [{"steps": [{"paths": [{"path": "/Library/Of Root"}], "type": "set_ownership"}]}]}`, true, false},
+		"links where root has to":     {`{"uninstall_postflight_steps": [{"steps": [{"paths": [{"path": "/usr/local/bin/{note,notes}"}], "sudo": "if_needed", "symlink_target_contains": "/Notes.app/", "type": "remove"}]}]}`, true, false},
+		"links of this account":       {`{"uninstall_postflight_steps": [{"steps": [{"paths": [{"path": "/usr/local/bin/{note,notes}"}], "symlink_target_contains": "/Notes.app/", "type": "remove"}]}]}`, false, false},
+		"steps that nobody shows":     {`{"uninstall_preflight": null}`, false, true},
 	} {
 		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [{"app": ["Notes.app"]}, ` + test.artifact + `]}]}`))
-		if err != nil || list.NeedsRoot("notes", there) != test.needs || list.EndsServices("notes") != test.service {
-			t.Errorf("%s: needs %v, service %v, %v", name, list.NeedsRoot("notes", there), list.EndsServices("notes"), err)
+		if err != nil || list.NeedsRoot("notes", there, locked) != test.needs || list.MayNeedRoot("notes") != test.may {
+			t.Errorf("%s: needs %v, may need %v, %v", name, list.NeedsRoot("notes", there, locked), list.MayNeedRoot("notes"), err)
 		}
 	}
 }

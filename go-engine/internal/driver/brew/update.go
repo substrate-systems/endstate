@@ -62,8 +62,8 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 	for _, one := range casks.inOrder() {
 		state := driver.AppState{Versions: one.versions()}
 		if brought != nil {
-			state.Name, state.NeedsPermission = brought.Name(one.token), brought.NeedsRoot(one.token, isThere)
-			state.MayNeedPermission = !state.NeedsPermission && brought.EndsServices(one.token)
+			state.Name, state.NeedsPermission = brought.Name(one.token), brought.NeedsRoot(one.token, isThere, isLocked)
+			state.MayNeedPermission = !state.NeedsPermission && brought.MayNeedRoot(one.token)
 			state.NoPermission = state.NeedsPermission && !mayInstall()
 			state.Open = open[one.token].app
 			state.OpenKnown = errs[3] == nil && brought.NamesApps(one.token) && (state.Open || !open[one.token].part)
@@ -73,17 +73,64 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 	return states, nil
 }
 
-// isThere says that this Mac has a file that fits pattern, which a cask gives with * as in a file name.
-func isThere(pattern string) bool {
+// filesAt are the files of this Mac that fit pattern, which a cask gives with * and {one,another} as a shell has them.
+func filesAt(pattern string) ([]string, error) {
+	if before, rest, ok := strings.Cut(pattern, "{"); ok {
+		if choices, after, ok := strings.Cut(rest, "}"); ok {
+			var files []string
+			for choice := range strings.SplitSeq(choices, ",") {
+				found, err := filesAt(before + choice + after)
+				if err != nil {
+					return nil, err
+				}
+				files = append(files, found...)
+			}
+			return files, nil
+		}
+	}
 	if below, ok := strings.CutPrefix(pattern, "~/"); ok {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return true // nobody can say, and then Homebrew asks perhaps
+			return nil, err
 		}
 		pattern = filepath.Join(home, below)
 	}
-	found, err := filepath.Glob(pattern)
-	return err != nil || len(found) > 0
+	return filepath.Glob(pattern)
+}
+
+// isThere says that this Mac has a file that fits pattern. Without an answer Homebrew asks perhaps.
+func isThere(pattern string) bool {
+	files, err := filesAt(pattern)
+	return err != nil || len(files) > 0
+}
+
+// isLocked says that this account may not take away what is at place. Homebrew then asks for an administrator. It
+// empties a folder, so what lies in it counts, and for a file the folder around it. Two levels below the folder are
+// enough: an app that belongs to another person does so as a whole.
+func isLocked(place caskmatch.Place) bool {
+	files, err := []string{place.Path}, error(nil)
+	if place.Pattern {
+		files, err = filesAt(place.Path)
+	}
+	return err != nil || slices.ContainsFunc(files, func(file string) bool {
+		info, err := os.Lstat(file)
+		if err != nil {
+			return !os.IsNotExist(err)
+		}
+		if place.Link != "" {
+			if to, err := os.Readlink(file); err != nil || !strings.Contains(to, place.Link) {
+				return false
+			}
+		}
+		if !info.IsDir() {
+			return !mayChange(filepath.Dir(file))
+		}
+		inside, _ := filepath.Glob(filepath.Join(file, "*", "*"))
+		return !ownedByMe(file) || slices.ContainsFunc(append(inside, filepath.Join(file, "Contents")), func(part string) bool {
+			info, err := os.Lstat(part)
+			return err == nil && info.IsDir() && !ownedByMe(part)
+		})
+	})
 }
 
 // withoutTerminal says that sudo can work for Homebrew in an update, which gets no terminal: the person has a program

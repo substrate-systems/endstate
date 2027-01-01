@@ -38,9 +38,11 @@ type cask struct {
 	brought   []string // the paths of the apps that these packages brought
 	installer bool     // it has an installer package
 	script    bool     // another program installs it, and nobody knows what
-	root      bool     // a script of it runs as an administrator
+	root      bool     // a step of it always runs as an administrator
 	removes   []string // the files that it takes away as an administrator when they are there, with * as in a file name
+	replaces  []Place  // what Homebrew takes away as an administrator when this account may not
 	services  bool     // it ends services, and some of them can belong to an administrator
+	blocks    bool     // it has steps that Homebrew does not show
 }
 
 type item struct {
@@ -55,6 +57,34 @@ type artifact struct {
 	Installer       json.RawMessage // a program or a script that brings the app
 	Target          string          // where it goes, with the name that the cask gives it
 	Uninstall       []step
+
+	KeyboardLayout      json.RawMessage `json:"keyboard_layout"`
+	Preflight           json.RawMessage
+	Postflight          json.RawMessage
+	UninstallPreflight  json.RawMessage `json:"uninstall_preflight"`
+	UninstallPostflight json.RawMessage `json:"uninstall_postflight"`
+
+	PreflightSteps           []listed `json:"preflight_steps"`
+	PostflightSteps          []listed `json:"postflight_steps"`
+	UninstallPreflightSteps  []listed `json:"uninstall_preflight_steps"`
+	UninstallPostflightSteps []listed `json:"uninstall_postflight_steps"`
+}
+
+// listed are steps that a cask describes without a program of its own.
+type listed struct {
+	Steps []struct {
+		Type, User, Group string
+		Sudo              any // true, or "if_needed"
+		Paths             []struct{ Base, Path string }
+		Link              string `json:"symlink_target_contains"`
+	}
+}
+
+// Place is a file, a folder or a link of a cask.
+type Place struct {
+	Path    string
+	Pattern bool   // Path has * and {one,another} as a shell has them
+	Link    string // not empty: only a link counts, and only to a path with this text
 }
 
 // target is where the app or the suite of a goes. An older Homebrew says it only beside the name.
@@ -89,6 +119,26 @@ func asRoot(scripts ...json.RawMessage) bool {
 	return slices.ContainsFunc(scripts, func(script json.RawMessage) bool {
 		return strings.Contains(strings.Join(strings.Fields(string(script)), ""), `"sudo":true`)
 	})
+}
+
+// asks says whether one of steps always runs as an administrator, and gives the places where one is needed when this
+// account may not change them.
+func asks(steps []listed) (always bool, places []Place) {
+	for _, list := range steps {
+		for _, step := range list.Steps {
+			owns := step.Type == "set_ownership"
+			always = always || step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != ""
+			if !owns && step.Sudo != "if_needed" {
+				continue
+			}
+			for _, place := range step.Paths {
+				if place.Base == "" { // the other ones lie in the app or belong to Homebrew
+					places = append(places, Place{Path: place.Path, Pattern: true, Link: step.Link})
+				}
+			}
+		}
+	}
+	return always, places
 }
 
 // texts is one text or a list of them. Anything else is nothing.
@@ -131,7 +181,13 @@ func read(one item) *cask {
 	for _, artifact := range one.Artifacts {
 		found.installer = found.installer || artifact.Pkg != nil
 		found.script = found.script || artifact.Installer != nil
-		found.root = found.root || asRoot(artifact.Installer)
+		always, places := asks(slices.Concat(artifact.PreflightSteps, artifact.PostflightSteps, artifact.UninstallPreflightSteps, artifact.UninstallPostflightSteps))
+		found.root = found.root || always || artifact.KeyboardLayout != nil || asRoot(artifact.Installer)
+		found.blocks = found.blocks || artifact.Preflight != nil || artifact.Postflight != nil || artifact.UninstallPreflight != nil || artifact.UninstallPostflight != nil
+		found.replaces = append(found.replaces, places...)
+		if path.IsAbs(artifact.Target) {
+			found.replaces = append(found.replaces, Place{Path: artifact.Target})
+		}
 		if place := strings.ToLower(artifact.target()); artifact.Suite != nil {
 			if !path.IsAbs(place) && !filepath.IsAbs(place) {
 				place = "/applications/" + place
@@ -143,8 +199,8 @@ func read(one item) *cask {
 			found.files = append(found.files, file)
 		}
 		for _, step := range artifact.Uninstall {
-			found.root = found.root || asRoot(step.Script, step.EarlyScript)
-			found.services = found.services || len(step.Launchctl)+len(step.Kext) > 0
+			found.root = found.root || len(step.Kext) > 0 || asRoot(step.Script, step.EarlyScript)
+			found.services = found.services || len(step.Launchctl) > 0
 			for _, place := range step.Delete {
 				found.removes = append(found.removes, strings.Replace(place, "$APPDIR/", "/Applications/", 1))
 			}
@@ -193,18 +249,22 @@ func (l *List) Name(token string) string {
 }
 
 // NeedsRoot says that an update or the removal of the cask with this token certainly needs an administrator: it has
-// an installer package, or a script that runs as one, or Homebrew deletes a file that is there, which it always does
-// as an administrator. there says whether a file exists that fits a pattern.
-func (l *List) NeedsRoot(token string, there func(pattern string) bool) bool {
+// an installer package or another step that always runs as one, or there is a file to delete, which Homebrew does as
+// one, or this account may not replace a part of it. there says whether a file exists that fits a pattern, and locked
+// whether this account may not take away what is at a place.
+func (l *List) NeedsRoot(token string, there func(pattern string) bool, locked func(Place) bool) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
-		return slices.Contains(one.names, token) && (one.installer || one.root || len(one.receipts) > 0 || slices.ContainsFunc(one.removes, there))
+		return slices.Contains(one.names, token) &&
+			(one.installer || one.root || len(one.receipts) > 0 || slices.ContainsFunc(one.removes, there) || slices.ContainsFunc(one.replaces, locked))
 	})
 }
 
-// EndsServices says that an update or the removal of the cask with this token can need an administrator for a
-// service. Homebrew goes on without one.
-func (l *List) EndsServices(token string) bool {
-	return slices.ContainsFunc(l.casks, func(one *cask) bool { return slices.Contains(one.names, token) && one.services })
+// MayNeedRoot says that an update or the removal of the cask with this token can need an administrator: for a service,
+// without which Homebrew goes on, or in a step that Homebrew does not show.
+func (l *List) MayNeedRoot(token string) bool {
+	return slices.ContainsFunc(l.casks, func(one *cask) bool {
+		return slices.Contains(one.names, token) && (one.services || one.blocks)
+	})
 }
 
 // NamesApps says that Token finds each app of the cask with this token, also when it has none.

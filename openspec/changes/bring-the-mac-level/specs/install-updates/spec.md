@@ -73,8 +73,23 @@ When an update certainly needs the password of an administrator, and nobody can 
 
 #### Scenario: Another step that is always done by an administrator
 
-- **WHEN** a script of the cask runs as an administrator, or a file is there that Homebrew deletes with the old version
+- **WHEN** the cask has a script or a step that runs as an administrator, a keyboard layout, a part of the system or a certificate to delete, or a file is there that Homebrew deletes with the old version
 - **THEN** the same holds as for an installer package
+
+#### Scenario: A part of the app belongs to somebody else
+
+- **WHEN** the account of the person may not replace the app, or a link of it that is there
+- **THEN** the same holds as for an installer package
+
+#### Scenario: Homebrew does not show a step
+
+- **WHEN** the cask has a step that Homebrew does not show, or only ends a service
+- **THEN** the update starts, and `permission` is `unknown`
+
+#### Scenario: The update of a cask fails after its start
+
+- **WHEN** Homebrew reports an error, and its list has the old version
+- **THEN** the message names the version in Homebrew's list and asks the person to check that the app opens
 
 ### Requirement: Homebrew and its lists are fresh
 

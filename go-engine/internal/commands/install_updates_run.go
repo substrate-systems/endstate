@@ -329,6 +329,10 @@ func (a *UpdatedApp) explain(goos string) string {
 	case driver.ReasonUpdateByHand:
 		return a.title() + " has to be updated by hand." + stays
 	case driver.ReasonUpdateFailed:
+		if strings.HasPrefix(a.Ref, "cask:") && a.InstalledVersion != "" {
+			// Homebrew keeps the old version in its list, also when it could not put the app back.
+			return "The update of " + a.title() + " did not work. Homebrew still lists version " + a.InstalledVersion + ". Check that the app opens."
+		}
 		return "The update of " + a.title() + " did not work." + stays
 	}
 	return ""
