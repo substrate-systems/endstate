@@ -73,11 +73,15 @@ func takeSaved(mf *manifest.Manifest, catalog map[string]*modules.Module, goos s
 		}
 	}
 	mf.Staying = append(mf.Staying, unread...)
+	desktop := setup.takeDesktopValues(mf, saved, catalog, goos)
 	if at == nil {
 		for _, lane := range saved.LegacyConfigLanes {
 			if comes[lane.ModuleID] {
 				mf.LegacyConfigLanes = append(mf.LegacyConfigLanes, lane)
 			}
+		}
+		for _, id := range desktop { // as a config set, which no lane has
+			comes[id] = true
 		}
 		for _, set := range saved.ConfigCaptures {
 			if hasSavedGenerationMapping(set, catalog[set.ModuleID], goos) {
@@ -188,7 +192,7 @@ func eachOnce(entries []manifest.RestoreEntry, named string) []manifest.RestoreE
 		if entry.FromModule == "" || originOf(entry, named) != modules.PlatformWindows {
 			return false
 		}
-		place := modules.TargetText(modules.PlatformWindows, modules.RestoreDef{Type: entry.Type, Target: entry.Target})
+		place := modules.TargetText(modules.PlatformWindows, modules.RestoreDef{Type: entry.Type, Target: entry.Target, Key: entry.Key, ValueName: entry.ValueName})
 		key := [4]string{entry.FromModule, entry.Type, bundle.PortableSource(entry.Source), place}
 		again := seen[key]
 		seen[key] = true
@@ -539,6 +543,10 @@ func leaveOutWhatComes(mf *manifest.Manifest) {
 // sayWhatStays gives each item its sentence, unless it has one.
 func sayWhatStays(staying []manifest.Staying, catalog map[string]*modules.Module, goos string) {
 	host := systemName(goos)
+	forDesktop := map[string]bool{}
+	for _, value := range modules.WindowsValues(catalog, goos) {
+		forDesktop[strings.ToLower(value.From.Module+"|"+value.From.Key+`\`+value.From.ValueName)] = true
+	}
 	for i := range staying {
 		item := &staying[i]
 		app := appName(item.ModuleID, catalog[item.ModuleID])
@@ -557,6 +565,8 @@ func sayWhatStays(staying []manifest.Staying, catalog map[string]*modules.Module
 			item.Message = fmt.Sprintf("This entry of the setup can run only on Windows. Change it for %s, or take it out.", host)
 		case item.ModuleID == "":
 			item.Message = fmt.Sprintf("This entry of the setup is for the old computer and belongs to no app, so it stays out on %s.", host)
+		case forDesktop[strings.ToLower(item.ModuleID+"|"+item.Path)]:
+			item.Message = fmt.Sprintf(staysForDesktop, app)
 		default:
 			item.Message = fmt.Sprintf("Endstate knows no place on %s for this setting of %s.", host, app)
 		}
@@ -588,7 +598,7 @@ func chosenStaying(staying []manifest.Staying, filter string, only *onlySettings
 			if leavesOutManifestEntries(filter) || only != nil && !only.own {
 				continue
 			}
-		} else if !configRestoreFilterIncludes(scope, item.ModuleID) || !only.takes(item.ModuleID) {
+		} else if item.Crossing == "" && !configRestoreFilterIncludes(scope, item.ModuleID) || !only.takes(item.ModuleID) { // another module brings a crossing value
 			continue
 		}
 		file := [2]string{item.ModuleID, item.Path}

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -79,6 +80,9 @@ func unreadable(name string, err error) error {
 		Fix("wait until no program writes the file")
 }
 
+// fraction matches a number that KConfig stores with a decimal point.
+var fraction = regexp.MustCompile(`^-?[0-9]+\.[0-9]+$`)
+
 // value is what the user file holds for the target, or absence. It checks the
 // target type's grammar and never the declared bounds: a stored value outside
 // them still classifies, so a prior snapshot records exactly what was there.
@@ -102,6 +106,9 @@ func (f facts) value(target desktopsettings.Target) (desktopsettings.Value, erro
 		// A marker or locale changes meaning, and any spelling but the canonical
 		// one may read differently in KConfig, so the engine refuses to guess.
 		number, ok := desktopsettings.ParseInteger(entry.value)
+		if entry.plain && fraction.MatchString(entry.value) {
+			return desktopsettings.Value{}, unsupported("holds a number with a fraction, and Endstate handles only whole numbers there")
+		}
 		if !entry.plain || !ok {
 			return desktopsettings.Value{}, unsupported("holds a value that is not a canonical signed 32-bit decimal, or a marked or localized entry")
 		}

@@ -70,6 +70,9 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		projected.Label = "Other version"
 	}
 	projected.Message, projected.Remediation = resolutionPresentation(projected)
+	if projected.Reason == nil && set.Source.Message != "" {
+		projected.Message = set.Source.Message
+	}
 	if set.CauseDetail != "" && projected.Reason != nil {
 		switch *projected.Reason {
 		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused, ReasonStagingValidationFailed:

@@ -44,6 +44,8 @@ func TestKConfigInALivePlasmaSession(t *testing.T) {
 		{number("kscreenlockerrc", "Daemon", nil, "Timeout"), integer(9), "9"},
 		{number("kscreenlockerrc", "Daemon", nil, "EndstateNegative"), integer(-1), "-1"},
 		{number("powerdevilrc", "AC", []string{"Display"}, "TurnOffDisplayIdleTimeoutSec"), integer(777), "777"},
+		{number("kcminputrc", "Keyboard", nil, "RepeatDelay"), integer(450), "450"},
+		{number("kcminputrc", "Keyboard", nil, "RepeatRate"), integer(17), "17"},
 		{desktopsettings.Target{File: "kdeglobals", Group: "General", Key: "TerminalApplication", Type: "string", Format: "program-name"}, text("xterm"), "xterm"},
 	} {
 		t.Run(test.target.Identity(), func(t *testing.T) {

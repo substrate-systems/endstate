@@ -188,7 +188,7 @@ func TestKConfigNewFilesTakeTheReaderProof(t *testing.T) {
 			refused(t, s, err, desktopsettings.ReasonRuntimeUnavailable)
 		})
 	}
-	for file, label := range map[string]string{"kwinrc": "KWin", "kscreenlockerrc": "KWin", "kdeglobals": "KWin", "powerdevilrc": "PowerDevil"} {
+	for file, label := range map[string]string{"kwinrc": "KWin", "kscreenlockerrc": "KWin", "kdeglobals": "KWin", "kcminputrc": "KWin", "powerdevilrc": "PowerDevil"} {
 		if got, ok := kconfig.ReaderLabel(file); !ok || got != label {
 			t.Fatalf("reader of %s = %q, %v, want %q", file, got, ok, label)
 		}

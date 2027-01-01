@@ -198,6 +198,7 @@ type ConfigSetDef struct {
 	DisplayName string             `json:"displayName,omitempty"`
 	Generations []GenerationDef    `json:"generations"`
 	Migrations  []MigrationEdgeDef `json:"migrations,omitempty"`
+	FromWindows *FromWindowsDef    `json:"fromWindows,omitempty"`
 }
 
 // GenerationDef describes one stable configuration layout/meaning.

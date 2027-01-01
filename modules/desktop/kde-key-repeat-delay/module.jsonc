@@ -1,0 +1,72 @@
+// The wait before a held key repeats in Plasma, in milliseconds, a desktop value of the current user.
+//
+// The file is a name in the user's configuration directory, never a path. The value is
+// a typing preference only: no account, history, device or session state. The module
+// declares no file to capture or restore. A number outside its bounds, or with a fraction,
+// is not saved.
+//
+// "fromWindows" takes the value that windows-settings.keyboard saved on Windows.
+// Windows documents 0 as about 250 milliseconds and 3 as about 1000. The even steps between are our rule.
+// The value that Windows starts with, 1, does not replace another choice of the person.
+// "default" is what Plasma does when nobody set the key.
+//
+// The version range starts at Plasma 6.6, as in the other KDE modules, and stops before the
+// next major, which needs its own writer tool and review.
+{
+  "moduleSchemaVersion": 3,
+  "id": "desktop.kde-key-repeat-delay",
+  "displayName": "KDE wait before a key repeats",
+  "sensitivity": "low",
+  "platforms": {
+    "linux": {
+      "realization": "endstate-restore",
+      "config": {
+        "instanceDetectors": [
+          {
+            "id": "session",
+            "type": "desktop",
+            "desktop": {"file": "kcminputrc", "group": "Keyboard", "key": "RepeatDelay", "type": "integer", "min": 100, "max": 5000}
+          }
+        ],
+        "sets": [
+          {
+            "id": "preferences",
+            "fromWindows": {
+              "module": "windows-settings.keyboard",
+              "key": "HKCU\\Control Panel\\Keyboard",
+              "valueName": "KeyboardDelay",
+              "valueType": "REG_SZ",
+              "start": 1,
+              "default": 600,
+              "map": [
+                {"from": 0, "to": 250}, {"from": 1, "to": 500}, {"from": 2, "to": 750}, {"from": 3, "to": 1000}
+              ]
+            },
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "matches": [{"versionRange": ">=6.6 <7"}],
+                "capture": {
+                  "desktopValues": [
+                    {
+                      "target": {"file": "kcminputrc", "group": "Keyboard", "key": "RepeatDelay", "type": "integer", "min": 100, "max": 5000},
+                      "dest": "repeat-delay.json"
+                    }
+                  ]
+                },
+                "restore": [
+                  {
+                    "type": "desktop-value",
+                    "source": "repeat-delay.json",
+                    "desktop": {"file": "kcminputrc", "group": "Keyboard", "key": "RepeatDelay", "type": "integer", "min": 100, "max": 5000}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -19,11 +19,11 @@ import (
 // itself stores any key, so only this file tells whether the installed reader has the
 // setting. A target in a file without an entry is refused, so a module that sets a key
 // of another file adds the entry first.
-var schemas = map[string]string{"kwinrc": "kwin.kcfg"}
+var schemas = map[string]string{"kwinrc": "kwin.kcfg", keyboardFile: "keyboardmiscsettings.kcfg"}
 
-// schemaTypes maps a target type to the KConfigXT type that stores the same text. A type
-// without an entry matches none.
-var schemaTypes = map[string]string{"boolean": "bool"}
+// schemaTypes maps a target type to the KConfigXT types that store the same text. A type
+// without an entry matches none. A number with a fraction takes a whole one too.
+var schemaTypes = map[string][]string{"boolean": {"bool"}, "integer": {"int", "double"}}
 
 type schemaFile struct {
 	Groups []struct {
@@ -49,6 +49,9 @@ func (s *session) proveSchema(dataDirs string) error {
 	label := "config.kcfg/" + name
 	data, err := s.readSchema(name, dataDirs)
 	if errors.Is(err, fs.ErrNotExist) {
+		if s.target.File == keyboardFile {
+			return nil // KWin reads the file without this description, which few distributions install
+		}
 		return refuse(desktopsettings.ReasonSchemaUnavailable, "the file "+label+", which describes the settings of "+s.target.File+", is not installed").
 			Fix("install the package of your distribution that contains " + label)
 	}
@@ -72,7 +75,7 @@ func (s *session) proveSchema(dataDirs string) error {
 			if key != s.target.Key {
 				continue
 			}
-			if schemaTypes[s.target.Type] != strings.ToLower(entry.Type) {
+			if !slices.Contains(schemaTypes[s.target.Type], strings.ToLower(entry.Type)) {
 				return refuse(desktopsettings.ReasonSchemaUnavailable, "the installed release stores "+s.target.Identity()+" as "+entry.Type+", not as "+s.target.Type)
 			}
 			return nil

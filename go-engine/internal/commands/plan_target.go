@@ -54,6 +54,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	}
 	unread := unreadOf(mf, catalog)
 	setup := newRestoreEntryOwners(catalog, flags.Manifest, "")
+	setup.away = true
 	setup.noteKeptOnly(mf, "")
 	takeSaved(mf, catalog, goos, setup)
 	addModuleRows(mf, catalog, nil, "", goos)

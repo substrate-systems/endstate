@@ -105,7 +105,7 @@ func (b *Backend) Read(ctx context.Context, target desktopsettings.Target) (desk
 	if err != nil {
 		return desktopsettings.Observation{Scope: s.scope}, err
 	}
-	return desktopsettings.Observation{User: value, Scope: s.scope, Version: s.version}, nil
+	return desktopsettings.Observation{User: value, Scope: s.scope, Version: s.version, NextSignIn: s.nextSignIn}, nil
 }
 
 // Write sets the entry, or deletes it for absence, after proving the same
@@ -150,7 +150,15 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 		return refuse(desktopsettings.ReasonRuntimeUnavailable, "the "+s.tool+" command is not installed").Because(err).
 			Fix("install the package that provides " + s.tool)
 	}
-	argv := []string{tool, "--file", s.userPath}
+	// The tool runs with only the proven HOME and a fixed locale: its locale
+	// would otherwise rename a localized key it rewrites.
+	argv, env := []string{tool, "--file", s.userPath}, []string{"HOME=" + s.home, "LC_ALL=C"}
+	if target.File == keyboardFile && s.owner != "" {
+		// KWin takes a change only from a writer that announces it on the session bus, and
+		// it knows the file by its bare name, so the tool gets the proven directory.
+		argv = []string{tool, "--notify", "--file", target.File}
+		env = append(env, "XDG_CONFIG_HOME="+s.configRoot, "DBUS_SESSION_BUS_ADDRESS="+s.bus)
+	}
 	for _, group := range target.Groups() {
 		argv = append(argv, "--group", group)
 	}
@@ -169,9 +177,7 @@ func (b *Backend) Write(ctx context.Context, target desktopsettings.Target, scop
 	default:
 		argv = append(argv, "--type", "bool", fmt.Sprint(*value.Value))
 	}
-	// The tool runs with only the proven HOME and a fixed locale: its locale
-	// would otherwise rename a localized key it rewrites.
-	out, err := s.host.Exec(ctx, argv, []string{"HOME=" + s.home, "LC_ALL=C"})
+	out, err := s.host.Exec(ctx, argv, env)
 	if err != nil {
 		return fmt.Errorf("%s: %w", target.Identity(), err)
 	}
