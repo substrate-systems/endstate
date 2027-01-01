@@ -26,6 +26,14 @@ function Write-Text($path, $text) {
     [IO.File]::WriteAllText($path, $text)
 }
 
+# The settings files of a module that are in the archive $save. configModules of the answer also has the modules
+# of which the capture found no file.
+function Get-SavedFiles($save, $module) {
+    $archive = [IO.Compression.ZipFile]::OpenRead($save)
+    try { $archive.Entries.FullName | Where-Object { $_.StartsWith("configs/$module/") -and !$_.EndsWith('/') } }
+    finally { $archive.Dispose() }
+}
+
 # The one warning about apps of a save without their settings, or with a part of them, names $app.
 function Assert-Missing($answer, $app, $what) {
     $said = @($answer.warnings | Where-Object code -eq 'settings_files_in_part')
@@ -88,8 +96,8 @@ if ($Leg -eq 'save') {
     Write-Text $editorTasks $tasksText
     Assert-BatNumbersLines $true
     $capture = Invoke-Cli capture --only 'VSCodium,bat' --out $saved
-    foreach ($module in 'apps.bat', 'apps.vscodium') {
-        if ($module -notin $capture.configModules.id) { throw "The save has no settings files of $module." }
+    foreach ($module in 'bat', 'vscodium') {
+        if (!(Get-SavedFiles $saved $module)) { throw "The save has no settings files of $module." }
     }
     # The list of extensions of VSCodium has no place on Linux in the catalogue.
     Assert-Missing $capture 'VSCodium' 'The save'
@@ -105,7 +113,7 @@ if ($Leg -eq 'save') {
     $capture = Invoke-Cli capture --only "bat,$($ids['com.sublimehq.SublimeText']),$($ids['org.claws_mail.Claws-Mail'])" --out $named
     $unread = @($capture.warnings | Where-Object { $_.code -eq 'setting_owner_unavailable' -and !$_.moduleId })
     if ($unread.Count -ne 1 -or !$unread[0].message.Contains('Sublime Text')) { throw 'The save does not name the settings beside the unused Flatpak.' }
-    if ('apps.sublime-text' -in $capture.configModules.id) { throw 'The save has settings of the unused Flatpak.' }
+    if (Get-SavedFiles $named 'sublime-text') { throw 'The save has settings of the unused Flatpak.' }
     Assert-Missing $capture 'Claws Mail' 'The save'
     Write-Host 'Saved the settings files of two apps on Linux.'
     return
@@ -113,9 +121,13 @@ if ($Leg -eq 'save') {
 
 $before = "--style=plain`n"
 Write-Text $batSettings $before
-# Nothing of the second save is installed here. Each answer names the app whose settings stayed.
-Assert-Missing (Invoke-Cli plan --manifest $named) 'Claws Mail' 'The plan'
-Assert-Missing (Invoke-Cli apply --manifest $named --no-bootstrap --dry-run) 'Claws Mail' 'The preview'
+# Nothing of the second save is installed here. Each answer names both apps whose settings stayed.
+$plan = Invoke-Cli plan --manifest $named
+$preview = Invoke-Cli apply --manifest $named --no-bootstrap --dry-run
+foreach ($app in 'Claws Mail', 'Sublime Text') {
+    Assert-Missing $plan $app 'The plan'
+    Assert-Missing $preview $app 'The preview'
+}
 
 $flags = @('--manifest', $saved, '--no-bootstrap', '--enable-restore')
 if (!$IsWindows) {
