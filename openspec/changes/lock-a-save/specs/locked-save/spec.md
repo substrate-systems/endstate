@@ -114,7 +114,8 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 
 #### Scenario: Correcting the password
 - **WHEN** a person presses Backspace or Ctrl-H while typing the password
-- **THEN** the last letter goes, also one with an accent, and the key itself is no part of the password
+- **THEN** the last letter goes whole, also one with an accent or one outside the first 65,536 characters, and the key itself is no part of the password
+- **AND** the same holds for the passphrases of `backup signup`, `login`, `claim` and `recover`
 
 #### Scenario: Paused by another program
 - **WHEN** another program pauses the run at the question, alone or with the script around it, and the person goes on with `fg`

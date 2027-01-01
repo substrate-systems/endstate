@@ -6,7 +6,6 @@
 package lockedsave
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -14,8 +13,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
@@ -39,7 +36,8 @@ type hiddenTerminal struct {
 }
 
 // hideAt hides the terminal until shown runs. It is hidden between two questions too.
-func hideAt(fd int, say io.Writer) (read reader, shown func(), err error) {
+func hideAt(stdin *os.File, say io.Writer) (read reader, shown func(), err error) {
+	fd := int(stdin.Fd())
 	h := &hiddenTerminal{fd: fd, say: say, goesOn: make(chan os.Signal, 1)}
 	if err := h.waitForForeground(); err != nil { // before that, the terminal is as the shell needs it
 		return nil, nil, err
@@ -169,7 +167,7 @@ func (h *hiddenTerminal) line(question string) (string, error) {
 		case key == '\b', key == 0x7f, h.means(key, unix.VERASE): // a terminal can send either for Backspace
 			line = withoutLastLetter(line)
 		case h.means(key, unix.VWERASE):
-			line = line[:bytes.LastIndexByte(bytes.TrimRight(line, " "), ' ')+1]
+			line = withoutLastWord(line)
 		case h.means(key, unix.VKILL):
 			line = nil
 		case h.means(key, unix.VLNEXT): // Ctrl-V, which many press to paste
@@ -195,18 +193,6 @@ func (h *hiddenTerminal) key() (key byte, came bool, err error) {
 // means reports whether the person's terminal has key for one of these.
 func (h *hiddenTerminal) means(key byte, names ...int) bool {
 	return slices.ContainsFunc(names, func(name int) bool { return h.before.Cc[name] == key && key != noKey })
-}
-
-// withoutLastLetter takes the last letter away, with the accents that are characters of their own.
-func withoutLastLetter(line []byte) []byte {
-	for len(line) > 0 {
-		last, size := utf8.DecodeLastRune(line)
-		line = line[:len(line)-size]
-		if !unicode.Is(unicode.M, last) {
-			break
-		}
-	}
-	return line
 }
 
 // changed reports whether the terminal shows what is typed, or keeps it for another program.

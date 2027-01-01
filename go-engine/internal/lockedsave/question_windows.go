@@ -10,13 +10,15 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/term"
 )
 
 // hideAt hides the terminal until shown runs. It is hidden between two questions too. No key
 // suspends a program on Windows. Ctrl-Z ends the line there, as Enter does.
-func hideAt(fd int, say io.Writer) (read reader, shown func(), err error) {
-	console := windows.Handle(fd)
+//
+// The mode changes only here and in shown. A change around each read could come after the one of Ctrl-C,
+// and the shell would show nothing that is typed from then on.
+func hideAt(stdin *os.File, say io.Writer) (read reader, shown func(), err error) {
+	console := windows.Handle(stdin.Fd())
 	var before uint32
 	if err := windows.GetConsoleMode(console, &before); err != nil {
 		return nil, nil, err
@@ -27,7 +29,8 @@ func hideAt(fd int, say io.Writer) (read reader, shown func(), err error) {
 		endBy(by) // nothing was written yet
 	})
 	shown = func() { show(); released() }
-	if err := windows.SetConsoleMode(console, before&^windows.ENABLE_ECHO_INPUT); err != nil {
+	hidden := before&^(windows.ENABLE_ECHO_INPUT|windows.ENABLE_LINE_INPUT|windows.ENABLE_VIRTUAL_TERMINAL_INPUT) | windows.ENABLE_PROCESSED_INPUT
+	if err := windows.SetConsoleMode(console, hidden); err != nil {
 		shown()
 		return nil, nil, err
 	}
@@ -35,14 +38,16 @@ func hideAt(fd int, say io.Writer) (read reader, shown func(), err error) {
 		if _, err := io.WriteString(say, question); err != nil {
 			return "", err
 		}
-		password, err := term.ReadPassword(fd)
+		password, err := readTyped(stdin)
 		if err != nil {
-			time.Sleep(200 * time.Millisecond) // Ctrl-C ends the read, and its signal comes a moment later
-			if errors.Is(err, io.EOF) {
+			time.Sleep(200 * time.Millisecond) // Ctrl-C can end the read, and its signal comes a moment later
+		}
+		if errors.Is(err, io.EOF) { // Ctrl-Z
+			err = nil
+			if password == "" {
 				err = ErrNoPassword
 			}
-			return "", err
 		}
-		return string(password), nil
+		return password, err
 	}, shown, nil
 }

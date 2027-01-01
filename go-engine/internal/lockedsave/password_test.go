@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestThePasswordIsOneLineOfStandardInput(t *testing.T) {
@@ -51,6 +52,36 @@ func TestThePasswordDoesNotWaitForTheEndOfTheInput(t *testing.T) {
 	go func() { _, _ = app.Write([]byte("four words of mine\n")) }()
 	if got, err := readLine(in); err != nil || got != "four words of mine" {
 		t.Errorf("%q, %v", got, err)
+	}
+}
+
+// Windows gives the keys as they come, and Endstate itself does what the keys for corrections say.
+func TestTheKeysOfAConsole(t *testing.T) {
+	for keys, want := range map[string]string{
+		"größ\r":                         "größ",
+		"größ\b\b\r":                     "gr",
+		"ä\b\r":                          "",
+		"\b\bä\b\bab\r":                  "ab",
+		"key \U0001f511\b\r":             "key ",
+		"ka\u0308\u0323\bo\r":            "ko",
+		"four words\x7fkeys\r":           "four keys",
+		"four words  \x7f\x7f\x7fkey\r":  "key",
+		"wrong\x1bright\r":               "right",
+		"\x16pasted\n\r":                 "pasted",
+		" spaces count \rthe next":       " spaces count ",
+		strings.Repeat("ä", 2048) + "\r": strings.Repeat("ä", 2048),
+	} {
+		if got, err := readTyped(iotest.OneByteReader(strings.NewReader(keys))); err != nil || got != want {
+			t.Errorf("%.40q: %.40q, %v", keys, got, err)
+		}
+	}
+	if got, err := readTyped(strings.NewReader("no Enter")); got != "no Enter" || !errors.Is(err, io.EOF) {
+		t.Errorf("a closed console: %q, %v", got, err)
+	}
+	for _, end := range []string{"", "\r"} {
+		if got, err := readTyped(strings.NewReader(strings.Repeat("a", 5000) + end)); got != "" || !errors.Is(err, ErrPasswordText) {
+			t.Errorf("an endless line: %.40q, %v", got, err)
+		}
 	}
 }
 

@@ -5,12 +5,14 @@ package lockedsave
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
@@ -38,8 +40,8 @@ type reader func(question string) (string, error)
 // AskAt reads from standard input, the only way that a password comes in. Questions go to say.
 func AskAt(stdin *os.File, say io.Writer) Asker {
 	asker := Asker{in: stdin, say: say}
-	if terminal := int(stdin.Fd()); term.IsTerminal(terminal) {
-		asker.hide = func() (reader, func(), error) { return hideAt(terminal, say) }
+	if term.IsTerminal(int(stdin.Fd())) {
+		asker.hide = func() (reader, func(), error) { return hideAt(stdin, say) }
 	}
 	switch {
 	case asker.hide != nil:
@@ -179,6 +181,51 @@ func (a Asker) ask(read reader, question string) (string, error) {
 		return a.ask(read, question)
 	}
 	return password, err
+}
+
+// readTyped is the question on Windows, and stands here so that every system can test it. It takes each key at once: the
+// system itself would take half a letter away for one Backspace. It returns what was typed before an error too.
+func readTyped(keys io.Reader) (string, error) {
+	var line []byte
+	var key [1]byte
+	for {
+		_, err := io.ReadFull(keys, key[:])
+		if err != nil || key[0] == '\r' {
+			if len(line) > maxPasswordBytes {
+				return "", ErrPasswordText
+			}
+			return string(line), err
+		}
+		switch key[0] {
+		case '\b':
+			line = withoutLastLetter(line)
+		case 0x7f: // Ctrl-Backspace
+			line = withoutLastWord(line)
+		case 0x1b: // Esc
+			line = nil
+		case '\n', 0x16: // the second half of a pasted line ending, and Ctrl-V, which many press to paste
+		default:
+			if len(line) <= maxPasswordBytes { // what is too long is still read, so that no shell gets it
+				line = append(line, key[0])
+			}
+		}
+	}
+}
+
+// withoutLastLetter takes the last letter away, with the accents that are characters of their own.
+func withoutLastLetter(line []byte) []byte {
+	for len(line) > 0 {
+		last, size := utf8.DecodeLastRune(line)
+		line = line[:len(line)-size]
+		if !unicode.Is(unicode.M, last) {
+			break
+		}
+	}
+	return line
+}
+
+func withoutLastWord(line []byte) []byte {
+	return line[:bytes.LastIndexByte(bytes.TrimRight(line, " "), ' ')+1]
 }
 
 // readLine reads one line without its ending. What follows the line is not looked at, because the
