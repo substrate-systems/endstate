@@ -33,6 +33,11 @@ type Module struct {
 	PortableSettings    map[string]PortableSettingDef `json:"portableSettings,omitempty"`
 	Platforms           map[string]PlatformVariant    `json:"platforms,omitempty"`
 
+	// Additions is the kind of what a person adds to this app, such as the extensions of an
+	// editor or the tools of npm. A save names them in its list additions, and a setup takes the
+	// app of this module as the one that installs them.
+	Additions string `json:"additions,omitempty"`
+
 	// PortableSettingsRequireAppClosed marks an app that keeps its settings in
 	// memory and writes the whole file, so a write made while it runs is lost.
 	PortableSettingsRequireAppClosed bool `json:"portableSettingsRequireAppClosed,omitempty"`

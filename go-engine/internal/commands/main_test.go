@@ -5,13 +5,17 @@ package commands
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/additions"
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
@@ -77,6 +81,13 @@ func (unavailableHostPackages) ManualInstalls(distro.Manager) ([]string, error) 
 }
 func (unavailableHostPackages) Owners(distro.Manager, []string) map[string][]string { return nil }
 
+// noShop is the hermetic default shop: it answers nothing.
+type noShop struct{}
+
+func (noShop) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("a test asks no shop")
+}
+
 // noDesktop is the hermetic default desktop: none runs.
 type noDesktop struct{}
 
@@ -140,6 +151,14 @@ func TestMain(m *testing.M) {
 	takeSnapshotSourceFn = func(snapshot.Reader, string) ([]snapshot.SnapshotApp, error) { return nil, snapshot.ErrNoSource }
 	wingetDetailsSourceFn = func(snapshot.Reader, string) (map[string]snapshot.SnapshotApp, error) {
 		return nil, snapshot.ErrNoSource
+	}
+
+	// What the person added to the apps of this computer is not part of a test, and no test asks a shop.
+	additionsHostFn = func() additions.Host {
+		return additions.Host{GOOS: runtime.GOOS, Root: filepath.Join(os.TempDir(), "endstate-no-such-folder"), Getenv: func(string) string { return "" }}
+	}
+	additionsShopsFn = func() additions.Shops {
+		return additions.Shops{Client: &http.Client{Transport: noShop{}}, NPM: "https://npm.invalid", PyPI: "https://pypi.invalid"}
 	}
 
 	cleanup := func() {}

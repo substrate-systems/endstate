@@ -339,6 +339,8 @@ type CaptureResult struct {
 	CaptureWarnings      []string              `json:"captureWarnings"`
 	ConfigCapture        *CaptureConfigSummary `json:"configCapture,omitempty"`
 	Discovery            *discovery.Result     `json:"discovery,omitempty"`
+	// Additions is what the save names of the extensions of editors and of the tools of npm and its like.
+	Additions []manifest.Addition `json:"additions,omitempty"`
 	// SourceInventoryCounts says how many distribution packages the manifest's
 	// sourceInventory records, per package manager. A capture that records only
 	// packages has no apps, so without it the result reads as empty.
@@ -892,6 +894,7 @@ type captureManifestOutput struct {
 	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
 	Settings                []manifest.PortableSetting   `json:"settings,omitempty"`
 	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
+	Additions               []manifest.Addition          `json:"additions,omitempty"`
 	manifest.CaptureRecord
 }
 
@@ -1150,6 +1153,8 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 
 	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
 	warnings = append(warnings, flags.owners.warnNotRead(flags, warnings)...)
+	added, keepPlaces := captureAdditions(flags, selection, selectedApps, earlier, &outManifest)
+	warnings = append(warnings, added...)
 	homeFiles, logins := homeWithoutLogins(onlyHomeFiles(earlier.HomeManager)) // a save of Windows has no Home Manager
 	warnings = slices.Concat(warnings, logins, droppedHomeFiles(homeFiles, nil, nil))
 	flags.exclusion.settle(&outManifest)
@@ -1163,7 +1168,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	}
 
 	read, keep := update.toRead(everything)
-	mustHold := flags.exclusion.active() && len(captured) == 0 && len(outManifest.Settings) == 0
+	mustHold := flags.exclusion.active() && len(captured) == 0 && len(outManifest.Settings) == 0 && len(outManifest.Additions) == 0
 	if mustHold && (flags.Sanitize || flags.Portable) {
 		return nil, nothingLeft(flags)
 	}
@@ -1271,6 +1276,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		)
 	}
 
+	keepPlaces()
 	looks.all()
 	for i := range appsIncluded {
 		appsIncluded[i].AppLook = looks.show(appsIncluded[i].ManifestID)
@@ -1290,6 +1296,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	result := &CaptureResult{
 		namesLeftOut:         len(outManifest.LeftOut) > 0,
 		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
+		Additions:            outManifest.Additions,
 		ConfigModules:        finalization.ConfigModules,
 		ConfigModuleMap:      finalization.ConfigModuleMap,
 		PackageModuleMap:     finalization.PackageModuleMap,
