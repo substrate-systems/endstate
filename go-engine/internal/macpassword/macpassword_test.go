@@ -53,12 +53,13 @@ func anAskingHomebrew(t *testing.T, answers ...string) *homebrew {
 	return h
 }
 
-// sudo is one call of sudo, which asks up to three times until the password is right.
+// sudo is one call of sudo, which asks up to three times until the password is right. The asker is its own child, as with
+// the real one: the older shell of macOS puts a process of its own between the two when it takes the answer with $( ).
 func (h *homebrew) sudo() (right bool) {
 	h.Helper()
-	cmd := exec.Command("/bin/sh", "-c", `for try in 1 2 3; do given=$("$SUDO_ASKPASS" Password:) || exit 1; [ "$given" = "$RIGHT" ] && exit 0; done; exit 1`)
+	cmd := exec.Command("/bin/sh", "-c", `for try in 1 2 3; do "$SUDO_ASKPASS" Password: > "$GIVEN" || exit 1; IFS= read -r given < "$GIVEN"; [ "$given" = "$RIGHT" ] && exit 0; done; exit 1`)
 	h.window.Give(cmd)
-	cmd.Env = append(cmd.Env, "RIGHT="+secret)
+	cmd.Env = append(cmd.Env, "RIGHT="+secret, "GIVEN="+filepath.Join(h.dir, "given"))
 	return cmd.Run() == nil
 }
 
