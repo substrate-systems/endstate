@@ -24,10 +24,18 @@ func TestAnAppPutThereByHandIsInstalled(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	current, elsewhere := t.TempDir(), filepath.Join(t.TempDir(), "Tools", "Chart.app")
+	for _, app := range []string{filepath.Join(current, "Sketch.app"), elsewhere} {
+		if err := os.MkdirAll(app, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(current) // the folder that somebody works in is no folder for apps
 	for name, test := range map[string]struct {
 		brings []string
 		there  bool
 	}{
+		"chart":        {[]string{elsewhere}, true},
 		"notes":        {[]string{"Notes.app"}, true},
 		"player":       {[]string{"Player.app"}, true},
 		"both":         {[]string{"Notes.app", "Player.app"}, true},

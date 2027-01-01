@@ -115,11 +115,12 @@ var appFolders = func() []string {
 	return folders
 }
 
-// allThere says that there are apps, and that each of them is in a folder for apps.
+// allThere says that there are apps, and that each of them is in a folder for apps. The cask can name another
+// folder with the whole path of its app. A name alone is never looked for in the current folder.
 func allThere(apps []string) bool {
 	there := func(at string) bool { _, err := os.Stat(at); return err == nil }
 	for _, app := range apps {
-		if app == "" || !there(app) && !slices.ContainsFunc(appFolders(), func(folder string) bool { return there(filepath.Join(folder, app)) }) {
+		if app == "" || !(filepath.IsAbs(app) && there(app)) && !slices.ContainsFunc(appFolders(), func(folder string) bool { return there(filepath.Join(folder, app)) }) {
 			return false
 		}
 	}
