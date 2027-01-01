@@ -40,12 +40,16 @@ type cask struct {
 	installer bool     // it has an installer package
 	script    bool     // another program installs it, and nobody knows what
 	root      bool     // a step of it always runs as an administrator
+	first     bool     // one of these steps comes before Homebrew takes a part of it away
+	before    bool     // a program or a step that needs nobody comes first too, and can take something away
+	firsts    []Place  // the places of such steps, when this account may not change them
+	agents    []string // files of its services in the folder of the person. They go before all of these steps.
 	removes   []string // the files that it takes away as an administrator when they are there, with * as in a file name
 	replaces  []Place  // what Homebrew takes away as an administrator when this account may not
 	services  bool     // it ends services, and some of them can belong to an administrator
 	strange   bool     // it has a part or a step that Endstate does not know
 	loose     bool     // such a part lies where a person starts things, and is no app: a folder or a file of Java
-	receipt   bool     // Homebrew's own note says what is installed
+	installed *cask    // the same, only from Homebrew's own notes about what is installed. Without a note it is nil.
 }
 
 type item struct {
@@ -225,7 +229,7 @@ func (c *cask) add(a artifact) {
 		case kind == "uninstall":
 			c.addRemovals(value)
 		case slices.Contains(lists, kind):
-			c.addSteps(value)
+			c.addSteps(value, kind == "uninstall_preflight_steps")
 		case !slices.Contains(parts, kind):
 			c.strange = true
 		}
@@ -244,11 +248,17 @@ func (c *cask) addRemovals(value json.RawMessage) {
 			_ = json.Unmarshal(value, &what)
 			switch kind {
 			case "script", "early_script":
-				c.root = c.root || asRoot(value)
+				c.root, c.first, c.before = c.root || asRoot(value), c.first || asRoot(value), c.before || !asRoot(value)
 			case "kext":
-				c.root = true
+				c.root, c.first = true, true
 			case "launchctl":
 				c.services = true
+				for _, service := range what {
+					c.agents = append(c.agents, "~/Library/LaunchAgents/"+service+".plist")
+					if strings.Contains(service, "/") { // the file itself
+						c.agents = append(c.agents, service)
+					}
+				}
 			case "pkgutil":
 				for _, id := range what {
 					if !slices.Contains(c.receipts, id) { // the installed definition mostly has the same ones
@@ -275,8 +285,8 @@ func (c *cask) addRemovals(value json.RawMessage) {
 	}
 }
 
-// addSteps takes the steps before or after the cask comes or goes.
-func (c *cask) addSteps(value json.RawMessage) {
+// addSteps takes the steps before or after the cask comes or goes. first says that they come before anything else.
+func (c *cask) addSteps(value json.RawMessage, first bool) {
 	var all []struct{ Steps []step }
 	if json.Unmarshal(value, &all) != nil {
 		c.strange = true
@@ -285,13 +295,20 @@ func (c *cask) addSteps(value json.RawMessage) {
 		for _, step := range list.Steps {
 			owns := step.Type == "set_ownership"
 			c.strange = c.strange || !slices.Contains(stepTypes, step.Type) || !slices.Contains([]any{nil, false, true, "if_needed"}, step.Sudo)
-			c.root = c.root || step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != ""
+			if step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != "" {
+				c.root, c.first = true, c.first || first
+			}
+			c.before = c.before || first && step.Sudo != true && !slices.Contains([]string{"set_ownership", "set_permissions", "terminate_process"}, step.Type)
 			if !owns && step.Sudo != "if_needed" {
 				continue
 			}
 			for _, place := range step.Paths {
 				if place.Base == "" { // the other ones lie in the app or belong to Homebrew
-					c.replaces = append(c.replaces, Place{Path: place.Path, Pattern: true, Link: step.Link})
+					at := Place{Path: place.Path, Pattern: true, Link: step.Link}
+					c.replaces = append(c.replaces, at)
+					if first {
+						c.firsts = append(c.firsts, at)
+					}
 				}
 			}
 		}
@@ -313,9 +330,12 @@ func (l *List) AddInstalled(notes func(token string) [][]byte) {
 					continue
 				}
 				for _, artifact := range append(said.Artifacts, said.UninstallArtifacts...) {
-					one.receipt = true
+					if one.installed == nil {
+						one.installed = &cask{folder: one.folder}
+					}
 					known := len(one.replaces)
 					one.add(artifact)
+					one.installed.add(artifact)
 					for i := range one.replaces[known:] { // what was there and is gone needs nobody's password
 						one.replaces[known+i].Assumed = true
 					}
@@ -366,6 +386,17 @@ func (l *List) NeedsRoot(token string, there func(pattern string) bool, locked f
 	})
 }
 
+// AsksLate says that Homebrew can have taken something of the cask with this token away before it asks for an
+// administrator. A person who then says no would lose it: Homebrew puts nothing back there. Only what is installed
+// counts, because Homebrew removes that one first. NeedsRoot has to say that it asks at all.
+func (l *List) AsksLate(token string, there func(pattern string) bool, locked func(Place) bool) bool {
+	return slices.ContainsFunc(l.casks, func(one *cask) bool {
+		old := one.installed
+		return slices.Contains(one.names, token) && (old == nil || old.before || slices.ContainsFunc(old.agents, there) ||
+			!old.first && len(old.receipts) == 0 && !slices.ContainsFunc(old.removes, there) && !slices.ContainsFunc(old.firsts, locked))
+	})
+}
+
 // MayNeedRoot says that an update or the removal of the cask with this token can need an administrator, for a service.
 // Homebrew goes on without one.
 func (l *List) MayNeedRoot(token string) bool {
@@ -376,7 +407,7 @@ func (l *List) MayNeedRoot(token string) bool {
 // what its own note names, and a cask can have a step that Homebrew does not show.
 func (l *List) KnowsSteps(token string) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
-		return slices.Contains(one.names, token) && one.receipt && !one.strange
+		return slices.Contains(one.names, token) && one.installed != nil && !one.strange
 	})
 }
 

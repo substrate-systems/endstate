@@ -296,7 +296,8 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"build_failed"` - The Nix package could not be built on this system. It is left out and the other packages are installed
   - `"source_unreadable"` - Nix could not read the package source of the app. Only the apps of that source fail; `message` names the source
   - `"file_conflict"` - Another package already provides one of its files. It is left out and the other packages are installed; `message` names the other package
-  - `"cancelled_by_user"` - Install aborted because the user declined/dismissed an elevation prompt (deterministic exit-code allowlist)
+  - `"cancelled_by_user"` - Install aborted because the user declined/dismissed an elevation prompt (deterministic exit-code allowlist), or skipped the app in the [password window](cli-json-contract.md#password-window-on-a-mac) of a Mac
+  - `"needs_administrator"` - Homebrew needed the password of an administrator of the Mac, and the right one did not come
   - `"user_denied"` - User cancelled/denied installation (heuristic, unreliable)
   - `"missing"` - App not installed (verify phase)
   - `"version_drift"` - The installed version differs from the pin. Verify emits `failed` for the [Windows apps it checks for drift](cli-json-contract.md#version-drift-on-windows). `apply --repin` emits it with `present` before it installs the pinned version, and with `failed` when another version is there afterwards
@@ -321,6 +322,7 @@ Tracks progress of individual items (apps, configs, etc.).
 **Note on `user_denied`:** Detection is heuristic and unreliable. Winget provides no standardized exit code for user cancellation. Pattern matching on output text may misclassify some user cancellations as `install_failed`. It remains the weaker fallback for cancellations **not** covered by the `cancelled_by_user` allowlist.
 - `message` (string, optional): Human-readable message
 - `rebootRequired` (boolean, optional): `true` when a successful package operation requires a reboot; omitted otherwise. This is a success fact, not a warning or failure.
+- `checkApp` (boolean, optional): only in `install-updates`. `true` when the package manager had begun to change the app and did not end well; omitted otherwise. It is the field of the same name in the answer.
 - `newVersionPresent` (boolean, optional): only in `install-updates`. `true` when the row is not `updated` and a new version is there all the same; omitted otherwise. It is the field of the same name in the answer.
 
 **Guarantees:**

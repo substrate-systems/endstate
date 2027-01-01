@@ -343,6 +343,16 @@ func TestEmitItemWithRebootRequired(t *testing.T) {
 	}
 }
 
+func TestAnUpdateThatBrokeOffSaysToCheckTheApp(t *testing.T) {
+	em, buf := captureEmitter("check-test")
+	for _, check := range []bool{true, false} {
+		em.EmitUpdate("cask:notes", "brew", "skipped", "cancelled_by_user", "", "Notes", false, false, check)
+		if got, there := parseEvent(t, lastLine(buf))["checkApp"]; there != check || check && got != true {
+			t.Errorf("check %v: checkApp = %v", check, got)
+		}
+	}
+}
+
 func TestEmitItemOmitsRebootRequiredWhenFalse(t *testing.T) {
 	em, buf := captureEmitter("no-reboot-test")
 	em.EmitItemWithReboot("Git.Git", "winget", "installed", "", "Installed", "Git", false)

@@ -341,6 +341,7 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - After `waiting` with `installer`, and for the error `INSTALLER_RUNNING`, name the app and since when, and say that a large app can take long and that Windows can ask for permission or an installer can show a window. Never offer to end the installer.
 - Never write that the person said no. `cancelled_by_user` says that a permission was asked for and not given. `installer_closed` says that the installer was closed or stopped, and no permission was missing. With `closed_or_not_allowed`, Endstate cannot tell the two apart: say that the installer was closed or that permission was not given, and never only one of them.
 - With `version_not_read`, say that Endstate could not read the installed version and started nothing. Do not say that the update failed.
+- With `checkApp`, tell the person to check that the app opens, whatever words you have for the `reason`.
 - With `newVersionPresent`, never write that the app has its old version. Say that a new version is there, and with the status `failed` that an error came with it. It can be on a row with any reason.
 - Offer "Try again" only for a row with `canRetry`.
 - Say "Your save has the new version" only for an `updated` row with `inSave` `true` and without `rebootRequired`. Show the apps of `alsoChanged` too: their versions in the save are new, and no row names them.

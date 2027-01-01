@@ -90,6 +90,7 @@ type sampleEvent struct {
 	Message        string  `json:"message"`
 	RebootRequired bool    `json:"rebootRequired"`
 	NewVersion     bool    `json:"newVersionPresent"`
+	CheckApp       bool    `json:"checkApp"`
 	Total          int     `json:"total"`
 	Success        int     `json:"success"`
 	Skipped        int     `json:"skipped"`
@@ -279,7 +280,7 @@ func checkSampleRun(t *testing.T, step sampleStep) {
 			t.Errorf("%s is not in its ask", app.Ref)
 		}
 		count[app.Status]++
-		ended[sampleApp{app.Source, app.Ref}] = fmt.Sprint(app.Status, " ", app.Reason, " restart ", app.RebootRequired, " new ", app.NewVersionPresent, " ", app.Message)
+		ended[sampleApp{app.Source, app.Ref}] = fmt.Sprint(app.Status, " ", app.Reason, " restart ", app.RebootRequired, " new ", app.NewVersionPresent, " check ", app.CheckApp, " ", app.Message)
 	}
 	s := result.Summary
 	want := []int{len(result.Apps), count["to_update"], count["updated"], count["present"], count["skipped"], count["failed"], count["not_started"]}
@@ -299,7 +300,7 @@ func checkSampleRun(t *testing.T, step sampleStep) {
 			if event.Reason != nil {
 				reason = *event.Reason
 			}
-			last[sampleApp{event.Driver, event.ID}] = fmt.Sprint(event.Status, " ", reason, " restart ", event.RebootRequired, " new ", event.NewVersion, " ", event.Message)
+			last[sampleApp{event.Driver, event.ID}] = fmt.Sprint(event.Status, " ", reason, " restart ", event.RebootRequired, " new ", event.NewVersion, " check ", event.CheckApp, " ", event.Message)
 		}
 		if event.Event == "summary" && (event.Total != s.Total || event.Success != s.ToUpdate+s.Updated+s.Present || event.Skipped != s.Skipped+s.NotStarted || event.Failed != s.Failed) {
 			t.Errorf("%q: the summary of the events is another one: %s", step.Command, line)

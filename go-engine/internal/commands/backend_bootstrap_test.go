@@ -614,3 +614,20 @@ func TestBootstrapConsent_FlagMapping(t *testing.T) {
 		t.Fatalf("--events jsonl → %+v, want StructuredEvents", c)
 	}
 }
+
+// A no in the window for the password is an answer: one warning, and no error.
+func TestRealEnsureBackends_HomebrewWithoutThePassword(t *testing.T) {
+	bs, _ := fakeBootstrapper(false, &bootstrap.SetupError{Failure: bootstrap.SetupNotAuthorized, Err: errors.New("exit status 1")}, false)
+	emitter, said := captureBootstrapEmitter()
+	var warned []CommandWarning
+	withBootstrapperOn("darwin", bs, func() {
+		available, failure := realEnsureBackends([]bootstrap.Backend{bootstrap.BackendBrew}, true,
+			Consent{Granted: true, StructuredEvents: true, Warn: func(w CommandWarning) { warned = append(warned, w) }}, emitter)
+		if failure != nil || available[bootstrap.BackendBrew] {
+			t.Errorf("available %v, %v", available, failure)
+		}
+	})
+	if len(warned) != 1 || warned[0].Code != WarningBackendSetupNotAuthorized || !strings.Contains(warned[0].Message, "password of this Mac") || said.Len() != 0 {
+		t.Errorf("warnings %+v, events %q", warned, said.String())
+	}
+}

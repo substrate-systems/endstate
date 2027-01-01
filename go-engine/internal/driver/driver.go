@@ -129,7 +129,8 @@ type UninstallResult struct {
 	Status string
 	// Message is a human-readable description of what happened.
 	Message string
-	// Refused: Windows asked for the rights of an administrator and did not get them.
+	// Refused: Windows, or Homebrew on a Mac, asked for the rights of an administrator and did not get them. On a Mac the
+	// package can be gone all the same, and parts of it stay.
 	Refused bool
 }
 

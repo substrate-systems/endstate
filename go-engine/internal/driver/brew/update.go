@@ -20,6 +20,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/caskmatch"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
+	"github.com/Artexis10/endstate/go-engine/internal/macpassword"
 )
 
 var (
@@ -58,14 +59,14 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 	for _, one := range formulae.inOrder() {
 		states[strings.ToLower(one.ref(false))] = driver.AppState{Versions: one.versions(), OpenKnown: true}
 	}
-	mayInstall := sync.OnceValue(func() bool { return b.withoutTerminal(ctx) })
+	allows := sync.OnceValues(func() (bool, bool) { return b.allows(ctx) })
 	for _, one := range casks.inOrder() {
 		state := driver.AppState{Versions: one.versions(), MayNeedPermission: brought == nil}
 		if brought != nil {
 			state.Name, state.NeedsPermission = brought.Name(one.token), brought.NeedsRoot(one.token, isThere, isLocked)
-			state.ByHand = !brought.KnowsSteps(one.token)
+			err := b.mayStart(brought, one.token, allows)
+			state.ByHand, state.NoPermission = errors.Is(err, errUnknownSteps) || errors.Is(err, errAsksLate), errors.Is(err, errNobodyAllows)
 			state.MayNeedPermission = !state.NeedsPermission && brought.MayNeedRoot(one.token)
-			state.NoPermission = state.NeedsPermission && !mayInstall()
 			state.Open = open[one.token].app
 			state.OpenKnown = errs[3] == nil && brought.NamesApps(one.token) && (state.Open || !open[one.token].part)
 		}
@@ -143,14 +144,42 @@ func isLocked(place caskmatch.Place) bool {
 	})
 }
 
-// withoutTerminal says that sudo can work for Homebrew in an update, which gets no terminal: the person has a program
-// that asks, or sudo needs no password from them. A password of some minutes ago does not count there.
-func (b *BrewDriver) withoutTerminal(ctx context.Context) bool {
+// allows says whether somebody can give sudo the password in an update, which gets no terminal, and whether that is the
+// window of Endstate. Else the person has a program that asks, or sudo needs no password from them. A password of some
+// minutes ago does not count there.
+func (b *BrewDriver) allows(ctx context.Context) (somebody, window bool) {
 	if os.Getenv("SUDO_ASKPASS") != "" {
-		return true
+		return true, false
 	}
-	_, err := b.askOther(ctx, "/usr/bin/sudo", "-k", "-n", "/usr/bin/true")
-	return err == nil
+	if _, err := b.askOther(ctx, "/usr/bin/sudo", "-k", "-n", "/usr/bin/true"); err == nil {
+		return true, false
+	}
+	window = b.CanAsk != nil && b.CanAsk(true)
+	return window, window
+}
+
+// mayStart is nil when an update of the cask with this token can start: each step of it is known, and somebody can give
+// the password where it is needed, before anything is taken away.
+func (b *BrewDriver) mayStart(casks *caskmatch.List, token string, allows func() (somebody, window bool)) error {
+	if !casks.KnowsSteps(token) {
+		return errUnknownSteps
+	}
+	if !needsRoot(casks, token) {
+		return nil
+	}
+	somebody, window := allows()
+	switch {
+	case !somebody:
+		return errNobodyAllows
+	case window && casks.AsksLate(token, isThere, isLocked):
+		return errAsksLate
+	}
+	return nil
+}
+
+// needsRoot says that an update of the cask with this token cannot finish without an administrator.
+func needsRoot(casks *caskmatch.List, token string) bool {
+	return casks.NeedsRoot(token, isThere, isLocked)
 }
 
 // ref is the package as a save names it.
@@ -261,12 +290,14 @@ var (
 	errUnknownSteps = errors.New("the cask has a step that Endstate does not know, or Homebrew has no note of what it installed")
 	// errNobodyAllows: Homebrew could take parts of the app away before it fails.
 	errNobodyAllows = errors.New("the update needs an administrator, and nobody can give the password here")
+	// errAsksLate: a no in the window would come when the app is already gone.
+	errAsksLate = errors.New("the password is asked for only after a part of the app is gone")
 )
 
 // whyNotStarted is the reason of a row whose update did not start, because of what a look directly before it showed.
 func whyNotStarted(err error) string {
 	switch {
-	case errors.Is(err, errUnknownSteps):
+	case errors.Is(err, errUnknownSteps), errors.Is(err, errAsksLate):
 		return driver.ReasonUpdateByHand
 	case errors.Is(err, errNobodyAllows):
 		return driver.ReasonNeedsAdministrator
@@ -304,6 +335,9 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	}
 
 	kind := "--formula"
+	// A no stops Homebrew before it takes anything away only when it cannot finish without the password. It goes on
+	// when a service alone needs one.
+	stops := false
 	if cask {
 		kind = "--cask"
 		// The download is the long part, and the person can open the app meanwhile. So it comes first, and then the
@@ -317,12 +351,10 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 			if err != nil {
 				return runs{}, err
 			}
-			if !casks.KnowsSteps(lastPart(name)) {
-				return runs{}, errUnknownSteps
+			if err := b.mayStart(casks, lastPart(name), func() (bool, bool) { return b.allows(ctx) }); err != nil {
+				return runs{}, err
 			}
-			if casks.NeedsRoot(lastPart(name), isThere, isLocked) && !b.withoutTerminal(ctx) {
-				return runs{}, errNobodyAllows
-			}
+			stops = needsRoot(casks, lastPart(name))
 			open, err := b.openCasks(ctx, casks)
 			return open[lastPart(name)], err
 		}
@@ -344,7 +376,11 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	fail = func(reason string, err error) (driver.UpdateResult, error) {
 		return driver.UpdateResult{Status: driver.StatusFailed, Reason: reason, Version: old, Begun: cask}, err
 	}
-	text, code, err := query.Change(request.Watch, b.ExecCommand("brew", "upgrade", kind, name), updates...)
+	upgrade := b.ExecCommand("brew", "upgrade", kind, name)
+	window := b.passwordWindow(macpassword.Update, name, cask, true)
+	window.Give(upgrade)
+	text, code, err := query.Change(request.Watch, upgrade, updates...)
+	refused, late := window.End()
 	if err != nil {
 		return fail(driver.ReasonUpdateFailed, err)
 	}
@@ -354,9 +390,15 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	} else {
 		old = "" // nobody can say what is there
 	}
+	why := whyNotUpdated(text)
+	if stops && macpassword.Missed(text) { // it stopped there, whatever else it says
+		why = driver.ReasonNeedsAdministrator
+	}
 	switch {
+	case code != 0 && refused && (stops || why == driver.ReasonUpdateFailed || why == driver.ReasonNeedsAdministrator):
+		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: old, Begun: late || !stops}, nil
 	case code != 0:
-		return fail(whyNotUpdated(text), fmt.Errorf("brew upgrade ended with exit code %d", code))
+		return fail(why, fmt.Errorf("brew upgrade ended with exit code %d", code))
 	case readErr != nil || now == nil:
 		return fail(driver.ReasonUpdateFailed, errors.Join(readErr, errors.New("the package is not in the list any more")))
 	case now.version != request.Version:
@@ -376,14 +418,14 @@ func whyNotUpdated(text string) string {
 		{"Could not resolve host", driver.ReasonUnreachable},
 		{"Failed to connect to", driver.ReasonUnreachable},
 		{"Download failed", driver.ReasonUnreachable},
-		{"is not in the sudoers file", driver.ReasonNeedsAdministrator},
-		{"sudo: a password is required", driver.ReasonNeedsAdministrator},
-		{"a terminal is required to read the password", driver.ReasonNeedsAdministrator},
 		{noAppPermission, driver.ReasonNeedsAppPermission},
 	} {
 		if strings.Contains(text, known.says) {
 			return known.reason
 		}
+	}
+	if macpassword.Missed(text) { // last: Homebrew goes on without the password for a service
+		return driver.ReasonNeedsAdministrator
 	}
 	return driver.ReasonUpdateFailed
 }

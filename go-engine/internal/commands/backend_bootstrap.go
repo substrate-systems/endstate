@@ -261,6 +261,9 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 				consent.warn(b, chocolateyMissing(consent.Programs, failure, setup))
 			} else if goos == "linux" && b == bootstrap.BackendNix {
 				consent.warn(b, setupFailedWarning(consent.Programs, failure, setup))
+			} else if b == bootstrap.BackendBrew && failure == bootstrap.SetupNotAuthorized {
+				consent.warn(b, CommandWarning{Code: WarningBackendSetupNotAuthorized,
+					Message: "Homebrew did not get the password of this Mac, so it was not set up, and its apps were skipped. Apply again to enter it."})
 			}
 			// Only a setup that broke is a defect. A closed window, which KDE
 			// reports as a refusal, and a waiting update are answers.

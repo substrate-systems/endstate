@@ -438,12 +438,14 @@ func TestInstallUpdates_WhatARowSaysAfterItsUpdate(t *testing.T) {
 		"a no, and the new one is there":     {row("winget"), []string{"2.5.0"}, result("skipped", "cancelled_by_user", "2.6.0"), "windows", "failed update_failed false", itIsThere},
 		"failed, and the old one is unknown": {row("winget"), []string{""}, result("failed", "update_failed", "2.6.0"), "windows", "failed update_failed false", itIsThere},
 		"failed, and nobody can compare":     {row("winget"), []string{""}, result("failed", "update_failed", "2.5.0"), "windows", "failed update_failed true", "The update of Example Notes did not work. The app is still on version 2.5.0."},
-		"failed, and Homebrew has its list":  {UpdatedApp{Source: "brew", Ref: "cask:notes", Name: "Example Notes", Version: "2.5.0", Available: "2.6.0"}, []string{"2.5.0"}, driver.UpdateResult{Status: "failed", Reason: "needs_administrator", Version: "2.5.0", Begun: true}, "darwin", "failed needs_administrator false", "The update of Example Notes needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew. Homebrew still lists version 2.5.0. Check that the app opens."},
+		"failed, and Homebrew has its list":  {UpdatedApp{Source: "brew", Ref: "cask:notes", Name: "Example Notes", Version: "2.5.0", Available: "2.6.0"}, []string{"2.5.0"}, driver.UpdateResult{Status: "failed", Reason: "needs_administrator", Version: "2.5.0", Begun: true}, "darwin", "failed needs_administrator true", "The update of Example Notes needs the password of an administrator, and the right one did not come. Try again with the password, or update it in the app itself or with Homebrew. Homebrew still lists version 2.5.0. Check that the app opens."},
 		"failed, in another text":            {row("chocolatey"), []string{"2.5"}, result("failed", "update_failed", "2.5.0"), "windows", "failed update_failed true", "The update of Example Notes did not work. The app is still on version 2.5.0."},
 		"nothing changed, says nobody":       {row("winget"), []string{"2.5.0"}, result("failed", "version_unchanged", ""), "windows", "failed version_unchanged true", "The update of Example Notes ended without an error, but Endstate could not read which version is installed now."},
 		"failed, and nobody saw a version":   {row("winget"), []string{"2.5.0"}, result("failed", "update_failed", ""), "windows", "failed update_failed true", "The update of Example Notes did not work."},
 		"a no":                               {row("winget"), []string{"2.5.0"}, result("skipped", "cancelled_by_user", "2.5.0"), "windows", "skipped cancelled_by_user true", "Windows did not get your yes. The app stays on version 2.5.0."},
 		"a no on Linux":                      {row("flatpak"), []string{"2.5.0"}, result("skipped", "cancelled_by_user", "2.5.0"), "linux", "skipped cancelled_by_user true", "Endstate did not get your yes. The app stays on version 2.5.0."},
+		"a no on a Mac":                      {UpdatedApp{Source: "brew", Ref: "cask:notes", Name: "Example Notes", Version: "2.5.0", Available: "2.6.0"}, []string{"2.5.0"}, driver.UpdateResult{Status: "skipped", Reason: "cancelled_by_user", Version: "2.5.0"}, "darwin", "skipped cancelled_by_user true", "The update of Example Notes needs the password of this Mac, and did not get it. The app stays on version 2.5.0."},
+		"a late no on a Mac":                 {UpdatedApp{Source: "brew", Ref: "cask:notes", Name: "Example Notes", Version: "2.5.0", Available: "2.6.0"}, []string{"2.5.0"}, driver.UpdateResult{Status: "skipped", Reason: "cancelled_by_user", Version: "2.5.0", Begun: true}, "darwin", "skipped cancelled_by_user true", "The update of Example Notes needs the password of this Mac, and did not get it. Homebrew still lists version 2.5.0. Check that the app opens."},
 		"open":                               {row("winget"), []string{"2.5.0"}, result("skipped", "app_open", "2.5.0"), "windows", "skipped app_open true", "Example Notes is open. Close it, then try again."},
 		"by hand":                            {row("winget"), []string{"2.5.0"}, result("failed", "update_by_hand", "2.5.0"), "windows", "failed update_by_hand false", "Example Notes has to be updated by hand. The app is still on version 2.5.0."},
 		"a restart first":                    {row("winget"), []string{"2.5.0"}, result("failed", "reboot_required", "2.5.0"), "windows", "failed reboot_required true", "Example Notes waits for a restart. Choose Restart in Windows; switching off and on is not enough."},
@@ -456,6 +458,9 @@ func TestInstallUpdates_WhatARowSaysAfterItsUpdate(t *testing.T) {
 			test.app.finish(test.result, test.before, test.goos)
 			if got := fmt.Sprint(test.app.Status, " ", test.app.Reason, " ", test.app.CanRetry); test.app.NewVersionPresent != (test.says == itIsThere) || got != test.want || test.app.Message != test.says {
 				t.Errorf("got %q %q\nwant %q %q", got, test.app.Message, test.want, test.says)
+			}
+			if test.app.CheckApp != strings.HasSuffix(test.says, "Check that the app opens.") {
+				t.Errorf("checkApp %v beside %q", test.app.CheckApp, test.says)
 			}
 		})
 	}
@@ -779,4 +784,24 @@ func TestInstallUpdates_TheStartSaysThatTheAppCanBeOpen(t *testing.T) {
 		}
 	}
 	t.Errorf("no start in %s", said.String())
+}
+
+func TestInstallUpdates_AtATerminalTooItSaysThatTheAppCanBeOpen(t *testing.T) {
+	live(t, nil)
+	from := seenUpdates(t, notes(nil))
+	for _, dryRun := range []bool{false, true} {
+		var result interface{}
+		raw := captureStderr(t, func() {
+			var failure *envelope.Error
+			if result, failure = RunInstallUpdates(InstallUpdatesFlags{From: from, DryRun: dryRun}); failure != nil {
+				t.Error(failure)
+			}
+		})
+		if dryRun { // its answer says it
+			raw += result.(InstallUpdatesResult).Apps[0].Message
+		}
+		if strings.Count(raw, "Endstate cannot tell whether Example Notes is open.") != 1 {
+			t.Errorf("dry run %v says %q", dryRun, raw)
+		}
+	}
 }

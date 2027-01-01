@@ -193,7 +193,10 @@ func (r *updateRun) update(row AvailableUpdate, planned UpdatedApp) UpdatedApp {
 		}
 		r.emitter.EmitWaitingFor("permission", app.Ask, "", events.WaitingItem{ID: app.Ref, Driver: app.Source})
 	}
-	// Nobody may have seen a dry run, so this event says too that the app can be open.
+	// Nobody may have seen a dry run, so the event, or the terminal, says too that the app can be open.
+	if app.Message != "" && !r.emitter.Enabled() {
+		fmt.Fprintln(os.Stderr, terminal.Line(app.Message))
+	}
 	r.emitter.EmitItemWithReboot(app.Ref, app.Source, "updating", "", app.Message, app.Name, false)
 	app.Message = ""
 	if r.stop() { // these events found nobody
@@ -229,7 +232,7 @@ func (a UpdatedApp) title() string { return cmp.Or(a.Name, a.Ref) }
 
 // finish writes what the package manager did into the row.
 func (a *UpdatedApp) finish(result driver.UpdateResult, before []string, goos string) {
-	a.Status, a.Reason, a.InstalledVersion, a.RebootRequired, a.begun = result.Status, result.Reason, result.Version, result.RebootRequired, result.Begun
+	a.Status, a.Reason, a.InstalledVersion, a.RebootRequired, a.CheckApp = result.Status, result.Reason, result.Version, result.RebootRequired, result.Begun
 	cancelled := a.Status == driver.StatusSkipped && slices.Contains([]string{driver.ReasonCancelledByUser, driver.ReasonInstallerClosed, driver.ReasonClosedOrNotAllowed}, a.Reason)
 	is := func(version string) bool { return sameVersion(a.Source, version, a.InstalledVersion) }
 	changed := !slices.ContainsFunc(before, is)
@@ -250,7 +253,7 @@ func (a *UpdatedApp) finish(result driver.UpdateResult, before []string, goos st
 	a.CanRetry = slices.Contains([]string{
 		driver.ReasonCancelledByUser, driver.ReasonInstallerClosed, driver.ReasonClosedOrNotAllowed, driver.ReasonVersionNotRead, driver.ReasonAppOpen, driver.ReasonUnreachable, driver.ReasonDiskFull, driver.ReasonInstallerBusy,
 		driver.ReasonRebootRequired, driver.ReasonVersionUnchanged, driver.ReasonUpdateFailed, driver.ReasonNeedsAppPermission,
-	}, a.Reason)
+	}, a.Reason) || a.Reason == driver.ReasonNeedsAdministrator && goos == "darwin" // the next password can be right
 	a.Message = a.explain(goos)
 }
 
@@ -269,10 +272,10 @@ func sameVersion(source, a, b string) bool {
 // stays names the version of an app that was not updated, when somebody saw it.
 func (a *UpdatedApp) stays() string {
 	switch {
-	case a.begun && a.InstalledVersion != "":
+	case a.CheckApp && a.InstalledVersion != "":
 		// Homebrew keeps the old version in its list, also when it could not put the app back.
 		return " Homebrew still lists version " + a.InstalledVersion + ". Check that the app opens."
-	case a.begun:
+	case a.CheckApp:
 		return " Check that the app opens."
 	case a.InstalledVersion == "":
 		return ""
@@ -292,12 +295,15 @@ func (a *UpdatedApp) explain(goos string) string {
 	}
 	switch a.Reason {
 	case driver.ReasonCancelledByUser:
-		system := "Endstate"
-		if goos == "windows" {
-			system = "Windows"
-		}
-		if a.InstalledVersion != "" {
+		if !a.CheckApp && a.InstalledVersion != "" {
 			stays = " The app stays on version " + a.InstalledVersion + "."
+		}
+		system := "Endstate"
+		switch goos {
+		case "windows":
+			system = "Windows"
+		case "darwin":
+			return "The update of " + a.title() + " needs the password of this Mac, and did not get it." + stays
 		}
 		return system + " did not get your yes." + stays
 	case driver.ReasonInstallerClosed:
@@ -316,7 +322,7 @@ func (a *UpdatedApp) explain(goos string) string {
 		return "macOS does not let Endstate change " + a.title() + ". Allow Endstate in System Settings, Privacy & Security, App Management, then try again." + stays
 	case driver.ReasonNeedsAdministrator:
 		if goos == "darwin" {
-			return "The update of " + a.title() + " needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew." + stays
+			return "The update of " + a.title() + " needs the password of an administrator, and the right one did not come. Try again with the password, or update it in the app itself or with Homebrew." + stays
 		}
 		return "Your account may not update " + a.title() + ". Ask an administrator of this computer to update it." + stays
 	case driver.ReasonBlockedByPolicy:

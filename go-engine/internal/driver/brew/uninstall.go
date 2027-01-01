@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/macpassword"
 )
 
 // compile-time assertion: the brew driver implements driver.Uninstaller, so the
@@ -80,12 +81,15 @@ func (b *BrewDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
 	args = append(args, name)
 
 	cmd := b.ExecCommand("brew", args...)
+	window := b.passwordWindow(macpassword.Remove, name, isCask, false)
+	window.Give(cmd)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
 	runErr := driver.RunToEnd(cmd)
+	refused, _ := window.End()
 
 	// Detect missing binary before inspecting exit code.
 	if runErr != nil {
@@ -113,9 +117,11 @@ func (b *BrewDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
 
 	switch {
 	case exitCode == 0:
+		// A step that Homebrew can leave out does not stop it, so Refused can come with a removed app.
 		return &driver.UninstallResult{
 			Status:  driver.StatusUninstalled,
 			Message: "Uninstalled successfully",
+			Refused: refused || macpassword.Missed(combined),
 		}, nil
 
 	case noPackageFoundPattern.MatchString(combined):
@@ -128,6 +134,12 @@ func (b *BrewDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
 	case strings.Contains(combined, noAppPermission):
 		return &driver.UninstallResult{Status: driver.StatusFailed, Message: "macOS did not let Endstate remove the app. " +
 			"Allow Endstate in System Settings, Privacy & Security, App Management, then try again."}, nil
+
+	case refused:
+		return &driver.UninstallResult{Status: driver.StatusFailed, Message: "Not removed. " + passwordNotGiven, Refused: true}, nil
+
+	case macpassword.Missed(combined):
+		return &driver.UninstallResult{Status: driver.StatusFailed, Message: "Not removed. " + passwordNotRight, Refused: true}, nil
 
 	default:
 		return &driver.UninstallResult{

@@ -231,6 +231,51 @@ func TestRollback_Realizer_Bare_BrewOnlyAllFailedReturnsRollbackFailed(t *testin
 	}
 }
 
+// Homebrew asked for the password of the Mac and did not get it. It can have removed the app all the same, without the
+// parts that belong to root.
+func TestAnUndoWithoutThePasswordSaysSo(t *testing.T) {
+	for name, test := range map[string]struct {
+		status  string
+		base    string // what the undo also removes
+		removed int
+	}{
+		"nothing went":           {driver.StatusFailed, "", 0},
+		"another app went":       {driver.StatusFailed, "other", 1},
+		"the app went in a part": {driver.StatusUninstalled, "", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("ENDSTATE_ROOT", t.TempDir())
+			refs := []string{"cask:notes"}
+			if test.base != "" {
+				refs = append(refs, test.base)
+			}
+			for _, g := range []*provision.Generation{{Backend: "brew", RunID: "first", AddedRefs: []string{"hello"}}, {Backend: "brew", RunID: "second", AddedRefs: refs}} {
+				if err := provision.Write(g); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fb := &fakeBrewDriver{
+				installed:        map[string]bool{"hello": true, "cask:notes": true, "other": true},
+				uninstallResults: map[string]*driver.UninstallResult{"cask:notes": {Status: test.status, Refused: true}},
+			}
+			withRealizerAndBrew(capableRealizer(setOf(0)), func() (driver.Driver, error) { return fb, nil }, func() {
+				answer, e := RunRollback(RollbackFlags{To: "1", Confirm: true})
+				result := answer.(*RollbackResult)
+				says := result.Warning
+				if test.removed == 0 {
+					if e == nil {
+						t.Fatal("nothing went, and no error says so")
+					}
+					says = e.Remediation
+				}
+				if len(result.RemovedRefs) != test.removed || !strings.HasPrefix(says, "Homebrew needed the password of this Mac and did not get it.") {
+					t.Errorf("removed %q, and the person reads %q", result.RemovedRefs, says)
+				}
+			})
+		})
+	}
+}
+
 func TestExplicitRollbackRetiresAdditionsBeforeManualReinstall(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	for _, g := range []*provision.Generation{

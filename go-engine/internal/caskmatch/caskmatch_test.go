@@ -168,6 +168,42 @@ func TestWhoNeedsAnAdministrator(t *testing.T) {
 	}
 }
 
+// A no has to come before Homebrew takes anything away. The casks have the entries of Homebrew's public list. Each list is
+// what is installed, and true says that the person would be asked too late.
+func TestWhenHomebrewAsks(t *testing.T) {
+	nothing := func(place string) bool { return place == "~/Library/LaunchAgents/org.example.helper.plist" }
+	for artifacts, want := range map[string]bool{
+		`{"app": ["Proxy.app"]}, {"uninstall_postflight_steps": [{"steps": [{"name": "Proxy", "type": "delete_keychain_certificate"}]}]}`: true,
+		`{"keyboard_layout": ["Notes.bundle"], "target": "/Library/Keyboard Layouts/Notes.bundle"}`:                                       true,
+		`{"app": ["Of Root.app"], "target": "/Applications/Of Root.app"}`:                                                                 true,
+		`{"app": ["Notes.app"]}, {"uninstall": [{"script": {"executable": "gone.sh", "sudo": true}}]}`:                                    false,
+		`{"app": ["Notes.app"]}, {"uninstall": [{"kext": "org.example.driver"}]}`:                                                         false,
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"pkgutil": "org.example.notes"}]}`:                                                       false,
+		// The uninstaller of the app needs nobody, and then Homebrew deletes the rest as an administrator.
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"script": {"executable": "$APPDIR/Notes.app/gone", "args": ["uninstall"]}, "pkgutil": "org.example.notes"}]}`: true,
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"early_script": "/Library/Notes/gone", "pkgutil": "org.example.notes"}]}`:                                     true,
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"trash": "/Applications/Notes.app"}]}`:                                                                        true,
+		// The file that starts a helper of the app lies in the folder of the person, so it goes without a question.
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"launchctl": "org.example.helper", "pkgutil": "org.example.notes"}]}`: true,
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"launchctl": "org.example.other", "pkgutil": "org.example.notes"}]}`:  false,
+		// What the person has made lies in another folder until the new version is there.
+		`{"pkg": ["Notes.pkg"]}, {"uninstall_preflight_steps": [{"steps": [{"source": {"base": "caskroom_path", "path": "base/envs"}, "type": "move"}]}]}, {"uninstall": [{"pkgutil": "org.example.notes"}]}`: true,
+		`{"pkg": ["Notes.pkg"]}, {"uninstall_preflight_steps": [{"steps": [{"name": "Notes", "type": "terminate_process"}]}]}, {"uninstall": [{"pkgutil": "org.example.notes"}]}`:                             false,
+		`{"app": ["Of Root.app"], "target": "/Applications/Of Root.app"}, {"uninstall_preflight_steps": [{"steps": [{"paths": [{"path": "/Applications/Of Root.app"}], "type": "set_ownership"}]}]}`:          false,
+	} {
+		// The newest version asks at once. It does not count, because Homebrew removes the installed one first.
+		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [` + artifacts + `, {"uninstall": [{"kext": "org.example.new"}]}]}]}`))
+		locked := func(place Place) bool { return place.Path == "/Applications/Of Root.app" }
+		if err != nil || !list.AsksLate("notes", nothing, locked) {
+			t.Errorf("%s: nothing says what is installed, and it starts. %v", artifacts, err)
+		}
+		list.AddInstalled(func(string) [][]byte { return [][]byte{[]byte(`{"uninstall_artifacts": [` + artifacts + `]}`)} })
+		if !list.NeedsRoot("notes", nothing, locked) || list.AsksLate("notes", nothing, locked) != want {
+			t.Errorf("%s: %v", artifacts, !want)
+		}
+	}
+}
+
 // Each kind that is not in the list could be anything, and so is a cask without a note about what is installed.
 func TestWhatEndstateKnows(t *testing.T) {
 	for artifact, want := range map[string]bool{
