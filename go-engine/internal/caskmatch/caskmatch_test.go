@@ -168,6 +168,27 @@ func TestWhoNeedsAnAdministrator(t *testing.T) {
 	}
 }
 
+// A no has to come before Homebrew takes anything away. The casks have the entries of Homebrew's public list.
+func TestWhenHomebrewAsks(t *testing.T) {
+	nothing := func(string) bool { return false }
+	for artifacts, want := range map[string]bool{
+		`{"app": ["Proxy.app"]}, {"uninstall_postflight_steps": [{"steps": [{"name": "Proxy", "type": "delete_keychain_certificate"}]}]}`: true,
+		`{"keyboard_layout": ["Notes.bundle"], "target": "/Library/Keyboard Layouts/Notes.bundle"}`:                                       true,
+		`{"app": ["Of Root.app"], "target": "/Applications/Of Root.app"}`:                                                                 true,
+		`{"app": ["Notes.app"]}, {"uninstall": [{"script": {"executable": "gone.sh", "sudo": true}}]}`:                                    false,
+		`{"app": ["Notes.app"]}, {"uninstall": [{"kext": "org.example.driver"}]}`:                                                         false,
+		`{"pkg": ["Notes.pkg"]}, {"uninstall": [{"pkgutil": "org.example.notes"}]}`:                                                       false,
+		`{"pkg": ["Notes.pkg"]}`: false, // nothing is taken away
+		`{"app": ["Of Root.app"], "target": "/Applications/Of Root.app"}, {"uninstall_preflight_steps": [{"steps": [{"paths": [{"path": "/Applications/Of Root.app"}], "type": "set_ownership"}]}]}`: false,
+	} {
+		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [` + artifacts + `]}]}`))
+		locked := func(place Place) bool { return place.Path == "/Applications/Of Root.app" }
+		if err != nil || !list.NeedsRoot("notes", nothing, locked) || list.AsksLate("notes", nothing, locked) != want {
+			t.Errorf("%s: %v, %v", artifacts, list.AsksLate("notes", nothing, locked), err)
+		}
+	}
+}
+
 // Each kind that is not in the list could be anything, and so is a cask without a note about what is installed.
 func TestWhatEndstateKnows(t *testing.T) {
 	for artifact, want := range map[string]bool{

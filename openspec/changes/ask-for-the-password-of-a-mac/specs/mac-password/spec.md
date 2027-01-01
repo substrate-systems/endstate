@@ -1,0 +1,85 @@
+## ADDED Requirements
+
+### Requirement: A window asks for the password of the Mac
+
+On macOS, when Homebrew installs, updates or removes a package without a terminal, and `sudo` needs a password, a window SHALL ask the person for it. It SHALL name Endstate, Homebrew, the package and what happens with it. It SHALL come only in a desktop session of an account that may administer the computer. A `SUDO_ASKPASS` that the person has set SHALL stay.
+
+#### Scenario: An app with an installer package
+
+- **WHEN** a setup from the desktop app installs a cask whose installer needs the password, and the person types it
+- **THEN** the app is installed
+
+#### Scenario: A terminal is there
+
+- **WHEN** the same setup runs in a terminal that Homebrew can use
+- **THEN** `sudo` asks in the terminal, and no window opens
+
+#### Scenario: An app without an installer package
+
+- **WHEN** a cask only puts an app into the folder of apps
+- **THEN** no window opens
+
+#### Scenario: Another account
+
+- **WHEN** the account may not administer the computer
+- **THEN** no window opens, and the row says that the password of an administrator is missing
+
+### Requirement: Endstate never has the password
+
+The password SHALL go from the window to `sudo` alone. Endstate SHALL NOT read it, write it to a file, pass it as an argument or put it into an event, a log or an answer. The name of a package SHALL never become part of a program that runs.
+
+#### Scenario: After a run
+
+- **WHEN** a run with a password has ended
+- **THEN** no file of Endstate and no event has it, and the script of the window is gone
+
+### Requirement: A Mac without Homebrew gets it from the desktop app
+
+When the person agreed to the setup of Homebrew, and the run has no terminal, the installer of Homebrew SHALL get its password from a window that says so. The window SHALL say that the installer can ask again. After a no, Endstate SHALL install no app of Homebrew in that run, and a later run SHALL be able to ask again.
+
+#### Scenario: A new Mac
+
+- **WHEN** the person sets up a Mac without Homebrew from the desktop app, agrees, and types the password
+- **THEN** Homebrew is there, and the apps are installed
+
+#### Scenario: Not now
+
+- **WHEN** the person presses `Not now`
+- **THEN** no app of Homebrew is installed, and the same setup can run again
+
+### Requirement: A no leaves one app
+
+When the person goes on without the password, or does not answer within ten minutes, no further window SHALL come in that run of Homebrew. When Homebrew then fails, the row SHALL have the reason `cancelled_by_user`. The run SHALL go on with the next app. The list of installed packages SHALL decide whether an app is updated or removed.
+
+#### Scenario: The second of three apps is skipped
+
+- **WHEN** the person presses `Skip this app` for the second of three apps
+- **THEN** the other two are installed, and the second can be tried again
+
+#### Scenario: Homebrew asks again after a no
+
+- **WHEN** the removal of an app needs the password for several steps, and the person gives none at the first
+- **THEN** one window came
+
+#### Scenario: Homebrew goes on without the password
+
+- **WHEN** only a service of the app needs the password, the person gives none in an undo, and Homebrew removes the app
+- **THEN** the undo says that the app is gone and that parts of it can still be there
+
+### Requirement: A no never takes an app away
+
+An update SHALL NOT start when the window would come only after Homebrew took a part of the app away. Its row SHALL be `failed` with `update_by_hand`.
+
+#### Scenario: The password is for the last step
+
+- **WHEN** Homebrew moves the old app away and then deletes a certificate as an administrator
+- **THEN** nothing starts, no window comes, and the app stays as it is
+
+### Requirement: The window says that a password was wrong
+
+After a wrong password the window SHALL say so and ask again, at most three times in all. After the third one no further window SHALL come in that run of Homebrew. The row SHALL have the reason `needs_administrator` and say that the right password did not come.
+
+#### Scenario: The second try is right
+
+- **WHEN** the first password is wrong and the second is right
+- **THEN** the second window says that the first was not right, and the app is installed

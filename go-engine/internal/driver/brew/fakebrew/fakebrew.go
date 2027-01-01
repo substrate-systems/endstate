@@ -315,6 +315,7 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 				}
 				if at >= 0 && flag("--cask") {
 					about["installed"] = h.Has[at].Version
+					about["name"] = []string{cmp.Or(h.Has[at].Title, h.Has[at].token())}
 				} else if at >= 0 {
 					about["installed"] = []any{map[string]string{"version": h.Has[at].Version}}
 				}

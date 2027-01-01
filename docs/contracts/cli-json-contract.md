@@ -1238,7 +1238,9 @@ jargon-free `message` a consumer can present verbatim. This is **additive**: the
 reason code is new. It is derived from a documented allowlist of Windows/MSI and
 winget exit codes (see `event-contract.md` for the full table); exit codes
 outside the allowlist keep their prior `install_failed` classification. For
-Chocolatey it is the answer in the permission window of Windows.
+Chocolatey it is the answer in the permission window of Windows. For Homebrew it
+is the answer in the [password window](#password-window-on-a-mac), and
+`needs_administrator` says that the right password did not come.
 
 When the source of Winget has no package with the ID, the installation ends with
 the exit code `0x8A150014`, and the action has `reason: "not_found"`, as a Nix
@@ -1382,6 +1384,17 @@ Winget is operating-system provided and is never bootstrapped. A Chocolatey rebo
 When the check for a selected optional driver itself fails, `apply.data.warnings` includes `{"code":"optional_driver_unavailable","message":"...","driver":"chocolatey"}` alongside the visible action. No warning authorizes fallback or replaces the action's own status and diagnostic.
 
 When routed package entries qualify for the runtime ownership advisory described under **Command Warnings**, `apply.data.warnings` appends `possible_duplicate` without suppressing either action. This applies equally to dry-run and live results.
+
+#### Password window on a Mac
+
+Some casks have an installer package, which Homebrew runs with `sudo`. When `install`, `upgrade` or `uninstall` of a cask gets no terminal, Endstate gives `sudo` a window of macOS that asks for the password. It names Homebrew, the app, and what happens with it.
+
+- It comes only in the desktop session of an account in the group `admin`, and not when the person has set `SUDO_ASKPASS`. An update always runs without a terminal, so there it comes for a command in a terminal too.
+- It comes once for each app that needs it. When the person goes on without the password, or gives no answer in ten minutes, no other one comes for this app, and the reason is `cancelled_by_user`. After a wrong password it asks again and says so, three times in all. Then the reason is `needs_administrator`.
+- With `--bootstrap-backends`, the installer of Homebrew gets such a window too on a Mac without Homebrew. It can come twice, and it waits twelve hours.
+- The engine does not have the password. It goes from the window to `sudo`. No event, log, argument, variable or file has it.
+- Homebrew can leave out a step that needs the password and still update or remove the app, for example when only a service belongs to root. The list of installed packages decides what a row says. So an app can be `updated`, or gone after an undo, without the password. The undo then has a `warning` that parts of an app can still be there.
+- No event says that the window is open. A client says before a run that macOS can ask.
 
 ### Generation-Aware Configuration Output (Apply, Restore, and Rebuild)
 
@@ -3451,7 +3464,7 @@ A run with a save ends with, for example:
 | | `held_by_package_manager` | `held` in the file |
 | | `new_version_unknown` | The file names no offered version, so nobody can say what the update would install. Never for Flatpak |
 | | `app_open` | The app is open. On Windows, and for a Homebrew cask. For a cask the run looks again after the download, and without an answer the row is `failed` with `update_failed` |
-| | `cancelled_by_user` | A permission was asked for and not given: the person said no or closed the window, or the system closed it. The engine cannot tell these apart, so a client never writes that the person said no. Only for the window that Endstate opens for Chocolatey, and when Winget itself asked and started no installer |
+| | `cancelled_by_user` | A permission was asked for and not given: the person said no or closed the window, or the system closed it. The engine cannot tell these apart, so a client never writes that the person said no. Only for the window that Endstate opens for Chocolatey, for the [password window](#password-window-on-a-mac) on a Mac, and when Winget itself asked and started no installer |
 | | `closed_or_not_allowed` | A Winget app with `permission` `needed` or `unknown`: its installer was closed, or permission was not given. Its installer ends with the same code for both |
 | | `installer_closed` | The installer was closed or stopped, after it had its permission or without needing one |
 | | `version_changed` | The installed version is neither the old nor the offered one. Look for updates again. Never for Flatpak, and for Winget only in a run |
@@ -3462,13 +3475,13 @@ A run with a save ends with, for example:
 | | `reboot_required` | The computer must restart first, also in a dry run: the last update of this app still waits for a restart (`restartDue` of `scan`), or Winget asks for one. Nothing was installed |
 | | `not_offered` | The source no longer has the offered version |
 | | `unreachable` | No answer of the source, for example without internet |
-| | `needs_administrator` | The account may not do this. Also for a Homebrew cask that certainly needs the password of the Mac, for an installer package, a step that runs as an administrator, a file to delete, or a part that the account may not replace: an update has no terminal to ask in, so it does not start. It starts when the person has a `SUDO_ASKPASS`, or when `sudo` needs no password from them |
+| | `needs_administrator` | The account may not do this. For a Homebrew cask that certainly needs the password of the Mac, for an installer package, a step that runs as an administrator, a file to delete, or a part that the account may not replace: nobody can type it in this run, so the update does not start, or the right one did not come. `canRetry` is true when a window can ask again |
 | | `needs_app_permission` | macOS: Endstate may not change other apps. The person allows it in System Settings, Privacy & Security, App Management. Additive in schema 1.x |
 | | `blocked_by_policy` | A rule of the organisation forbids it |
 | | `disk_full` | |
 | | `installer_busy` | Windows was busy with another installation |
 | | `version_unchanged` | The package manager ended well, and the app still has its old version. Without `installedVersion`, nobody could read the version afterwards |
-| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way. Also for a Homebrew cask with a step that the engine does not know, or without a note of Homebrew about what is installed: nothing starts |
+| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way. Also for a Homebrew cask with a step that the engine does not know, without a note of Homebrew about what is installed, or where the password window would come only after Homebrew took the app away: nothing starts |
 | | `version_not_read` | Endstate could not read which version is installed, so it started nothing |
 | | `update_failed` | Any other failure |
 | `not_started` | `stopped` | The run was stopped before this app |

@@ -20,6 +20,7 @@ import (
 	"runtime"
 
 	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
+	"github.com/Artexis10/endstate/go-engine/internal/macpassword"
 )
 
 // Backend identifies a package backend the engine can bootstrap.
@@ -283,12 +284,21 @@ func knownBinPaths(b Backend) []string {
 // and is never called in tests.
 var runInstallerCommandFn = func(cmd *exec.Cmd) error { return cmd.Run() }
 
+// canAskFn says that a window can ask for the password of a Mac. The installer of Homebrew takes one from there.
+var canAskFn = macpassword.Helps
+
 func realInstallWithIO(b Backend, stdin io.Reader, stdout, stderr io.Writer) error {
 	var cmd *exec.Cmd
 	switch b {
 	case BackendBrew:
 		cmd = exec.Command("/bin/bash", "-c",
 			`/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`)
+		if canAskFn(false) {
+			if window, err := macpassword.OpenSetup(); err == nil {
+				window.Give(cmd)
+				defer window.End()
+			}
+		}
 	case BackendNix:
 		cmd = exec.Command("/bin/sh", "-c",
 			`curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install --no-confirm`)

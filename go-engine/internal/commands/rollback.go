@@ -1161,6 +1161,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 				groupFailed = append(groupFailed, pkg.Ref)
 				continue
 			}
+			refused = refused || res.Refused
 			switch res.Status {
 			case driver.StatusUninstalled, driver.StatusAbsent:
 				groupRemoved = append(groupRemoved, pkg.Ref)
@@ -1168,7 +1169,6 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 			case driver.StatusLeft:
 				left = append(left, otherPackageLeft(group.backend, pkg.Ref, res.Message))
 			default:
-				refused = refused || res.Refused
 				groupFailed = append(groupFailed, pkg.Ref)
 			}
 		}
@@ -1190,7 +1190,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	if len(removed) == 0 && len(failed) > 0 {
 		envErr = noPackageUninstalled(failed)
 		if refused {
-			envErr = envErr.WithRemediation(rightsRefused + " Undo again and agree when Windows asks.")
+			envErr = envErr.WithRemediation(rightsRefused(groups) + " Undo again and agree when it asks.")
 		}
 	}
 	return &RollbackResult{
@@ -1206,14 +1206,20 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	}, envErr
 }
 
-const rightsRefused = "Windows asked for an administrator's permission and did not get it."
+// rightsRefused says who asked. Chocolatey is on Windows alone, and Homebrew here on a Mac.
+func rightsRefused(groups []rollbackDriverGroup) string {
+	if slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool { return g.backend == "brew" }) {
+		return "Homebrew needed the password of this Mac and did not get it. Parts of an app can still be there."
+	}
+	return "Windows asked for an administrator's permission and did not get it."
+}
 
 // driverRollbackWarning says what an undo leaves on the computer. Chocolatey is the service that brought
 // the apps, and other programs can need it, so it goes only by hand.
 func driverRollbackWarning(groups []rollbackDriverGroup, refused bool) string {
 	warning := untrackedDepsWarning
 	if refused {
-		warning = rightsRefused + " " + warning
+		warning = rightsRefused(groups) + " " + warning
 	}
 	// A save can have Chocolatey as an app of its own. Then this undo removes it too.
 	asApp := slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool {

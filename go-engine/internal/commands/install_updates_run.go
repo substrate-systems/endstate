@@ -250,7 +250,7 @@ func (a *UpdatedApp) finish(result driver.UpdateResult, before []string, goos st
 	a.CanRetry = slices.Contains([]string{
 		driver.ReasonCancelledByUser, driver.ReasonInstallerClosed, driver.ReasonClosedOrNotAllowed, driver.ReasonVersionNotRead, driver.ReasonAppOpen, driver.ReasonUnreachable, driver.ReasonDiskFull, driver.ReasonInstallerBusy,
 		driver.ReasonRebootRequired, driver.ReasonVersionUnchanged, driver.ReasonUpdateFailed, driver.ReasonNeedsAppPermission,
-	}, a.Reason)
+	}, a.Reason) || a.Reason == driver.ReasonNeedsAdministrator && goos == "darwin" // the next password can be right
 	a.Message = a.explain(goos)
 }
 
@@ -292,12 +292,15 @@ func (a *UpdatedApp) explain(goos string) string {
 	}
 	switch a.Reason {
 	case driver.ReasonCancelledByUser:
-		system := "Endstate"
-		if goos == "windows" {
-			system = "Windows"
-		}
 		if a.InstalledVersion != "" {
 			stays = " The app stays on version " + a.InstalledVersion + "."
+		}
+		system := "Endstate"
+		switch goos {
+		case "windows":
+			system = "Windows"
+		case "darwin":
+			return "The update of " + a.title() + " needs the password of this Mac, and did not get it." + stays
 		}
 		return system + " did not get your yes." + stays
 	case driver.ReasonInstallerClosed:
@@ -316,7 +319,7 @@ func (a *UpdatedApp) explain(goos string) string {
 		return "macOS does not let Endstate change " + a.title() + ". Allow Endstate in System Settings, Privacy & Security, App Management, then try again." + stays
 	case driver.ReasonNeedsAdministrator:
 		if goos == "darwin" {
-			return "The update of " + a.title() + " needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew." + stays
+			return "The update of " + a.title() + " needs the password of an administrator, and the right one did not come. Try again with the password, or update it in the app itself or with Homebrew." + stays
 		}
 		return "Your account may not update " + a.title() + ". Ask an administrator of this computer to update it." + stays
 	case driver.ReasonBlockedByPolicy:

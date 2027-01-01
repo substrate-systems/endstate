@@ -269,12 +269,12 @@ func (f *updateFacts) decide(update AvailableUpdate) UpdatedApp {
 	}
 	if state.ByHand {
 		app.Status, app.Reason = driver.StatusFailed, driver.ReasonUpdateByHand
-		app.Message = "Endstate does not know each step of the update of " + app.title() + ", so it started nothing. Update it in the app itself or with Homebrew."
+		app.Message = "Endstate cannot update " + app.title() + " safely, so it started nothing. Update it in the app itself or with Homebrew."
 		return app
 	}
 	if state.NoPermission { // closing the app would not help
 		app.Status, app.Reason = driver.StatusFailed, driver.ReasonNeedsAdministrator
-		app.Message, app.CanRetry = app.explain(f.goos), false
+		app.Message = "The update of " + app.title() + " needs the password of an administrator, and Endstate could not ask for it." + app.stays()
 		return app
 	}
 	// Some installers close an open app, and so does Homebrew.

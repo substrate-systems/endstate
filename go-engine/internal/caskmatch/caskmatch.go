@@ -40,6 +40,8 @@ type cask struct {
 	installer bool     // it has an installer package
 	script    bool     // another program installs it, and nobody knows what
 	root      bool     // a step of it always runs as an administrator
+	first     bool     // one of these steps comes before Homebrew takes a part of it away
+	firsts    []Place  // the places of such steps, when this account may not change them
 	removes   []string // the files that it takes away as an administrator when they are there, with * as in a file name
 	replaces  []Place  // what Homebrew takes away as an administrator when this account may not
 	services  bool     // it ends services, and some of them can belong to an administrator
@@ -225,7 +227,7 @@ func (c *cask) add(a artifact) {
 		case kind == "uninstall":
 			c.addRemovals(value)
 		case slices.Contains(lists, kind):
-			c.addSteps(value)
+			c.addSteps(value, kind == "uninstall_preflight_steps")
 		case !slices.Contains(parts, kind):
 			c.strange = true
 		}
@@ -244,9 +246,9 @@ func (c *cask) addRemovals(value json.RawMessage) {
 			_ = json.Unmarshal(value, &what)
 			switch kind {
 			case "script", "early_script":
-				c.root = c.root || asRoot(value)
+				c.root, c.first = c.root || asRoot(value), c.first || asRoot(value)
 			case "kext":
-				c.root = true
+				c.root, c.first = true, true
 			case "launchctl":
 				c.services = true
 			case "pkgutil":
@@ -275,8 +277,8 @@ func (c *cask) addRemovals(value json.RawMessage) {
 	}
 }
 
-// addSteps takes the steps before or after the cask comes or goes.
-func (c *cask) addSteps(value json.RawMessage) {
+// addSteps takes the steps before or after the cask comes or goes. first says that they come before anything else.
+func (c *cask) addSteps(value json.RawMessage, first bool) {
 	var all []struct{ Steps []step }
 	if json.Unmarshal(value, &all) != nil {
 		c.strange = true
@@ -285,13 +287,19 @@ func (c *cask) addSteps(value json.RawMessage) {
 		for _, step := range list.Steps {
 			owns := step.Type == "set_ownership"
 			c.strange = c.strange || !slices.Contains(stepTypes, step.Type) || !slices.Contains([]any{nil, false, true, "if_needed"}, step.Sudo)
-			c.root = c.root || step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != ""
+			if step.Sudo == true || step.Type == "delete_keychain_certificate" || owns && step.User+step.Group != "" {
+				c.root, c.first = true, c.first || first
+			}
 			if !owns && step.Sudo != "if_needed" {
 				continue
 			}
 			for _, place := range step.Paths {
 				if place.Base == "" { // the other ones lie in the app or belong to Homebrew
-					c.replaces = append(c.replaces, Place{Path: place.Path, Pattern: true, Link: step.Link})
+					at := Place{Path: place.Path, Pattern: true, Link: step.Link}
+					c.replaces = append(c.replaces, at)
+					if first {
+						c.firsts = append(c.firsts, at)
+					}
 				}
 			}
 		}
@@ -363,6 +371,16 @@ func (l *List) NeedsRoot(token string, there func(pattern string) bool, locked f
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
 		return slices.Contains(one.names, token) &&
 			(one.installer || one.root || len(one.receipts) > 0 || slices.ContainsFunc(one.removes, there) || slices.ContainsFunc(one.replaces, locked))
+	})
+}
+
+// AsksLate says that Homebrew can have taken a part of the cask with this token away before it asks for an
+// administrator. A person who then says no would lose that part: Homebrew puts nothing back there. NeedsRoot has to say
+// that it asks at all.
+func (l *List) AsksLate(token string, there func(pattern string) bool, locked func(Place) bool) bool {
+	return slices.ContainsFunc(l.casks, func(one *cask) bool {
+		asksFirst := one.first || len(one.receipts) > 0 || slices.ContainsFunc(one.removes, there) || slices.ContainsFunc(one.firsts, locked)
+		return slices.Contains(one.names, token) && !asksFirst && len(one.replaces) > 0
 	})
 }
 

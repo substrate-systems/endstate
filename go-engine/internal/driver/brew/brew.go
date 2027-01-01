@@ -73,6 +73,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/macpassword"
 )
 
 // caskPrefix marks a ref as a Homebrew Cask (a GUI app / binary artifact)
@@ -92,6 +93,9 @@ type BrewDriver struct {
 	// ExecCommand creates an *exec.Cmd for the named binary and args.
 	// New gives one that runs the Homebrew of this computer; tests replace it with a helper-process shim.
 	ExecCommand func(name string, args ...string) *exec.Cmd
+	// CanAsk says that a window can ask for the password of the Mac in a run of Homebrew, see macpassword.Helps.
+	// Without it no window comes.
+	CanAsk func(detached bool) bool
 }
 
 // brewBinary finds Homebrew also where its installer puts it, so that a run without it on the PATH does not take
@@ -107,6 +111,7 @@ func New() *BrewDriver {
 			}
 			return exec.Command(name, args...)
 		},
+		CanAsk: macpassword.Helps,
 	}
 }
 
@@ -201,12 +206,15 @@ func (b *BrewDriver) install(ref, version string, force bool) (*driver.InstallRe
 	args = append(args, name)
 
 	cmd := b.ExecCommand("brew", args...)
+	window := b.passwordWindow(macpassword.Install, name, isCask, false)
+	window.Give(cmd)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
 	runErr := driver.RunToEnd(cmd)
+	refused := window.End()
 
 	// Detect missing binary before inspecting exit code.
 	if runErr != nil {
@@ -259,6 +267,12 @@ func (b *BrewDriver) install(ref, version string, force bool) (*driver.InstallRe
 			Status:  driver.StatusInstalled,
 			Message: installedMessage(version),
 		}, nil
+
+	case refused:
+		return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonCancelledByUser, Message: "Not installed. " + passwordNotGiven}, nil
+
+	case macpassword.Missed(combined):
+		return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonNeedsAdministrator, Message: "Not installed. " + passwordNotRight}, nil
 
 	default:
 		return &driver.InstallResult{
