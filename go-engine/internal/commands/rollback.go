@@ -26,6 +26,10 @@ import (
 // in a Provisioning Generation, so a best-effort rollback may leave them behind.
 const untrackedDepsWarning = "What a package manager added along with an app can stay installed. Endstate keeps no list of it."
 
+// uninstallerDataWarning is for the package managers that start the uninstaller of the app's maker. It decides
+// alone what it deletes, and Endstate cannot see before what that is.
+const uninstallerDataWarning = "The uninstaller of an app can delete what the app kept on this computer, such as chats, sign-ins and files in its folder, also from before the setup."
+
 // rollbackDriverFn is the named-driver construction seam used only after a
 // rollback target has been resolved. Keeping it lazy means dry-run can preview
 // recorded generations even when one of their package managers is unavailable.
@@ -1239,6 +1243,11 @@ func driverRollbackWarning(groups []rollbackDriverGroup, refused bool) string {
 	warning := untrackedDepsWarning
 	if refused {
 		warning = rightsRefused(groups) + " " + warning
+	}
+	if slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool {
+		return g.backend == "winget" || g.backend == string(bootstrap.BackendChocolatey)
+	}) {
+		warning += " " + uninstallerDataWarning
 	}
 	// A save can have Chocolatey as an app of its own. Then this undo removes it too.
 	asApp := slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool {
