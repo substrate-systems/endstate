@@ -152,10 +152,12 @@ func (w *Window) End() (refused, late bool) {
 // Missed says that sudo stopped in this output of Homebrew because it did not get the right password of somebody who
 // may administer the Mac. sudo writes English here: Homebrew sets the language of its programs.
 func Missed(output string) bool {
-	return slices.ContainsFunc([]string{
+	says := []string{
 		"sudo: a password is required",
 		"incorrect password attempt",
 		"a terminal is required to read the password",
 		"is not in the sudoers file",
-	}, func(words string) bool { return strings.Contains(output, words) })
+	}
+	// nosemgrep: ep-word-search-go -- the fixed messages of sudo in the output of a program, not free text
+	return slices.ContainsFunc(says, func(words string) bool { return strings.Contains(output, words) })
 }

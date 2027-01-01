@@ -140,8 +140,10 @@ func TestAWindowThatDoesNotWorkIsNoAnswer(t *testing.T) {
 
 func TestTheWindowSaysThatAPasswordWasWrong(t *testing.T) {
 	h := anAskingHomebrew(t, "not this one", secret, secret)
-	if !h.sudo() || !h.sudo() {
-		t.Error("sudo did not get it")
+	for range 2 {
+		if !h.sudo() {
+			t.Error("sudo did not get it")
+		}
 	}
 	hint := "That password was not right."
 	if seen := h.windows(); len(seen) != 3 || strings.Contains(seen[0], hint) || !strings.Contains(seen[1], hint) || strings.Contains(seen[2], hint) {
@@ -152,8 +154,10 @@ func TestTheWindowSaysThatAPasswordWasWrong(t *testing.T) {
 // The third password can be the right one, and the script does not learn that. So the next step of Homebrew asks again.
 func TestTheThirdPasswordCanBeRight(t *testing.T) {
 	h := anAskingHomebrew(t, "a", "b", secret, secret)
-	if !h.sudo() || !h.sudo() {
-		t.Error("sudo did not get it")
+	for range 2 {
+		if !h.sudo() {
+			t.Error("sudo did not get it")
+		}
 	}
 	if no, _ := h.window.End(); no {
 		t.Error("the person did not skip the app")
