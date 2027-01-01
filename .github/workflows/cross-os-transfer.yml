@@ -5,7 +5,7 @@ on:
       run:
         description: What to try
         type: choice
-        options: [transfer, windows-updates, jetbrains-first-start]
+        options: [transfer, windows-updates, jetbrains-first-start, locked-save]
         default: transfer
   schedule:
     - cron: '17 5 * * 0'
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   source:
-    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
+    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'locked-save'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
-    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
+    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'locked-save'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -183,3 +183,116 @@ jobs:
           name: jetbrains-first-start
           path: ${{ runner.temp }}/evidence
           retention-days: 14
+
+  # Only by hand, and no required check. A save is locked on Windows and on Linux. Then each system opens both,
+  # with Endstate and with another age program. Only the locked saves leave their machine.
+  locked-save-windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'locked-save'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - &locked-save
+        shell: pwsh
+        run: ./scripts/smoke/locked-save.ps1 save
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: locked-save-from-windows
+          path: ${{ runner.temp }}/from-windows.endstate
+          retention-days: 1
+          if-no-files-found: error
+
+  locked-save-linux:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'locked-save'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - &locked-linux
+        name: Prepare Linux distribution, Flatpak and age
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends flatpak age expect
+          CGO_ENABLED=0 go build -C go-engine -o "$RUNNER_TEMP/endstate" ./cmd/endstate
+          bash scripts/package-unix.sh "$RUNNER_TEMP/endstate"
+          mkdir "$RUNNER_TEMP/distribution"
+          tar -xzf "$RUNNER_TEMP/endstate.tar.gz" -C "$RUNNER_TEMP/distribution"
+      - *locked-save
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: locked-save-from-linux
+          path: ${{ runner.temp }}/from-linux.endstate
+          retention-days: 1
+          if-no-files-found: error
+
+  locked-open-windows:
+    needs: [locked-save-windows, locked-save-linux]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - name: Install age with the plugin that takes a password without a terminal
+        shell: pwsh
+        run: |
+          winget install --id FiloSottile.age --exact --silent --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # This process still has the PATH from before the installation.
+          $env:PATH += ';' + [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+          foreach ($name in 'age', 'age-plugin-batchpass') { Split-Path (Get-Command $name).Source >> $env:GITHUB_PATH }
+      - &locked-files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: locked-save-from-*
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - &locked-open
+        shell: pwsh
+        run: ./scripts/smoke/locked-save.ps1 open
+
+  locked-open-linux:
+    needs: [locked-save-windows, locked-save-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - *locked-linux
+      - *locked-files
+      - *locked-open
+
+  locked-open-macos:
+    needs: [locked-save-windows, locked-save-linux]
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - name: Build Endstate and install rage
+        run: |
+          mkdir "$RUNNER_TEMP/distribution"
+          go build -C go-engine -o "$RUNNER_TEMP/distribution/endstate" ./cmd/endstate
+          brew install rage
+      - *locked-files
+      - *locked-open
+
+  # Also after a failure: the password must not be in the output then either.
+  locked-save-log:
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run == 'locked-save' }}
+    needs: [locked-save-windows, locked-save-linux, locked-open-windows, locked-open-linux, locked-open-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - *checkout
+      - name: Look for the password in the output of the other jobs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/smoke/locked-save.ps1 log
