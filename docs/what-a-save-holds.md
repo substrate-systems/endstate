@@ -158,7 +158,7 @@ Nothing else of these apps is in such a save, apart from their single preference
 When an app is there as a Flatpak and as a package, the save has the settings of one of them: of the copy with more settings files, or of the one that you changed last when both have as many. The answer says which one. If you use the other copy, uninstall the one that you do not use and save again.
 When you restore on a computer with both copies, the settings go to the Flatpak, also when they came from the package. Endstate backs up what was there.
 Of some apps, Endstate knows the place of only a part of the settings on Linux, for example of Emacs, Dolphin and Freeplane, and of others it knows none, for example of Blender and the JetBrains IDEs. The answer of the save names these apps. Copy the other files yourself.
-It also names the apps whose settings it found without a package that it knows, for example when you installed them with cargo, as a snap or as an AppImage. Their settings are not in the save.
+It also names the apps with settings that no copy known to Endstate reads. You can have such settings when you use an app from its maker, from cargo, as a snap or as an AppImage, also beside a Flatpak that you do not use. These settings are not in the save, so copy them yourself. Endstate does not find them in a folder that you chose yourself.
 Windows cannot store every name that Linux can, such as one with a colon, and it takes `Night.css` and `night.css` for one file. A save on Linux leaves out such a file, or the second of the two, and names it.
 No save brings a settings file from another system to macOS.
 

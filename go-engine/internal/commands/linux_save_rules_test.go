@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 )
 
 // Each copy of an app has the files of its first start, and the one that the person uses has more. An empty
@@ -138,6 +140,9 @@ func TestASaveOnLinuxNamesTheAppsOfWhichItHasNotAll(t *testing.T) {
 	}
 }
 
+// otherCopies begins the warning about settings that no known copy of their app reads.
+const otherCopies = "Endstate found settings of these apps that are not in the save: "
+
 // Settings of an app that came without a package, such as by cargo or as an AppImage, are named.
 func TestSettingsWithoutAKnownPackageAreNamed(t *testing.T) {
 	home := map[string]string{
@@ -149,9 +154,9 @@ func TestSettingsWithoutAKnownPackageAreNamed(t *testing.T) {
 		flags CaptureFlags
 		want  string
 	}{
-		"three apps":            {rpm: []string{"hello"}, want: "Endstate found settings of these apps: bat, Helix, OBS Studio. The save has no package of them that Endstate knows, so their settings are not in it."},
-		"one has its package":   {rpm: []string{"hello", "bat"}, want: "Endstate found settings of these apps: Helix, OBS Studio. "},
-		"they are left out":     {rpm: []string{"hello"}, flags: CaptureFlags{Exclude: "apps.helix,apps.obs-studio"}, want: "Endstate found settings of these apps: bat. "},
+		"three apps":            {rpm: []string{"hello"}, want: otherCopies + "bat, Helix, OBS Studio. No installed copy that Endstate knows reads these files."},
+		"one has its package":   {rpm: []string{"hello", "bat"}, want: otherCopies + "Helix, OBS Studio. "},
+		"they are left out":     {rpm: []string{"hello"}, flags: CaptureFlags{Exclude: "apps.helix,apps.obs-studio"}, want: otherCopies + "bat. "},
 		"other apps are chosen": {rpm: []string{"hello", "bat"}, flags: CaptureFlags{Only: "bat"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -163,9 +168,79 @@ func TestSettingsWithoutAKnownPackageAreNamed(t *testing.T) {
 	}
 }
 
+// A copy that Endstate knows can be there unused, beside the one that the person uses. Each place where a copy
+// of the app can keep its settings counts, whatever is installed.
+func TestAKnownCopyDoesNotHideTheOneInUse(t *testing.T) {
+	const (
+		user        = "config/sublime-text/Packages/User/Preferences.sublime-settings"
+		sublime     = ".var/app/com.sublimehq.SublimeText/" + user
+		player      = "config/vlc/vlc-qt-interface.conf"
+		vlc         = ".var/app/org.videolan.VLC/" + player
+		olderOfOBS  = "[General]\nLastVersion=503316480\n"
+		unknownCopy = "Visual Studio Code is installed from a source that Endstate does not know"
+	)
+	editor, media := linuxSources{flatpak: []string{"com.sublimehq.SublimeText"}}, linuxSources{flatpak: []string{"org.videolan.VLC"}}
+	for name, test := range map[string]struct {
+		sources linuxSources
+		home    map[string]string
+		links   map[string]string
+		flags   CaptureFlags
+		want    string // the apps of the warning
+		saved   string // the text of the file of Sublime Text in the save
+		own     string // a warning for Visual Studio Code alone
+	}{
+		"the Flatpak was never used":             {sources: editor, home: map[string]string{"." + user: "vendor"}, want: "Sublime Text 4"},
+		"both have settings":                     {sources: editor, home: map[string]string{sublime: "flatpak", "." + user: "vendor"}, want: "Sublime Text 4", saved: "flatpak"},
+		"only the Flatpak has settings":          {sources: editor, home: map[string]string{sublime: "flatpak"}, saved: "flatpak"},
+		"no copy has settings":                   {sources: editor, home: map[string]string{".config/sublime-text/notes.txt": "no file of the module"}},
+		"both are one folder":                    {sources: editor, home: map[string]string{sublime: "flatpak"}, links: map[string]string{".config/sublime-text": "../.var/app/com.sublimehq.SublimeText/config/sublime-text"}, saved: "flatpak"},
+		"a snap with its own folder":             {sources: editor, home: map[string]string{"snap/sublime-text/12/." + user: "snap"}, links: map[string]string{"snap/sublime-text/current": "12"}, want: "Sublime Text 4"},
+		"another Flatpak of the app":             {sources: editor, home: map[string]string{".var/app/org.example.Editor/" + user: "other"}, want: "Sublime Text 4"},
+		"the app is chosen":                      {sources: linuxSources{flatpak: threeFlatpaks}, home: map[string]string{".config/Code/User/keybindings.json": "[]"}, flags: CaptureFlags{Only: "vscode"}, want: "Visual Studio Code"},
+		"an app with preferences is chosen":      {sources: linuxSources{flatpak: threeFlatpaks}, home: map[string]string{".config/keepassxc/keepassxc.ini": "[GUI]\n", ".config/obs-studio/user.ini": "x"}, flags: CaptureFlags{Only: "keepassxc"}, want: "KeePassXC"},
+		"another app is chosen":                  {sources: linuxSources{rpm: []string{"bat"}, flatpak: editor.flatpak}, home: map[string]string{"." + user: "vendor"}, flags: CaptureFlags{Only: "bat"}},
+		"the app is left out":                    {sources: editor, home: map[string]string{"." + user: "vendor"}, flags: CaptureFlags{Exclude: "apps.sublime-text"}},
+		"preferences, an unused Flatpak":         {sources: media, home: map[string]string{"." + player: "[MainWindow]\n"}, want: "VLC Media Player"},
+		"preferences, both":                      {sources: media, home: map[string]string{vlc: "[MainWindow]\n", "." + player: "[MainWindow]\n"}, want: "VLC Media Player"},
+		"preferences, only the Flatpak":          {sources: media, home: map[string]string{vlc: "[MainWindow]\n"}},
+		"preferences, a snap":                    {sources: media, home: map[string]string{"snap/vlc/12/." + player: "[MainWindow]\n"}, links: map[string]string{"snap/vlc/current": "12"}, want: "VLC Media Player"},
+		"preferences, and a file for others":     {sources: media, home: map[string]string{"." + player: "[MainWindow]\n"}, flags: CaptureFlags{Share: true}},
+		"two known copies and a snap":            {sources: linuxSources{rpm: []string{"vlc"}, flatpak: media.flatpak}, home: map[string]string{vlc: "x", "." + player: "x", "snap/vlc/common/." + player: "x"}, want: "VLC Media Player"},
+		"two known copies":                       {sources: linuxSources{rpm: []string{"vlc"}, flatpak: media.flatpak}, home: map[string]string{vlc: "x", "." + player: "x"}},
+		"an older file of another copy":          {sources: linuxSources{flatpak: []string{"com.obsproject.Studio"}}, home: map[string]string{".config/obs-studio/global.ini": olderOfOBS}, want: "OBS Studio"},
+		"an older file of the known copy":        {sources: linuxSources{rpm: []string{"obs-studio"}}, home: map[string]string{".config/obs-studio/global.ini": olderOfOBS}},
+		"a Flatpak that Endstate installs never": {sources: linuxSources{flatpak: []string{"io.neovim.nvim"}}, home: map[string]string{".var/app/io.neovim.nvim/config/nvim/init.lua": "x"}, want: "Neovim"},
+		"the package is another program":         {sources: linuxSources{arch: []string{"code"}}, home: map[string]string{".config/Code/User/keybindings.json": "[]"}, own: unknownCopy},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := homeOfLinux(t, test.home)
+			for link, to := range test.links {
+				if err := errors.Join(os.MkdirAll(filepath.Dir(filepath.Join(home, link)), 0o700), os.Symlink(to, filepath.Join(home, link))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			answer := answerFromSources(t, test.sources, home, test.flags)
+			said := missingIn(answer.Warnings, "setting_owner_unavailable")
+			if test.want == "" && len(said) != 0 || test.want != "" && (len(said) != 1 || !strings.HasPrefix(said[0], otherCopies+test.want+". ")) {
+				t.Errorf("warnings %q, want %q", said, test.want)
+			}
+			files, _ := settingsInSave(t, answer.OutputPath)
+			if got := files["configs/sublime-text/Preferences.sublime-settings"]; got != test.saved {
+				t.Errorf("the save has %q, want %q", got, test.saved)
+			}
+			own := slices.DeleteFunc(slices.Clone(answer.Warnings), func(w CommandWarning) bool {
+				return w.ModuleID != "apps.vscode" || w.Code != "setting_owner_unavailable"
+			})
+			if test.own == "" && len(own) != 0 || test.own != "" && (len(own) != 1 || !strings.Contains(own[0].Message, test.own)) {
+				t.Errorf("warnings of one app %+v, want %q", own, test.own)
+			}
+		})
+	}
+}
+
 // Each module that carries settings on another system and installs its app on Linux is complete, or the
 // answer names it: as a part, or as an app without settings. The files of each app that is there without a
-// package are named too.
+// package are named too, and those of another copy beside a Flatpak that nobody uses.
 func TestEveryModuleIsCompleteOrNamed(t *testing.T) {
 	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
 	if err != nil {
@@ -254,6 +329,22 @@ func TestEveryModuleIsCompleteOrNamed(t *testing.T) {
 		if m.EffectiveSchemaVersion() != 3 && len(placed) > 0 {
 			if said := missingIn(ask(), "setting_owner_unavailable"); len(said) != 1 || !strings.Contains(said[0], name) {
 				t.Errorf("%s: its files without a package are not named: %q", id, said)
+			}
+		}
+
+		// The Flatpak is there and not used. Another copy has the same files in the folders of the person.
+		home, unused := homeOfLinux(t, nil), false
+		t.Setenv("HOME", home)
+		for _, at := range append(placed, preference) {
+			if file, ok := portable.PersonalPath(home, strings.TrimPrefix(at, "~/")); ok {
+				putFile(t, file, "x")
+				unused = true
+			}
+		}
+		// One that the Flatpak takes over at its first start has the warning about that start.
+		if unused && !portable.OlderFileWaits(home, m, true) {
+			if said := missingIn(ask(app), "setting_owner_unavailable"); len(said) != 1 || !strings.Contains(said[0], name) {
+				t.Errorf("%s: the files of another copy beside an unused Flatpak are not named: %q", id, said)
 			}
 		}
 	}

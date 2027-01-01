@@ -65,34 +65,45 @@ func copiedFiles(request captureConfigFinalizeRequest, everything, catalog map[s
 				nothing = append(nothing, id)
 			}
 		case slices.ContainsFunc(rows, func(app manifest.App) bool { return app.Installed && m.Names(app, request.Platform) }):
-			warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable", ModuleID: id,
-				Message: fmt.Sprintf("%[1]s is installed, and Endstate does not know which copy of it is in use, so this save has no settings files of %[1]s from this computer.", m.DisplayName)})
+			why := "%[1]s is installed, and Endstate does not know which copy of it is in use, so this save has no settings files of %[1]s from this computer."
+			if slices.ContainsFunc(rows, func(app manifest.App) bool {
+				return app.Installed && m.Names(app, request.Platform) && app.Copy.Package == portable.CopyOther
+			}) {
+				why = "%[1]s is installed from a source that Endstate does not know, so Endstate does not know where that copy has its settings files. This save has no settings files of %[1]s from this computer. Copy them yourself."
+			}
+			warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable", ModuleID: id, Message: fmt.Sprintf(why, m.DisplayName)})
 		default:
 			waiting[id] = m
 			if slices.Contains(request.Selection.moduleIDs, id) {
 				warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable", ModuleID: id,
-					Message: fmt.Sprintf("Endstate found no package of %[1]s that it knows on this computer, so this save has no settings files of %[1]s from it.", m.DisplayName)})
+					Message: fmt.Sprintf("None of the apps of this save is a copy of %[1]s that Endstate knows, so the save has no settings files of %[1]s from this computer. If Endstate lists %[1]s, choose it too. Otherwise copy the files yourself.", m.DisplayName)})
 			}
 		}
 	}
-	none, part, without := otherSettings(request, everything, forms, waiting, rows, home)
+	// An app in none of the two has its own warning above. A known copy can be there unused, so it ends no search.
+	search := slices.AppendSeq(slices.Collect(maps.Values(placed)), maps.Values(waiting))
+	search = slices.DeleteFunc(search, func(m *modules.Module) bool {
+		return waiting[m.ID] != nil && slices.Contains(request.Selection.moduleIDs, m.ID) // and so has this one
+	})
+	none, part, others := otherSettings(request, everything, forms, search, rows, home)
 	if message := missingMessage(append(nothing, none...), append(inPart, part...), everything); message != "" {
 		warnings = append(warnings, CommandWarning{Code: WarningSettingsFilesInPart, Message: message})
 	}
-	if len(without) > 0 {
+	if len(others) > 0 {
 		warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable",
-			Message: fmt.Sprintf("Endstate found settings of these apps: %s. The save has no package of them that Endstate knows, so their settings are not in it. Copy them yourself, or install such a package and save again.", appNames(without, everything))})
+			Message: fmt.Sprintf("Endstate found settings of these apps that are not in the save: %s. No installed copy that Endstate knows reads these files. They can belong to another copy, such as a snap or an AppImage, or to one that is gone. If you use them, copy them yourself.", appNames(others, everything))})
 	}
 	return placed, waiting, warnings
 }
 
 // otherSettings answers for the modules that carry settings and that forms, the modules with files for this
 // system, does not have: of which apps of the save it has no settings, and of which only a part, the
-// preferences. without has the modules, those of waiting too, with settings on this computer and no app in the
-// save.
-func otherSettings(request captureConfigFinalizeRequest, everything, forms, waiting map[string]*modules.Module, rows []manifest.App, home string) (nothing, inPart, without []string) {
+// preferences. elsewhere has those of all modules, with the ones of search, that have settings on this computer
+// which no known copy of their app reads.
+func otherSettings(request captureConfigFinalizeRequest, everything, forms map[string]*modules.Module, search []*modules.Module, rows []manifest.App, home string) (nothing, inPart, elsewhere []string) {
 	others := map[string]*modules.Module{} // those with something that this save cannot have
-	search, saving := slices.Collect(maps.Values(waiting)), slices.Collect(maps.Values(forms))
+	var preferences []*modules.Module      // those with preferences only
+	saving := slices.Collect(maps.Values(forms))
 	for id, m := range request.Flags.owners.files(request.Flags.exclusion.kept(everything)) {
 		if forms[id] != nil {
 			continue
@@ -104,13 +115,13 @@ func otherSettings(request captureConfigFinalizeRequest, everything, forms, wait
 		if some {
 			saving = append(saving, m)
 		}
-		if some && !request.Selection.active() && !request.Flags.Share { // a file for others has no preferences
-			search = append(search, m)
+		if some && !request.Flags.Share { // a file for others has no preferences
+			preferences = append(preferences, m)
 		}
 	}
 	if request.Copies != nil {
 		more, _ := request.Copies.rowsOf(everything, request.Apps, request.Inventory, request.Flags.Only != "", func(m *modules.Module) bool {
-			return forms[m.ID] == nil && (others[m.ID] != nil || slices.Contains(search, m))
+			return forms[m.ID] == nil && (others[m.ID] != nil || slices.Contains(preferences, m))
 		})
 		rows = append(slices.Clone(rows), more...)
 	}
@@ -118,7 +129,7 @@ func otherSettings(request captureConfigFinalizeRequest, everything, forms, wait
 		return slices.ContainsFunc(rows, func(app manifest.App) bool { return app.Installed && m.Names(app, request.Platform) })
 	}
 	// Two modules can describe one app, each for its own versions. The one that saves it here answers for both.
-	elsewhere := func(m *modules.Module) bool {
+	saved := func(m *modules.Module) bool {
 		return slices.ContainsFunc(rows, func(app manifest.App) bool {
 			return app.Installed && m.Names(app, request.Platform) && slices.ContainsFunc(saving, func(other *modules.Module) bool {
 				return other.ID != m.ID && other.Names(app, request.Platform)
@@ -127,7 +138,7 @@ func otherSettings(request captureConfigFinalizeRequest, everything, forms, wait
 	}
 	for _, id := range slices.Sorted(maps.Keys(others)) {
 		m := others[id]
-		if !isThere(m) || elsewhere(m) {
+		if !isThere(m) || saved(m) {
 			continue
 		}
 		if use, known := portable.ChooseCopy(home, m, rows); known && use.Files > 0 && !request.Flags.Share {
@@ -136,10 +147,14 @@ func otherSettings(request captureConfigFinalizeRequest, everything, forms, wait
 			nothing = append(nothing, id)
 		}
 	}
-	search = slices.DeleteFunc(search, func(m *modules.Module) bool {
-		return isThere(m) || slices.Contains(request.Selection.moduleIDs, m.ID) // one that the person named has its own warning
-	})
-	return nothing, inPart, portable.SettingsWithoutApp(home, rows, everything, search)
+	for _, m := range preferences {
+		_, known := portable.ChooseCopy(home, m, rows)
+		// One of which the copy is not known has its own warning, and an app that the person did not choose has none.
+		if known || !isThere(m) && !request.Selection.active() {
+			search = append(search, m)
+		}
+	}
+	return nothing, inPart, portable.SettingsOfOtherCopies(home, rows, everything, search)
 }
 
 // missingMessage says of which apps a save has no settings, and of which only a part.

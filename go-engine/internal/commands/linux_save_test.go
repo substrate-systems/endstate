@@ -119,7 +119,9 @@ func TestASaveOnLinuxHasTheFilesOfTheCopyThatIsThere(t *testing.T) {
 			home: map[string]string{".config/Code/User/keybindings.json": "package"}, want: map[string]string{"configs/vscode/keybindings.json": "package"}, warning: "two_copies_installed found settings only in the dnf package code"},
 		"no app, only its files": {sources: linuxSources{rpm: []string{"hello"}}, home: both, want: map[string]string{}},
 		"the app is named and not there": {sources: linuxSources{rpm: []string{"hello", "bat"}}, home: both, flags: CaptureFlags{Only: "apps.vscode,bat"},
-			want: map[string]string{}, warning: "setting_owner_unavailable found no package of Visual Studio Code"},
+			want: map[string]string{}, warning: "setting_owner_unavailable None of the apps of this save is a copy of Visual Studio Code"},
+		"only the settings are chosen": {sources: linuxSources{rpm: []string{"bat"}, flatpak: []string{"com.visualstudio.code"}}, home: both, flags: CaptureFlags{Only: "apps.vscode,bat"},
+			want: map[string]string{}, warning: "setting_owner_unavailable If Endstate lists Visual Studio Code, choose it too."},
 		"the packages cannot be read": {sources: linuxSources{flatpak: []string{"com.visualstudio.code"}, rpm: []string{"code"}, hostFails: true}, home: both,
 			want: map[string]string{"configs/vscode/keybindings.json": "flatpak"}},
 	} {

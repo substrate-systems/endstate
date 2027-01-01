@@ -417,11 +417,23 @@ without the field stays out, as today.
   and those of which it has only a part. Files, registry settings, config sets and preferences count
   alike. An app with a place for all of them is not named, and neither is one whose module carries
   nothing anywhere. When two modules describe one app, the one that saves it here answers for both.
-- **Settings without a package.** Files can lie at a declared place while the save has no package of
-  the app that Endstate knows: it came by cargo, as a snap or as an AppImage, or it is gone. One
-  warning `setting_owner_unavailable` without a `moduleId` names all these apps. The code fits,
-  because nobody knows whose settings these are. An app that the person named in `--only` keeps its
-  own warning.
+- **Settings that no known copy reads.** A copy that Endstate knows can be there unused, beside the one
+  in use: the package of the vendor, a snap, an AppImage or a program from cargo. So a known copy ends
+  no search. For each module with a place on Linux, a save looks at every place where a copy can have
+  its settings: in the folder of the Flatpak, in the folders of the person, and at the same path in the
+  own folder of each Flatpak and each snap below the home folder. It goes by these folders and by no
+  ID, because no list has every Flatpak and every snap of an app. Then it takes off each file that an
+  installed copy known to Endstate reads, or still has to take over. One warning
+  `setting_owner_unavailable` without a `moduleId` names the apps of the rest. It says what the search
+  shows: these settings are not in the save, and no installed copy that Endstate knows reads them.
+- **The reason for one app.** An app of which Endstate cannot tell the copy has a warning with its
+  `moduleId`. It says that the source is not known, or that the copy in use is not known because a list
+  did not come. An app whose settings the person named in `--only` without the app has one too. It says
+  that no app of the save is a known copy, and not that the computer has none. The search names none of
+  these apps again.
+- **What the search costs, and what it misses.** The folder of an app that is gone is named at every
+  save, until the person removes it. A folder that the person chose for a program, such as one beside an
+  AppImage, is not found.
 - **Logins.** The rules of a save hold. A path in `secrets.files` or a pattern below a
   declared folder counts at the same place below its Linux folder.
 - **The target in the save** is the declared place, whatever copy was read. So a save
@@ -473,7 +485,7 @@ restore backs up what it replaces, and `two_copies_installed` says where it writ
 | | New: `partly`, with `modules[].staying[]` in the same form |
 | `file_names_other_system` | New warning, part 5: `moduleId`, `files`, `path`, `line` |
 | `settings_files_in_part` | New warning of `capture`, part 9: one for all apps, without a `moduleId`. It names in its message those without settings in the save, and those with only a part |
-| `setting_owner_unavailable` | A new form in `capture`, part 9: one for all apps with settings and no package that Endstate knows, without a `moduleId` |
+| `setting_owner_unavailable` | A new form in `capture`, part 9: one for all apps with settings that no copy known to Endstate reads, without a `moduleId` |
 | Undo | `revert` for files, as today. The record holds the place that was written |
 
 A desktop app reads `config_not_carried` as "these settings do not come" and leaves the

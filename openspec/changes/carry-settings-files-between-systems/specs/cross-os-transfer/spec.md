@@ -158,10 +158,22 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 - **THEN** the answer has one warning `settings_files_in_part`, which names each app of which the save has no settings, and each of which it has only a part
 - **AND** it names no app whose settings are all in the save, and none whose module carries no settings on any system
 
-#### Scenario: Settings are there without a package
+#### Scenario: Settings are there that no known copy of the app reads
 
-- **WHEN** settings files lie at a place that a module declares, and the save has no package of the app that the module names
-- **THEN** one `setting_owner_unavailable` without a `moduleId` names all such apps and says that their settings are not in the save
+- **WHEN** a save on Linux finds settings files of an app that no copy known to Endstate reads
+- **THEN** one `setting_owner_unavailable` without a `moduleId` names all such apps and says that these settings are not in the save
+- **AND** this holds for an app without a known copy, and for one of which a known copy is there too, used or not
+
+#### Scenario: A snap or a Flatpak keeps its settings in its own folder
+
+- **WHEN** the folder of a snap or of a Flatpak below the home folder has a settings file at the path that a module declares, and no installed copy that Endstate knows reads it
+- **THEN** the same warning names the app, whatever the ID of the snap or the Flatpak is
+
+#### Scenario: The copy of an installed app is not known
+
+- **WHEN** an app is installed from a source that Endstate does not know
+- **THEN** its `setting_owner_unavailable` with the `moduleId` says that the source is not known
+- **AND** no warning says that this computer has no package of the app
 
 #### Scenario: A computer with another configuration folder
 

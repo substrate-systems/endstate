@@ -19,8 +19,8 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
-// maxSettingsFiles is how many settings files of one copy are counted. More of them say nothing new
-// about which copy a person uses.
+// maxSettingsFiles is how many settings files at one place of a copy are counted. More of them say nothing
+// new about which copy a person uses.
 const maxSettingsFiles = 5000
 
 // CopyInUse is the one copy of an app whose settings a save takes.
@@ -75,15 +75,21 @@ func ChooseCopy(home string, m *modules.Module, apps []manifest.App) (use CopyIn
 	return use, true
 }
 
-// SettingsWithoutApp gives those modules of wanted, of which apps has no copy, whose settings files lie at a
-// place where a copy of their app keeps them. A file that an app of apps reads does not count: two modules
-// of catalog can name one place.
-func SettingsWithoutApp(home string, apps []manifest.App, catalog map[string]*modules.Module, wanted []*modules.Module) (ids []string) {
+// SettingsOfOtherCopies gives those modules of wanted with settings files on this computer that no copy of
+// apps reads. It looks at every place where a copy of their app can keep them, and not only for an app without
+// a known copy: a known one can be there unused, beside one that apps does not have. A file that an app of apps
+// reads does not count, whatever module of catalog names it: two modules can name one place.
+func SettingsOfOtherCopies(home string, apps []manifest.App, catalog map[string]*modules.Module, wanted []*modules.Module) (ids []string) {
 	found := map[string]foundFiles{}
+	boxes := sandboxes(home)
 	for _, m := range wanted {
 		files := foundFiles{}
 		for _, app := range everyCopy(m) {
-			more, _ := settingsFiles(home, m, app)
+			look := lookup{early: true}
+			if !isFlatpak(app) {
+				look.boxes = boxes
+			}
+			more, _ := look.files(home, m, app)
 			maps.Copy(files, more)
 		}
 		if len(files) > 0 {
@@ -97,7 +103,7 @@ func SettingsWithoutApp(home string, apps []manifest.App, catalog map[string]*mo
 	for _, m := range catalog {
 		for _, app := range apps {
 			if app.Installed && Packaged(m, app, modules.PlatformLinux) {
-				files, _ := settingsFiles(home, m, app)
+				files, _ := lookup{early: true}.files(home, m, app)
 				maps.Copy(taken, files)
 			}
 		}
@@ -147,15 +153,19 @@ func (files foundFiles) without(others foundFiles) foundFiles {
 }
 
 // add takes up the files at path: path itself, or each file in it that takes says yes to, by its path in
-// the folder. A link counts as the file that it leads to. What cannot be read counts for nothing.
+// the folder. A link counts as the file that it leads to. What cannot be read counts for nothing. The limit is
+// for each path by itself, so that two looks at one folder always find the same files.
 func (files foundFiles) add(path string, takes func(inside string, size int64) bool) {
+	if _, err := os.Lstat(path); err != nil {
+		return // as most places are not there
+	}
 	root, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return
 	}
-	seen := 0
+	seen, taken := 0, 0
 	_ = filepath.WalkDir(root, func(at string, entry fs.DirEntry, err error) error {
-		if seen++; seen > 4*maxSettingsFiles || len(files) >= maxSettingsFiles {
+		if seen++; seen > 4*maxSettingsFiles || taken >= maxSettingsFiles {
 			return filepath.SkipAll
 		}
 		if err != nil {
@@ -178,6 +188,7 @@ func (files foundFiles) add(path string, takes func(inside string, size int64) b
 		}
 		if info, err := os.Stat(at); err == nil && info.Mode().IsRegular() && takes(filepath.ToSlash(inside), info.Size()) {
 			files[at] = info.ModTime()
+			taken++
 		}
 		return nil
 	})
@@ -187,7 +198,63 @@ func (files foundFiles) add(path string, takes func(inside string, size int64) b
 // those of its preferences, and those that a save on Linux takes whole. A folder is the files in it that
 // a save takes, and an empty one is nothing.
 func settingsFiles(home string, m *modules.Module, app manifest.App) (files foundFiles, known bool) {
+	return lookup{}.files(home, m, app)
+}
+
+// sandbox has the folders that stand for the person's own ones in an app that runs apart from the system.
+type sandbox struct{ config, data, home string }
+
+// inPlace is no sandbox: each file is at its own place.
+var inPlace = sandbox{config: xdgConfig, data: xdgData}
+
+// place gives the place of file, a path of placement, in the sandbox.
+func (box sandbox) place(file string) string {
+	if file == "" {
+		return ""
+	}
+	if rest, found := strings.CutPrefix(file, xdgConfig); found {
+		return box.config + rest
+	}
+	if rest, found := strings.CutPrefix(file, xdgData); found {
+		return box.data + rest
+	}
+	return box.home + file
+}
+
+// sandboxes gives those of the Flatpaks and the snaps that have a folder in home. The folder is what counts,
+// not the ID: nobody has a list of every Flatpak and snap of an app.
+func sandboxes(home string) (all []sandbox) {
+	for _, kind := range []struct{ folder, inside, config, data string }{
+		{".var/app", "", "config/", "data/"},
+		{"snap", "current", ".config/", ".local/share/"}, // a link to the folder of the revision in use
+		{"snap", "common", ".config/", ".local/share/"},
+		{".snap/data", "current", ".config/", ".local/share/"},
+	} {
+		apps, _ := os.ReadDir(filepath.Join(home, kind.folder))
+		for _, app := range apps {
+			at := path.Join(kind.folder, app.Name(), kind.inside)
+			if revision, err := os.Readlink(filepath.Join(home, at)); err == nil && kind.inside != "" && filepath.IsLocal(revision) {
+				at = path.Join(kind.folder, app.Name(), filepath.ToSlash(revision))
+			}
+			if info, err := os.Stat(filepath.Join(home, at)); err == nil && info.IsDir() {
+				all = append(all, sandbox{config: at + "/" + kind.config, data: at + "/" + kind.data, home: at + "/"})
+			}
+		}
+	}
+	return all
+}
+
+// lookup says what of a copy counts beside the files that it reads itself.
+type lookup struct {
+	// early also counts a preference that the version of the copy does not read, or that waits in an older file.
+	early bool
+	boxes []sandbox // the same places in these count too
+}
+
+// files is settingsFiles for look.
+func (look lookup) files(home string, m *modules.Module, app manifest.App) (files foundFiles, known bool) {
 	files = foundFiles{}
+	everywhere := append([]sandbox{inPlace}, look.boxes...)
 	add := func(file string, takes func(inside string, size int64) bool) {
 		if base, name, err := locate(home, file); err == nil {
 			files.add(filepath.Join(base, filepath.FromSlash(name)), takes)
@@ -200,9 +267,11 @@ func settingsFiles(home string, m *modules.Module, app manifest.App) (files foun
 			if !ok {
 				return nil, false
 			}
-			add(strings.TrimPrefix(at, "~/"), func(inside string, size int64) bool {
-				return saved(path.Join(file.Source, inside), size)
-			})
+			for _, box := range everywhere {
+				add(box.place(strings.TrimPrefix(at, "~/")), func(inside string, size int64) bool {
+					return saved(path.Join(file.Source, inside), size)
+				})
+			}
 			known = true
 		}
 	}
@@ -216,8 +285,25 @@ func settingsFiles(home string, m *modules.Module, app manifest.App) (files foun
 			return nil, false
 		}
 		known = true
-		if waits, err := p.waits(home); err == nil && !waits && p.readBy(versionOf(app)) {
-			add(p.target.File, func(string, int64) bool { return true })
+		for _, box := range everywhere {
+			at := p
+			for _, file := range []*string{&at.target.File, &at.own, &at.older.File, &at.older.Former} {
+				*file = box.place(*file)
+			}
+			waits, err := at.waits(home)
+			counts := []string{at.target.File}
+			switch {
+			case look.early && (waits || err != nil):
+				counts = append(counts, at.older.File, at.older.Former)
+			case look.early:
+			case err != nil || waits || !at.readBy(versionOf(app)):
+				continue
+			}
+			for _, file := range counts {
+				if file != "" {
+					add(file, func(string, int64) bool { return true })
+				}
+			}
 		}
 	}
 	return files, known
