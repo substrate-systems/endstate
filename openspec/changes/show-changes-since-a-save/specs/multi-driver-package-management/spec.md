@@ -84,6 +84,12 @@ The engine SHALL read the list and the details of Winget apart, and SHALL ask fo
 - **WHEN** Winget is older than 1.28 and does not know the option for the details
 - **THEN** the save has each app of the list with its name, and the warning `winget_details_unavailable`
 
+#### Scenario: A save that leaves apps out, with a Winget without details
+
+- **WHEN** a new save has `--exclude`, or an update runs, and an entry of the uninstall list has the name of exactly one package of Winget
+- **THEN** no warning says that the entry is missing, whether the save has the package or the person left it out
+- **AND** `inventory_union_skipped` and `unreadApps` of the save name only the other entries that were not added
+
 ### Requirement: Each reading of Winget has an end
 
 For each source, the list and the names alone SHALL have two minutes together, and the details five in `capture` and two in `scan`. A list that fails SHALL be tried up to three times, and the details and the names twice. A reading that ran out of time SHALL NOT be repeated. An error code of Winget SHALL count as a failure, also when Winget wrote text.

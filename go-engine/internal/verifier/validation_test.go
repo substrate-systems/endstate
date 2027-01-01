@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -50,6 +52,30 @@ func verifierValidationContext(t *testing.T) *validationmode.Context {
 		t.Fatal(err)
 	}
 	return context
+}
+
+// An installer adds its folder to the PATH in the registry, and this process began before. A validation run
+// sees only its own PATH, so it does not find a program of the computer on which it runs.
+func TestCommandExistsReadsThePathOfToday(t *testing.T) {
+	folder := t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "example-tool.exe"), []byte("test program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	original := commandpath.ReadValue
+	t.Cleanup(func() { commandpath.ReadValue = original })
+	commandpath.ReadValue = func(_, name string) (registryvalue.Value, bool, bool, error) {
+		return registryvalue.Value{Type: "REG_EXPAND_SZ", Data: folder}, name == "Path", true, nil
+	}
+	entries := []manifest.VerifyEntry{{Type: "command-exists", Command: "example-tool.exe"}, {Type: "command-exists", Command: "example-absent.exe"}}
+	want := "Command exists: " + filepath.Join(folder, "example-tool.exe")
+	if got := RunVerify(entries); !got[0].Pass || got[0].Message != want || got[1].Pass {
+		t.Errorf("verify says %+v, want %q and nothing for the other", got, want)
+	}
+	got, err := RunVerifyWithValidation(entries, verifierValidationContext(t))
+	if err != nil || got[0].Pass || got[0].Message != "Command not found: example-tool.exe" {
+		t.Errorf("a validation run says %+v, %v", got, err)
+	}
 }
 
 func TestValidationFileVerifierUsesMappedStateAndSemanticResult(t *testing.T) {

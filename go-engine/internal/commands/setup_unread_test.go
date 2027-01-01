@@ -222,7 +222,7 @@ func TestUnreadSetupGroupsEntriesThatCouldBelongToSavedApps(t *testing.T) {
 			windowsHas("winget|Example.Player|Player|1|player")
 			_, before := seenCapture(t, CaptureFlags{})
 			windowsHas("winget|Example.Player|Player|1|player",
-				app.source+"|"+app.ref+"|Example App|1|"+app.entry+"=Example App", "blind|"+app.source)
+				app.source+"|"+app.ref+"|Example App|1|"+app.entry+"=Another Name", "blind|"+app.source)
 			_, now := seenCapture(t, CaptureFlags{Update: true, Manifest: before.OutputPath})
 			save := savedFile(t, now)
 			if !slices.ContainsFunc(save.Apps, func(a manifest.App) bool {

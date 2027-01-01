@@ -429,6 +429,11 @@ With `--update`, `capture` SHALL keep the entry that the save has for an app tha
 - **WHEN** Winget names a new package only by its ID during an update
 - **THEN** the save does not get it, and `unreadApps` names it
 
+#### Scenario: An uninstall entry with the name of a package
+
+- **WHEN** Winget gave its list without the details, and an entry has the name of exactly one of its packages
+- **THEN** the entry is that app, and `unreadApps` does not name it
+
 #### Scenario: An app that was damaged at the save
 
 - **WHEN** the save names an app in `unreadApps`, and the app can be read now

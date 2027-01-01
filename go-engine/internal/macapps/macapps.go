@@ -34,6 +34,7 @@ type App struct {
 	Place    string // Path below the folder of apps for a person, without the end .app
 	IconFile string // as written, so it is no safe path
 	AppStore bool   // a receipt of the App Store lies in it
+	Linked   bool   // Path is a link
 }
 
 // systemVolume holds what belongs to macOS itself. The volume with the files of the person is below it as well.
@@ -85,6 +86,7 @@ func Scan(folder string) (apps []App, unread []string, failed error) {
 					unread = append(unread, path)
 				case !app.web && !strings.EqualFold(app.BundleID, "com.apple.Safari"): // the one part of macOS that can lie here
 					app.Path, app.Place = path, firstLine(strings.TrimSuffix(filepath.ToSlash(name), filepath.Ext(name)), app.Name)
+					app.Linked = linked
 					apps = append(apps, app.App)
 				}
 			case i == 0 && entry.IsDir():

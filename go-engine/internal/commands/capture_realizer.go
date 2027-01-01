@@ -231,7 +231,7 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 			app.Refs, app.Driver, app.Backend = map[string]string{goos: ref}, backend, backend
 		}
 		captured = append(captured, app)
-		emitter.EmitItem(ref, backend, "present", "detected", fmt.Sprintf("Detected %s", id), id)
+		emitDetected(emitter, app, ref, backend, id)
 	}
 
 	// --- 3b. Brew capture lane (darwin-only) ---
@@ -294,7 +294,7 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 					tellTapsApart(captured, func(capturedApp) bool { return true })
 					for _, app := range captured {
 						if app.Driver == "brew" {
-							emitter.EmitItem(app.Refs["darwin"], "brew", "present", "detected", fmt.Sprintf("Detected %s", app.shown()), app.shown())
+							emitDetected(emitter, app, app.Refs["darwin"], "brew", app.shown())
 						}
 					}
 				}
@@ -330,7 +330,7 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 		captured, unreadMacApps, casks, err = readMacApps(mac, captured)
 		flags.answered("other", err)
 		for _, app := range captured[first:] {
-			emitter.EmitItem(app.ID, "other", "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
+			emitDetected(emitter, app, app.ID, "other", app.Name)
 		}
 	}
 
@@ -351,7 +351,7 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 		}
 		captured, unread = append(captured, flatpakApps...), damaged
 		for _, app := range flatpakApps {
-			emitter.EmitItem(app.Refs["linux"], "flatpak", "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
+			emitDetected(emitter, app, app.Refs["linux"], "flatpak", app.Name)
 		}
 		if warning != nil {
 			sourceWarnings = append(sourceWarnings, *warning)
@@ -460,6 +460,9 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		var unsure []CommandWarning
 		found, unsure = update.record(nil)
 		sourceWarnings = append(sourceWarnings, unsure...)
+	}
+	if flags.Share {
+		captured = forgetMacFolders(captured)
 	}
 	included := len(captured)
 	looks := startLooks(flags, captured)
@@ -868,6 +871,7 @@ const WarningCaptureCaskUnreadable = "capture_cask_unreadable"
 
 // unreadableCasks warns about the casks whose apps nobody knows, and about those whose tap nobody knows.
 func unreadableCasks(withoutApps, withoutTap []string) []CommandWarning {
+	withoutApps, withoutTap = slices.DeleteFunc(withoutApps, addresses.HoldsLogin), slices.DeleteFunc(withoutTap, addresses.HoldsLogin)
 	all := slices.Concat(withoutApps, withoutTap)
 	if len(all) == 0 {
 		return nil

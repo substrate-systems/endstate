@@ -162,7 +162,7 @@ A file is considered a **valid profile manifest** if and only if:
 | `waitingApps` | array | Only in a kept save: the apps that [wait](#apps-that-wait). Absent when there are none |
 | `readSources` | `string[]` | The sources of which the capture knows all apps: each one that answered, and each one that is not installed and has no app in the save. Absent when there are none |
 | `unreadSources` | `string[]` | The sources that failed or returned only part of their list, and in an update those of the earlier save of this computer that were not read since. A source that a new capture did not ask is not in it. Absent when there are none |
-| `unreadApps` | array | The apps that are on the computer and that the save does not hold, by `source` and `ref`, because their source could not read them. Or nobody could say which app it is: a package without a name in an update, or an entry of the uninstall list that can belong to a package whose manager failed or gave no details. On macOS an entry with the source `other` has the path of an app, or of a folder of apps, as its `ref`. A Windows uninstall entry includes its display `name` when known. It has `unmatched: true` when it could belong to a package whose ownership the capture could not establish. Both fields are optional and need no version change. A later comparison does not call the entry new. Absent when there are none |
+| `unreadApps` | array | The apps that are on the computer and that the save does not hold, by `source` and `ref`, because their source could not read them. Or nobody could say which app it is: a package without a name in an update, or an entry of the uninstall list that can belong to a package whose manager failed or gave no details, except one with the name of exactly one package of a Winget without details. On macOS an entry with the source `other` has the path of an app, or of a folder of apps, as its `ref`. A Windows uninstall entry includes its display `name` when known. It has `unmatched: true` when it could belong to a package whose ownership the capture could not establish. Both fields are optional and need no version change. A later comparison does not call the entry new. Absent when there are none |
 | `unreadSettings` | `string[]` | The modules whose settings the capture could not read or did not look for, or only in part. `*` stands for all of them: the capture had no catalogue of settings. Absent when there are none |
 | `computerId` | string | 128 random bits as 32 lowercase hexadecimal digits, the same in each save of one user on one computer. It says nothing about the computer. Absent when the engine could not read or write it |
 
@@ -293,7 +293,7 @@ Each entry in the `apps` array must have:
 | `id` | string | Yes | Stable cross-platform app identifier. Apps can share one. `--only` needs an id without a comma and without spaces around it |
 | `driver` | string | No | Package driver selector: `winget`, `chocolatey`, or `brew` (case-insensitive) |
 | `source` | string | No | For WinGet apps only: `winget` or `msstore` (case-insensitive; normalized lowercase) |
-| `refs` | object | No | Platform-specific package references. One that starts with `-` is invalid, and so is `all` for `chocolatey`. Without one for the current system, an app with `manual` is manual; any other app is skipped on Linux and macOS, and on Windows uses the first one in alphabetical order of the systems |
+| `refs` | object | No | Platform-specific package references. One that starts with `-` is invalid, and so are `all` for `chocolatey` and a path or an address for `brew`. Without one for the current system, an app with `manual` is manual; any other app is skipped on Linux and macOS, and on Windows uses the first one in alphabetical order of the systems |
 | `refs.windows` | string | No | Windows package ID interpreted by the selected Windows driver |
 
 **Note:** For backward compatibility, app entries with missing `id` are accepted but flagged as warnings.
@@ -357,7 +357,7 @@ Test-ProfileManifest -Path <path>
 | `MISSING_APPS` | No `apps` field present |
 | `INVALID_APPS_TYPE` | `apps` is not an array |
 | `INVALID_APP_ENTRY` | App entry missing required `id` field (warning) |
-| `INVALID_PACKAGE_REF` | A package reference in `refs` starts with `-`, also after `cask:`, or is `all` for the driver `chocolatey`, which reads it as every package |
+| `INVALID_PACKAGE_REF` | A package reference in `refs` starts with `-`, also after `cask:`, or is `all` for the driver `chocolatey`, which reads it as every package. For the driver `brew`, a reference that is not a name such as `name` or `owner/tap/name`, also after `cask:`: a path, an address, or a name with the ending `.rb`, because Homebrew would run the file |
 
 ---
 

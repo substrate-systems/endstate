@@ -222,6 +222,9 @@ func validatePlatforms(mod *Module, filePath string) error {
 			}
 			// A mapping to a driver its OS cannot run could only ever skip.
 			canonical, known := manifest.NormalizeAppDriver(p.Install.Driver)
+			if canonical == "brew" && manifest.RefIsNoHomebrewName(p.Install.Ref) {
+				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: ref %q is no name of a Homebrew package", goos, p.Install.Ref)
+			}
 			// Only installed catalogue entries can request a native transaction.
 			if !(goos == PlatformLinux && canonical == NativeDriver) && (!known || canonical != "" && manifest.AppDriverOS(canonical) != goos) {
 				return validationError(mod, filePath, DiagnosticInvalidPlatform, "platforms.%s.install: unsupported driver %q", goos, p.Install.Driver)

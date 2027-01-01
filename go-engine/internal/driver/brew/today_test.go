@@ -244,3 +244,14 @@ func TestWhatHomebrewSaysAboutANameThatItCannotShow(t *testing.T) {
 		}
 	}
 }
+
+// A former token is one of its own tap. The package of another tap with that token is another app.
+func TestAFormerTokenOfAnotherTapIsAnotherPackage(t *testing.T) {
+	for has, there := range map[string]bool{"example/tools/notes": false, "notes": true} {
+		homebrew := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: has, Version: "3.4", Cask: true}}, Renames: map[string]string{"notes": "notes-desktop"}}
+		d := &BrewDriver{ExecCommand: homebrew.Command}
+		if is, _, err := d.Detect("cask:notes-desktop"); err != nil || is != there {
+			t.Errorf("with %s a look says %v, %v", has, is, err)
+		}
+	}
+}

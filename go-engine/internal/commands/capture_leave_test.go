@@ -13,6 +13,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
@@ -44,8 +45,20 @@ func TestOnlyTheNamedInstallationLeaves(t *testing.T) {
 		},
 		"a new save without details, and the longer name leaves": {
 			{here: []string{notes, shop, tools, "blind|winget"}, exclude: "uninstall_list:tools", has: []string{"ex-notes 1.0", "ex-shop 1.0"},
-				out: []string{"uninstall_list:tools"}, unread: []string{"uninstall_list:notes", "uninstall_list:shop"}, warned: with(noDetails, "uncertain_match tools")},
+				out: []string{"uninstall_list:tools"}, warned: with(noDetails, "uncertain_match tools")},
 			{here: []string{notes, shop, tools}, has: []string{"ex-notes 1.0", "ex-shop 1.0"}, out: []string{"uninstall_list:tools"}},
+		},
+		// Winget shows an app with the name of its uninstall entry, so the entry is not missing, whether the
+		// package stays or leaves. The warning is about the base entry, which has no package with its name. An entry with another name can be of any package, so that one is missing.
+		"a new save without details, and the packages have the names of their entries": {
+			{here: []string{notes, shop, tool, "blind|winget"}, exclude: "winget:Ex.Shop,winget:Ex.Tool", has: []string{"ex-notes 1.0"},
+				out: []string{"winget:Ex.Shop", "winget:Ex.Tool"}, warned: noDetails},
+			{here: []string{notes, shop, tool, "blind|winget"}, has: []string{"ex-notes 1.0"}, out: []string{"winget:Ex.Shop", "winget:Ex.Tool"}, warned: noDetails},
+			{here: []string{notes, shop, tool}, has: []string{"ex-notes 1.0"}, out: []string{"winget:Ex.Shop/shop", "winget:Ex.Tool/tool"}},
+		},
+		"a new save without details, and one entry has another name": {
+			{here: []string{notes, shop, tools, "blind|winget"}, exclude: "winget:Ex.Shop", has: []string{"ex-notes 1.0"},
+				out: []string{"winget:Ex.Shop"}, unread: []string{"uninstall_list:tools"}, warned: noDetails},
 		},
 		"an update without details, and the entry is another program": {
 			{here: []string{notes, snake12}, has: []string{"ex-notes 1.0", "snake-3-12 3.12.1"}},
@@ -224,7 +237,7 @@ func TestOnlyTheNamedInstallationLeaves(t *testing.T) {
 		"--only takes another app, and --exclude names one that is like a saved one": {
 			{here: []string{notes, listed11}, has: []string{"ex-notes 1.0", "snake11 3.11.4"}},
 			{here: []string{notes, tool, listed11, snake12, "blind|winget"}, only: "ex-tool", exclude: "winget:Snake.3.12", has: []string{"ex-notes 1.0", "ex-tool 1.0", "snake11 3.11.4"},
-				out: []string{"winget:Snake.3.12"}, unread: []string{"uninstall_list:tool", "uninstall_list:snake12"}, warned: with(noDetails, "uncertain_match Snake.3.12")},
+				out: []string{"winget:Snake.3.12"}, unread: []string{"uninstall_list:snake12"}, warned: with(noDetails, "uncertain_match Snake.3.12")},
 			{here: []string{notes, tool, listed11, snake12}, has: []string{"ex-notes 1.0", "ex-tool 1.0", "snake11 3.11.4"}, out: []string{"winget:Snake.3.12/snake12"}},
 		},
 		"only Winget is asked": {
@@ -539,6 +552,46 @@ func TestAnUntickedRowLeavesAlone(t *testing.T) {
 	if joined != 15 {
 		t.Errorf("an entry left beside its package %d times", joined)
 	}
+}
+
+// When the save has every app, or the person left it out, an old Winget is no reason to call the save incomplete.
+func TestAnOldWingetAloneMakesNoSaveIncomplete(t *testing.T) {
+	recordWindows(t, nil)
+	emptyCatalog(func() {
+		entry := func(key, name string) arp.Entry {
+			return arp.Entry{Key: key, LocalIdentifier: "id-" + key, DisplayName: name, DisplayVersion: "1.0", Publisher: "Example"}
+		}
+		notes, shop, drawing := entry("notes", "Notes"), entry("shop", "Shop 1.0 (64-bit)"), entry("drawing", "Drawing")
+		save := func(flags CaptureFlags, listed []arp.Entry, missing ...string) string {
+			t.Helper()
+			useWindows(func(source string) ([]driver.InstalledPackage, error) {
+				if source != "winget" {
+					return nil, nil
+				}
+				return []driver.InstalledPackage{{Ref: "Ex.Notes", DisplayName: "Notes", Version: "1.0"}, {Ref: "Ex.Shop", DisplayName: "Shop 1.0 (64-bit)", Version: "1.0"}}, nil
+			}, listed)
+			path, answer, err := capturing(t, flags)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var unread, warned []string
+			for _, app := range readChoices(t, path).UnreadApps {
+				unread = append(unread, app.Ref)
+			}
+			for _, w := range answer.Warnings {
+				if w.Code == warningUnowned {
+					warned = append(warned, w.Message)
+				}
+			}
+			if !slices.Equal(unread, missing) || len(warned) != len(missing) {
+				t.Errorf("unreadApps = %q and the warnings are %q, want %q", unread, warned, missing)
+			}
+			return path
+		}
+		path := save(CaptureFlags{Exclude: "winget:Ex.Shop"}, []arp.Entry{notes, shop})
+		save(CaptureFlags{Update: true, Manifest: path}, []arp.Entry{notes, shop})
+		save(CaptureFlags{Exclude: "winget:Ex.Shop"}, []arp.Entry{notes, shop, drawing}, "drawing") // no package has this name
+	})
 }
 
 // Windows can refuse to open the uninstall entry of a left-out package. Another package that has this entry

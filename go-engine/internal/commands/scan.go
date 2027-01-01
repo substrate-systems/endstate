@@ -92,7 +92,7 @@ func RunScan(flags ScanFlags) (interface{}, *envelope.Error) {
 	for _, app := range comparison.saved {
 		saved = append(saved, app.capturedApp)
 	}
-	unowned := reading.warnUnowned(saved, save, false)
+	unowned := reading.warnUnowned(reading.unowned, saved, save, false)
 	for _, warning := range slices.Concat(reading.warnings, unowned) {
 		fmt.Fprintln(os.Stderr, "Warning: "+terminal.Line(warning.Message))
 	}

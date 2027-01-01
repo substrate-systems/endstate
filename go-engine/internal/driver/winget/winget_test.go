@@ -160,6 +160,33 @@ func TestInstall_Failure(t *testing.T) {
 	}
 }
 
+// Winget gives this code when its source has no package with the ID. Another try ends in the same way, so
+// the row says that, and no number. Windows gives the code as the one number or as the other.
+func TestInstallFailed_AnAppThatWingetDoesNotKnow(t *testing.T) {
+	code := uint32(0x8A150014)
+	want := driver.InstallResult{Status: driver.StatusFailed, Reason: "not_found", Message: "Winget has no app with the ID Example.Gone in its source winget. It can be gone, or have another ID now."}
+	for _, exit := range []int{int(code), int(int32(code))} {
+		for _, version := range []string{"", "1.2"} {
+			if got := installFailed(exit, "", "Example.Gone", version, "winget"); *got != want {
+				t.Errorf("exit code %d, version %q: %+v, want %+v", exit, version, *got, want)
+			}
+		}
+	}
+	// No such version, and every other end, stay as they were.
+	code = 0x8A150017
+	if got := installFailed(int(code), "", "Example.Notes", "1.2", "winget"); got.Reason != driver.ReasonInstallFailed {
+		t.Errorf("no such version: %+v", *got)
+	}
+	if runtime.GOOS != "windows" {
+		return // an exit code has 8 bits there
+	}
+	code = 0x8A150014
+	got, err := (&WingetDriver{ExecCommand: fakeCommand(int(code), "", "")}).Install("Example.Gone")
+	if err != nil || *got != want {
+		t.Errorf("Install: %+v, %v", got, err)
+	}
+}
+
 func TestInstall_UserDenied_OutputHeuristic(t *testing.T) {
 	// Simulate non-zero exit with cancellation language in stderr.
 	d := &WingetDriver{ExecCommand: fakeCommand(1, "", "Installation cancelled by user")}

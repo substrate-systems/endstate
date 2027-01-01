@@ -4,13 +4,13 @@
 package commands
 
 import (
-	"os/exec"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
@@ -306,7 +306,7 @@ func programsThere(goos string, here, afterSetup bool, actions []ApplyAction, ap
 		if brings[name] {
 			return true
 		}
-		_, err := exec.LookPath(name)
+		_, err := commandpath.Look(name)
 		return here && err == nil
 	}
 }

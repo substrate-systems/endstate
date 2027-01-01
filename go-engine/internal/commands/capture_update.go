@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
@@ -26,6 +28,7 @@ const (
 	warningUncertainLeftOut = "uncertain_match_left_out"
 	warningNoDetails        = "winget_details_unavailable"
 	warningUnowned          = "inventory_union_skipped"
+	warningManualText       = "manual_text_dropped"
 	warningLeftOutJoined    = "left_out_joined"
 	warningPinnedKept       = "pinned_version_kept"
 	warningPinnedDropped    = "pinned_version_dropped"
@@ -609,6 +612,7 @@ func (u *saveUpdate) update(was savedApp, now capturedApp, picked bool) (capture
 		}
 	case len(now.macCask) > 0 && was.SeenSource == "other":
 		app.Manual = nil // Homebrew brings it now
+		u.warnManualText(now, was)
 	}
 	if app.Refs == nil {
 		app.Refs = map[string]string{}
@@ -687,6 +691,24 @@ func (u *saveUpdate) setAside(row *computerApp, partners []string) {
 func (u *saveUpdate) warn(code string, app capturedApp, message string) {
 	entry := leftOutEntry(app)
 	u.warnings = append(u.warnings, CommandWarning{Code: code, Message: message, Driver: cmp.Or(app.Driver, app.Backend), Source: entry.Source, Ref: entry.Ref})
+}
+
+// warnManualText gives a person the words back that they wrote for an app that Homebrew installs now. The row of a
+// package has no place for them.
+func (u *saveUpdate) warnManualText(now capturedApp, was savedApp) {
+	var texts []string
+	for _, text := range []string{was.Manual.Launch, was.Manual.Instructions, was.Manual.Fallback} {
+		switch text = strings.TrimSpace(text); {
+		case text == "" || text == fromAppStore:
+		case addresses.HoldsLogin(text):
+			texts = append(texts, "a text with a login in it, which is not repeated here")
+		default:
+			texts = append(texts, strconv.Quote(text))
+		}
+	}
+	if len(texts) > 0 {
+		u.warn(warningManualText, now, fmt.Sprintf("Homebrew installs %s now, so the save no longer has your text on how to install it: %s.", cmp.Or(was.Name, was.ID), strings.Join(texts, ", ")))
+	}
 }
 
 func (u *saveUpdate) warnPinned(code string, was savedApp, now capturedApp, rest string) {

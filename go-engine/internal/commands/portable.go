@@ -281,6 +281,15 @@ func unreadWarning(flags CaptureFlags, catalog portable.Catalog, platform string
 		warning.Message = "Endstate could not ask the distribution which packages are installed: " + note.Copy.Name + ". It does not know which copy of " + name + " is in use, so its preferences were not read." + kept + " Check the package manager, then capture again."
 	case note.Reason == portable.ReasonNoIdentity:
 		warning.Code = note.Reason
+		if platform != modules.PlatformWindows {
+			// A name proves no app there, and apply writes preferences only for a package.
+			next := ""
+			if p := m.PlatformFor(platform); p != nil && p.Install != nil && p.Install.Driver == "brew" {
+				next = " To carry them, install " + name + " with Homebrew in place of this copy, then capture again."
+			}
+			warning.Message = fmt.Sprintf("No package manager brought %q. On this system Endstate reads the preferences of an app only from a package that it knows, so the preferences of %s were not read.%s%s", note.Listed, name, kept, next)
+			break
+		}
 		next := "Install " + name + " with winget, then capture again."
 		if !includesCaptureDriver(flags, "winget") {
 			next = "To look for every package, capture again without --drivers."

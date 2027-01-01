@@ -860,8 +860,14 @@ func (c saveComparison) matchTheRest(m *matched) {
 	for n, left := range c.leftOut {
 		here := false
 		for _, app := range m.found {
-			if app.saved == nil && app.isLeftOut(left) {
-				app.leftOut, here = append(app.leftOut, n), true
+			if app.saved != nil || !app.isLeftOut(left) {
+				continue
+			}
+			here = true
+			if left.Source == "other" && left.Key != "" && !overlap(leftOutKeys(left), app.proven()) {
+				app.couldBeOut = append(app.couldBeOut, n) // an app in a folder of a Mac, of which the package only has the name
+			} else {
+				app.leftOut = append(app.leftOut, n)
 			}
 		}
 		if !here {

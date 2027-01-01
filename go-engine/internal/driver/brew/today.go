@@ -85,8 +85,9 @@ func (b *BrewDriver) find(casks bool, names []string, taps, versions bool) (map[
 			all[name] = f
 			continue
 		}
-		for _, token := range now.tokens {
-			if one, is := list.of(token); is {
+		for i, token := range now.tokens {
+			// A former token counts only in the tap of the package. Without the whole name nobody knows the tap.
+			if one, is := list.of(token); is && (i == 0 || one.name == "" || one.isFrom(now.name, casks)) {
 				f.installedPackage, f.there = one, true
 				break
 			}

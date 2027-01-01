@@ -33,6 +33,16 @@ On macOS, `capture` and `scan` without `--driver` SHALL list each app in `/Appli
 - **AND** `scan` and the update show the name of the cask, and not the name of the file
 - **AND** when the person had left the app out, it stays out
 
+#### Scenario: A text of a person on an app that Homebrew takes over
+
+- **WHEN** the save has "Example Player.app" with a text of the person in `manual.instructions`, and an installed cask brings this file now
+- **THEN** the row is the one of the cask, and the warning `manual_text_dropped` repeats the text
+
+#### Scenario: A package with the name of a left-out app
+
+- **WHEN** the person left "Loomer.app" from a website out, and later installs the package `loomer`, which does not bring this file
+- **THEN** an update leaves the package out and names it in the warning `uncertain_match_left_out`
+
 #### Scenario: Homebrew does not answer
 
 - **WHEN** Homebrew is installed and does not say which apps its casks bring
@@ -99,12 +109,18 @@ An app with a receipt of the App Store SHALL have the text "From the App Store."
 
 ### Requirement: Linked apps and apps for the iPhone count
 
-An app that a link in one of these folders leads to SHALL count as every other app, with the place of the link, because macOS starts it from there. An app for the iPhone or iPad SHALL count too. Its text SHALL NOT say that it is from the App Store, because Endstate reads no receipt of such an app, and the kind of the app is no proof.
+An app that a link in one of these folders leads to SHALL count as every other app, with the place of the link, because macOS starts it from there. A link to an app that the list has already SHALL be no second app. An app for the iPhone or iPad SHALL count too. Its text SHALL NOT say that it is from the App Store, because Endstate reads no receipt of such an app, and the kind of the app is no proof.
 
 #### Scenario: An app on another disk
 
 - **WHEN** `/Applications` has a link "Example Notes.app" to an app on another disk
 - **THEN** the save has the app with the path `/Applications/Example Notes.app`
+
+#### Scenario: A link beside the app
+
+- **WHEN** `/Applications` has "Weaver 9.app" and a link "Weaver.app" to it
+- **THEN** the save has one app, with the path of "Weaver 9.app"
+- **AND** when a cask brought the app that the link leads to, the save has the cask alone
 
 #### Scenario: A link to the app of a package
 
@@ -116,6 +132,16 @@ An app that a link in one of these folders leads to SHALL count as every other a
 - **WHEN** `/Applications` has an app for the iPhone, whose own folder macOS keeps in the folder `Wrapper` inside it
 - **THEN** the save has the app with its name, version and identifier
 - **AND** `manual.instructions` is empty
+
+### Requirement: Such an app keeps its preferences on the computer
+
+On a Mac, `capture` SHALL read no preference of an app that no package manager brought, because only its name says which module it has. When the name fits a module with preferences, the warning `app_identity_unavailable` SHALL say why they were not read. It SHALL NOT speak of another system or of an option that the person did not give.
+
+#### Scenario: An editor from a website
+
+- **WHEN** `/Applications` has "Example Editor.app" from a website, and a module with preferences knows this name and a cask of Homebrew
+- **THEN** the save has the app and none of its preferences
+- **AND** the warning names the app, says that only a package is read, and names Homebrew as the way to carry them
 
 ### Requirement: A row stays with its own copy of an app
 
@@ -186,6 +212,16 @@ The list SHALL leave out Safari, an app that a link leads to on the volume of ma
 
 - **WHEN** a Mac has an app from a web page, and `capture --sanitize` runs
 - **THEN** the file does not name the app
+
+### Requirement: A file for others does not name the folder of an app
+
+`capture --share` SHALL write `/Applications/` and the file name as the `manual.verifyPath` of an app that no package manager brought. Neither its `id` nor its `displayName` SHALL have the folder. Copies that only their folder told apart SHALL be one app.
+
+#### Scenario: An app in a folder of the person
+
+- **WHEN** `~/Applications/Own Folder/Example.app` is an app from a website, and `capture --share` names it
+- **THEN** its `manual.verifyPath` is `/Applications/Example.app`, and no field has "Own Folder"
+- **AND** `verify` of this file finds the app in "Own Folder" by its identifier
 
 ### Requirement: What cannot be read has a warning
 

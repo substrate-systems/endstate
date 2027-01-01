@@ -292,6 +292,7 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"sensitive_excluded"`
   - `"detected"`
   - `"install_failed"`
+  - `"not_found"` - The source has no package with this name, so another try cannot help. For Winget it is the exit code `0x8A150014` of an installation; `message` names the ID and the source
   - `"build_failed"` - The Nix package could not be built on this system. It is left out and the other packages are installed
   - `"source_unreadable"` - Nix could not read the package source of the app. Only the apps of that source fail; `message` names the source
   - `"file_conflict"` - Another package already provides one of its files. It is left out and the other packages are installed; `message` names the other package

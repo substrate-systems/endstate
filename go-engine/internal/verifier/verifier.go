@@ -10,6 +10,7 @@ package verifier
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
@@ -51,7 +52,11 @@ func RunVerifyWithValidation(entries []manifest.VerifyEntry, context *validation
 				r, err = checkFileExistsWithValidation(entry, context)
 			}
 		case "command-exists":
-			r = CheckCommandExists(entry)
+			if context == nil {
+				r = CheckCommandExists(entry)
+			} else {
+				r = checkCommandExists(entry, exec.LookPath) // only what the run itself has
+			}
 		case "registry-key-exists":
 			if context == nil {
 				r = CheckRegistryKeyExists(entry)

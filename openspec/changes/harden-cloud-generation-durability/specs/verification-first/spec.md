@@ -14,6 +14,11 @@ A command SHALL report success only when post-execution verification confirms th
 - **THEN** the verifier confirms the target file exists and matches expectations
 - **AND** a failed verification is reported even if the copy command succeeded
 
+#### Scenario: A command that the setup just installed on Windows
+- **WHEN** an installer adds its folder to the PATH in the registry, and a check looks for its command in a process that began before
+- **THEN** the check finds the command, with the variables of that PATH expanded as in a new process
+- **AND** a command that is on neither PATH is still reported as not found
+
 #### Scenario: Push reports success only for a committed generation
 - **WHEN** `endstate backup push` finishes uploading a generation to Hosted Backup
 - **THEN** the engine reports success only if the version was committed and is therefore durable

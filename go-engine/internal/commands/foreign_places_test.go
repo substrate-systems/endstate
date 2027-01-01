@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 )
 
 func TestAPlaceOfTheOtherSystemIsFound(t *testing.T) {
@@ -388,6 +390,26 @@ func TestAnAppThatTheRunInstallsBringsItsPrograms(t *testing.T) {
 		if there("pwsh") != test.want || there("powershell") {
 			t.Errorf("%+v: pwsh %v, powershell %v", test.action, there("pwsh"), there("powershell"))
 		}
+	}
+}
+
+// A program that came after the start of this process is there too.
+func TestAProgramOfThePathOfTodayIsThere(t *testing.T) {
+	folder := t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "example-shell.exe"), []byte("test program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	original := commandpath.ReadValue
+	t.Cleanup(func() { commandpath.ReadValue = original })
+	commandpath.ReadValue = func(_, name string) (registryvalue.Value, bool, bool, error) {
+		return registryvalue.Value{Type: "REG_SZ", Data: folder}, name == "Path", true, nil
+	}
+	if !programsThere("windows", true, false, nil, nil, nil)("example-shell.exe") {
+		t.Error("the program is missing")
+	}
+	if programsThere("linux", false, false, nil, nil, nil)("example-shell.exe") {
+		t.Error("a program of this computer counts for another one")
 	}
 }
 

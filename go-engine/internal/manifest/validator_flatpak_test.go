@@ -18,6 +18,20 @@ func TestValidateManifestApps_CrossOSFields(t *testing.T) {
 		{"a ref that starts with a dash", Manifest{Apps: []App{{ID: "demo", Refs: map[string]string{"windows": "--demo"}}}}, "INVALID_PACKAGE_REF"},
 		{"such a ref after a space", Manifest{Apps: []App{{ID: "demo", Driver: "chocolatey", Refs: map[string]string{"windows": " -demo"}}}}, "INVALID_PACKAGE_REF"},
 		{"such a cask", Manifest{Apps: []App{{ID: "demo", Driver: "brew", Refs: map[string]string{"darwin": "Cask: -demo"}}}}, "INVALID_PACKAGE_REF"},
+		{"a path as a formula", brewApp("/tmp/demo.rb"), "INVALID_PACKAGE_REF"},
+		{"a path as a cask", brewApp("cask:/tmp/demo"), "INVALID_PACKAGE_REF"},
+		{"a path from here", brewApp("./demo"), "INVALID_PACKAGE_REF"},
+		{"a path to the folder above", brewApp("cask: ../demo/demo"), "INVALID_PACKAGE_REF"},
+		{"a path through the folder above", brewApp("owner/../demo"), "INVALID_PACKAGE_REF"},
+		{"a path in the home folder", brewApp("~/taps/demo"), "INVALID_PACKAGE_REF"},
+		{"a file in a folder", brewApp("casks/demo"), "INVALID_PACKAGE_REF"},
+		{"a file", brewApp("cask:demo.RB"), "INVALID_PACKAGE_REF"},
+		{"an address", brewApp("https://example.com/demo.rb"), "INVALID_PACKAGE_REF"},
+		{"an address as a cask", brewApp("CASK:file:///demo"), "INVALID_PACKAGE_REF"},
+		{"a path of Windows", brewApp(`C:\demo`), "INVALID_PACKAGE_REF"},
+		{"a formula", brewApp("python@3.13"), ""},
+		{"a formula with signs", brewApp("gtk+3.x_y-z"), ""},
+		{"a cask of a tap", brewApp("cask:owner/tap-name/demo@beta"), ""},
 		{"such a ref of another system", Manifest{Apps: []App{{ID: "demo", Refs: map[string]string{"linux": "demo", "darwin": "-demo"}}}}, "INVALID_PACKAGE_REF"},
 		{"every Chocolatey package", Manifest{Apps: []App{{ID: "demo", Driver: "chocolatey", Refs: map[string]string{"windows": " All"}}}}, "INVALID_PACKAGE_REF"},
 		{"every Chocolatey package in a list", Manifest{Apps: []App{{ID: "demo", Driver: "chocolatey", Refs: map[string]string{"windows": "git;all"}}}}, "INVALID_PACKAGE_REF"},
@@ -39,4 +53,8 @@ func TestValidateManifestApps_CrossOSFields(t *testing.T) {
 			}
 		})
 	}
+}
+
+func brewApp(ref string) Manifest {
+	return Manifest{Apps: []App{{ID: "demo", Driver: "brew", Refs: map[string]string{"darwin": ref}}}}
 }

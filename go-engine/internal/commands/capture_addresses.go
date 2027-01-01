@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/addresses"
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
@@ -20,7 +22,7 @@ import (
 // setup file can carry: none at all, or one with a password or a token.
 const warningInputProvenance = "input_provenance_unavailable"
 
-// withoutLogins leaves out each app whose package address holds a login. It looks at
+// withoutLogins leaves out each app that has an address with a login in one of its texts. It looks at
 // everything that is about to be written, so also at what --update takes over.
 func withoutLogins(apps []capturedApp) ([]capturedApp, []CommandWarning) {
 	kept := make([]capturedApp, 0, len(apps))
@@ -36,6 +38,9 @@ func withoutLogins(apps []capturedApp) ([]capturedApp, []CommandWarning) {
 }
 
 func withoutPortableSource(id string) CommandWarning {
+	if addresses.HoldsLogin(id) {
+		return leftOutForLogin(id)
+	}
 	return CommandWarning{Code: warningInputProvenance, Message: "Package " + id + " has no portable immutable source; its native runtime reference was omitted."}
 }
 
@@ -82,12 +87,18 @@ func listedWithLogin(app manifest.LeftOutApp) bool {
 	return addresses.HoldsLogin(app.Ref) || addresses.HoldsLogin(app.Name) || slices.ContainsFunc(app.Also, listedWithLogin)
 }
 
-// saveHoldsLogin says that no capture of this version can have written save.
+// saveHoldsLogin says that an address of save holds a login. It does not look at the other texts of an app: an earlier
+// version looked at no version and no publisher, and a save with a login there is still the one of the person.
 func saveHoldsLogin(save *manifest.Manifest) bool {
 	home, _ := homeWithoutLogins(save.HomeManager)
+	holds := func(app manifest.App) bool {
+		return holdsLogin(app.Refs, app.ID, app.DisplayName, app.Source)
+	}
 	return home != save.HomeManager || slices.ContainsFunc(slices.Concat(save.LeftOut, save.UnreadApps), listedWithLogin) ||
-		slices.ContainsFunc(save.WaitingApps, waitsWithLogin) ||
-		slices.ContainsFunc(save.Apps, func(app manifest.App) bool { return appHoldsLogin(savedAppOf(app).capturedApp) })
+		slices.ContainsFunc(save.WaitingApps, func(w manifest.WaitingApp) bool {
+			app, ok := w.Entry()
+			return listedWithLogin(w.MayBe) || ok && holds(app)
+		}) || slices.ContainsFunc(save.Apps, holds)
 }
 
 // hideLogins empties what a row would show of an address with a login. Only a saved app can have one.
@@ -103,8 +114,50 @@ func (row *ScanApp) hideLogins() {
 	}
 }
 
+// appHoldsLogin looks at every text of an app that a source gives, also at one that a save, an event or an answer shows
+// only in some cases. Left out are the words of a person in manual, and the places on this computer that nobody shows.
 func appHoldsLogin(app capturedApp) bool {
-	return holdsLogin(app.Refs, app.ID, app.Name, app.Source)
+	texts := slices.Concat([]string{app.ID, app.Name, app.Source, app.Driver, app.Backend, app.Version, app.InstalledVersion,
+		app.SeenVersion, app.SeenSource, app.detectedID, app.storePackage, app.seenRef, app.bareRef, app.exact}, app.formerRefs, app.macNames)
+	for _, names := range app.Equivalents {
+		texts = append(texts, names...)
+	}
+	if app.Fingerprint != nil {
+		texts = append(texts, app.Fingerprint.Key, app.Fingerprint.Publisher, app.Fingerprint.Version)
+	}
+	if app.Manual != nil {
+		texts = append(texts, app.Manual.VerifyPath)
+	}
+	for _, entry := range slices.Concat(app.entries, app.namesakes) {
+		texts = append(texts, entry.LocalIdentifier, entry.Key, entry.DisplayName, entry.DisplayVersion, entry.Publisher)
+	}
+	for _, one := range slices.Concat(app.macCask, []macCopy{app.macApp}) {
+		texts = append(texts, one.saved, one.app.Name, one.app.BundleID, one.app.Version, one.app.Path, one.app.Place)
+	}
+	return holdsLogin(app.Refs, texts...)
+}
+
+// emitDetected says that app was found, unless it is left out for a login in one of its texts.
+func emitDetected(emitter *events.Emitter, app capturedApp, ref, driver, name string) {
+	if !appHoldsLogin(app) && !holdsLogin(nil, ref, name) {
+		emitter.EmitItem(ref, driver, "present", "detected", "Detected "+name, name)
+	}
+}
+
+// discoveryWithoutLogins is what an event and an answer show of result.
+func discoveryWithoutLogins(result discovery.Result) discovery.Result {
+	result.Resolved = withoutLoginRows(result.Resolved)
+	result.Settings = withoutLoginRows(result.Settings)
+	result.Unresolved = withoutLoginRows(result.Unresolved)
+	return result
+}
+
+func withoutLoginRows[Row any](rows []Row) []Row {
+	return slices.DeleteFunc(slices.Clone(rows), func(row Row) bool {
+		var fields any
+		data, err := json.Marshal(row)
+		return err != nil || json.Unmarshal(data, &fields) != nil || holdsLoginInside(fields)
+	})
 }
 
 func holdsLogin(refs map[string]string, others ...string) bool {
