@@ -1,8 +1,9 @@
 # Design
 
 "The save" is what `capture` writes. "The host" is the computer that opens it.
-"Crosses" means: the host has another system than the save, and the file is
-restored there. "Stays" means: the file is not written, and the answer names it.
+"Crosses" means: an `across` entry names the file, and the file is restored on
+the host. That is on a host with another system, and also from one Linux computer
+to another: a file has one way there, whatever system the save is from (part 9). "Stays" means: the file is not written, and the answer names it.
 
 ## 1. What exists, and its gap
 
@@ -98,8 +99,8 @@ A reviewer answers these questions. Each needs a yes, or it does not apply.
    that names a tool or a folder among its options qualifies (part 5).
 4. **Both line endings.** The reader takes a file with the line endings of Windows. Vim
    script does not qualify: its documentation says that such a file can fail on Linux.
-   A script that must have the right to execute does not qualify, because a save from
-   Windows holds no such right.
+   A script that must have the right to execute does not qualify, because no save holds
+   that right, also none from Linux: a save writes its files without it.
 5. **Closed, when the app writes the file at its end.** The module then sets
    `portableSettingsRequireAppClosed`, with a process name for each system.
 6. **No version in the path.** An app that keeps a folder for each version needs a run
@@ -298,8 +299,11 @@ the answer.
 | The host has a file there | the row of a changed file | backup, then copy, or merge where the module merges today | gives the old file back |
 | The host has the same bytes | already up to date | the same | nothing |
 
-**`app_running`** for whole files counts only for files that cross. A restore on the same
-system keeps its behaviour.
+This table counts for every file that an `across` entry names. On Linux it counts for a save
+from Linux as for one from Windows: the same checks, the same place, the same reasons. Before
+this change no save from Linux had such a file, so there was no behaviour to keep. What goes
+from Windows to Windows stays as it was, and so do the files of a module that describes Linux
+itself.
 
 **Another version of the app.** The engine compares no versions for a whole file. An
 app ignores or reports a key that it does not know, as after an update.
@@ -357,11 +361,24 @@ without the field stays out, as today.
   text to compare.
 - **`${xdg.config}` in the save** is written as `~/.config`, and `${xdg.data}` as
   `~/.local/share`. An older engine does not know the short forms and would write to
-  `/bat/config`. For a declared file, both spellings are one place. The host puts the
+  `/bat/config`. On Linux, an older engine runs the entries of such a save as its own. It
+  writes them to the place in the save, without a look at the app, and it does not follow
+  a moved `XDG_CONFIG_HOME`. For a declared file, both spellings are one place. The host puts the
   declared place in before anything else reads the entry. So the proof, the owner of the
   row and the write see one text, and `XDG_CONFIG_HOME` holds.
-- **Two entries with one place on Linux.** The save uses the first one. Back on Windows,
-  the file goes to the place that the app reads first.
+- **Two places on Windows for one on Linux.** The save uses the first entry, by the place on
+  Linux alone. On the way to Windows such a file stays in the save, with the reason
+  `no_place_on_this_system`, and its `message` says that Endstate does not know which of the
+  folders the app uses there. The place that the app reads first is the right one to read from
+  and the wrong one to write to: an app reads an old folder first only when it is there, and
+  uses another one by default. A file in the old folder would then change what the app reads.
+  The engine finds these files in the catalogue, by the count of their places.
+- **One way.** On Linux, a file of a save from Linux takes the steps of a file from Windows:
+  the proof of part 4 with Linux as the source system, the files that a save of today would
+  hold, and the table of part 7. What it does not get is the warning of part 5, because a
+  place of Linux is right on Linux.
+- **A package of PackageKit.** The module names it once for all distributions. The engine
+  asks for the name on this distribution, at the save and at the restore.
 - **Own entries.** A person can have an entry of their own for a file that a module now
   covers. The rule for this case exists (`keep_beside.go`) and compares the places.
 
@@ -421,7 +438,9 @@ In a dry run, `preview` stands for `complete`. `rebuild` takes the outcome of `a
 
 For a save that names another system, `restore` writes no file, as today. It looks at no
 app, so it cannot know the copy. Today it says nothing about that. It gets
-`config_not_carried`, with the advice to use `apply`.
+`config_not_carried`, with the advice to use `apply`. The same holds on Linux for the files of
+part 9 in a save from Linux: their place depends on the copy of the app, too. `restore` still
+writes every other entry of such a save.
 
 ## 11. What stays out on purpose
 

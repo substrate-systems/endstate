@@ -122,7 +122,17 @@ An entry with a Windows path or a registry key SHALL count as from Windows, what
 
 ### Requirement: A save on Linux holds the declared files and brings them to Windows
 
-A save on Linux SHALL hold the files for which a version 1 module names a place on Linux, when the save has an installed app whose package the module names. It SHALL read them from the copy of the app that is there, and SHALL write the declared place as their target. A module that names no such place SHALL stay out. On Windows, the engine SHALL write such a file to the place that the module declares there, when the app is there after the install step, and SHALL undo it with the run.
+A save on Linux SHALL hold the files for which a version 1 module names a place on Linux, when the save has an installed app whose package the module names. It SHALL read them from the copy of the app that is there, and SHALL write the declared place as their target. A module that names no such place SHALL stay out. On Windows, the engine SHALL write such a file to the place that the module declares there, when the app is there after the install step, and SHALL undo it with the run. On Linux, it SHALL take every step for such a file that it takes for the same file from Windows: the same checks, the same place and the same reasons.
+
+#### Scenario: A save from Linux on another Linux computer
+
+- **WHEN** a save from Linux holds a file at the place that its module declares, and the app is missing, runs although it has to be closed, or has to start first
+- **THEN** nothing is written for the module, and the reason is the one that the same file from Windows gets
+
+#### Scenario: `restore` opens a save from Linux
+
+- **WHEN** `restore` on Linux opens a save from Linux with such a file
+- **THEN** the file is not written, and `config_not_carried` names the app and the command that brings it
 
 #### Scenario: A module matches by its package only
 
@@ -139,6 +149,12 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 
 - **WHEN** a save from Linux has a file at `~/.config`, its module declares `${xdg.config}`, and the host has another `XDG_CONFIG_HOME`
 - **THEN** the file goes below `XDG_CONFIG_HOME`, and its row names the module
+
+#### Scenario: A file has more than one place on Windows
+
+- **WHEN** a save from Linux holds a file for which its module names one place on Linux and more than one on Windows, and the save opens on Windows
+- **THEN** the file is not written, and `staying[]` names it with the reason `no_place_on_this_system`
+- **AND** its `message` says that Endstate does not know which of these folders the app uses there
 
 #### Scenario: A plan for Windows
 

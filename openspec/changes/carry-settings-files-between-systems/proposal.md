@@ -25,7 +25,9 @@ where an app keeps its files on Windows. So there is nothing to bring back.
 - What stays gives the outcome `partial` only when the person can still bring it. A file
   that stays by decision does not lower the outcome any more.
 - Later in this change, Endstate on Linux saves and restores the files that have the
-  field. Then a file crosses in both directions.
+  field. Then a file crosses in both directions, and it comes to another Linux computer
+  by the same steps as a file from Windows. `restore` looks at no app, so it leaves these
+  files to `apply`.
 
 The change ships in this order:
 
@@ -63,7 +65,10 @@ after every new theme. The documentation says so.
 - Affected code: `go-engine/internal/modules`, `internal/portable`,
   `internal/bundle`, `internal/commands`, and the modules.
 - The module schema gets one optional field, `across`. The format of a save stays as it is.
-- An older engine opens a new save. It carries single preferences only, as today.
+- An older engine opens a new save. Between two systems it carries single preferences only,
+  as today. On Linux it runs the entries of a save from Linux as its own: it writes the
+  files to the places that the save names, without a look at the app, and it does not
+  follow a moved `XDG_CONFIG_HOME`.
 - A script that reads the outcome gets `complete` where it got `partial`, when only files
   without a place on this system stay.
 - Contracts: `docs/contracts/cli-json-contract.md`,

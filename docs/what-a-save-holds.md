@@ -148,7 +148,12 @@ A login that you typed into one of these files comes with it, for example the ad
 A save of an earlier version can have files that Endstate leaves out today. They do not come to Linux, and the answer names them.
 
 Every other settings file stays in the save, and the answer names it. Many apps also have single preferences that come on their own.
-A save that you make on Linux holds the same files of these apps, when Endstate finds the package of the app there. They come to another Linux computer, and back to Windows, each to the place where the app reads it. Nothing else of these apps is in such a save, apart from their single preferences.
+A save that you make on Linux holds the same files of these apps, when Endstate finds the package of the app there. They come to another Linux computer, and back to Windows, each to the place where the app reads it.
+On another Linux computer everything above holds for them too: the app has to be there, closed or started once where this page says so. `endstate restore` looks at no app, so it leaves them to `endstate apply --enable-restore` and says so.
+The options of lazygit and the files of Dolphin stay in the save on the way back to Windows. Both apps can have them in more than one folder there, and Endstate does not know which one yours uses. The answer names them, so copy them yourself.
+A save does not hold the right to execute a file, also not one from Linux. When you start a script of these folders yourself, give it that right again with `chmod +x`.
+An Endstate older than this version writes the files of a save from Linux to the usual folders of a Linux computer, without a look at the app, also when `XDG_CONFIG_HOME` names another folder. So update Endstate there first.
+Nothing else of these apps is in such a save, apart from their single preferences.
 When an app is there as a Flatpak and as a package, the save has the files of the copy with more of them, and the answer names the other one.
 Windows cannot store every name that Linux can, such as one with a colon, and it takes `Night.css` and `night.css` for one file. A save on Linux leaves out such a file, or the second of the two, and names it.
 No save brings a settings file from another system to macOS.

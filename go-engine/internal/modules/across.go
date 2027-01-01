@@ -53,16 +53,26 @@ func (c Crossing) On(goos string) RestoreDef {
 	return entry
 }
 
-// CrossingsBetween gives the files that the module brings from one system to another: those
-// that have a place on both.
+// CrossingsBetween gives the files whose place on the system to the catalogue decides for a save
+// from the system from: those that have a place on both. From one system to the same one these are
+// its own places. Between two computers with Windows a file has one place, so there are none.
 func (m *Module) CrossingsBetween(from, to string) []Crossing {
 	switch {
-	case from == to:
+	case from == PlatformWindows && to == PlatformWindows:
 		return nil
 	case to == PlatformWindows:
 		return m.Crossings(from)
 	}
 	return slices.DeleteFunc(m.Crossings(to), func(c Crossing) bool { return from != PlatformWindows && c.File.Across[from] == "" })
+}
+
+// SeveralOnWindows reports that the file of c, one place on the system from, has more than one place on
+// Windows. The app can use any of them there, so nobody knows where the file belongs.
+func (m *Module) SeveralOnWindows(c Crossing, from string) bool {
+	place, there := TargetText(from, c.On(from)), TargetText(PlatformWindows, c.On(PlatformWindows))
+	return slices.ContainsFunc(m.Crossings(from), func(other Crossing) bool {
+		return TargetText(from, other.On(from)) == place && TargetText(PlatformWindows, other.On(PlatformWindows)) != there
+	})
 }
 
 // InCrossing reports whether the preference id lies in the file or folder of c, and gives its

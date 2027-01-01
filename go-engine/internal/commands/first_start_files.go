@@ -93,20 +93,20 @@ func waitForLibreOffice(inputs *configRestoreInputs, opts restore.RestoreOptions
 	}}
 }
 
-// waitForStart leaves out the files of lane, which come from another system, until its app was
+// waitForStart leaves out the files of lane, which the catalogue placed, until its app was
 // started.
 func (lane *configRestoreLegacyLane) waitForStart(app, cause string) {
 	lane.selected, lane.reason, lane.cause = false, planner.ReasonFirstStartNeeded, cause
 	lane.remedy = "Start " + app + " once and close it. Then " + applyAgain(lane.moduleID)
 }
 
-// applyAgain asks for another apply, because restore writes no file of another system.
+// applyAgain asks for another apply, because restore writes no file that the catalogue places.
 func applyAgain(moduleID string) string {
 	return "apply again. With --restore-filter " + moduleID + " it brings these settings alone."
 }
 
 // optionsOfLane gives the settings file of the profile that entry writes into. The target of a
-// file from another system can be a resolved path, so there its declared place names the app.
+// file that the catalogue placed can be a resolved path, so there its declared place names the app.
 func optionsOfLane(entry manifest.RestoreEntry) (string, bool) {
 	file, found := modules.LibreOfficeOptions(hostOSFn(), cmp.Or(entry.Place, entry.Target))
 	if found && entry.Place != "" && entry.Place != entry.Target {

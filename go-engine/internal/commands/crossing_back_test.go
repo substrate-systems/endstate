@@ -5,6 +5,7 @@ package commands
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -160,7 +161,8 @@ func TestANameThatWindowsCannotStoreIsNamed(t *testing.T) {
 }
 
 // Every shipped file goes to Linux and back to where it was, whichever way the save spells its
-// place, and its preferences come with it.
+// place, and its preferences come with it. One that has several places on Windows stays on the way
+// back, because nobody knows which of them the app uses there.
 func TestEveryShippedFileGoesToLinuxAndBack(t *testing.T) {
 	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
 	if err != nil {
@@ -168,7 +170,7 @@ func TestEveryShippedFileGoesToLinuxAndBack(t *testing.T) {
 	}
 	home := homeOfLinux(t, nil)
 	t.Setenv("HOME", home)
-	tried := 0
+	tried, several := 0, map[string]bool{}
 	for id, m := range catalog {
 		form := m.SavedOn(modules.PlatformLinux)
 		if form == nil {
@@ -183,6 +185,12 @@ func TestEveryShippedFileGoesToLinuxAndBack(t *testing.T) {
 				continue
 			}
 			from := crossings[at].On(modules.PlatformWindows)
+			onWindows := map[string]bool{}
+			for _, other := range crossings {
+				if other.Place == crossings[at].Place {
+					onWindows[strings.ToLower(other.Restore.Target)] = true
+				}
+			}
 			isFolder := path.Ext(source) == "" && !strings.Contains(path.Base(source), ".")
 			back := func(goos string, entry manifest.RestoreEntry) manifest.RestoreEntry {
 				var settings, left []string
@@ -196,6 +204,13 @@ func TestEveryShippedFileGoesToLinuxAndBack(t *testing.T) {
 				mf := &manifest.Manifest{Settings: preferences, Version: 1, CaptureOS: map[string]string{"windows": "linux", "linux": "windows"}[goos], Restore: []manifest.RestoreEntry{entry}}
 				projectTransfer(mf, goos)
 				takeSaved(mf, catalog, goos, newRestoreEntryOwners(catalog, filepath.Join(folder, "manifest.jsonc"), ""))
+				if goos == "windows" && len(onWindows) > 1 {
+					several[id] = true
+					if len(mf.Restore) != 0 || len(mf.Staying) != 1 || mf.Staying[0].Reason != manifest.StaysNoPlace || !strings.Contains(mf.Staying[0].Message, "does not know which of them it uses there") {
+						t.Errorf("%s: %s has the places %v, comes as %+v and stays as %+v", id, entry.Source, slices.Collect(maps.Keys(onWindows)), mf.Restore, mf.Staying)
+					}
+					return manifest.RestoreEntry{}
+				}
 				if len(mf.Restore) != 1 {
 					t.Errorf("%s: %s does not come to %s: %+v", id, entry.Source, goos, mf.Staying)
 					return manifest.RestoreEntry{}
@@ -221,13 +236,19 @@ func TestEveryShippedFileGoesToLinuxAndBack(t *testing.T) {
 				t.Errorf("%s: %s goes to %s, want %s", id, source, there.Place, want)
 			}
 			here := back("windows", manifest.RestoreEntry{Type: entry.Type, Source: "./" + source, Target: entry.Target, Optional: true, FromModule: id})
+			if len(onWindows) > 1 {
+				continue
+			}
 			if here.Target != from.Target || here.Type != from.Type || here.From != "linux" {
 				t.Errorf("%s: %s comes back as %s %s, want %s %s", id, source, here.Type, here.Target, from.Type, from.Target)
 			}
 			tried++
 		}
 	}
-	if tried < 190 {
+	if len(several) == 0 {
+		t.Error("no shipped file has two places on Windows, so this test does not show that it stays")
+	}
+	if tried < 180 {
 		t.Errorf("only %d files were tried", tried)
 	}
 }

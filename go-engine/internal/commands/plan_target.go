@@ -297,12 +297,13 @@ type planRows struct {
 	actions       []planner.PlanAction
 	byApp         map[string][]int // of actions
 	sets, entries map[string]bool  // the modules of the config sets, and of the restore entries
+	placed        map[string]bool  // the modules with a file that the catalogue placed
 	unnamed       bool             // a restore entry names no module
 }
 
 // planRowsOf takes runs, the restore entries that apply runs on that computer.
 func planRowsOf(actions []planner.PlanAction, mf *manifest.Manifest, runs []manifest.RestoreEntry) planRows {
-	rows := planRows{actions: actions, byApp: map[string][]int{}, sets: map[string]bool{}, entries: map[string]bool{}, unnamed: slices.ContainsFunc(runs, withoutModule)}
+	rows := planRows{actions: actions, byApp: map[string][]int{}, sets: map[string]bool{}, entries: map[string]bool{}, placed: map[string]bool{}, unnamed: slices.ContainsFunc(runs, withoutModule)}
 	for i, action := range actions {
 		rows.byApp[action.ID] = append(rows.byApp[action.ID], i)
 	}
@@ -311,6 +312,7 @@ func planRowsOf(actions []planner.PlanAction, mf *manifest.Manifest, runs []mani
 	}
 	for _, entry := range runs {
 		rows.entries[entry.FromModule] = true
+		rows.placed[entry.FromModule] = rows.placed[entry.FromModule] || entry.Place != ""
 	}
 	return rows
 }
@@ -346,7 +348,7 @@ func planModule(id string, mf *manifest.Manifest, catalog map[string]*modules.Mo
 		if rows.unnamed {
 			row.Files = planFilesUnknown // an older file did not say whose entries these are
 		}
-	case (mf.CaptureOS != goos || goos == modules.PlatformLinux && flatpakModule(catalog, id) != nil) && !slices.ContainsFunc(rows.actions, func(a planner.PlanAction) bool {
+	case (rows.placed[id] || goos == modules.PlatformLinux && flatpakModule(catalog, id) != nil) && !slices.ContainsFunc(rows.actions, func(a planner.PlanAction) bool {
 		return a.PlannedAction == "install" && slices.Contains(m.SourceIdentities(), modules.PackageIdentity(goos, a.Driver, a.Ref))
 	}):
 		row.Files = planFilesUnknown // placeFiles wants a copy of the app

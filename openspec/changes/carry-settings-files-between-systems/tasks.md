@@ -51,3 +51,6 @@ the settings of the computer that runs them.
 - [x] 3.8 On hosted runners, change a setting of bat and VSCodium on Linux, save there, and restore the save on a second Linux and on Windows, each with the undo. Show that bat reads its file there. For the editor, show that the file is there unchanged in the folder from which a save on Windows takes it.
 - [x] 3.9 Give `addSaved` in `formertargets` the `across` places for Linux. Test that a place which changes later stands in `catalog/former-targets.json`, and that a save with the older place keeps its owner.
 - [x] 3.10 Update `docs/contracts/capture-artifact-contract.md`.
+- [x] 3.11 Give a file of a save from Linux on Linux the steps of a file from Windows, by design parts 7 and 9, and let `restore` leave it to `apply`. Test every declared file of the catalogue: from Windows and from Linux, with `apply` and `restore`, with the app missing, running, never started, there as a Flatpak and there as a package.
+- [x] 3.13 Leave a file of a save from Linux in the save on Windows when its module names more than one place for it there, by design part 9. Find these files in the catalogue.
+- [x] 3.12 Name the file that was read in the notice about a login, and say in the docs that a save holds no right to execute and what an older engine on Linux does.

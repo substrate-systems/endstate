@@ -224,7 +224,8 @@ func TestFilesCrossBothWays(t *testing.T) {
 	}{
 		{from: PlatformWindows, to: PlatformLinux, source: `%APPDATA%\Paint\keys.ini`, target: "${xdg.config}/paint/keys.ini"},
 		{from: PlatformLinux, to: PlatformWindows, source: "${xdg.config}/paint/keys.ini", target: `%APPDATA%\Paint\keys.ini`},
-		{from: PlatformWindows, to: PlatformWindows}, {from: PlatformLinux, to: PlatformLinux},
+		{from: PlatformLinux, to: PlatformLinux, source: "${xdg.config}/paint/keys.ini", target: "${xdg.config}/paint/keys.ini"}, // one way for a file, whatever system the save is from
+		{from: PlatformWindows, to: PlatformWindows},
 		{from: PlatformDarwin, to: PlatformLinux}, {from: PlatformLinux, to: PlatformDarwin}, {from: PlatformWindows, to: PlatformDarwin},
 	} {
 		found := module.CrossingsBetween(way.from, way.to)

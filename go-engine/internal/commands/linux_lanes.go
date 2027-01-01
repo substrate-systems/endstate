@@ -449,16 +449,17 @@ func filesOutsideRun(lanes []configRestoreLegacyLane, run []manifest.App, placem
 		p := m.PlatformFor(modules.PlatformLinux)
 		outside = append(outside, manifest.App{ID: m.ID, Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformLinux: p.Install.Ref}, Equivalents: p.Equivalents})
 	}
+	nameNativePackages(outside)
 	return outside
 }
 
-// crosses reports whether lane has files from a save of another system.
+// crosses reports whether lane has files that the catalogue placed (see takeSaved).
 func (lane configRestoreLegacyLane) crosses() bool {
 	return slices.ContainsFunc(lane.restoreEntries, func(entry manifest.RestoreEntry) bool { return entry.Place != "" })
 }
 
 // placedModule gives the module of lane when its files need a copy of the app that is there: a
-// module that installs a Flatpak, and every one whose files come from another system. The files
+// module that installs a Flatpak, and every one whose files an across entry names. The files
 // of the others have one place, whatever copy is there. On Windows an app has one place, so only
 // files from another system ask for the app.
 func (lane configRestoreLegacyLane) placedModule(catalog map[string]*modules.Module, goos string) *modules.Module {
@@ -485,9 +486,9 @@ func flatpakModule(catalog map[string]*modules.Module, id string) *modules.Modul
 
 // placeFiles makes the whole files of an app that a module installs as a Flatpak
 // follow the install step: they go to the copy that is there, the Flatpak first,
-// and stay out without a copy that the module names. Files from another system also
+// and stay out without a copy that the module names. The files that an across entry names also
 // wait for an app that has to be closed, and for its start while its older settings file has
-// not moved. A restore on one system never asked that.
+// not moved, whatever system the save is from.
 func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []ApplyAction, ahead bool) {
 	home, _ := os.UserHomeDir()
 	running, goos := runningApps{}, hostOSFn()
@@ -633,8 +634,11 @@ func distributionCopies(apps []manifest.App) (map[string]manifest.InstalledCopy,
 	for _, app := range apps {
 		for _, name := range app.Equivalents[string(manager)] {
 			if version, ok := installed[name]; ok && found[app.ID].Package == "" {
-				found[app.ID] = manifest.InstalledCopy{Package: modules.InventoryIdentity(string(manager), name), Version: version,
-					Name: "the " + string(manager) + " package " + name}
+				identity := modules.InventoryIdentity(string(manager), name)
+				if app.Driver == modules.NativeDriver { // its module names the package for every distribution at once
+					identity = modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs[modules.PlatformLinux])
+				}
+				found[app.ID] = manifest.InstalledCopy{Package: identity, Version: version, Name: "the " + string(manager) + " package " + name}
 			}
 		}
 	}

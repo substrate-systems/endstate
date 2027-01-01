@@ -222,12 +222,12 @@ func TestEachEntryHasItsOwnSystem(t *testing.T) {
 	}{
 		"no name, on Linux":            {goos: "linux", entries: []manifest.RestoreEntry{fromWindows, onlyWindows}, came: []string{comes}, stays: map[string]string{"configs/paint/windows.ini": "no_place_on_this_system"}},
 		"updated on Linux":             {system: "linux", goos: "linux", entries: []manifest.RestoreEntry{fromWindows, onlyWindows}, came: []string{comes}, stays: map[string]string{"configs/paint/windows.ini": "no_place_on_this_system"}},
-		"the file of Linux goes first": {system: "linux", goos: "linux", entries: []manifest.RestoreEntry{fromWindows, ownKeys}, came: []string{"./configs/paint/keys-here.ini > "}, stays: map[string]string{"configs/paint/keys.ini": "no_place_on_this_system"}},
+		"the file of Linux goes first": {system: "linux", goos: "linux", entries: []manifest.RestoreEntry{fromWindows, ownKeys}, came: []string{"./configs/paint/keys-here.ini > " + paintInHome}, stays: map[string]string{"configs/paint/keys.ini": "no_place_on_this_system"}},
 		"no name, on a Mac":            {goos: "darwin", entries: []manifest.RestoreEntry{fromWindows}, stays: map[string]string{"configs/paint/keys.ini": "no_place_on_this_system"}},
 		"no name, on Windows":          {goos: "windows", entries: []manifest.RestoreEntry{fromWindows, onlyWindows}, came: []string{"./configs/paint/keys.ini > ", "./configs/paint/windows.ini > "}},
 		"from a Mac, on Linux":         {system: "darwin", goos: "linux", entries: []manifest.RestoreEntry{fromWindows}, came: []string{comes}},
 		"a file of a Mac, on Linux":    {system: "darwin", goos: "linux", entries: []manifest.RestoreEntry{ofMac}, stays: map[string]string{"configs/paint/keys.ini": "no_place_on_this_system"}},
-		"from Linux, on Windows":       {system: "linux", goos: "windows", entries: []manifest.RestoreEntry{fromWindows, ownKeys}, stays: map[string]string{"configs/paint/keys.ini": "in_earlier_save", "configs/paint/keys-here.ini": "no_place_on_this_system"}},
+		"from Linux, on Windows":       {system: "linux", goos: "windows", entries: []manifest.RestoreEntry{fromWindows, ownKeys}, came: []string{`./configs/paint/keys-here.ini > %APPDATA%\Paint\keys.ini`}, stays: map[string]string{"configs/paint/keys.ini": "in_earlier_save"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mf := &manifest.Manifest{Version: 1, CaptureOS: state.system, Restore: slices.Clone(state.entries)}
