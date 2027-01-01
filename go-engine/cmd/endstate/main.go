@@ -233,6 +233,7 @@ type parsedArgs struct {
 	scheduleInterval string // --interval daily|weekly
 	scheduleTime     string // --time HH:MM
 	saveChanges      string // --save-changes on|off
+	ifDue            bool   // --if-due
 	autoPush         bool   // --auto-push
 	root             string // --root <path> (engine root for schedule and nested operations)
 	stateRoot        string // --state-root <path> (user state directory for a scheduled run)
@@ -468,6 +469,8 @@ func parseArgs(args []string) parsedArgs {
 			p.overwrite = true
 		case "--if-changed":
 			p.ifChanged = true
+		case "--if-due":
+			p.ifDue = true
 		case "--auto-push":
 			p.autoPush = true
 		case "--interval":
@@ -785,7 +788,7 @@ func commandUsage(cmd string) string {
 	case "bootstrap":
 		return "Usage: endstate bootstrap\n\nBootstrap Endstate installation.\n"
 	case "schedule":
-		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  set --save-changes on|off   Save new apps and versions once a day, without Winget and the internet, and with\n                              each saves refresh. The drift check stays as it is\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler or a systemd user timer\n  disable                     End the drift check and its upload. The daily run stays while --save-changes is on\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--root <path>] [--state-root <path>]\n                              Save what changed, when that is on, and run the drift check, when that is on;\n                              write last-run.json; exit 0 on drift\n                              Waits at most one hour while another run uses the package managers\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
+		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  set --save-changes on|off   Save new apps and versions once a day, without Winget and the internet, and with\n                              each saves refresh. The drift check stays as it is\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler, a systemd user timer or launchd\n  disable                     End the drift check and its upload. The daily run stays while --save-changes is on\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--if-due] [--root <path>] [--state-root <path>]\n                              Save what changed, when that is on, and run the drift check, when that is on;\n                              write last-run.json; exit 0 on drift\n                              With --if-due it ends at once when a run came after the last planned time\n                              Waits at most one hour while another run uses the package managers\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
 	default:
 		return usageText
 	}
@@ -1478,6 +1481,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		return commands.RunSchedule(commands.ScheduleFlags{
 			Subcommand:     subcommand,
 			SaveChanges:    p.saveChanges,
+			IfDue:          p.ifDue,
 			Manifest:       p.manifest,
 			Interval:       p.scheduleInterval,
 			Time:           p.scheduleTime,

@@ -150,11 +150,15 @@ func NewRegistrar() Registrar {
 		return &SchtasksRegistrar{}
 	case "linux":
 		return newSystemdRegistrar()
+	case "darwin":
+		return newLaunchdRegistrar()
 	default:
 		return unsupportedRegistrar{}
 	}
 }
-func ManualSupported() bool { return runtime.GOOS == "windows" || runtime.GOOS == "linux" }
+func ManualSupported() bool {
+	return runtime.GOOS == "windows" || runtime.GOOS == "linux" || runtime.GOOS == "darwin"
+}
 
 type unsupportedRegistrar struct{}
 
