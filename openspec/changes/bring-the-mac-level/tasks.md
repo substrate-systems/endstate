@@ -8,13 +8,13 @@
 - [x] 2.1 Let `updates` fetch the list of Homebrew, and name the packages whose list is old
 - [x] 2.2 Read the open apps of a Mac, before an update and again after its download
 - [x] 2.3 Update a formula and a cask, and read what is there
-- [ ] 2.4 Update an old version on a hosted Mac
+- [x] 2.4 Update an old version on a hosted Mac
 
 ## 3. The daily run
 
 - [x] 3.1 `--if-due`
 - [x] 3.2 The registrar of launchd
-- [ ] 3.3 Register, start, switch off and end it on a hosted Mac
+- [x] 3.3 Register, start, switch off and end it on a hosted Mac
 
 ## 4. Contracts and the app
 
