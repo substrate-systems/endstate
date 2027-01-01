@@ -27,15 +27,16 @@ var errList = errors.New("not a list of casks")
 type List struct{ casks []*cask }
 
 type cask struct {
-	token    string
-	title    string   // the name that a person reads
-	names    []string // token, and the ones that the cask had before
-	files    []string // the file names of its apps
-	folders  []string // of a suite: everything in them belongs to it
-	deletes  []string // the paths of apps that it removes with itself, with * as in a file name
-	quits    []string // identifiers that it ends before it removes itself
-	receipts []string // identifiers of its installer packages, as the cask has them
-	brought  []string // the paths of the apps that these packages brought
+	token     string
+	title     string   // the name that a person reads
+	names     []string // token, and the ones that the cask had before
+	files     []string // the file names of its apps
+	folders   []string // of a suite: everything in them belongs to it
+	deletes   []string // the paths of apps that it removes with itself, with * as in a file name
+	quits     []string // identifiers that it ends before it removes itself
+	receipts  []string // identifiers of its installer packages, as the cask has them
+	brought   []string // the paths of the apps that these packages brought
+	installer bool     // it has an installer package
 }
 
 type item struct {
@@ -46,9 +47,9 @@ type item struct {
 }
 
 type artifact struct {
-	App, Suite json.RawMessage
-	Target     string // where it goes, with the name that the cask gives it
-	Uninstall  []step
+	App, Suite, Pkg json.RawMessage
+	Target          string // where it goes, with the name that the cask gives it
+	Uninstall       []step
 }
 
 // target is where the app or the suite of a goes. An older Homebrew says it only beside the name.
@@ -112,6 +113,7 @@ func read(one item) *cask {
 		found.title = one.Name[0]
 	}
 	for _, artifact := range one.Artifacts {
+		found.installer = found.installer || artifact.Pkg != nil
 		if place := strings.ToLower(artifact.target()); artifact.Suite != nil {
 			if !path.IsAbs(place) && !filepath.IsAbs(place) {
 				place = "/applications/" + place
@@ -165,6 +167,21 @@ func (l *List) Name(token string) string {
 		}
 	}
 	return ""
+}
+
+// HasInstaller says that the cask with this token has an installer package, which needs an administrator.
+func (l *List) HasInstaller(token string) bool {
+	return slices.ContainsFunc(l.casks, func(one *cask) bool {
+		return slices.Contains(one.names, token) && (one.installer || len(one.receipts) > 0)
+	})
+}
+
+// NamesApps says that Token finds each app of the cask with this token, also when it has none.
+func (l *List) NamesApps(token string) bool {
+	return slices.ContainsFunc(l.casks, func(one *cask) bool {
+		known := !one.silent() || len(one.brought)+len(one.deletes) > 0 || !one.installer && len(one.receipts)+len(one.quits) == 0
+		return slices.Contains(one.names, token) && known
+	})
 }
 
 // Token gives the cask that brought the app or folder at this path, or "". The app has the bundle identifier

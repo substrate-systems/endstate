@@ -6,7 +6,6 @@ package commands
 import (
 	"encoding/json"
 	"reflect"
-	"runtime"
 	"slices"
 	"testing"
 )
@@ -195,7 +194,7 @@ func TestRunCapabilities_MultiDriverCLIFlags(t *testing.T) {
 // the commands.
 func TestRunCapabilities_AdvertisesScanAndUpdates(t *testing.T) {
 	result, _ := RunCapabilities()
-	if got := result.(CapabilitiesData).Commands["install-updates"]; got.Supported != (runtime.GOOS != "darwin") || !slices.Contains(got.Flags, "--stop-file") {
+	if got := result.(CapabilitiesData).Commands["install-updates"]; !got.Supported || !slices.Contains(got.Flags, "--stop-file") {
 		t.Errorf("commands.install-updates = %+v", got)
 	}
 	for name, flags := range map[string][]string{"scan": {"--manifest", "--json", "--events"}, "updates": {"--json", "--events"}} {

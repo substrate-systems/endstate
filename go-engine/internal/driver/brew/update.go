@@ -1,0 +1,207 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package brew
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/Artexis10/endstate/go-engine/internal/caskmatch"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
+)
+
+var (
+	_ driver.Updater     = (*BrewDriver)(nil)
+	_ driver.StateReader = (*BrewDriver)(nil)
+)
+
+// updates are the settings of a brew command that updates one package. Homebrew takes the list that the person saw,
+// asks nothing, and ends no app: it would end one with its unsaved work.
+var updates = append([]string{"HOMEBREW_NO_ASK=1", "HOMEBREW_NO_UPGRADE_QUIT_CASKS=1"}, onlyReads...)
+
+// States implements driver.StateReader. A formula has no window to close, so it is never open.
+func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, error) {
+	limited := *b
+	limited.ExecCommand = query.Within(ctx, b.ExecCommand)
+	var formulae, casks installedList
+	var brought *caskmatch.List
+	var open map[string]bool
+	var errs [4]error
+	var calls sync.WaitGroup
+	calls.Go(func() { formulae, errs[0] = limited.installed(false, true, true) })
+	calls.Go(func() { casks, errs[1] = limited.installed(true, true, true) })
+	calls.Go(func() {
+		if brought, errs[2] = b.InstalledCasks(ctx); errs[2] == nil {
+			open, errs[3] = b.openCasks(ctx, brought)
+		}
+	})
+	calls.Wait()
+	if err := errors.Join(errs[0], errs[1], ctx.Err()); err != nil {
+		if errors.Is(err, ErrBrewNotAvailable) {
+			err = exec.ErrNotFound
+		}
+		return nil, err
+	}
+	states := map[string]driver.AppState{}
+	for _, one := range formulae.inOrder() {
+		states[strings.ToLower(one.ref(false))] = driver.AppState{Versions: one.versions(), OpenKnown: true}
+	}
+	for _, one := range casks.inOrder() {
+		state := driver.AppState{Versions: one.versions()}
+		if brought != nil {
+			state.Name, state.NeedsPermission = brought.Name(one.token), brought.HasInstaller(one.token)
+			state.Open, state.OpenKnown = open[one.token], errs[3] == nil && brought.NamesApps(one.token)
+		}
+		states[strings.ToLower(one.ref(true))] = state
+	}
+	return states, nil
+}
+
+// ref is the package as a save names it.
+func (p installedPackage) ref(cask bool) string {
+	name := p.name
+	if name == "" {
+		name = p.token
+	}
+	if cask {
+		return caskPrefix + name
+	}
+	return name
+}
+
+// versions has one empty text when Homebrew does not say the version.
+func (p installedPackage) versions() []string { return []string{p.version} }
+
+// openCasks gives the tokens of the casks with an open app.
+func (b *BrewDriver) openCasks(ctx context.Context, casks *caskmatch.List) (map[string]bool, error) {
+	programs, err := b.askOther(ctx, ps, "-Axo", "comm=")
+	if err != nil {
+		return nil, err
+	}
+	open := map[string]bool{}
+	for program := range strings.Lines(programs) {
+		if app := appOfProgram(strings.TrimSpace(program)); app != "" {
+			if token, _ := casks.Token(app, ""); token != "" {
+				open[token] = true
+			}
+		}
+	}
+	return open, nil
+}
+
+const ps = "/bin/ps"
+
+// appOfProgram is the app whose main program runs, or "". macOS also runs parts of an app that is not open, such as a
+// widget or a helper that starts at login. They lie deeper in it.
+func appOfProgram(program string) string {
+	app := outerApp(program)
+	if rest, below := strings.CutPrefix(strings.ToLower(program[len(app):]), "/contents/macos/"); app != "" && below && !strings.Contains(rest, "/") {
+		return app
+	}
+	return ""
+}
+
+// Installed implements driver.Updater.
+func (b *BrewDriver) Installed(ctx context.Context, ref string) ([]string, error) {
+	limited := *b
+	limited.ExecCommand = query.Within(ctx, b.ExecCommand)
+	one, err := limited.installedOne(ref)
+	if err != nil || one == nil {
+		return nil, err
+	}
+	return one.versions(), ctx.Err()
+}
+
+// installedOne is the installed package of ref, or nil. One of the same name from another tap is another package.
+func (b *BrewDriver) installedOne(ref string) (*installedPackage, error) {
+	name, cask := parseRef(ref)
+	list, err := b.installed(cask, true, true)
+	if err != nil {
+		if errors.Is(err, ErrBrewNotAvailable) {
+			err = exec.ErrNotFound
+		}
+		return nil, err
+	}
+	if one, is := list.of(name); is && one.isFrom(name, cask) {
+		return &one, nil
+	}
+	return nil, nil
+}
+
+// Update implements driver.Updater.
+func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (driver.UpdateResult, error) {
+	old := ""
+	if len(request.Installed) > 0 {
+		old = request.Installed[0]
+	}
+	fail := func(reason string, err error) (driver.UpdateResult, error) {
+		return driver.UpdateResult{Status: driver.StatusFailed, Reason: reason, Version: old}, err
+	}
+	name, cask := parseRef(request.Ref)
+	offers, err := b.outdated(ctx)
+	if errors.Is(err, exec.ErrNotFound) {
+		return fail(driver.ReasonNotAvailable, err)
+	}
+	if err != nil {
+		return fail(driver.ReasonUpdateFailed, err)
+	}
+	apps := offers.Formulae
+	if cask {
+		apps = offers.Casks
+	}
+	at := slices.IndexFunc(apps, func(app outdatedApp) bool { return strings.EqualFold(lastPart(app.Name), lastPart(name)) })
+	switch {
+	case at < 0, apps[at].CurrentVersion != request.Version:
+		return fail(driver.ReasonNotOffered, errors.New("Homebrew offers another version than the one of the list"))
+	case apps[at].Pinned:
+		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonHeldByManager, Version: old}, nil
+	}
+
+	kind := "--formula"
+	if cask {
+		kind = "--cask"
+	}
+	text, code, err := query.Change(request.Watch, b.ExecCommand("brew", "upgrade", kind, name), updates...)
+	if err != nil {
+		return fail(driver.ReasonUpdateFailed, err)
+	}
+	now, readErr := (*installedPackage)(nil), error(nil)
+	if now, readErr = b.installedOne(request.Ref); readErr == nil && now != nil {
+		old = now.version
+	} else {
+		old = "" // nobody can say what is there
+	}
+	switch {
+	case code != 0:
+		return fail(whyNotUpdated(text), fmt.Errorf("brew upgrade ended with exit code %d", code))
+	case readErr != nil || now == nil:
+		return fail(driver.ReasonUpdateFailed, errors.Join(readErr, errors.New("the package is not in the list any more")))
+	case now.version != request.Version:
+		return fail(driver.ReasonVersionUnchanged, errors.New("brew upgrade did not bring the version"))
+	}
+	return driver.UpdateResult{Status: driver.StatusUpdated, Version: now.version}, nil
+}
+
+// whyNotUpdated reads the output of an update that failed. Homebrew has no exit code for a reason, and does not
+// translate its words.
+func whyNotUpdated(text string) string {
+	for _, known := range []struct{ says, reason string }{
+		{"No space left on device", driver.ReasonDiskFull},
+		{"Could not resolve host", driver.ReasonUnreachable},
+		{"Failed to connect to", driver.ReasonUnreachable},
+		{"Download failed", driver.ReasonUnreachable},
+		{"is not in the sudoers file", driver.ReasonNeedsAdministrator},
+	} {
+		if strings.Contains(text, known.says) {
+			return known.reason
+		}
+	}
+	return driver.ReasonUpdateFailed
+}

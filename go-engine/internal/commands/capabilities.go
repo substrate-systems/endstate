@@ -203,7 +203,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Flags:     []string{"--json", "--events"},
 			},
 			"install-updates": {
-				Supported: runtime.GOOS != "darwin",
+				Supported: true,
 				Flags:     []string{"--from", "--only", "--dry-run", "--stop-file", "--json", "--events"},
 			},
 			"saves": {

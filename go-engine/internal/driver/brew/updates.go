@@ -30,20 +30,27 @@ type outdatedApp struct {
 	Pinned            bool     `json:"pinned"`
 }
 
+// freshList lets Homebrew fetch its list of packages when that is some minutes old, and leaves Homebrew itself as it
+// is. An older Homebrew does not know it, and without a connection it takes the list that it has.
+const freshList = "HOMEBREW_FORCE_API_AUTO_UPDATE=1"
+
 // ListUpdates asks Homebrew which formulae and Casks have a newer version. Homebrew compares with
-// its own copy of the package lists, which is as old as the last `brew update` of the person.
+// its own copy of the package lists.
 func (b *BrewDriver) ListUpdates(ctx context.Context) (driver.UpdateList, error) {
 	var chosen string
 	var outdated, greedy outdatedList
 	var casks installedList
 	var errs [4]error
+	// This one goes first and alone, because two calls that fetch the list can disturb each other.
+	if outdated, errs[1] = b.outdatedNow(ctx); errors.Is(errs[1], exec.ErrNotFound) {
+		return driver.UpdateList{}, errs[1]
+	}
 	var calls sync.WaitGroup
 	calls.Go(func() {
 		if chosen, errs[0] = b.ask(ctx, onRequest[0]...); mayAskAgain(ctx, errs[0]) {
 			chosen, errs[0] = b.ask(ctx, onRequest[1]...)
 		}
 	})
-	calls.Go(func() { outdated, errs[1] = b.outdated(ctx) })
 	// Casks that update themselves. --greedy would name them too, but it also downloads the whole
 	// installer of each Cask without a version, to compare it with the installed one.
 	calls.Go(func() { greedy, errs[2] = b.outdated(ctx, casksByThemselves...) })
@@ -126,8 +133,16 @@ func mayAskAgain(ctx context.Context, err error) bool {
 }
 
 func (b *BrewDriver) outdated(ctx context.Context, more ...string) (outdatedList, error) {
+	return readOutdated(b.ask(ctx, append([]string{"outdated", "--json=v2"}, more...)...))
+}
+
+// outdatedNow is outdated with the list of packages of now.
+func (b *BrewDriver) outdatedNow(ctx context.Context) (outdatedList, error) {
+	return readOutdated(b.askWith(ctx, append([]string{freshList}, onlyReads...), "brew", "outdated", "--json=v2"))
+}
+
+func readOutdated(out string, err error) (outdatedList, error) {
 	var list outdatedList
-	out, err := b.ask(ctx, append([]string{"outdated", "--json=v2"}, more...)...)
 	if err != nil {
 		return list, err
 	}
@@ -143,7 +158,11 @@ func (b *BrewDriver) ask(ctx context.Context, args ...string) (string, error) {
 }
 
 func (b *BrewDriver) askOther(ctx context.Context, program string, args ...string) (string, error) {
-	out, code, err := query.Run(ctx, b.ExecCommand(program, args...), onlyReads...)
+	return b.askWith(ctx, onlyReads, program, args...)
+}
+
+func (b *BrewDriver) askWith(ctx context.Context, env []string, program string, args ...string) (string, error) {
+	out, code, err := query.Run(ctx, b.ExecCommand(program, args...), env...)
 	if err == nil && code != 0 {
 		err = fmt.Errorf("%s %s ended with exit code %d", program, args[0], code)
 	}

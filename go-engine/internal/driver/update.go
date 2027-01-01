@@ -114,4 +114,6 @@ type AppState struct {
 	Versions  []string // of each copy
 	Open      bool
 	OpenKnown bool
+	// NeedsPermission says that an update of the app asks for the rights of an administrator.
+	NeedsPermission bool
 }

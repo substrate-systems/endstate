@@ -29,6 +29,8 @@ type Package struct {
 	Name, Version string
 	Cask          bool
 	Title         string // the name that a cask gives its app
+	App           string // the file of the app that a cask brings
+	Installer     string // the identifier of the installer package of a cask
 	Newer         string // the version that Homebrew can bring
 	Dependency    bool   // a formula that nobody asked for
 	Unreadable    bool   // its file is damaged or gone, in the tap too
@@ -53,7 +55,9 @@ type Homebrew struct {
 	Distrusts []string
 	// Untapped has the taps that are not on this Mac. An install that names a package with its tap adds it.
 	Untapped []string
-	// Idle means that an install ends well and brings nothing.
+	// Programs are the paths of the programs that run on this Mac.
+	Programs []string
+	// Idle means that an install or an upgrade ends well and brings nothing.
 	Idle bool
 	// Caskroom is the folder of the casks, see MakeCaskroom. Without it Homebrew does not say where it is.
 	Caskroom string
@@ -119,7 +123,9 @@ func (h *Homebrew) Command(name string, args ...string) *exec.Cmd {
 		return exec.Command("endstate-no-such-brew")
 	}
 	out, wrongs, code := "", "Error: this command is down\n", 1
-	if name != "brew" {
+	if name == "/bin/ps" && h.Programs != nil {
+		out, wrongs, code = strings.Join(h.Programs, "\n")+"\n", "", 0
+	} else if name != "brew" {
 		wrongs = "no such program in a test\n"
 	} else if !slices.Contains(h.Down, line) {
 		out, wrongs, code = h.answer(args)
@@ -200,6 +206,18 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 		}
 		h.Has = append(h.Has, Package{Name: full, Version: "3.4", Cask: flag("--cask")})
 		return "installed\n", "", 0
+	case "upgrade":
+		at := h.find(names[0], flag("--cask"))
+		switch {
+		case at < 0:
+			return bad("%s not installed", names[0])
+		case h.Has[at].Newer == "":
+			return "", "Warning: Not upgrading " + h.Has[at].token() + ", the latest version is already installed\n", 0
+		case !h.Idle:
+			h.Has = slices.Clone(h.Has)
+			h.Has[at].Version, h.Has[at].Newer = h.Has[at].Newer, ""
+		}
+		return "upgraded\n", "", 0
 	case "uninstall":
 		at := h.find(names[0], flag("--cask"))
 		switch {
@@ -309,6 +327,17 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 	return strings.Join(lines, ""), "", 0
 }
 
+func (p Package) artifacts() []map[string]any {
+	all := []map[string]any{}
+	if p.App != "" {
+		all = append(all, map[string]any{"app": []string{p.App}, "target": "/Applications/" + p.App})
+	}
+	if p.Installer != "" {
+		all = append(all, map[string]any{"uninstall": []map[string]any{{"pkgutil": p.Installer}}}, map[string]any{"pkg": []string{"installer.pkg"}})
+	}
+	return all
+}
+
 func (h *Homebrew) find(name string, cask bool) int {
 	return slices.IndexFunc(h.Has, func(one Package) bool {
 		return one.Cask == cask && (strings.EqualFold(one.token(), lastPart(name)) || strings.EqualFold(one.token(), lastPart(h.today(name))))
@@ -323,7 +352,7 @@ func (h *Homebrew) json(outdated, casksOnly, byThemselves bool) string {
 		if one.Unreadable || casksOnly && !one.Cask || outdated && one.Newer == "" {
 			continue
 		}
-		about := map[string]any{"token": one.token(), "full_token": one.Name, "name": []string{one.Title}}
+		about := map[string]any{"token": one.token(), "full_token": one.Name, "name": []string{one.Title}, "artifacts": one.artifacts()}
 		if outdated {
 			about = map[string]any{"name": one.token(), "installed_versions": []string{one.Version}, "current_version": one.Newer}
 		}
