@@ -163,14 +163,29 @@ func TestAnUpdateEndsNoApp(t *testing.T) {
 
 // The download takes the longest, and the person goes on working.
 func TestAnAppThatOpensDuringTheDownload(t *testing.T) {
-	homebrew := aMac()
-	homebrew.Fetched = func() { homebrew.Programs = []string{"/Applications/Notes.app/Contents/MacOS/Notes"} }
-	got, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).Update(context.Background(), driver.UpdateRequest{Ref: "cask:notes", Version: "2.6", Installed: []string{"2.5"}})
-	if want := (driver.UpdateResult{Status: "skipped", Reason: "app_open", Version: "2.5"}); got != want || err != nil {
-		t.Errorf("%+v, %v", got, err)
-	}
-	if calls := homebrew.Calls(); slices.Contains(calls, "upgrade --cask notes") {
-		t.Errorf("it ran %q", calls)
+	part := "/Applications/Notes.app/Contents/Frameworks/Engine.app/Contents/MacOS/Engine"
+	for name, test := range map[string]struct {
+		before, after []string
+		updates       bool
+	}{
+		"its main program": {[]string{}, []string{"/Applications/Notes.app/Contents/MacOS/Notes"}, false},
+		"a part of it":     {[]string{}, []string{part}, false},
+		"a part that ran already, as the message before the update said": {[]string{part}, []string{part}, true},
+	} {
+		homebrew := aMac()
+		homebrew.Programs = test.before
+		homebrew.Fetched = func() { homebrew.Programs = test.after }
+		got, err := (&brew.BrewDriver{ExecCommand: homebrew.Command}).Update(context.Background(), driver.UpdateRequest{Ref: "cask:notes", Version: "2.6", Installed: []string{"2.5"}})
+		want := driver.UpdateResult{Status: "skipped", Reason: "app_open", Version: "2.5"}
+		if test.updates {
+			want = driver.UpdateResult{Status: "updated", Version: "2.6"}
+		}
+		if got != want || err != nil {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+		if ran := slices.Contains(homebrew.Calls(), "upgrade --cask notes"); ran != test.updates {
+			t.Errorf("%s: it ran %q", name, homebrew.Calls())
+		}
 	}
 }
 

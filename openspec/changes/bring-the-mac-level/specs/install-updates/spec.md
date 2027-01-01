@@ -63,7 +63,7 @@ When an update certainly needs the password of an administrator, and nobody can 
 
 ### Requirement: Homebrew and its lists are fresh
 
-The first question of `updates` SHALL let Homebrew update itself and its lists as often as Homebrew does by default, and fetch its own list of packages. A `HOMEBREW_NO_AUTO_UPDATE` of the person SHALL stay in force. Without a connection `updates` SHALL answer from the lists that are there.
+The first question of `updates` SHALL let Homebrew update itself and its lists as often as Homebrew does by default, and fetch its own list of packages. A `HOMEBREW_NO_AUTO_UPDATE` of the person SHALL stay in force. Without a connection `updates` SHALL answer from the lists that are there. When the time of `updates` ends first, Homebrew SHALL finish its own update.
 
 #### Scenario: Nobody uses a terminal
 
@@ -74,3 +74,8 @@ The first question of `updates` SHALL let Homebrew update itself and its lists a
 
 - **WHEN** `HOMEBREW_NO_AUTO_UPDATE` is set, and the list of another tap names no update for its package
 - **THEN** the package is in `notChecked` with `list_not_refreshed`
+
+#### Scenario: The update of Homebrew takes long
+
+- **WHEN** Homebrew still updates itself when the time of `updates` ends
+- **THEN** the source is `failed` with `timed_out`, Homebrew goes on to its end, and the next `updates` answers

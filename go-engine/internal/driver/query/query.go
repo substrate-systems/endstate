@@ -59,6 +59,54 @@ func Run(ctx context.Context, cmd *exec.Cmd, env ...string) (string, int, error)
 	return string(out.Bytes()), cmd.ProcessState.ExitCode(), nil
 }
 
+// RunToEnd is Run for a program that also changes something of its own before it answers. When ctx ends, it returns,
+// and the program goes on: half of such a change can leave it broken. The output goes to a file, so the program can also
+// go on when this process ends.
+func RunToEnd(ctx context.Context, cmd *exec.Cmd, env ...string) (string, int, error) {
+	if err := ctx.Err(); err != nil {
+		return "", 0, err
+	}
+	file, err := os.CreateTemp("", safepath.Mine("endstate-answer-")+".txt")
+	if err != nil {
+		return "", 0, err
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, file, nil
+	cmd.Env = append(cmd.Environ(), env...)
+	hideFromPerson(cmd)
+	remove := func() { _, _ = file.Close(), os.Remove(file.Name()) }
+	if err := cmd.Start(); err != nil {
+		remove()
+		return "", 0, err
+	}
+	_ = os.Remove(file.Name()) // the program keeps writing to it, and nobody has to clean up later
+	type answer struct {
+		text string
+		err  error
+	}
+	ended := make(chan answer, 1)
+	go func() {
+		defer remove()
+		err := cmd.Wait()
+		out := Buffer{Max: maxOutput}
+		_, _ = io.Copy(&out, io.NewSectionReader(file, 0, maxOutput+1))
+		if exit := (*exec.ExitError)(nil); err == nil || errors.As(err, &exit) {
+			if err = nil; out.Cut {
+				err = fmt.Errorf("%w: it has more than %d bytes", driver.ErrUpdatesUnreadable, maxOutput)
+			}
+		}
+		ended <- answer{string(out.Bytes()), err}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", 0, ctx.Err()
+	case got := <-ended:
+		if got.err != nil {
+			return "", 0, got.err
+		}
+		return got.text, cmd.ProcessState.ExitCode(), nil
+	}
+}
+
 // Within changes command so that each program ends with ctx as in Run, with everything that it
 // started, and has no terminal. It is for a function that runs the program itself. That function
 // sees only a program that failed, so its caller asks ctx for the reason.

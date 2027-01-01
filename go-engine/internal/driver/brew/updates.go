@@ -152,9 +152,9 @@ func (b *BrewDriver) outdated(ctx context.Context, more ...string) (outdatedList
 
 // outdatedNow is outdated with the lists of now. As for any person who types it, Homebrew then updates itself and the
 // other taps when the last time was a day ago. Nobody else does that for a person without a terminal, and an old
-// Homebrew can stop working after an update of macOS.
+// Homebrew can stop working after an update of macOS. That can take longer than ctx, and then goes on.
 func (b *BrewDriver) outdatedNow(ctx context.Context) (outdatedList, error) {
-	return readOutdated(b.askWith(ctx, append([]string{freshList}, notGreedy...), "brew", "outdated", "--json=v2"))
+	return readOutdated(answerOf("brew outdated")(query.RunToEnd(ctx, b.ExecCommand("brew", "outdated", "--json=v2"), append([]string{freshList}, notGreedy...)...)))
 }
 
 func readOutdated(out string, err error) (outdatedList, error) {
@@ -182,9 +182,14 @@ func (b *BrewDriver) askOther(ctx context.Context, program string, args ...strin
 }
 
 func (b *BrewDriver) askWith(ctx context.Context, env []string, program string, args ...string) (string, error) {
-	out, code, err := query.Run(ctx, b.ExecCommand(program, args...), env...)
-	if err == nil && code != 0 {
-		err = fmt.Errorf("%s %s ended with exit code %d", program, args[0], code)
+	return answerOf(program + " " + args[0])(query.Run(ctx, b.ExecCommand(program, args...), env...))
+}
+
+func answerOf(question string) func(string, int, error) (string, error) {
+	return func(out string, code int, err error) (string, error) {
+		if err == nil && code != 0 {
+			err = fmt.Errorf("%s ended with exit code %d", question, code)
+		}
+		return out, err
 	}
-	return out, err
 }

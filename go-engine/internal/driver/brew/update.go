@@ -196,14 +196,21 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	if cask {
 		kind = "--cask"
 		// The download is the long part, and the person can open the app meanwhile. So it comes first, and then the
-		// look. A cask without a known app was named as one before the update.
+		// look. A cask without a known app was named as one before the update. So was one with a part that runs already.
+		looks := func() runs {
+			if casks, err := b.InstalledCasks(ctx); err == nil {
+				if open, err := b.openCasks(ctx, casks); err == nil {
+					return open[lastPart(name)]
+				}
+			}
+			return runs{}
+		}
+		before := looks()
 		if text, code, err := query.Change(driver.UpdateWatch{}, b.ExecCommand("brew", "fetch", kind, name), updates...); err != nil || code != 0 {
 			return fail(whyNotUpdated(text), cmp.Or(err, fmt.Errorf("brew fetch ended with exit code %d", code)))
 		}
-		if casks, err := b.InstalledCasks(ctx); err == nil {
-			if open, err := b.openCasks(ctx, casks); err == nil && open[lastPart(name)].app {
-				return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonAppOpen, Version: old}, nil
-			}
+		if now := looks(); now.app || now.part && !before.part {
+			return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonAppOpen, Version: old}, nil
 		}
 	}
 	text, code, err := query.Change(request.Watch, b.ExecCommand("brew", "upgrade", kind, name), updates...)
