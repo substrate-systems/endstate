@@ -286,7 +286,7 @@ func TestWhatThePersonLeftOutStaysOut(t *testing.T) {
 			{here: both, from: 2, exclude: "snake-3-12", has: []string{"ex-notes 1.0"}, out: []string{"winget:Snake.3.11/snake11", "winget:Snake.3.12/snake12"}},
 		},
 		"it was left out without details": {
-			{here: []string{notes, tool, "blind|winget"}, exclude: "ex-tool", has: []string{"ex-notes 1.0"}, out: []string{"winget:Ex.Tool"}, unread: []string{"uninstall_list:notes", "uninstall_list:tool"}, warned: noDetails},
+			{here: []string{notes, tool, "blind|winget"}, exclude: "ex-tool", has: []string{"ex-notes 1.0"}, out: []string{"winget:Ex.Tool"}, warned: noDetails},
 			{here: []string{notes, forgotten}, has: []string{"ex-notes 1.0"}, out: []string{"winget:Ex.Tool"}, warned: []string{"uncertain_match_left_out tool"}},
 		},
 		"a new save without details": {
@@ -316,7 +316,7 @@ func TestWhatThePersonLeftOutStaysOut(t *testing.T) {
 		},
 		// Nobody can say which package has the entry, so the save does not get it, and the choice stays.
 		"an entry that a package can own is left out": {
-			{here: []string{notes, "uninstall_list|fresh|Fresh|1.0", "blind|winget"}, exclude: "fresh", has: []string{"ex-notes 1.0"}, out: []string{"uninstall_list:fresh"}, unread: []string{"uninstall_list:notes"}, warned: noDetails},
+			{here: []string{notes, "uninstall_list|fresh|Fresh|1.0", "blind|winget"}, exclude: "fresh", has: []string{"ex-notes 1.0"}, out: []string{"uninstall_list:fresh"}, warned: noDetails},
 			{here: []string{notes, "uninstall_list|fresh|Fresh|1.0"}, has: []string{"ex-notes 1.0"}, out: []string{"uninstall_list:fresh"}},
 		},
 		// The entry can be the new form of an app of the save, and nothing proves it.

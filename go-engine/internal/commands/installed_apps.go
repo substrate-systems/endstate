@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -54,6 +55,8 @@ type installedReading struct {
 	unread     []place          // apps that are here and that their source could not read
 	unowned    []capturedApp    // uninstall entries that can belong to a package, and no source says it
 	closed     []place          // uninstall entries of a package that could not be opened
+	// shown are the entries with the name of one package of a Winget without details.
+	shown []place
 	// withoutRecord are the packages of Chocolatey that do not say which uninstall entries they have.
 	withoutRecord []string
 	// unsaved are apps that are here and that no save can hold, because of their address. A warning
@@ -252,17 +255,26 @@ func readWindowsApps(flags *CaptureFlags, emitter *events.Emitter) (*installedRe
 	return reading, nil
 }
 
-// leaveOutLogins keeps an app whose address holds a login out of everything that is made from the
+// leaveOutLogins keeps an app with a login in one of its texts out of everything that is made from the
 // reading: a save, a comparison and what the computer keeps of its saves.
 func (r *installedReading) leaveOutLogins() {
 	kept, warnings := withoutLogins(r.apps)
-	for _, app := range r.apps {
+	unowned, others := withoutLogins(r.unowned)
+	for _, app := range slices.Concat(r.apps, r.unowned) {
 		if appHoldsLogin(app) {
 			r.unsaved = append(r.unsaved, installPlace(app))
 			r.unsaved = append(r.unsaved, cameFrom(app, nil)...)
 		}
 	}
-	r.apps, r.provenance = kept, append(r.provenance, warnings...)
+	r.apps, r.unowned, r.provenance = kept, unowned, slices.Concat(r.provenance, warnings, others)
+	r.withoutRecord = slices.DeleteFunc(r.withoutRecord, addresses.HoldsLogin)
+	holds := func(p place) bool { return addresses.HoldsLogin(p.ref) }
+	for _, one := range r.unread {
+		if holds(one) {
+			r.provenance = append(r.provenance, leftOutForLogin(one.ref))
+		}
+	}
+	r.unread = slices.DeleteFunc(r.unread, holds)
 }
 
 // readUninstallList reads the uninstall list of Windows, which always has entries.
@@ -294,6 +306,12 @@ func (r *installedReading) setUnownedAside(open []enumeratedCapturePackage) {
 		return
 	}
 	r.unowned = r.appsOfNoPackage()
+	owners := r.ownersByName(slices.DeleteFunc(slices.Clone(open), func(item enumeratedCapturePackage) bool { return item.Driver != "winget" }))
+	for i, entry := range r.listed {
+		if len(owners[i]) == 1 { // Winget shows an app with the name of its entry
+			r.shown = append(r.shown, place{"uninstall_list", entry.Key})
+		}
+	}
 	for _, app := range r.unowned {
 		r.copies.listed = append(r.copies.listed, app.entries...)
 	}
@@ -307,11 +325,19 @@ func (r *installedReading) setUnownedAside(open []enumeratedCapturePackage) {
 	}
 }
 
-// warnUnowned gives the number of the entries that neither saved nor earlier has, and the packages of
+// missing gives the entries of unowned that a save can lack. An entry with the name of one package of Winget
+// is that app, which the save has, or the person left out.
+func (r *installedReading) missing() []capturedApp {
+	return slices.DeleteFunc(slices.Clone(r.unowned), func(app capturedApp) bool {
+		return slices.Contains(r.shown, sourcePlaces([]capturedApp{app})[0])
+	})
+}
+
+// warnUnowned gives the number of the entries in unowned that neither saved nor earlier has, and the packages of
 // Chocolatey that can have them. unreadApps names the entries. With names, the warning does too: a new
 // save without --exclude has them, so nothing else says that they are missing.
-func (r *installedReading) warnUnowned(saved []capturedApp, earlier *manifest.Manifest, names bool) []CommandWarning {
-	beside := placesBeside(sourcePlaces(r.unowned), saved, earlier)
+func (r *installedReading) warnUnowned(unowned, saved []capturedApp, earlier *manifest.Manifest, names bool) []CommandWarning {
+	beside := placesBeside(sourcePlaces(unowned), saved, earlier)
 	skipped := len(beside)
 	if skipped == 0 {
 		return nil
@@ -322,7 +348,7 @@ func (r *installedReading) warnUnowned(saved []capturedApp, earlier *manifest.Ma
 	}
 	if names {
 		var titles []string
-		for _, app := range r.unowned {
+		for _, app := range unowned {
 			if slices.Contains(beside, sourcePlaces([]capturedApp{app})[0]) {
 				titles = append(titles, cmp.Or(app.Name, app.ID))
 			}
@@ -350,16 +376,7 @@ func (app capturedApp) nameless() bool { return app.blind && app.Name == "" }
 // assignByName gives an entry to the only package in open that has its name. A new save has every other
 // entry as an app of its own, so it would have such an app twice.
 func (r *installedReading) assignByName(apps []capturedApp, open []enumeratedCapturePackage) {
-	owners := map[int][]enumeratedCapturePackage{}
-	for _, item := range open {
-		name := item.Package.DisplayName
-		if item.Driver == "chocolatey" {
-			name = item.Package.Ref
-		}
-		for _, entry := range entriesNamedAs(name, r.listed) {
-			owners[entry] = append(owners[entry], item)
-		}
-	}
+	owners := r.ownersByName(open)
 	for i, entry := range r.listed {
 		if r.ofPackages[i] || len(owners[i]) != 1 {
 			continue
@@ -371,6 +388,21 @@ func (r *installedReading) assignByName(apps []capturedApp, open []enumeratedCap
 			}
 		}
 	}
+}
+
+// ownersByName gives the packages in open that have the name of each entry.
+func (r *installedReading) ownersByName(open []enumeratedCapturePackage) map[int][]enumeratedCapturePackage {
+	owners := map[int][]enumeratedCapturePackage{}
+	for _, item := range open {
+		name := item.Package.DisplayName
+		if item.Driver == "chocolatey" {
+			name = item.Package.Ref
+		}
+		for _, entry := range entriesNamedAs(name, r.listed) {
+			owners[entry] = append(owners[entry], item)
+		}
+	}
+	return owners
 }
 
 // appsOfNoPackage gives the entries of the uninstall list that no package has as apps of their own.

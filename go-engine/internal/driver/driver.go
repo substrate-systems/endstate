@@ -27,6 +27,8 @@ const (
 	ReasonAlreadyInstalled = "already_installed"
 	// ReasonInstallFailed means winget returned a non-zero, non-already-installed exit code.
 	ReasonInstallFailed = "install_failed"
+	// ReasonNotFound means the source has no package with this name.
+	ReasonNotFound = "not_found"
 	// ReasonUserDenied means heuristic output analysis detected a cancellation.
 	// NOTE: per event-contract.md this detection is unreliable — winget provides
 	// no standardised exit code for user cancellation.

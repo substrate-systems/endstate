@@ -13,7 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 )
 
 type scriptedResponse struct {
@@ -100,6 +102,28 @@ func TestFindChocolateyExecutablePrefersPATH(t *testing.T) {
 	}
 	if knownPathChecked {
 		t.Fatal("known ProgramData path must not be checked when PATH resolves Chocolatey")
+	}
+}
+
+// The setup puts the folder of Chocolatey on the PATH in the registry, and this process began before.
+func TestResolveChocolateyExecutableReadsThePathOfToday(t *testing.T) {
+	folder := t.TempDir()
+	want := filepath.Join(folder, executable)
+	if os.PathSeparator == '\\' {
+		want += ".exe"
+	}
+	if err := os.WriteFile(want, []byte("test program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("ProgramData", t.TempDir())
+	original := commandpath.ReadValue
+	t.Cleanup(func() { commandpath.ReadValue = original })
+	commandpath.ReadValue = func(_, name string) (registryvalue.Value, bool, bool, error) {
+		return registryvalue.Value{Type: "REG_SZ", Data: folder}, name == "Path", true, nil
+	}
+	if got, err := resolveChocolateyExecutable(); err != nil || got != want {
+		t.Errorf("found %q, %v, want %q", got, err, want)
 	}
 }
 

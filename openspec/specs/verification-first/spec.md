@@ -18,6 +18,11 @@ A command SHALL report success only when post-execution verification confirms th
 - **THEN** the verifier confirms the target file exists and matches expectations
 - **AND** a failed verification is reported even if the copy command succeeded
 
+#### Scenario: A command that the setup just installed on Windows
+- **WHEN** an installer adds its folder to the PATH in the registry, and a check looks for its command in a process that began before
+- **THEN** the check finds the command, with the variables of that PATH expanded as in a new process
+- **AND** a command that is on neither PATH is still reported as not found
+
 ### Requirement: Verification Failures Are Surfaced
 
 Failed verifications SHALL be clearly reported and SHALL NOT be silently swallowed.
@@ -31,6 +36,11 @@ Failed verifications SHALL be clearly reported and SHALL NOT be silently swallow
 - **WHEN** `apply --json` is run
 - **THEN** the JSON envelope contains per-entry verification status
 - **AND** entries with failed verification are distinguishable from those that passed
+
+#### Scenario: An app that Winget does not have
+- **WHEN** an installation ends because the source of Winget has no package with the ID
+- **THEN** the app is `failed` with the reason `not_found`
+- **AND** the message names the ID and the source in words, without the exit code
 
 ### Requirement: Backup Push Reaches Its Negotiated Durability Boundary
 

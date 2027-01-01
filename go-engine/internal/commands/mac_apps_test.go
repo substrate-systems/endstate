@@ -22,6 +22,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/macapps"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -988,5 +989,163 @@ func TestAnotherSystemShowsAMacAppAsOneOfAnotherSystem(t *testing.T) {
 				t.Errorf("the list says %v", got)
 			}
 		})
+	}
+}
+
+// Nothing but its name says that an app of a website is the one of a module, so its preferences stay. The warning says
+// so, and speaks neither of Windows nor of a choice that the person did not make.
+func TestAMacSaysWhyItLeavesThePreferencesOfAnAppWithoutAPackage(t *testing.T) {
+	folder := macWithApps(t, noBrew(), map[string]string{"Krita.app": "org.kde.krita 5.2", "Zed.app": "dev.zed.Zed 1.0", "Cursor.app": "org.example.cursor 1.0", "VSCodium.app": "com.vscodium 1.9"})
+	putFile(t, filepath.Join(filepath.Dir(folder), ".config", "zed", "settings.json"), `{"tab_size": 2}`)
+	root := resolveRepoRootFn
+	t.Cleanup(func() { resolveRepoRootFn = root })
+	resolveRepoRootFn = func() string { return filepath.Join("..", "..", "..") }
+	data, failure := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "setup.jsonc")})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	said := map[string]string{}
+	for _, warning := range data.(*CaptureResult).Warnings {
+		if warning.Code == portable.ReasonNoIdentity {
+			said[warning.ModuleID] = warning.Message
+		}
+	}
+	for _, name := range []string{"Krita", "Zed", "Cursor", "VSCodium"} {
+		want := `No package manager brought "` + name + `". On this system Endstate reads the preferences of an app only from a package that it knows, so the preferences of ` + name + ` were not read.`
+		if name == "Krita" { // its module knows a cask
+			want += " To carry them, install Krita with Homebrew in place of this copy, then capture again."
+		}
+		if got := said["apps."+strings.ToLower(name)]; got != want {
+			t.Errorf("the warning is %q, want %q", got, want)
+		}
+	}
+}
+
+// A file for others names an app and not the folder that the person made for it, and a setup still finds the app.
+func TestAFileForOthersHasNoFolderOfAPerson(t *testing.T) {
+	folder := macWithApps(t, noBrew(), map[string]string{
+		"Own Folder/Cube.app": "org.example.cube 2", "Old Folder/Cube.app": "org.example.cube 1", "Cube 3.app": "org.example.cube 3", "Own Folder/Plain.app": " 1",
+	})
+	ids := slices.Sorted(maps.Keys(macRows(t, saveOf(t))))
+	path := filepath.Join(t.TempDir(), "others.endstate")
+	_, failure := RunCapture(CaptureFlags{Share: true, Only: strings.Join(ids, ","), Out: path})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	written := string(readCaptureManifestBytes(t, path))
+	for _, private := range []string{"Folder", "-folder", "${home}"} {
+		if strings.Contains(written, private) {
+			t.Errorf("the file for others has %q:\n%s", private, written)
+		}
+	}
+	wantRows(t, "for others", path, map[string]string{
+		"org.example.cube": "Cube 3|||/Applications/Cube 3.app", "org.example.cube@cube": "Cube|||/Applications/Cube.app", "Plain": "Plain|||/Applications/Plain.app",
+	})
+
+	removeApp(t, folder, "Old Folder")
+	removeApp(t, folder, "Cube 3.app")
+	path = filepath.Join(t.TempDir(), "one.endstate")
+	if _, failure := RunCapture(CaptureFlags{Share: true, Only: "org.example.cube", Out: path}); failure != nil {
+		t.Fatal(failure)
+	}
+	host := hostOSFn
+	t.Cleanup(func() { hostOSFn = host })
+	hostOSFn = func() string { return "darwin" }
+	folders, read := macAppFoldersFn(), scanMacFolderFn
+	t.Cleanup(func() { scanMacFolderFn = read })
+	folders[0].path = "/Applications"
+	macAppFoldersFn = func() []macAppFolder { return folders }
+	scanMacFolderFn = func(path string) ([]macapps.App, []string, error) {
+		if path == "/Applications" { // the one of this computer has no part in the test
+			return nil, nil, nil
+		}
+		return read(path)
+	}
+	verified, failure := RunVerify(VerifyFlags{Manifest: path})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	if sum := verified.(*VerifyResult).Summary; sum.Total != 1 || sum.Pass != 1 {
+		t.Errorf("a setup does not find the app in its folder: %+v", verified)
+	}
+}
+
+// A link beside the app that it leads to is no second installation, also when a cask brought the app. A link to an app
+// that no folder of apps has stays the app.
+func TestALinkToAnAppOfTheSameFolderIsNoSecondApp(t *testing.T) {
+	folder := macWithApps(t, oneCask(), map[string]string{"Player 3.app": "org.example.player 3.0", "Weaver 9.app": "org.example.weaver 9"})
+	tea := filepath.Join(folder, "Tea 2.app")
+	homebrew := &brewWithCasks{answer: `{"casks":[{"token":"tea","artifacts":[{"app":["Tea 2.app"],"target":"` + macSlashed(tea) + `"}]}]}`,
+		fakeBrewEnumerator: fakeBrewEnumerator{apps: []driver.InstalledPackage{{Ref: "cask:tea", DisplayName: "tea", Version: "2"}}}}
+	newBrewDriverFn = func() (driver.Driver, error) { return homebrew, nil }
+	putMacApp(t, folder, "Tea 2.app", "org.example.tea 2")
+	disk := t.TempDir()
+	putMacApp(t, disk, "Far.app", "org.example.far 1")
+	for link, target := range map[string]string{"Tea.app": tea, "Weaver.app": filepath.Join(folder, "Weaver 9.app"), "Maker/Weaver.app": filepath.Join(folder, "Weaver 9.app"),
+		"Far.app": filepath.Join(disk, "Far.app"), "Near.app": filepath.Join(disk, "Far.app")} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(folder, link)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(folder, link)); err != nil {
+			t.Skip(err)
+		}
+	}
+	wantRows(t, "with links", saveOf(t), map[string]string{"tea": "tea|2|brew", "org.example.player": "Player 3|3.0|other|Player 3.app",
+		"org.example.weaver": "Weaver 9|9|other|Weaver 9.app", "org.example.far": "Far|1|other|Far.app"})
+}
+
+// A package that only has the name of a left-out app of a website can be another app, so an update does not leave it out
+// without a word.
+func TestAPackageWithTheNameOfALeftOutMacAppIsNamed(t *testing.T) {
+	folder := macWithApps(t, noBrew(), map[string]string{"Loomer.app": "org.example.loomer 1", "Notes.app": "org.example.notes 1"})
+	path := updateMac(t, saveOf(t), CaptureFlags{Exclude: "org.example.loomer"}).OutputPath
+	removeApp(t, folder, "Loomer.app")
+	homebrew := &brewWithCasks{answer: `{"casks":[]}`, fakeBrewEnumerator: fakeBrewEnumerator{apps: []driver.InstalledPackage{{Ref: "loomer", DisplayName: "loomer", Version: "4"}}}}
+	newBrewDriverFn = func() (driver.Driver, error) { return homebrew, nil }
+	result := updateMac(t, path, CaptureFlags{})
+	wantRows(t, "after the package came", path, map[string]string{"org.example.notes": "Notes|1|other|Notes.app", "org.example.loomer": "out|Loomer.app"})
+	if !slices.ContainsFunc(result.Warnings, func(w CommandWarning) bool {
+		return w.Code == warningUncertainLeftOut && w.Source == "brew" && w.Ref == "loomer"
+	}) {
+		t.Errorf("no warning names the package: %+v", result.Warnings)
+	}
+}
+
+// A person can change the row of such an app to a package, and leave what the save knew of its source.
+func TestAnUpdateTakesARowThatAPersonGaveAPackage(t *testing.T) {
+	macWithApps(t, noBrew(), map[string]string{"Player.app": "org.example.player 2.0"})
+	var save manifest.Manifest
+	if err := json.Unmarshal(readCaptureManifestBytes(t, saveOf(t)), &save); err != nil {
+		t.Fatal(err)
+	}
+	save.Apps[0].Manual, save.Apps[0].Driver, save.Apps[0].Refs = nil, "brew", map[string]string{"darwin": "cask:player"}
+	data, _ := json.Marshal(save)
+	newBrewDriverFn = func() (driver.Driver, error) { return oneCask(), nil }
+	result := updateMac(t, writeSave(t, string(data)), CaptureFlags{})
+	if slices.ContainsFunc(result.Warnings, func(w CommandWarning) bool { return w.Code == warningManualText }) {
+		t.Errorf("a row without a text gives a warning about one: %+v", result.Warnings)
+	}
+}
+
+// The row of a package has no place for the words of a person on how to install the app, so an update names the
+// field. It never repeats them: they can hold a password.
+func TestAnUpdateNamesTheTextOfAnAppThatHomebrewTakesOver(t *testing.T) {
+	for text, warns := range map[string]bool{"Sign in as mia with the password sample-word.": true, "": false, fromAppStore: false} {
+		macWithApps(t, noBrew(), map[string]string{"Player.app": "org.example.player 2.0"})
+		var save manifest.Manifest
+		if err := json.Unmarshal(readCaptureManifestBytes(t, saveOf(t)), &save); err != nil {
+			t.Fatal(err)
+		}
+		save.Apps[0].Manual.Instructions = text
+		data, _ := json.Marshal(save)
+		newBrewDriverFn = func() (driver.Driver, error) { return oneCask(), nil }
+		result := updateMac(t, writeSave(t, string(data)), CaptureFlags{})
+		at := slices.IndexFunc(result.Warnings, func(w CommandWarning) bool { return w.Code == "manual_text_dropped" })
+		if (at >= 0) != warns || warns && !strings.Contains(result.Warnings[at].Message, "manual.instructions") {
+			t.Errorf("with the text %q the warnings are %+v", text, result.Warnings)
+		}
+		if answer, _ := json.Marshal(result); strings.Contains(string(answer), "sample-word") {
+			t.Errorf("the answer repeats the text: %s", answer)
+		}
 	}
 }

@@ -164,8 +164,8 @@ func TestScanTakesALinkedApp(t *testing.T) {
 	link(t, putApp(t, disk, "Cellar/editor/1.0/Editor.app", xmlPlist("")), filepath.Join(root, "Editor.app"))
 	link(t, putApp(t, volume, "Data/Mine.app", xmlPlist("")), filepath.Join(root, "Mine.app"))
 	wantScan(t, root, []string{"Gone.app"},
-		App{Name: "Mine", Path: filepath.Join(root, "Mine.app"), Place: "Mine"},
-		App{Name: "Other", Path: filepath.Join(root, "Other.app"), Place: "Other"})
+		App{Name: "Mine", Path: filepath.Join(root, "Mine.app"), Place: "Mine", Linked: true},
+		App{Name: "Other", Path: filepath.Join(root, "Other.app"), Place: "Other", Linked: true})
 }
 
 func TestScanReadsAnAppOfAPhone(t *testing.T) {

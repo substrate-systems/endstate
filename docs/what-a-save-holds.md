@@ -388,6 +388,10 @@ These logins stay in the save, and no message names them:
 
 Look for them yourself before you give the save to anyone. To look into a save, make a copy of it and change its ending to `.zip`.
 
+On a Mac, a save keeps the path of an app that no package manager brought, such as `~/Applications/Own Folder/Example.app`. `--share` leaves the folder out, because you can have given it any name: the file says `/Applications/Example.app`. A setup looks there first, and then for the same app in the other folders of apps. Your own save keeps the folder.
+
+With every save, also with `--share`, `--portable` and `--sanitize`, the name of a Homebrew tap stays: a package from `owner/tap`, so from none of Homebrew's own taps, has the account name of the owner in its `id` and in its `refs`. Another app of the same name can be in another tap, so a setup needs it to install the right one. If this is your own tap, everyone who gets the file sees your account name. If you do not want that, do not choose the package, or leave it out with `--exclude`.
+
 `--share` cannot read a file in an old encoding (not UTF-8 or UTF-16), and no file that is not text. Such a file stays as it is. The list `unscanned` in the `metadata.json` of the save names it. Endstate says so when it finds a login in one of them, and it does not find all.
 
 The cut can take more than the login: the rest of the line, or the rest of the text that holds the address. A snippet that an app stores as one text ends at its first such address. Harmless addresses with an `@` go as well. So a script or a command can stop working for the person who gets the save. Endstate names each app that lost something this way, so that you can tell that person. Your own save, made without `--share`, is not cut.

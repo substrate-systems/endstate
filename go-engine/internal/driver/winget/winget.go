@@ -138,6 +138,7 @@ func (w *WingetDriver) Name() string { return "winget" }
 //   - -1978335189 (0x8A15002B) → StatusPresent / ReasonAlreadyInstalled
 //   - a documented cancellation exit code → StatusFailed / ReasonCancelledByUser
 //     (user declined/dismissed an elevation prompt; see isUserCancelled)
+//   - -1978335212 (0x8A150014) → StatusFailed / ReasonNotFound
 //   - other non-zero    → StatusFailed / ReasonInstallFailed
 //
 // For an unclassified non-zero exit, if combined stdout+stderr contains
@@ -234,19 +235,22 @@ func (w *WingetDriver) install(ref, version string, force bool, source string) (
 		}, nil
 
 	default:
-		reason := driver.ReasonInstallFailed
-		// Heuristic user-denied detection: inspect combined output for
-		// cancellation language. This is explicitly documented as unreliable
-		// in event-contract.md.
-		if userDeniedPattern.MatchString(combined) {
-			reason = driver.ReasonUserDenied
-		}
-		return &driver.InstallResult{
-			Status:  driver.StatusFailed,
-			Reason:  reason,
-			Message: failedMessage(exitCode, version),
-		}, nil
+		return installFailed(exitCode, combined, ref, version, source), nil
 	}
+}
+
+// installFailed gives the result of an installation that ended with exitCode and wrote output.
+func installFailed(exitCode int, output, ref, version, source string) *driver.InstallResult {
+	if uint32(exitCode) == 0x8A150014 { // the source has no such package, so another try cannot help
+		return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonNotFound, Message: fmt.Sprintf("Winget has no app with the ID %s in its source %s. It can be gone, or have another ID now.", ref, source)}
+	}
+	reason := driver.ReasonInstallFailed
+	// Heuristic user-denied detection: inspect the output for cancellation language. This is explicitly
+	// documented as unreliable in event-contract.md.
+	if userDeniedPattern.MatchString(output) {
+		reason = driver.ReasonUserDenied
+	}
+	return &driver.InstallResult{Status: driver.StatusFailed, Reason: reason, Message: failedMessage(exitCode, version)}
 }
 
 // installedMessage and failedMessage keep the unpinned messages byte-identical

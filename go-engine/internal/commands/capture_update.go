@@ -26,6 +26,7 @@ const (
 	warningUncertainLeftOut = "uncertain_match_left_out"
 	warningNoDetails        = "winget_details_unavailable"
 	warningUnowned          = "inventory_union_skipped"
+	warningManualText       = "manual_text_dropped"
 	warningLeftOutJoined    = "left_out_joined"
 	warningPinnedKept       = "pinned_version_kept"
 	warningPinnedDropped    = "pinned_version_dropped"
@@ -608,7 +609,10 @@ func (u *saveUpdate) update(was savedApp, now capturedApp, picked bool) (capture
 			app.Manual.Instructions = now.Manual.Instructions
 		}
 	case len(now.macCask) > 0 && was.SeenSource == "other":
-		app.Manual = nil // Homebrew brings it now
+		app.Manual = nil       // Homebrew brings it now
+		if was.Manual != nil { // a row that a person changed can have none
+			u.warnManualText(now, was)
+		}
 	}
 	if app.Refs == nil {
 		app.Refs = map[string]string{}
@@ -687,6 +691,23 @@ func (u *saveUpdate) setAside(row *computerApp, partners []string) {
 func (u *saveUpdate) warn(code string, app capturedApp, message string) {
 	entry := leftOutEntry(app)
 	u.warnings = append(u.warnings, CommandWarning{Code: code, Message: message, Driver: cmp.Or(app.Driver, app.Backend), Source: entry.Source, Ref: entry.Ref})
+}
+
+// warnManualText says that a person wrote words for an app that Homebrew installs now. The row of a package has no place
+// for them. It names only the fields: in words of a person, nobody can tell a password.
+func (u *saveUpdate) warnManualText(now capturedApp, was savedApp) {
+	var fields []string
+	for _, field := range []struct{ name, text string }{
+		{"manual.launch", was.Manual.Launch}, {"manual.instructions", was.Manual.Instructions}, {"manual.fallback", was.Manual.Fallback},
+	} {
+		if text := strings.TrimSpace(field.text); text != "" && text != fromAppStore {
+			fields = append(fields, field.name)
+		}
+	}
+	if len(fields) > 0 {
+		u.warn(warningManualText, now, fmt.Sprintf("Homebrew installs %s now, so the save no longer has your own text on how to install it (%s). An earlier save that you kept still has it.",
+			cmp.Or(was.Name, was.ID), strings.Join(fields, ", ")))
+	}
 }
 
 func (u *saveUpdate) warnPinned(code string, was savedApp, now capturedApp, rest string) {

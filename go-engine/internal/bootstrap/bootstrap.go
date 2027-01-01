@@ -18,6 +18,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+
+	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
 )
 
 // Backend identifies a package backend the engine can bootstrap.
@@ -341,7 +343,7 @@ func resolveBin(b Backend) string {
 	if p := os.Getenv("ENDSTATE_NIX_BIN"); b == BackendNix && p != "" {
 		return p
 	}
-	if p, err := exec.LookPath(bin); err == nil {
+	if p, err := commandpath.Look(bin); err == nil {
 		return p
 	}
 	for _, p := range knownBinPaths(b) {

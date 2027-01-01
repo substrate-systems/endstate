@@ -163,7 +163,8 @@ func readLinuxApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.Emi
 	if result.SchemaVersion == "" {
 		result.SchemaVersion = discovery.SchemaVersion
 	}
-	emitter.EmitDiscoveryItems(result)
+	shown := discoveryWithoutLogins(result)
+	emitter.EmitDiscoveryItems(shown)
 	flags.linuxDiscoveryCounts = &result.Counts
 	flags.linuxInventory = result.NativeInventory
 	flags.linuxSections = result.NativeSections
@@ -219,7 +220,7 @@ func readLinuxApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.Emi
 	if len(result.Resolved) == 0 && r != nil && !endstateProfileAbsent(result.Sources) {
 		reading, readErr := readRealizerApps(flags, r, emitter, profile)
 		if readErr == nil {
-			reading.discovery = &result
+			reading.discovery = &shown
 		}
 		return reading, readErr
 	}
@@ -257,7 +258,7 @@ func readLinuxApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.Emi
 	if readErr != nil {
 		return nil, readErr
 	}
-	reading.discovery = &result
+	reading.discovery = &shown
 	for _, w := range result.Warnings {
 		if w.Code != warningInputProvenance {
 			continue

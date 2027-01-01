@@ -13,6 +13,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
+	"github.com/Artexis10/endstate/go-engine/internal/registryvalue"
 )
 
 const wingetCall = "winget install --id Chocolatey.Chocolatey --exact --source winget --accept-source-agreements --accept-package-agreements"
@@ -22,9 +25,34 @@ func withoutPrograms(t *testing.T) (path, programData string) {
 	t.Helper()
 	path, programData = t.TempDir(), t.TempDir()
 	t.Setenv("PATH", path)
+	pathOfToday(t, "")
 	t.Setenv("PATHEXT", ".exe")
 	t.Setenv("ProgramData", programData)
 	return path, programData
+}
+
+// pathOfToday stands for the PATH that the registry has now.
+func pathOfToday(t *testing.T, path string) {
+	t.Helper()
+	original := commandpath.ReadValue
+	t.Cleanup(func() { commandpath.ReadValue = original })
+	commandpath.ReadValue = func(_, name string) (registryvalue.Value, bool, bool, error) {
+		return registryvalue.Value{Type: "REG_SZ", Data: path}, name == "Path" && path != "", true, nil
+	}
+}
+
+// Chocolatey can have another folder than its own. This process does not have it on its PATH after the setup.
+func TestChocolateyIsFoundInAFolderOfThePerson(t *testing.T) {
+	withoutPrograms(t)
+	folder := t.TempDir()
+	pathOfToday(t, folder)
+	if got := resolveBin(BackendChocolatey); got != "" {
+		t.Errorf("found %q in an empty folder", got)
+	}
+	putProgram(t, filepath.Join(folder, "choco.exe"))
+	if got, want := resolveBin(BackendChocolatey), filepath.Join(folder, "choco.exe"); got != want {
+		t.Errorf("found %q, want %q", got, want)
+	}
 }
 
 func putProgram(t *testing.T, path string) {

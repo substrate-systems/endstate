@@ -177,6 +177,7 @@ func TestInstallerCommand_NamesOfficialInstaller(t *testing.T) {
 
 func TestResolveBin_ChocolateyUsesProgramDataKnownPath(t *testing.T) {
 	t.Setenv("PATH", "")
+	pathOfToday(t, "")
 	programData := t.TempDir()
 	t.Setenv("ProgramData", programData)
 
@@ -207,6 +208,7 @@ func TestResolveBin_ChocolateyUsesProgramDataKnownPath(t *testing.T) {
 
 func TestRealDetect_ExistingButBrokenBackendIsAbsent(t *testing.T) {
 	t.Setenv("PATH", "")
+	pathOfToday(t, "")
 	programData := t.TempDir()
 	t.Setenv("ProgramData", programData)
 	bin := filepath.Join(programData, "chocolatey", "bin", "choco.exe")

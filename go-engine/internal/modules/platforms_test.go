@@ -41,6 +41,7 @@ func TestValidatePlatforms_RejectsMalformedMappings(t *testing.T) {
 		"flatpak off linux":  `{"darwin": {"class": "exact", "install": {"ref": "org.example.App", "driver": "flatpak"}}}`,
 		"winget off windows": `{"linux": {"class": "exact", "install": {"ref": "X.X", "driver": "winget"}}}`,
 		"brew off darwin":    `{"windows": {"class": "exact", "install": {"ref": "x", "driver": "brew"}}}`,
+		"a path as a cask":   `{"darwin": {"class": "exact", "install": {"ref": "cask:/tmp/x"}}}`,
 		"registry restore on linux": `{"linux": {"class": "exact", "restore": [
 			{"type": "registry-import", "source": "./payload/apps/x/x.reg", "target": "HKCU\\Software\\X"}]}}`,
 		"equivalents off linux": `{"darwin": {"class": "exact", "equivalents": {"dnf": ["ripgrep"]}}}`,

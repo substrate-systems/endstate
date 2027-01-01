@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/Artexis10/endstate/go-engine/internal/commandpath"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 )
 
@@ -66,7 +67,7 @@ func newWithExecutableResolver(execCommand func(name string, args ...string) *ex
 }
 
 func resolveChocolateyExecutable() (string, error) {
-	return findChocolateyExecutable(exec.LookPath, os.Getenv, func(path string) bool {
+	return findChocolateyExecutable(commandpath.Look, os.Getenv, func(path string) bool {
 		info, err := os.Stat(path)
 		return err == nil && !info.IsDir()
 	})

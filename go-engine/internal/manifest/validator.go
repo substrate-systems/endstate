@@ -245,6 +245,27 @@ func RefStartsWithDash(ref string) bool {
 	return strings.HasPrefix(ref, "-")
 }
 
+// RefIsCask reports a reference that goes to Homebrew whatever driver is named, because Nix has no casks.
+func RefIsCask(ref string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(ref)), "cask:")
+}
+
+// RefIsNoHomebrewName reports a reference that Homebrew would read as a file or an address, and would then run what is
+// there. A package is "name" or "owner/tap/name", also after "cask:".
+func RefIsNoHomebrewName(ref string) bool {
+	ref = strings.TrimSpace(ref)
+	if kind, rest, found := strings.Cut(ref, ":"); found && strings.EqualFold(kind, "cask") {
+		ref = strings.TrimSpace(rest)
+	}
+	if ref == "" {
+		return false // another rule says that it is missing
+	}
+	parts := strings.Split(ref, "/")
+	return len(parts) != 1 && len(parts) != 3 || strings.ContainsAny(ref, `:\`) || strings.HasPrefix(ref, "~") ||
+		slices.ContainsFunc([]string{".rb", ".json", ".gz"}, func(end string) bool { return strings.HasSuffix(strings.ToLower(ref), end) }) ||
+		slices.ContainsFunc(parts, func(part string) bool { return strings.Trim(part, ".") == "" })
+}
+
 // normalizeAppDriver canonicalizes the stable package-backend names while
 // keeping an omitted driver empty so platform defaults remain backward
 // compatible. Recognition is global and host-independent; platform support is
@@ -350,6 +371,13 @@ func validateBrewApp(app App) []ValidationError {
 		errs = append(errs, ValidationError{
 			Code:    "BREW_DRIVER_REQUIRES_DARWIN_REF",
 			Message: fmt.Sprintf(`app %q: driver:"brew" requires a "darwin" ref (a formula name or a "cask:" ref); brew only installs on macOS`, app.ID),
+		})
+	}
+	// A cask goes to Homebrew also when the app names no driver.
+	if (isBrew || strings.TrimSpace(app.Driver) == "" && RefIsCask(darwinRef)) && RefIsNoHomebrewName(darwinRef) {
+		errs = append(errs, ValidationError{
+			Code:    "INVALID_PACKAGE_REF",
+			Message: fmt.Sprintf(`app %q: package reference %q is a path or an address, not a name of Homebrew such as "name" or "owner/tap/name"`, app.ID, darwinRef),
 		})
 	}
 	return errs

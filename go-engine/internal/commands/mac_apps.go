@@ -142,7 +142,32 @@ func macCopies() (all macReading) {
 			}
 		}
 	}
+	all.found = withoutSecondLinks(all.found)
 	return all
+}
+
+// withoutSecondLinks leaves out each link to an app that found has already, so that one installation is one app.
+func withoutSecondLinks(found []macCopy) []macCopy {
+	isLink := func(one macCopy) bool { return one.app.Linked }
+	if !slices.ContainsFunc(found, isLink) {
+		return found
+	}
+	var here []os.FileInfo
+	isSecond := func(one macCopy) bool {
+		info, err := os.Stat(one.app.Path)
+		if err != nil {
+			return false
+		}
+		second := slices.ContainsFunc(here, func(other os.FileInfo) bool { return os.SameFile(info, other) })
+		here = append(here, info)
+		return second
+	}
+	for _, one := range found { // the app itself stays, whatever the order is
+		if !isLink(one) {
+			isSecond(one)
+		}
+	}
+	return slices.DeleteFunc(found, func(one macCopy) bool { return isLink(one) && isSecond(one) })
 }
 
 // macIdentifier is the bundle identifier in the ID of an app of a save. A copy has its place after it.
@@ -385,6 +410,46 @@ func nameMacApps(apps []capturedApp, save *manifest.Manifest, unread []place) []
 		name(one, deterministicCaptureID(id, "other", taken))
 	}
 	return apps
+}
+
+// forgetMacFolders takes out of a file for others the folder that a person put an app in, which can have any name.
+// The app gets the place where an installer puts it. Every command looks there and then for its bundle identifier, so
+// it finds the app in another folder too. Copies that only their folder told apart become one row.
+func forgetMacFolders(apps []capturedApp) (left []capturedApp) {
+	names, taken := map[string]int{}, map[string]bool{}
+	for _, app := range apps {
+		if app.macApp.saved == "" {
+			taken[strings.ToLower(app.ID)] = true
+			names[strings.ToLower(app.shown())]++
+		}
+	}
+	places := map[string]bool{}
+	for _, app := range apps {
+		if app.macApp.saved != "" {
+			one := app.macApp
+			one.saved = "/Applications" + one.saved[strings.LastIndex(one.saved, "/"):]
+			one.app.Place = one.app.Place[strings.LastIndex(one.app.Place, "/")+1:]
+			if key := strings.ToLower(one.id() + " " + one.saved); places[key] {
+				continue
+			} else {
+				places[key] = true
+			}
+			app.macApp, app.Manual = one, &manifest.ManualApp{VerifyPath: one.saved, Instructions: app.Manual.Instructions}
+			app.ID, app.Name = one.id(), one.app.Name
+			if taken[strings.ToLower(app.ID)] {
+				app.ID = one.ownID()
+			}
+			app.ID = deterministicCaptureID(app.ID, "other", taken)
+			names[strings.ToLower(app.Name)]++
+		}
+		left = append(left, app)
+	}
+	for i, app := range left {
+		if app.macApp.saved != "" && names[strings.ToLower(app.Name)] > 1 {
+			left[i].Name = app.macApp.place()
+		}
+	}
+	return left
 }
 
 // holds says that p, which nobody could read, is the app with this path or a folder that it lies in.

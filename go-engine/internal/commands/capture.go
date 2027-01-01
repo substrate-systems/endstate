@@ -1075,7 +1075,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// --- 5. Emit item events for each included app ---
 	for _, app := range reported {
 		ref := app.Refs["windows"]
-		emitter.EmitItem(ref, effectiveCaptureDriver(app.Driver), "present", "detected", fmt.Sprintf("Detected %s", app.Name), app.Name)
+		emitDetected(emitter, app, ref, effectiveCaptureDriver(app.Driver), app.Name)
 	}
 
 	included := len(captured)
@@ -1122,8 +1122,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	}
 
 	flags.unread = reading.unreadBeside(merged, earlier)
-	flags.ownerless = placesBeside(sourcePlaces(reading.unowned), slices.Concat(merged, flags.exclusion.unowned), earlier)
-	warnings = append(warnings, reading.warnUnowned(slices.Concat(merged, flags.exclusion.unowned), earlier, update == nil)...)
+	missing := reading.missing()
+	flags.ownerless = placesBeside(sourcePlaces(missing), slices.Concat(merged, flags.exclusion.unowned), earlier)
+	warnings = append(warnings, reading.warnUnowned(missing, slices.Concat(merged, flags.exclusion.unowned), earlier, update == nil)...)
 	found := slices.Concat(onComputer, storeApps)
 	if update != nil {
 		var unsure []CommandWarning
