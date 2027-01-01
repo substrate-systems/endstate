@@ -41,14 +41,14 @@ func aMacThatAsks(t *testing.T, homebrew *fakebrew.Homebrew, steps string, canAs
 		}
 	})
 	return &BrewDriver{CanAsk: canAsk, ExecCommand: func(name string, args ...string) *exec.Cmd {
-		if args[0] == "install" || args[0] == "upgrade" || args[0] == "uninstall" {
-			return exec.Command("/bin/sh", "-c", steps)
+			if args[0] == "install" || args[0] == "upgrade" || args[0] == "uninstall" {
+				return exec.Command("/bin/sh", "-c", steps)
+			}
+			return homebrew.Command(name, args...)
+		}}, func() string {
+			text, _ := os.ReadFile(file)
+			return string(text)
 		}
-		return homebrew.Command(name, args...)
-	}}, func() string {
-		text, _ := os.ReadFile(file)
-		return string(text)
-	}
 }
 
 func yes(bool) bool { return true }
@@ -81,6 +81,40 @@ func TestAnAppThatThePersonSkips(t *testing.T) {
 	}
 	if !strings.Contains(seen(), "to remove Zoom Workplace.") {
 		t.Errorf("the window says %q", seen())
+	}
+}
+
+// Homebrew goes on without the password when a service alone needs it. So the app can be gone when something else fails.
+func TestANoThatDidNotStopHomebrew(t *testing.T) {
+	goesOn := func(says string) string {
+		return `: > "${SUDO_ASKPASS%/*}/no"; echo "sudo: a password is required" >&2; echo "` + says + `" >&2; exit 1`
+	}
+	for says, want := range map[string]driver.UpdateResult{
+		"Error: No space left on device":                             {Status: driver.StatusFailed, Reason: driver.ReasonDiskFull, Version: "1", Begun: true},
+		"Error: Terminal does not have App Management permissions":   {Status: driver.StatusFailed, Reason: driver.ReasonNeedsAppPermission, Version: "1", Begun: true},
+		"Error: It seems there is already an App at '/Applications'": {Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: "1", Begun: true},
+	} {
+		lamp := fakebrew.Package{Name: "desk-lamp", Version: "1", Newer: "2", Cask: true, Title: "Desk Lamp", App: "Lamp.app",
+			Strange: []map[string]any{{"uninstall": []any{map[string]any{"launchctl": "org.example.lamp"}}}}}
+		b, _ := aMacThatAsks(t, &fakebrew.Homebrew{Has: []fakebrew.Package{lamp}}, goesOn(says), yes)
+		got, _ := b.Update(context.Background(), driver.UpdateRequest{Ref: "cask:desk-lamp", Version: "2", Installed: []string{"1"}})
+		if got != want {
+			t.Errorf("%s: %+v, want %+v", says, got, want)
+		}
+	}
+}
+
+// A cask gives its name itself, so one of another source could ask for the password as somebody else.
+func TestTheWindowNamesTheSourceOfAStrangeCask(t *testing.T) {
+	has := fakebrew.Package{Name: "example/tools/helper", Version: "1", Cask: true, Title: "Zoom Workplace", Installer: "org.example.helper"}
+	b, seen := aMacThatAsks(t, &fakebrew.Homebrew{Has: []fakebrew.Package{has}}, skips, yes)
+	if _, err := b.Uninstall("cask:example/tools/helper"); err != nil || !strings.Contains(seen(), "to remove example/tools/helper.") {
+		t.Errorf("the window says %q, %v", seen(), err)
+	}
+	for name, want := range map[string]string{"example/tools/helper": "example/tools/helper", "homebrew/cask/helper": "Zoom Workplace", "helper": "Zoom Workplace"} {
+		if got := b.title(name); got != want {
+			t.Errorf("%s is called %q, want %q", name, got, want)
+		}
 	}
 }
 

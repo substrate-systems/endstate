@@ -30,10 +30,16 @@ func (b *BrewDriver) passwordWindow(action, name string, cask, detached bool) *m
 	return window
 }
 
-// title is the name of a cask for a person, or its token when Homebrew does not say one.
+// title is the name of a cask for a person, or its token when Homebrew does not say one. A cask gives its name itself,
+// so one of another source has its whole name from there: it cannot ask for the password as somebody else.
 func (b *BrewDriver) title(name string) string {
 	token := lastPart(name)
-	answer, err := b.ask(context.Background(), "info", "--json=v2", "--cask", name)
+	if token != name && !strings.EqualFold(name, "homebrew/cask/"+token) {
+		return name
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lookTime)
+	defer cancel()
+	answer, err := b.ask(ctx, "info", "--json=v2", "--cask", name)
 	if err != nil {
 		return token
 	}

@@ -101,11 +101,15 @@ func writeBesideLock(path string, value any) error {
 // leftFilesFolderFn is the folder for the temporary files of runs. It is a seam for tests.
 var leftFilesFolderFn = os.TempDir
 
+// askPrefix starts the name of the folder from which Homebrew asks for the password of a Mac. Homebrew goes on when
+// its run has ended, and can ask again much later.
+const askPrefix = "endstate-ask-"
+
 // clearLeftFiles removes the small files of a run that somebody ended. The caller has the lock, and no
 // installer runs. Each name has the process that made the file, so the files of a run that goes on stay. The
 // folders come first: a run that starts after that look has no file in it.
 func clearLeftFiles() {
-	clearLeft("endstate-save-", "endstate-update-", "endstate-output-", "endstate-task-", bundle.UnpackedPrefix)
+	clearLeft("endstate-save-", "endstate-update-", "endstate-output-", "endstate-task-", askPrefix, bundle.UnpackedPrefix)
 }
 
 // clearLeft removes what ended processes left in the folder for temporary files, below a name with
@@ -116,6 +120,11 @@ func clearLeft(prefixes ...string) {
 	look := func(folder string, prefixes ...string) {
 		entries, _ := os.ReadDir(folder)
 		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), askPrefix) {
+				if info, err := entry.Info(); err != nil || time.Since(info.ModTime()) < releasedAge {
+					continue
+				}
+			}
 			if maker := safepath.MakerOf(entry.Name(), prefixes...); maker > 0 && maker != os.Getpid() {
 				left[filepath.Join(folder, entry.Name())] = maker
 			}

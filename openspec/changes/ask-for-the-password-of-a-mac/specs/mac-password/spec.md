@@ -49,12 +49,22 @@ When the person agreed to the setup of Homebrew, and the run has no terminal, th
 
 ### Requirement: A no leaves one app
 
-When the person goes on without the password, or does not answer the first question within ten minutes, no further window SHALL come in that run of Homebrew. When Homebrew then fails, the row SHALL have the reason `cancelled_by_user`. The run SHALL go on with the next app. The list of installed packages SHALL decide whether an app is updated or removed.
+When the person goes on without the password, or does not answer the first question within ten minutes, no further window SHALL come in that run of Homebrew. When Homebrew then fails, the row SHALL have the reason `cancelled_by_user`, unless Homebrew says another known cause, such as a full disk. The run SHALL go on with the next app. The list of installed packages SHALL decide whether an app is updated or removed.
 
 #### Scenario: The second of three apps is skipped
 
 - **WHEN** the person presses `Skip this app` for the second of three apps
 - **THEN** the other two are installed, and the second can be tried again
+
+#### Scenario: A no that did not stop the update
+
+- **WHEN** only a service of the app needs the password, the person gives none in an update, and Homebrew goes on and finds the disk full
+- **THEN** the row has the reason `disk_full` and `checkApp`, and tells the person to check that the app opens
+
+#### Scenario: A cask that calls itself like another app
+
+- **WHEN** a save names the cask `example/tools/helper`, and the cask calls itself `Example Browser`
+- **THEN** the window names `example/tools/helper`
 
 #### Scenario: Homebrew asks again after a no
 

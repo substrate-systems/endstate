@@ -214,7 +214,7 @@ func (b *BrewDriver) install(ref, version string, force bool) (*driver.InstallRe
 	cmd.Stderr = &stderr
 
 	runErr := driver.RunToEnd(cmd)
-	refused, _ := window.End()
+	refused, late := window.End()
 
 	// Detect missing binary before inspecting exit code.
 	if runErr != nil {
@@ -269,7 +269,11 @@ func (b *BrewDriver) install(ref, version string, force bool) (*driver.InstallRe
 		}, nil
 
 	case refused:
-		return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonCancelledByUser, Message: "Not installed. " + passwordNotGiven}, nil
+		message := "Not installed. " + passwordNotGiven
+		if late {
+			message += " Parts of it can be on this Mac."
+		}
+		return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonCancelledByUser, Message: message}, nil
 
 	case macpassword.Missed(combined):
 		return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonNeedsAdministrator, Message: "Not installed. " + passwordNotRight}, nil

@@ -156,6 +156,7 @@ func TestLeftFiles(t *testing.T) {
 		put(stays, folder, "endstate-update-"+maker+"-11.txt")
 		put(stays, folder, "endstate-output-"+maker+"-11.txt")
 		put(stays, folder, "endstate-task-"+maker+"-11.xml")
+		put(true, folder, "endstate-ask-"+maker+"-11", "ask") // Homebrew can ask again
 		for _, name := range []string{"endstate-apply-", "endstate-capture-bundle-", "endstate-legacy-capture-", ".endstate-stage-", ".endstate-config-dry-run-"} {
 			put(stays, bundle.UnpackPlace(), name+maker+"-11", "manifest.jsonc")
 		}
@@ -185,6 +186,11 @@ func TestLeftFiles(t *testing.T) {
 		aged(true, 25*time.Hour, bundle.UnpackPlace(), name+"1062882706")
 	}
 	aged(true, 25*time.Hour, folder, "endstate-apply-")
+	path := filepath.Join(folder, "endstate-ask-"+gone+"-12")
+	put(false, path, "ask")
+	if err := os.Chtimes(path, time.Now().Add(-25*time.Hour), time.Now().Add(-25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	aged(true, 25*time.Hour, folder, "photos-1062882706")
 
 	check := func(when string, cleared bool) {
@@ -215,7 +221,7 @@ func TestLeftFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("the next run", true)
-	path := filepath.Join(folder, "endstate-save-"+gone+"-11", "newest.endstate")
+	path = filepath.Join(folder, "endstate-save-"+gone+"-11", "newest.endstate")
 	put(false, path)
 
 	// Another run starts while this one looks. The list of programs does not have it yet.

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
@@ -115,7 +116,7 @@ func open(text, again, without string, wait time.Duration) (*Window, error) {
 // plain is the name of an app as one short line.
 func plain(name string) string {
 	name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		if r < ' ' || r == 0x7f {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) { // such as a change of the writing direction
 			return ' '
 		}
 		return r

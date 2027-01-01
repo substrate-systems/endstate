@@ -95,6 +95,18 @@ func TestARightPasswordReachesSudo(t *testing.T) {
 	}
 }
 
+func TestTheNameOfAnAppIsOneShortLine(t *testing.T) {
+	for name, want := range map[string]string{
+		" Example\n\n Calls\x00 ":         "Example Calls",
+		"Example\u202e sllaC\u200b\u0085": "Example sllaC",
+		strings.Repeat("é", 81):           strings.Repeat("é", 80) + "…",
+	} {
+		if got := plain(name); got != want {
+			t.Errorf("%q is %q, want %q", name, got, want)
+		}
+	}
+}
+
 // Homebrew goes on after a sudo that got nothing, and calls it for each further step.
 func TestANoHoldsForTheWholeRun(t *testing.T) {
 	h := anAskingHomebrew(t, "", secret, secret)

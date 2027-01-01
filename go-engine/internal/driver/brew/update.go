@@ -164,7 +164,7 @@ func (b *BrewDriver) mayStart(casks *caskmatch.List, token string, allows func()
 	if !casks.KnowsSteps(token) {
 		return errUnknownSteps
 	}
-	if !casks.NeedsRoot(token, isThere, isLocked) {
+	if !needsRoot(casks, token) {
 		return nil
 	}
 	somebody, window := allows()
@@ -175,6 +175,11 @@ func (b *BrewDriver) mayStart(casks *caskmatch.List, token string, allows func()
 		return errAsksLate
 	}
 	return nil
+}
+
+// needsRoot says that an update of the cask with this token cannot finish without an administrator.
+func needsRoot(casks *caskmatch.List, token string) bool {
+	return casks.NeedsRoot(token, isThere, isLocked)
 }
 
 // ref is the package as a save names it.
@@ -330,6 +335,9 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	}
 
 	kind := "--formula"
+	// A no stops Homebrew before it takes anything away only when it cannot finish without the password. It goes on
+	// when a service alone needs one.
+	stops := false
 	if cask {
 		kind = "--cask"
 		// The download is the long part, and the person can open the app meanwhile. So it comes first, and then the
@@ -346,6 +354,7 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 			if err := b.mayStart(casks, lastPart(name), func() (bool, bool) { return b.allows(ctx) }); err != nil {
 				return runs{}, err
 			}
+			stops = needsRoot(casks, lastPart(name))
 			open, err := b.openCasks(ctx, casks)
 			return open[lastPart(name)], err
 		}
@@ -381,11 +390,12 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 	} else {
 		old = "" // nobody can say what is there
 	}
+	why := whyNotUpdated(text)
 	switch {
-	case code != 0 && refused:
-		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: old, Begun: late}, nil
+	case code != 0 && refused && (why == driver.ReasonUpdateFailed || why == driver.ReasonNeedsAdministrator):
+		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: old, Begun: late || !stops}, nil
 	case code != 0:
-		return fail(whyNotUpdated(text), fmt.Errorf("brew upgrade ended with exit code %d", code))
+		return fail(why, fmt.Errorf("brew upgrade ended with exit code %d", code))
 	case readErr != nil || now == nil:
 		return fail(driver.ReasonUpdateFailed, errors.Join(readErr, errors.New("the package is not in the list any more")))
 	case now.version != request.Version:
@@ -400,9 +410,6 @@ const noAppPermission = "does not have App Management permissions"
 // whyNotUpdated reads the output of an update that failed. Homebrew has no exit code for a reason, and does not
 // translate its words.
 func whyNotUpdated(text string) string {
-	if macpassword.Missed(text) {
-		return driver.ReasonNeedsAdministrator
-	}
 	for _, known := range []struct{ says, reason string }{
 		{"No space left on device", driver.ReasonDiskFull},
 		{"Could not resolve host", driver.ReasonUnreachable},
@@ -413,6 +420,9 @@ func whyNotUpdated(text string) string {
 		if strings.Contains(text, known.says) {
 			return known.reason
 		}
+	}
+	if macpassword.Missed(text) { // last: Homebrew goes on without the password for a service
+		return driver.ReasonNeedsAdministrator
 	}
 	return driver.ReasonUpdateFailed
 }

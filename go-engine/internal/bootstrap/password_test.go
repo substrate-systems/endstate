@@ -4,6 +4,7 @@
 package bootstrap
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,6 +40,25 @@ func TestTheInstallerOfHomebrewGetsAWindow(t *testing.T) {
 		}
 		if can && (!strings.Contains(text, "can ask again") || wait != "43200") {
 			t.Errorf("the window waits %s seconds and says %q", wait, text)
+		}
+	}
+	// A no in the window is an answer, and no broken setup.
+	canAskFn = func(bool) bool { return true }
+	for _, refused := range []bool{true, false} {
+		runInstallerCommandFn = func(cmd *exec.Cmd) error {
+			if refused {
+				for _, one := range cmd.Env {
+					if value, is := strings.CutPrefix(one, "SUDO_ASKPASS="); is {
+						_ = os.WriteFile(filepath.Join(filepath.Dir(value), "no"), nil, 0o600)
+					}
+				}
+			}
+			return errors.New("exit status 1")
+		}
+		var failure *SetupError
+		err := realInstallWithIO(BackendBrew, nil, nil, nil)
+		if is := errors.As(err, &failure) && failure.Failure == SetupNotAuthorized; err == nil || is != refused {
+			t.Errorf("the person refused: %v, and the setup says %v", refused, err)
 		}
 	}
 	if left, _ := filepath.Glob(filepath.Join(os.TempDir(), safepath.Mine("endstate-ask-"))); len(left) != 0 {

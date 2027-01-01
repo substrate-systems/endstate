@@ -193,7 +193,10 @@ func (r *updateRun) update(row AvailableUpdate, planned UpdatedApp) UpdatedApp {
 		}
 		r.emitter.EmitWaitingFor("permission", app.Ask, "", events.WaitingItem{ID: app.Ref, Driver: app.Source})
 	}
-	// Nobody may have seen a dry run, so this event says too that the app can be open.
+	// Nobody may have seen a dry run, so the event, or the terminal, says too that the app can be open.
+	if app.Message != "" && !r.emitter.Enabled() {
+		fmt.Fprintln(os.Stderr, terminal.Line(app.Message))
+	}
 	r.emitter.EmitItemWithReboot(app.Ref, app.Source, "updating", "", app.Message, app.Name, false)
 	app.Message = ""
 	if r.stop() { // these events found nobody

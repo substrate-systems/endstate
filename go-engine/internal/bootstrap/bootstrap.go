@@ -287,16 +287,20 @@ var runInstallerCommandFn = func(cmd *exec.Cmd) error { return cmd.Run() }
 // canAskFn says that a window can ask for the password of a Mac. The installer of Homebrew takes one from there.
 var canAskFn = macpassword.Helps
 
-func realInstallWithIO(b Backend, stdin io.Reader, stdout, stderr io.Writer) error {
+func realInstallWithIO(b Backend, stdin io.Reader, stdout, stderr io.Writer) (err error) {
 	var cmd *exec.Cmd
 	switch b {
 	case BackendBrew:
 		cmd = exec.Command("/bin/bash", "-c",
 			`/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`)
 		if canAskFn(false) {
-			if window, err := macpassword.OpenSetup(); err == nil {
+			if window, none := macpassword.OpenSetup(); none == nil {
 				window.Give(cmd)
-				defer window.End()
+				defer func() {
+					if refused, _ := window.End(); refused && err != nil {
+						err = &SetupError{Failure: SetupNotAuthorized, Err: err}
+					}
+				}()
 			}
 		}
 	case BackendNix:

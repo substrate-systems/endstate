@@ -785,3 +785,23 @@ func TestInstallUpdates_TheStartSaysThatTheAppCanBeOpen(t *testing.T) {
 	}
 	t.Errorf("no start in %s", said.String())
 }
+
+func TestInstallUpdates_AtATerminalTooItSaysThatTheAppCanBeOpen(t *testing.T) {
+	live(t, nil)
+	from := seenUpdates(t, notes(nil))
+	for _, dryRun := range []bool{false, true} {
+		var result interface{}
+		raw := captureStderr(t, func() {
+			var failure *envelope.Error
+			if result, failure = RunInstallUpdates(InstallUpdatesFlags{From: from, DryRun: dryRun}); failure != nil {
+				t.Error(failure)
+			}
+		})
+		if dryRun { // its answer says it
+			raw += result.(InstallUpdatesResult).Apps[0].Message
+		}
+		if strings.Count(raw, "Endstate cannot tell whether Example Notes is open.") != 1 {
+			t.Errorf("dry run %v says %q", dryRun, raw)
+		}
+	}
+}
