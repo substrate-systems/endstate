@@ -41,13 +41,13 @@ the settings of the computer that runs them.
 
 ## 3. Slice: a save on Linux, and the way back
 
-- [ ] 3.1 Give the Linux form of a version 1 module, and match it by its package on Linux. Test that a module without `across` stays out.
-- [ ] 3.2 Read the copy that `portable.place` names. Test one copy of each kind, and two copies.
-- [ ] 3.3 Write the short forms into the save as `~/.config` and `~/.local/share`, and take both spellings for one place by design part 9. Test a save from Linux on a host with another `XDG_CONFIG_HOME`: the file goes there, and its row has its module.
-- [ ] 3.4 Test that no path from `secrets.files` enters a save on Linux, for every declared folder of the catalogue.
-- [ ] 3.5 Leave out and name a file whose name Windows cannot store, and the second of two names that differ only in case.
-- [ ] 3.6 Test Windows to Linux to Windows over the whole catalogue: the first bytes are back, or the first values of a merged file, and no file that stayed is changed. Test the file and its preferences for the three editors in both directions.
-- [ ] 3.7 Test a person's own entry for a file that a module now covers on Linux.
+- [x] 3.1 Give the Linux form of a version 1 module, and match it by its package on Linux. Test that a module without `across` stays out.
+- [x] 3.2 Read the copy that `portable.place` names. Test one copy of each kind, and two copies.
+- [x] 3.3 Write the short forms into the save as `~/.config` and `~/.local/share`, and take both spellings for one place by design part 9. Test a save from Linux on a host with another `XDG_CONFIG_HOME`: the file goes there, and its row has its module.
+- [x] 3.4 Test that no path from `secrets.files` enters a save on Linux, for every declared folder of the catalogue.
+- [x] 3.5 Leave out and name a file whose name Windows cannot store, and the second of two names that differ only in case.
+- [x] 3.6 Test Windows to Linux to Windows over the whole catalogue: the first bytes are back, or the first values of a merged file, and no file that stayed is changed. Test the file and its preferences for the three editors in both directions.
+- [x] 3.7 Test a person's own entry for a file that a module now covers on Linux.
 - [ ] 3.8 On hosted runners, change a setting in the real apps of slice 1 on Linux, save there, restore the save on Windows, and show that bat and VS Code read it there.
-- [ ] 3.9 Give `addSaved` in `formertargets` the `across` places for Linux. Test that a place which changes later stands in `catalog/former-targets.json`, and that a save with the older place keeps its owner.
-- [ ] 3.10 Update `docs/contracts/capture-artifact-contract.md`.
+- [x] 3.9 Give `addSaved` in `formertargets` the `across` places for Linux. Test that a place which changes later stands in `catalog/former-targets.json`, and that a save with the older place keeps its owner.
+- [x] 3.10 Update `docs/contracts/capture-artifact-contract.md`.

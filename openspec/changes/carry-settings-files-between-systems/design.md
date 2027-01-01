@@ -270,7 +270,7 @@ that is not installed yet, and an app takes another font.
   and to save again. `plan --target linux` names the file with the reason `save_again`. A
   configuration can name a theme in other letter case than the file has. Linux then does
   not find the theme, and the engine does not look for that.
-- **Names on the way to Windows.** Not built yet: this is a part of slice 3. An extraction on Windows stops at a name that
+- **Names on the way to Windows.** An extraction on Windows stops at a name that
   Windows cannot store, and the save does not open. So a save on Linux leaves out
   such a file, and the second of two names that differ only in case, and
   names both. This holds for the entries of this change. Leaving them out at the save
@@ -340,9 +340,6 @@ Zed stays as planned: its settings file is in `secrets.files`, so its preference
 its key map, themes and snippets cross.
 
 ## 9. A save on Linux, and the way back
-
-Not built yet: this is slice 3. Until then no settings file crosses to Windows, and a
-save on Linux holds no `across` file.
 
 On Linux, the catalogue gives a version 1 module with exactly its `across` entries for
 Linux: capture from that place, restore to it, the same name in the save. A module

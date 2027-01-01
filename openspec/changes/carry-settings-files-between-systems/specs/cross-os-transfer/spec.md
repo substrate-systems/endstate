@@ -120,15 +120,35 @@ An entry with a Windows path or a registry key SHALL count as from Windows, what
 - **WHEN** the folder of a module in a save from Windows holds a file that no restore entry reads
 - **THEN** `staying[]` names it
 
-### Requirement: No settings file goes to Windows yet
+### Requirement: A save on Linux holds the declared files and brings them to Windows
 
-Until a save on Linux holds the declared files, `plan --target windows` and a run on Windows SHALL bring no settings file of a save from Linux, and SHALL name each one.
+A save on Linux SHALL hold the files for which a version 1 module names a place on Linux, when the save has an installed app whose package the module names. It SHALL read them from the copy of the app that is there, and SHALL write the declared place as their target. A module that names no such place SHALL stay out. On Windows, the engine SHALL write such a file to the place that the module declares there, when the app is there after the install step, and SHALL undo it with the run.
+
+#### Scenario: A module matches by its package only
+
+- **WHEN** the settings files of an app are on Linux and no installed package is one that its module names
+- **THEN** the save has none of them
+
+#### Scenario: Two copies have settings files
+
+- **WHEN** an app is there as a Flatpak and as a distribution package, and both have different files
+- **THEN** the save has the files of the copy with more of them, and of the Flatpak when both have as many
+- **AND** `two_copies_installed` names the other copy
+
+#### Scenario: A computer with another configuration folder
+
+- **WHEN** a save from Linux has a file at `~/.config`, its module declares `${xdg.config}`, and the host has another `XDG_CONFIG_HOME`
+- **THEN** the file goes below `XDG_CONFIG_HOME`, and its row names the module
 
 #### Scenario: A plan for Windows
 
 - **WHEN** a save from Linux holds a file at the place that its module declares
-- **THEN** `plan --target windows` gives `stays` for the module
-- **AND** `staying[]` says that Endstate does not bring files from Linux to Windows yet
+- **THEN** `plan --target windows` gives `restored` for the module, or `unknown` when this plan does not install the app
+
+#### Scenario: The app is not on Windows
+
+- **WHEN** a run on Windows restores a save from Linux and the app is not there after the install step
+- **THEN** nothing is written for the module, and the reason is `target_not_detected`
 
 #### Scenario: A save from Windows was updated on Linux
 

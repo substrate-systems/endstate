@@ -148,7 +148,10 @@ A login that you typed into one of these files comes with it, for example the ad
 A save of an earlier version can have files that Endstate leaves out today. They do not come to Linux, and the answer names them.
 
 Every other settings file stays in the save, and the answer names it. Many apps also have single preferences that come on their own.
-A save that you make on Linux brings no settings file to Windows, and no save brings one from another system to macOS.
+A save that you make on Linux holds the same files of these apps, when Endstate finds the package of the app there. They come to another Linux computer, and back to Windows, each to the place where the app reads it. Nothing else of these apps is in such a save, apart from their single preferences.
+When an app is there as a Flatpak and as a package, the save has the files of the copy with more of them, and the answer names the other one.
+Windows cannot store every name that Linux can, such as one with a colon, and it takes `Night.css` and `night.css` for one file. A save on Linux leaves out such a file, or the second of the two, and names it.
+No save brings a settings file from another system to macOS.
 
 A portable save carries the dark-mode options, Markdown highlighting, bracket handling, line numbers, current-line highlighting and indentation of QOwnNotes between Windows and its Linux Flatpak or Fedora package, in either direction.
 Close QOwnNotes before applying these preferences.
