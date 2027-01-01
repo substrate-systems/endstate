@@ -515,7 +515,7 @@ func scheduledRunIsDue(stateDir string, now time.Time) bool {
 		since = cfg.RegisteredAt
 	}
 	at, err := time.Parse(time.RFC3339, since)
-	return err != nil || at.Before(planned)
+	return err != nil || at.Before(planned) || at.After(now.Add(24*time.Hour)) // the clock was wrong then
 }
 
 // saveByTheDailyRun is "Save what changed" without Winget and without the internet.

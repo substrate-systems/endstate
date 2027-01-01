@@ -16,7 +16,7 @@ On macOS, `schedule` SHALL register the daily run as a job of `launchd` for the 
 
 ### Requirement: A Mac that was off makes up for its run
 
-The daily run SHALL also start at login. With the option `--if-due`, `schedule run` SHALL end at once and write nothing when another run ended since the last planned time. Without any run yet, the time SHALL count from the registration. Each start by `launchd` SHALL have the option.
+The daily run SHALL also start at login. With the option `--if-due`, `schedule run` SHALL end at once and write nothing when another run ended since the last planned time. Without any run yet, the time SHALL count from the registration. A run from the future SHALL NOT count, because the clock was wrong then. Each start by `launchd` SHALL have the option.
 
 #### Scenario: The Mac was off at the planned time
 
@@ -56,3 +56,25 @@ While the person does not allow the background item in the system settings, `sch
 
 - **WHEN** the person allows the item in the system settings
 - **THEN** macOS starts the job, and `registered` is true
+
+## MODIFIED Requirements
+
+### Requirement: Scheduling support is advertised as a capability
+
+`features.schedule.supported` SHALL be `true` on Windows, Linux and macOS, and `false` elsewhere. `features.schedule.autoPush` SHALL say whether auto-push is supported, and `commands.schedule` SHALL list the flags. Where scheduling is unsupported, `schedule enable`, `disable` and `run` SHALL fail with `NOT_SUPPORTED`. `schedule run` without an enabled schedule SHALL fail with `SCHEDULE_DISABLED`, so that a client can tell the two apart.
+
+#### Scenario: Windows advertises scheduling
+
+- **WHEN** a client invokes `capabilities --json` on Windows, Linux or macOS
+- **THEN** `features.schedule.supported` is `true` and `commands.schedule.flags` includes `--manifest`, `--interval`, `--time`, `--auto-push`, `--root`, `--state-root`, `--json`
+
+#### Scenario: Unsupported platform stays dark and fails stably
+
+- **WHEN** `schedule enable`, `schedule disable` or `schedule run` is invoked there
+- **THEN** it fails with `NOT_SUPPORTED`
+- **AND** `features.schedule.supported` is `false`
+
+#### Scenario: schedule run on disabled schedule returns SCHEDULE_DISABLED
+
+- **WHEN** `schedule run` is invoked and no schedule is enabled
+- **THEN** it fails with `SCHEDULE_DISABLED`, and `last-run.json` has that code

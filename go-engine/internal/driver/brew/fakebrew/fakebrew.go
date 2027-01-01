@@ -28,6 +28,7 @@ import (
 // Package is an installed package. Name has its tap, except for one of Homebrew's own tap.
 type Package struct {
 	Name, Version string
+	Older         string // a version of a formula that stays beside it
 	Cask          bool
 	Title         string           // the name that a cask gives its app
 	App           string           // the file of the app that a cask brings
@@ -346,7 +347,7 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 			if one.Cask && (one.Unreadable || one.Untrusted) {
 				return bad(damaged) // and nothing about any other cask
 			}
-			line += " " + one.Version
+			line += " " + strings.TrimSpace(one.Older+" "+one.Version)
 		case flag("--full-name"):
 			if one.Unreadable {
 				continue
@@ -391,7 +392,7 @@ func (h *Homebrew) json(outdated, casksOnly, byThemselves bool) string {
 		}
 		about := map[string]any{"token": one.token(), "full_token": one.Name, "name": []string{one.Title}, "artifacts": one.artifacts()}
 		if outdated {
-			about = map[string]any{"name": one.token(), "installed_versions": []string{one.Version}, "current_version": one.Newer}
+			about = map[string]any{"name": one.token(), "installed_versions": strings.Fields(one.Older + " " + one.Version), "current_version": one.Newer}
 		}
 		if one.Cask {
 			casks = append(casks, about)

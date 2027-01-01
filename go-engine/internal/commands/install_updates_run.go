@@ -316,9 +316,9 @@ func (a *UpdatedApp) explain(goos string) string {
 		return "macOS does not let Endstate change " + a.title() + ". Allow Endstate in System Settings, Privacy & Security, App Management, then try again." + stays
 	case driver.ReasonNeedsAdministrator:
 		if goos == "darwin" {
-			return "The update of " + a.title() + " needs the password of an administrator, and Endstate could not ask for it." + stays
+			return "The update of " + a.title() + " needs the password of an administrator, and Endstate could not ask for it. Update it in the app itself or with Homebrew." + stays
 		}
-		return "Your account may not update " + a.title() + "." + stays
+		return "Your account may not update " + a.title() + ". Ask an administrator of this computer to update it." + stays
 	case driver.ReasonBlockedByPolicy:
 		return "A rule of your organisation does not allow the update of " + a.title() + "." + stays
 	case driver.ReasonDiskFull:

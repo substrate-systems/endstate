@@ -107,7 +107,8 @@ func isThere(pattern string) bool {
 
 // isLocked says that this account may not take away what is at place. Homebrew then asks for an administrator. It
 // empties a folder, so what lies in it counts, and for a file the folder around it. Two levels below the folder are
-// enough: an app that belongs to another person does so as a whole.
+// enough: an app that belongs to another person does so as a whole. A part that is not there yet, or has another name in
+// the new version, needs its folder too.
 func isLocked(place caskmatch.Place) bool {
 	files, err := []string{place.Path}, error(nil)
 	if place.Pattern {
@@ -115,8 +116,13 @@ func isLocked(place caskmatch.Place) bool {
 	}
 	return err != nil || slices.ContainsFunc(files, func(file string) bool {
 		info, err := os.Lstat(file)
+		around := filepath.Dir(file)
+		if os.IsNotExist(err) {
+			_, err := os.Stat(around)
+			return err == nil && !mayChange(around)
+		}
 		if err != nil {
-			return !os.IsNotExist(err)
+			return true
 		}
 		if place.Link != "" {
 			if to, err := os.Readlink(file); err != nil || !strings.Contains(to, place.Link) {
@@ -124,7 +130,10 @@ func isLocked(place caskmatch.Place) bool {
 			}
 		}
 		if !info.IsDir() {
-			return !mayChange(filepath.Dir(file))
+			return !mayChange(around)
+		}
+		if !place.Pattern && !mayChange(around) {
+			return true
 		}
 		inside, _ := filepath.Glob(filepath.Join(file, "*", "*"))
 		return !ownedByMe(file) || slices.ContainsFunc(append(inside, filepath.Join(file, "Contents")), func(part string) bool {

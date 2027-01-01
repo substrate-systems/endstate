@@ -72,6 +72,7 @@ func TestARunThatIsNotDue(t *testing.T) {
 			{"a Mac that was off in the morning", at(5, 11), &schedule.LastRun{Status: "completed", TimestampUTC: at(4, 9).UTC().Format(time.RFC3339)}, true},
 			{"a second login", at(5, 12), &schedule.LastRun{Status: "completed", TimestampUTC: at(5, 11).UTC().Format(time.RFC3339)}, false},
 			{"a run that failed", at(5, 12), &schedule.LastRun{Status: "failed", TimestampUTC: at(5, 11).UTC().Format(time.RFC3339)}, false},
+			{"a run while the clock was years ahead", at(5, 12), &schedule.LastRun{Status: "completed", TimestampUTC: "2030-01-01T00:00:00Z"}, true},
 			{"a run that was cut off", at(5, 12), &schedule.LastRun{Status: "running", TimestampUTC: at(5, 11).UTC().Format(time.RFC3339)}, true},
 		} {
 			_ = os.Remove(schedule.LastRunPath(c.folder))

@@ -4,6 +4,7 @@
 package caskmatch
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -202,6 +203,31 @@ func TestWhatEndstateKnows(t *testing.T) {
 			if got := list.KnowsSteps("notes"); got != want {
 				t.Errorf("%s, %s: %v", where, artifact, got)
 			}
+		}
+	}
+}
+
+// Homebrew calls the app of some casks an artifact, which can be anything. What is no app, and a cask without a part,
+// can hide one.
+func TestAnAppUnderAnotherName(t *testing.T) {
+	for artifacts, want := range map[string]string{
+		`{"artifact": ["Notes.app", {"target": "/Applications/Notes.app"}], "target": "/Applications/Notes.app"}`: "notes true",
+		`{"artifact": ["Notes-2.app", {"target": "$APPDIR/Notes.app"}]}`:                                          "notes true",
+		`{"artifact": ["notes", {"target": "/Applications/Notes"}]}`:                                              " false",
+		`{"artifact": ["notes.jar", {"target": "$APPDIR/Notes.jar"}]}`:                                            " false",
+		`{"artifact": ["NOTES", {"target": "/$HOME/NOTES"}]}`:                                                     " false",
+		`{"artifact": ["notes", {"target": "/$HOME/Library/Application Support/Notes"}]}`:                         " true",
+		`{"artifact": ["notes.jdk", {"target": "/Library/Java/notes.jdk"}]}`:                                      " true",
+		`{"postflight_steps": [{"steps": [{"type": "run"}]}]}`:                                                    " false",
+		`{"input_method": ["Notes.app"]}`:                                                                         " true", // it always runs, and nobody can close it
+	} {
+		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [` + artifacts + `]}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, _ := list.Token("/Applications/Notes.app", "")
+		if got := fmt.Sprint(token, " ", list.NamesApps("notes")); got != want {
+			t.Errorf("%s: %q, want %q", artifacts, got, want)
 		}
 	}
 }

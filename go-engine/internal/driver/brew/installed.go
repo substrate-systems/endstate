@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 )
 
 // ErrListIncomplete comes with the packages that brew named before it failed.
@@ -188,12 +190,13 @@ func (l installedList) inOrder() []installedPackage {
 	return all
 }
 
-// versionIn is the version in a row of `brew list --versions`: the first one, or nothing.
+// versionIn is the version in a row of `brew list --versions`, or nothing. Homebrew can keep older versions of a formula
+// and names all of them, in the order of their folders. The newest one counts, as in `brew outdated`.
 func versionIn(row []string) string {
 	if len(row) < 2 {
 		return ""
 	}
-	return row[1]
+	return slices.MinFunc(row[1:], arp.NewerFirst)
 }
 
 // withoutOwnTap takes the tap of Homebrew itself from the name of a package.

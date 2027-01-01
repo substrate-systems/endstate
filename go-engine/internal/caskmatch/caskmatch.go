@@ -42,6 +42,8 @@ type cask struct {
 	replaces  []Place  // what Homebrew takes away as an administrator when this account may not
 	services  bool     // it ends services, and some of them can belong to an administrator
 	strange   bool     // it has a part or a step that Endstate does not know
+	part      bool     // it names a part that Homebrew puts in its place
+	loose     bool     // such a part lies where a person starts things, and is no app: a folder or a file of Java
 	receipt   bool     // Homebrew's own note says what is installed
 }
 
@@ -165,7 +167,8 @@ func read(one item) *cask {
 func (c *cask) add(a artifact) {
 	_, app := a["app"]
 	_, suite := a["suite"]
-	target := a.target()
+	_, plain := a["artifact"] // anything, and for some casks their app
+	target := strings.Replace(a.target(), "$APPDIR/", "/Applications/", 1)
 	if path.IsAbs(target) {
 		c.replaces = append(c.replaces, Place{Path: target})
 	} else if app || suite {
@@ -178,10 +181,13 @@ func (c *cask) add(a artifact) {
 		if place = path.Clean(place); path.Base(place) != "applications" && path.Dir(place) != "/" {
 			c.folders = append(c.folders, place)
 		}
-	} else if file := path.Base(place); app && path.Ext(file) == ".app" {
+	} else if file := path.Base(place); (app || plain) && path.Ext(file) == ".app" {
 		c.files = append(c.files, file)
+	} else if plain && !strings.Contains(place, "/library/") {
+		c.loose = c.loose || strings.HasPrefix(place, "/applications/") || strings.Contains(place, "$home/") || strings.HasPrefix(place, "/users/")
 	}
 	for kind, value := range a {
+		c.part = c.part || slices.Contains(parts, kind) && !slices.Contains([]string{"zap", "uninstall", "target", "stage_only"}, kind)
 		switch {
 		case kind == "pkg":
 			c.installer = true
@@ -345,10 +351,12 @@ func (l *List) KnowsSteps(token string) bool {
 	})
 }
 
-// NamesApps says that Token finds each app of the cask with this token, also when it has none.
+// NamesApps says that Token finds each app of the cask with this token, also when it has none. A cask with a loose part,
+// or with steps and no part at all, can have one that nobody names.
 func (l *List) NamesApps(token string) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
-		known := !one.silent() || len(one.brought)+len(one.deletes) > 0 || !one.installer && !one.script && len(one.receipts)+len(one.quits) == 0
+		known := !one.silent() || len(one.brought)+len(one.deletes) > 0 ||
+			one.part && !one.loose && !one.installer && !one.script && len(one.receipts)+len(one.quits) == 0
 		return slices.Contains(one.names, token) && known
 	})
 }
