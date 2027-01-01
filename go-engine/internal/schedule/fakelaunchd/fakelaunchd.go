@@ -21,7 +21,9 @@ type Launchd struct {
 	Jobs map[string]bool
 	// LoggedOut means that the person has no desktop session.
 	LoggedOut bool
-	// Refuses means that macOS loads no job, as for one that the person switched off in its settings.
+	// Off means that the person switched the job off in the settings of macOS, see Switch. launchctl starts it all the same.
+	Off bool
+	// Refuses means that macOS loads no job.
 	Refuses bool
 	// Ending is how many more starts fail because the job before has not ended yet.
 	Ending int
@@ -35,7 +37,17 @@ func New(folder string) *Launchd { return &Launchd{Folder: folder, Jobs: map[str
 
 // Registrar is the one of Endstate on this launchd.
 func (l *Launchd) Registrar() *schedule.LaunchdRegistrar {
-	return &schedule.LaunchdRegistrar{Folder: l.Folder, User: 501, Launchctl: l.Launchctl}
+	return &schedule.LaunchdRegistrar{Folder: l.Folder, User: 501, Launchctl: l.Launchctl,
+		Allowed: func(context.Context, string) (bool, error) { return !l.Off, nil }}
+}
+
+// Switch is the one in the settings of macOS. Off ends the job, and on starts it when its file is there.
+func (l *Launchd) Switch(on bool) {
+	l.Off = !on
+	delete(l.Jobs, schedule.LaunchdLabel)
+	if _, err := os.Stat(l.Path()); on && err == nil {
+		l.Jobs[schedule.LaunchdLabel] = true
+	}
 }
 
 // Path is the file of the daily run.

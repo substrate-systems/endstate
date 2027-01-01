@@ -38,12 +38,14 @@ type LaunchdRegistrar struct {
 	User   int
 	// Launchctl runs launchctl. err says that nobody could start it, and code is its exit code.
 	Launchctl func(ctx context.Context, args ...string) (out string, code int, err error)
-	Pause     time.Duration // between two tries to start a job whose old one is still ending
+	// Allowed says whether macOS lets the job of this file start, or whether the person switched it off in its settings.
+	Allowed func(ctx context.Context, path string) (bool, error)
+	Pause   time.Duration // between two tries to start a job whose old one is still ending
 }
 
 func newLaunchdRegistrar() *LaunchdRegistrar {
 	home, _ := os.UserHomeDir()
-	return &LaunchdRegistrar{Folder: filepath.Join(home, "Library", "LaunchAgents"), User: os.Getuid(), Launchctl: launchctl, Pause: 500 * time.Millisecond}
+	return &LaunchdRegistrar{Folder: filepath.Join(home, "Library", "LaunchAgents"), User: os.Getuid(), Launchctl: launchctl, Allowed: allowed, Pause: 500 * time.Millisecond}
 }
 
 func launchctl(ctx context.Context, args ...string) (string, int, error) {
@@ -53,6 +55,21 @@ func launchctl(ctx context.Context, args ...string) (string, int, error) {
 		return string(out), ended.ExitCode(), nil
 	}
 	return string(out), 0, err
+}
+
+// askAllowed asks the system. Its answer 2 is SMAppServiceStatusRequiresApproval. launchctl does not know of this
+// switch: it starts such a job, and macOS still has it as not allowed.
+const askAllowed = `function run(a) { ObjC.import("ServiceManagement"); return $.SMAppService.statusForLegacyURL($.NSURL.fileURLWithPath(a[0])) }`
+
+func allowed(ctx context.Context, path string) (bool, error) {
+	out, err := exec.CommandContext(ctx, "/usr/bin/osascript", "-l", "JavaScript", "-e", askAllowed, path).Output()
+	return strings.TrimSpace(string(out)) != "2", err // before macOS 13 there is neither the question nor the switch
+}
+
+// switchedOff says that the person does not let the job start.
+func (r *LaunchdRegistrar) switchedOff(ctx context.Context) bool {
+	may, err := r.Allowed(ctx, r.path())
+	return err == nil && !may
 }
 
 func (r *LaunchdRegistrar) path() string    { return filepath.Join(r.Folder, LaunchdLabel+".plist") }
@@ -89,6 +106,10 @@ func (r *LaunchdRegistrar) Registered(ctx context.Context) (*DailyRun, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.switchedOff(ctx) {
+		run.Idle, run.Remedy = true, allowInBackground
+		return run, nil
+	}
 	loaded, err := r.works(ctx, "print", r.job())
 	if err != nil {
 		return nil, registrationError("inspect", "INSPECTION_FAILED", err)
@@ -98,15 +119,11 @@ func (r *LaunchdRegistrar) Registered(ctx context.Context) (*DailyRun, error) {
 		if run.Idle, err = r.works(ctx, "print", r.session()); err != nil {
 			return nil, registrationError("inspect", "INSPECTION_FAILED", err)
 		}
-		if run.Idle {
-			run.Remedy = allowInBackground
-		}
 	}
 	return run, nil
 }
 
-// allowInBackground is the one way back for a job that the person switched off there. Endstate could start it, and
-// macOS would leave it out again at the next login.
+// allowInBackground is the one way back for a job that the person switched off there.
 const allowInBackground = "Open System Settings, General, Login Items & Extensions, and allow endstate to run in the background."
 
 // file gives the file of the job, or nil when there is none.
@@ -135,15 +152,12 @@ func foreignJob(why string) error {
 		Remedy: "The folder Library/LaunchAgents has a file " + name + " that Endstate did not make. Move it away, then try again."}
 }
 
-// Enable writes the whole job from the intent. A job that is as it should be stays, and so does one that the person
-// switched off in macOS.
+// Enable writes the whole job from the intent. A job that is as it should be stays. One that the person switched off in
+// macOS gets its file and no start, so macOS starts it when the person allows it again.
 func (r *LaunchdRegistrar) Enable(ctx context.Context, intent Intent, cfg *Config, save func() error) error {
 	run, err := r.Registered(ctx)
 	if err != nil {
 		return err
-	}
-	if run != nil && run.Idle {
-		return &RegistrationError{Phase: "enable", Reason: "NOT_STARTED", Detail: "the background item is switched off in macOS", Remedy: run.Remedy}
 	}
 	before, err := r.file()
 	if err != nil {
@@ -171,6 +185,9 @@ func (r *LaunchdRegistrar) Enable(ctx context.Context, intent Intent, cfg *Confi
 	}
 	if err := safepath.AtomicWriteFile(r.path(), []byte(text), 0o644); err != nil {
 		return registrationError("enable", "NATIVE_OPERATION_FAILED", err)
+	}
+	if r.switchedOff(ctx) {
+		return &RegistrationError{Phase: "enable", Reason: "NOT_STARTED", Detail: "the background item is switched off in macOS", Remedy: allowInBackground}
 	}
 	failure := r.start(ctx)
 	if failure == nil {

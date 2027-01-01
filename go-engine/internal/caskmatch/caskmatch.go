@@ -37,6 +37,7 @@ type cask struct {
 	receipts  []string // identifiers of its installer packages, as the cask has them
 	brought   []string // the paths of the apps that these packages brought
 	installer bool     // it has an installer package
+	byRoot    bool     // a step that takes it away can need an administrator
 }
 
 type item struct {
@@ -73,7 +74,18 @@ func (a artifact) target() string {
 	return file
 }
 
-type step struct{ Quit, Trash, Delete, Pkgutil texts }
+type step struct {
+	Quit, Trash, Delete, Pkgutil, Launchctl, Kext texts
+	Script                                        json.RawMessage
+	EarlyScript                                   json.RawMessage `json:"early_script"`
+}
+
+// byRoot says that Homebrew can run this step with sudo. It looks for a service and for a file first, so nobody
+// knows beforehand whether it asks.
+func (s step) byRoot() bool {
+	script := strings.ReplaceAll(string(s.Script)+string(s.EarlyScript), " ", "")
+	return len(s.Delete)+len(s.Pkgutil)+len(s.Launchctl)+len(s.Kext) > 0 || strings.Contains(script, `"sudo":true`)
+}
 
 // texts is one text or a list of them. Anything else is nothing.
 type texts []string
@@ -125,6 +137,7 @@ func read(one item) *cask {
 			found.files = append(found.files, file)
 		}
 		for _, step := range artifact.Uninstall {
+			found.byRoot = found.byRoot || step.byRoot()
 			for _, id := range step.Quit {
 				found.quits = append(found.quits, strings.ToLower(id))
 			}
@@ -174,6 +187,11 @@ func (l *List) HasInstaller(token string) bool {
 	return slices.ContainsFunc(l.casks, func(one *cask) bool {
 		return slices.Contains(one.names, token) && (one.installer || len(one.receipts) > 0)
 	})
+}
+
+// MayNeedRoot says that an update or the removal of the cask with this token can need an administrator.
+func (l *List) MayNeedRoot(token string) bool {
+	return slices.ContainsFunc(l.casks, func(one *cask) bool { return slices.Contains(one.names, token) && one.byRoot })
 }
 
 // NamesApps says that Token finds each app of the cask with this token, also when it has none.

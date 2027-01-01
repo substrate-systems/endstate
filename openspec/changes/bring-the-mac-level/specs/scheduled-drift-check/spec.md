@@ -40,11 +40,16 @@ The daily run SHALL also start at login. With the option `--if-due`, `schedule r
 
 ### Requirement: A daily run that the person switched off stays off
 
-When the file of the job is there and macOS does not have the job, `schedule status` SHALL say `NOT_STARTED`, with the place in the system settings as its `remedy`. Endstate SHALL NOT start the job then, also not when the person switches it on in Endstate.
+While the person does not allow the background item in the system settings, `schedule status` SHALL say `NOT_STARTED`, with the place in the system settings as its `remedy`. Endstate SHALL NOT start the job then, also not when the person switches it on in Endstate.
 
 #### Scenario: Switched off in the system settings
 
 - **WHEN** the person switches the background item off, and opens Endstate
+- **THEN** the job stays off, and the answer names the place
+
+#### Scenario: Off and on in Endstate
+
+- **WHEN** the item is not allowed, and the person switches the daily run off and on in Endstate
 - **THEN** the job stays off, and the answer names the place
 
 #### Scenario: Allowed again

@@ -33,10 +33,10 @@ func (s macScheduler) remove() {
 	s.launchd.Jobs = map[string]bool{}
 }
 
-func (s macScheduler) turnOff() { s.launchd.Jobs = map[string]bool{} }
+func (s macScheduler) turnOff() { s.launchd.Switch(false) }
 
 // allow is the switch in the settings of macOS, which starts the job again.
-func (s macScheduler) allow() { s.launchd.Jobs[schedule.LaunchdLabel] = true }
+func (s macScheduler) allow() { s.launchd.Switch(true) }
 
 func aMacScheduler(t *testing.T) scheduler {
 	launchd := fakelaunchd.New(filepath.Join(t.TempDir(), "LaunchAgents"))

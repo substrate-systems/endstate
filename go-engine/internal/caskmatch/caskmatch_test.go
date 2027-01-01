@@ -120,3 +120,24 @@ func TestReadInstalledEndsWithAnEndlessAnswer(t *testing.T) {
 		t.Errorf("it took %d bytes: %v", from.given, err)
 	}
 }
+
+// An app can come without an administrator and still need one to go, for a service or a file outside its folder.
+func TestMayNeedRoot(t *testing.T) {
+	for name, test := range map[string]struct {
+		uninstall string
+		want      bool
+	}{
+		"nothing":                {`{}`, false},
+		"it only ends the app":   {`{"quit": "org.example.notes"}`, false},
+		"a service":              {`{"launchctl": "org.example.helper", "quit": "org.example.notes"}`, true},
+		"a file":                 {`{"delete": ["/Library/Example"]}`, true},
+		"a script":               {`{"script": {"executable": "uninstall.sh"}}`, false},
+		"a script of root":       {`{"script": {"executable": "uninstall.sh", "sudo": true}}`, true},
+		"a first script of root": {`{"early_script": {"executable": "uninstall.sh", "sudo": true}}`, true},
+	} {
+		list, err := ReadInstalled(strings.NewReader(`{"casks": [{"token": "notes", "artifacts": [{"app": ["Notes.app"]}, {"uninstall": [` + test.uninstall + `]}]}]}`))
+		if err != nil || list.MayNeedRoot("notes") != test.want || list.HasInstaller("notes") {
+			t.Errorf("%s: %v, %v", name, list.MayNeedRoot("notes"), err)
+		}
+	}
+}

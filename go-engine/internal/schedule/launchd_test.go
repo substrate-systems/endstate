@@ -146,13 +146,40 @@ func TestLaunchdWithoutADesktopSession(t *testing.T) {
 		t.Errorf("availability = %+v", there)
 	}
 	mac.LoggedOut = false
-	if run, err := launchd.Registered(ctx); err != nil || !run.Idle || run.Remedy == "" {
-		t.Errorf("the person switched it off, and the answer is %+v, %v", run, err)
+	if run, err := launchd.Registered(ctx); err != nil || !run.Idle || run.Remedy != "" {
+		t.Errorf("it did not load, and the answer is %+v, %v", run, err)
 	}
-	// Endstate could start it only until the next login.
-	var failure *schedule.RegistrationError
-	if err := launchd.Enable(ctx, daily(nil), &schedule.Config{}, saved); !errors.As(err, &failure) || failure.Reason != "NOT_STARTED" || len(mac.Jobs) != 0 {
+	if err := launchd.Enable(ctx, daily(nil), &schedule.Config{}, saved); err != nil || len(mac.Jobs) != 1 {
 		t.Errorf("enable = %v, and the jobs are %v", err, mac.Jobs)
+	}
+}
+
+// launchctl would start such a job against the choice of the person.
+func TestAJobThatThePersonSwitchedOffInMacOS(t *testing.T) {
+	ctx, mac := context.Background(), fakelaunchd.New(t.TempDir())
+	launchd, cfg := mac.Registrar(), &schedule.Config{}
+	if err := launchd.Enable(ctx, daily(nil), cfg, saved); err != nil {
+		t.Fatal(err)
+	}
+	mac.Switch(false)
+	refused := func(what string) {
+		t.Helper()
+		var failure *schedule.RegistrationError
+		if err := launchd.Enable(ctx, daily(nil), cfg, saved); !errors.As(err, &failure) || failure.Reason != "NOT_STARTED" || failure.Remedy == "" || len(mac.Jobs) != 0 {
+			t.Errorf("%s: enable = %v, and the jobs are %v", what, err, mac.Jobs)
+		}
+		if run, err := launchd.Registered(ctx); err != nil || run == nil || !run.Idle || run.Remedy == "" {
+			t.Errorf("%s: the answer is %+v, %v", what, run, err)
+		}
+	}
+	refused("on")
+	if err := launchd.Disable(ctx, cfg, saved); err != nil {
+		t.Fatal(err)
+	}
+	refused("off and on")
+	mac.Switch(true)
+	if run, err := launchd.Registered(ctx); err != nil || run.Idle || len(mac.Jobs) != 1 {
+		t.Errorf("allowed again: %+v, %v", run, err)
 	}
 }
 

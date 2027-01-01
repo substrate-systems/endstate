@@ -16,7 +16,7 @@ On a Mac, Endstate saves the apps, sets a computer up from a save and takes that
 
 ## Out of scope
 
-- The password for apps with an installer package, such as Zoom. Their update fails with `needs_administrator`, and their setup fails as it does today. The change `ask-for-the-password-of-a-mac` brings the window for it.
+- The password, which apps with an installer package need, such as Zoom, and some others when they are updated or removed. Without it their update fails with `needs_administrator`, and their setup fails as it does today. The change `ask-for-the-password-of-a-mac` brings the window for it.
 - Updates of apps from the App Store or from a website. Many of them update themselves, and Endstate does not say which do not.
 - Signing the app. Until then, macOS warns at the first start.
 

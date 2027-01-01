@@ -58,6 +58,7 @@ func (b *BrewDriver) States(ctx context.Context) (map[string]driver.AppState, er
 		state := driver.AppState{Versions: one.versions()}
 		if brought != nil {
 			state.Name, state.NeedsPermission = brought.Name(one.token), brought.HasInstaller(one.token)
+			state.MayNeedPermission = !state.NeedsPermission && brought.MayNeedRoot(one.token)
 			state.Open, state.OpenKnown = open[one.token], errs[3] == nil && brought.NamesApps(one.token)
 		}
 		states[strings.ToLower(one.ref(true))] = state

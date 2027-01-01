@@ -30,15 +30,16 @@ A command-line package has no open program to lose work in, so it is never held 
 - One file, `~/Library/LaunchAgents/com.substratesystems.endstate.daily.plist`, written whole from the intent. Endstate touches only a file that has this label and starts `schedule run`. A link, or a file of somebody else, stays, and the answer says so.
 - `launchctl bootstrap` and `bootout` in the domain of the person's desktop session. The daily run needs no administrator.
 - `launchd` makes up for a time that the Mac slept through, and not for one at which it was off. So the job also starts at each login, and every start has `--if-due`. Such a run ends at once when another one ended since the last planned time. Without any run yet, the time counts from the registration, so the switch itself starts nothing. A weekly run is on Monday, as on Linux.
-- The person can switch the background item off in the system settings. A test on macOS 26 shows what follows: the job is gone from `launchctl print`, and its file stays. So a file without a job in a desktop session means that it does not start, and `daily` says `NOT_STARTED`. A job that failed to load looks the same, and the same switch brings both back.
-- Endstate does not start such a job again. `bootstrap` would work, but macOS keeps the item as not allowed, and leaves it out at the next login. So the remedy names the place in the system settings, also when the person presses the switch in Endstate.
+- The person can switch the background item off in the system settings. macOS then ends the job and leaves its file. `launchctl` does not know of this switch: a test on macOS 26 shows that `bootstrap` starts the job all the same, while macOS keeps it as not allowed.
+- So Endstate asks macOS itself, with `SMAppService.statusForLegacyURL`. The test shows that it needs no administrator, and that it still gives the right answer after the file went and came back. While the answer is "requires approval", `daily` says `NOT_STARTED`, and the remedy names the place in the system settings. The switch in Endstate writes the file and starts nothing, also after it went off and on. When the person allows the item, macOS starts the job itself.
+- macOS 12 has neither the switch nor the question. There, and for a job that did not load, the switch in Endstate starts the job again.
 
 ## What is checked, and by whom
 
 | What | How |
 |---|---|
 | Each rule above | Tests with a pretended Homebrew, `ps` and `launchctl` |
-| What macOS and Homebrew answer | A test on a hosted Mac came before the code, for `launchctl`, the system settings and an update |
+| What macOS and Homebrew answer | A test on a hosted Mac, for `launchctl` and the system settings before the code was finished, and for an update after its first version |
 | The real Homebrew and the daily run | The same Mac with the engine: an old version is updated, and a run is registered, started, seen in the kept save and ended |
 | The app | A walk through the desktop app there, with pictures: save, set up, history, undo, updates |
 | The code | A review by somebody else |
