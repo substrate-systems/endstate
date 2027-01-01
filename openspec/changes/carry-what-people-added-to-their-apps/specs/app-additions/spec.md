@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: A save names what a person added to an app
-`capture` SHALL name each editor extension and each tool that was installed through npm, pipx, uv, Cargo, Go or .NET, under its app, with the name and the version. It SHALL read the lists that those tools keep and SHALL NOT start them. A list that cannot be read SHALL give a warning that names the app.
+`capture` SHALL name each editor extension and each tool that was installed through npm, pipx, uv, Cargo, Go or .NET, in one list with the kind, the name and the version, also when no app row exists for the tool. It SHALL read the lists that those tools keep and SHALL NOT start them. A list that cannot be read, and an addition of a kind that Endstate does not carry, SHALL give a warning that names it.
 
 #### Scenario: Two tools from npm
 - **WHEN** a person installed two tools with `npm install -g` and saves the computer
-- **THEN** the save names both under npm, and no program of npm was started
+- **THEN** the save names both with the kind npm, and no program of npm was started
 
 #### Scenario: A list that cannot be read
 - **WHEN** the list of an editor is damaged
@@ -18,12 +18,20 @@ When the list says that an addition came from somewhere other than the public sh
 - **WHEN** a tool was installed from a Git address that holds a login
 - **THEN** no part of the address is in the save or in the answer, and the setup names the tool as one to install by hand
 
+#### Scenario: A list that does not name its source
+- **WHEN** a tool came from a private registry, npm does not say so, and the public shop does not have that name in that version
+- **THEN** the setup does not install the public one, and names the tool as `by_hand`
+
 ### Requirement: Additions are installed only when asked for
-`plan` SHALL list each addition with its app and its shop. `apply` SHALL install additions only with `--install-added`, and SHALL leave out those that the person named. Without the option it SHALL name them as not asked for.
+`plan` SHALL list each addition with its kind, its source and its shop. `apply` SHALL install only the additions that `--install-added` names, or all that can be installed with `all`. Without the option it SHALL install none and name them as not asked for. A name that the save does not have SHALL be an error before anything starts.
 
 #### Scenario: A setup without the option
 - **WHEN** a save names three extensions and `apply` runs without `--install-added`
 - **THEN** nothing is added to the editor, and the result names the three
+
+#### Scenario: Only the named ones
+- **WHEN** `--install-added` names one of three extensions
+- **THEN** that one is installed and the other two are not
 
 ### Requirement: A name from a save is never read as a command
 The engine SHALL accept only names in the form of their kind, and SHALL start programs with a list of arguments and without a shell. Another name SHALL be reported and SHALL NOT be installed.
@@ -40,8 +48,12 @@ After the installation the engine SHALL read the list of the app again. An addit
 - **THEN** two are installed, the third is `not_in_shop`, and the run ends as `partial`
 
 ### Requirement: An undo removes only what the run added
-`rollback` SHALL remove the additions that this run brought and no others.
+`rollback` SHALL remove the additions that this run brought and no others, before it removes an app that the run brought.
 
 #### Scenario: One was there before
 - **WHEN** the editor had one of the extensions before the setup, and the person takes the setup back
 - **THEN** that one stays, and the others are gone
+
+#### Scenario: The run also brought the tool
+- **WHEN** a run installed Node and a tool of npm, and the person takes it back
+- **THEN** the tool goes first, and then Node

@@ -1,21 +1,23 @@
-## 1. Facts first
+## 1. A trial before any schema
 
-- [ ] 1.1 Check each row of the table in the design against a real installation on Windows and on Linux, and keep one list of each as test data.
-- [ ] 1.2 Blind review of the proposal and the design.
+- [ ] 1.1 On fresh hosted machines with Windows, Linux and macOS: install the editors, Node, pipx and uv the way the engine does, add one extension and one tool of each kind without a shell, read the lists, and remove them. Record for each: the start command, the place of the list, what it says about the source, and what happens without rights.
+- [ ] 1.2 The same for the lists of Cargo, Go and .NET, without an installation by the engine.
+- [ ] 1.3 Correct the table and decisions 2, 4 and 7, then the blind recheck.
 
 ## 2. Engine
 
-- [ ] 2.1 Readers, one per kind, with the form of a name and the source of an entry.
-- [ ] 2.2 The field in the module schema and in the manifest, and `capture`.
-- [ ] 2.3 `plan` and `apply` with `--install-added` and `--without-added`, the check, and the events.
-- [ ] 2.4 The journal and the undo.
-- [ ] 2.5 Contracts, readme, and the modules of the ten apps.
+- [ ] 2.1 Readers, one per kind, with the form of a name and the source.
+- [ ] 2.2 The list in the manifest, the field in the module schema, `capture`, and the names out of `extensions.json` in older saves.
+- [ ] 2.3 `plan` and `apply --install-added`, the check, and the events.
+- [ ] 2.4 The journal and the undo, additions first.
+- [ ] 2.5 The warning for what this change does not carry.
+- [ ] 2.6 Contracts, readme and the editor modules.
 
 ## 3. App
 
-- [ ] 3.1 Rows with ticks under their app, and the results.
+- [ ] 3.1 Rows with ticks, and the results.
 
 ## 4. Proof
 
-- [ ] 4.1 The hosted round trip from Windows to Linux, with the undo.
+- [ ] 4.1 The hosted round trip from Windows to Linux with the undo, and the setup on macOS.
 - [ ] 4.2 Security review.
