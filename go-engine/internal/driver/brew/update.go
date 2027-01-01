@@ -391,12 +391,14 @@ func (b *BrewDriver) Update(ctx context.Context, request driver.UpdateRequest) (
 		old = "" // nobody can say what is there
 	}
 	why := whyNotUpdated(text)
-	if stops && macpassword.Missed(text) { // it stopped there, whatever else it says
+	// Another cause can also say that Homebrew went on: a cask can name a package that this Mac does not have.
+	another := why != driver.ReasonUpdateFailed && why != driver.ReasonNeedsAdministrator
+	if stops && macpassword.Missed(text) {
 		why = driver.ReasonNeedsAdministrator
 	}
 	switch {
-	case code != 0 && refused && (stops || why == driver.ReasonUpdateFailed || why == driver.ReasonNeedsAdministrator):
-		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: old, Begun: late || !stops}, nil
+	case code != 0 && refused && (stops || !another):
+		return driver.UpdateResult{Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: old, Begun: late || !stops || another}, nil
 	case code != 0:
 		return fail(why, fmt.Errorf("brew upgrade ended with exit code %d", code))
 	case readErr != nil || now == nil:

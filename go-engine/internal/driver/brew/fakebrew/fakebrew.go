@@ -309,7 +309,7 @@ func (h *Homebrew) answer(args []string) (out, wrongs string, code int) {
 						old = append(old, lastPart(was))
 					}
 				}
-				about := map[string]any{"token": lastPart(now), "full_token": now, "old_tokens": old, "installed": nil}
+				about := map[string]any{"token": lastPart(now), "full_token": now, "tap": tapOf(now), "old_tokens": old, "installed": nil}
 				if !flag("--cask") {
 					about = map[string]any{"name": lastPart(now), "full_name": now, "oldnames": old, "installed": []any{}}
 				}
@@ -385,13 +385,21 @@ func (h *Homebrew) find(name string, cask bool) int {
 
 // json is the answer about the installed packages, or about those with a newer version. byThemselves adds the casks
 // that update themselves; this Homebrew has none.
+// tapOf is the source of a cask, by its whole name.
+func tapOf(name string) string {
+	if at := strings.LastIndex(name, "/"); at >= 0 {
+		return name[:at]
+	}
+	return "homebrew/cask"
+}
+
 func (h *Homebrew) json(outdated, casksOnly, byThemselves bool) string {
 	formulae, casks := []map[string]any{}, []map[string]any{}
 	for _, one := range h.Has {
 		if one.Unreadable || casksOnly && !one.Cask || outdated && one.Newer == "" {
 			continue
 		}
-		about := map[string]any{"token": one.token(), "full_token": one.Name, "name": []string{one.Title}, "artifacts": one.artifacts()}
+		about := map[string]any{"token": one.token(), "full_token": one.Name, "tap": tapOf(one.Name), "name": []string{one.Title}, "artifacts": one.artifacts()}
 		if outdated {
 			about = map[string]any{"name": one.token(), "installed_versions": strings.Fields(one.Older + " " + one.Version), "current_version": one.Newer}
 		}
