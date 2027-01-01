@@ -49,7 +49,9 @@ older() { local now; now="$(ls "$1" | grep -v '^\.' | head -1)"; mv "$1/$now" "$
 
 phase "an older version of a cask and of a formula"
 brew install "$FORMULA"; brew install --cask "$CASK"
-older "$(brew --cellar)/$FORMULA"; older "$(brew --caskroom)/$CASK"
+# The links of Homebrew name the version too, so they are made again for the older one.
+brew unlink "$FORMULA"; older "$(brew --cellar)/$FORMULA"; brew link "$FORMULA"; older "$(brew --caskroom)/$CASK"
+brew outdated --json=v2 > "$WORK/outdated.json"; brew list --versions "$FORMULA"
 
 phase "the save, and the engine's own copy"
 ask capture capture --out "$WORK/computer.endstate"
@@ -68,6 +70,7 @@ pgrep -x "$APP" >/dev/null || fail "the app did not open"
 ask dry install-updates --from "$WORK/updates.json" --only "brew:$FORMULA,brew:cask:$CASK" --dry-run
 check dry "row('cask:$CASK')['reason'] == 'app_open' and row('$FORMULA')['status'] == 'to_update'"
 ask first install-updates --from "$WORK/updates.json" --only "brew:$FORMULA,brew:cask:$CASK"
+grep -q '"status":"failed"' "$WORK/first.json" && { brew upgrade --formula "$FORMULA" --verbose || true; } # says why
 check first "row('cask:$CASK')['reason'] == 'app_open' and row('$FORMULA')['status'] == 'updated'"
 pgrep -x "$APP" >/dev/null || fail "somebody ended the open app"
 
