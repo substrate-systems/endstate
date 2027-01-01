@@ -12,7 +12,7 @@ A copy of the folders is no answer. They hold builds for the old system, full pa
 
 - A save names what was added, in one list by kind: the name, the version, and the app that has it when the save knows one.
 - It reads the names and no longer copies `extensions.json`. From an older save, the names are read out of that file.
-- Before a setup the person sees the names with a tick for each. A tool whose list does not say where it came from starts without a tick, and no shop hears its name before the person takes it. After the apps are there, Endstate installs the ticked ones from the public shop, and looks at the list of the tool again.
+- Before a setup the person sees the names with a tick for each. Extensions from the shop start with a tick. Tools of npm, pipx and uv start without one, because their lists do not say where a tool came from, and no shop hears a name before the person takes that tool. So a setup without any choice brings no such tool. One choice takes all of them together. After the apps are there, Endstate installs the ticked ones from the public shop, and looks at the list of the tool again.
 - An undo removes what that run added.
 - What Endstate does not install is named as `by_hand`, with a line to paste when there is a safe one.
 

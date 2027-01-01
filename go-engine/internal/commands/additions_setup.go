@@ -285,7 +285,7 @@ func (s additionSetup) confirm(rows []AdditionRow) (warnings []CommandWarning) {
 			row.say(additionByHand, "no_version", "The save does not name its version, so the public shop cannot say whether it has this one.")
 		case !s.asked.given:
 			row.Reason = reasonShopNotAsked
-			row.Message = "Endstate asks the public shop about it only when you install it, and installs it only when the shop has it in the saved version."
+			row.Message = "Endstate asks the public shop about it only when you install it, and installs it only when the shop has it in the saved version. Leave it out when its name is private."
 		default:
 			one := row.Addition
 			one.Source = additions.FromUnknown // no list of this kind knows it, whatever the save says

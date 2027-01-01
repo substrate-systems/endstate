@@ -30,7 +30,7 @@ When the list says that an addition came from somewhere other than the public sh
 - **THEN** the setup offers it, and the row says that it comes from the public shop of npm
 
 #### Scenario: A list that does not name its source
-- **WHEN** a tool came from a private registry, npm does not say so, and the public shop does not have that name in that version
+- **WHEN** the person takes a tool that came from a private registry, npm does not say so, and the public shop does not have that name in that version
 - **THEN** the setup does not install the public one, and names the tool as `by_hand`
 
 ### Requirement: What was not read counts as another source
@@ -78,19 +78,19 @@ A registry that npm uses only for another scope SHALL NOT count, because npm nev
 - **THEN** that one is installed and the other two are not
 
 ### Requirement: The shop that is asked is the shop that installs
-For npm, pipx and uv the engine SHALL ask the public shop itself, and SHALL install from that same shop, whatever the settings of the tool name. An addition that the shop does not confirm by name and version SHALL be `by_hand`, also when `--install-added` names it. An extension SHALL come from the shop of its editor, which the editor asks itself.
+For npm, pipx and uv the engine SHALL ask the public shop itself, and SHALL install from that same shop, whatever the settings of the tool name. An addition that the shop, once asked, does not confirm by name and version SHALL be `by_hand`, also when `--install-added` names it. An extension SHALL come from the shop of its editor, which the editor asks itself.
 
 #### Scenario: A private registry in the settings
 - **WHEN** the settings of npm on the new computer name a private registry, and the person ticks a tool that the public shop has in the saved version
 - **THEN** the tool comes from the public shop
 
 #### Scenario: The shop has another version only
-- **WHEN** the public shop answers and does not have the saved version
+- **WHEN** the public shop answers about a tool that the person took and does not have the saved version
 - **THEN** the tool is `by_hand`
 
 #### Scenario: No connection
-- **WHEN** the public shop does not answer
-- **THEN** nothing of that kind is installed, and each one is named as `by_hand`
+- **WHEN** the public shop does not answer about the tools that the person took
+- **THEN** none of them is installed, and each one is named as `by_hand`
 
 ### Requirement: No name of a tool goes out before the person took that tool
 The engine SHALL ask a public shop only about a tool that `--install-added` names, or with `all` about those that can come, in a preview as in a run. Without the option, `plan` and a preview SHALL ask nobody, and SHALL show an `unknown` tool as one that can be installed and about which no shop was asked. A save, a scan and the daily look SHALL ask no shop about an addition.
