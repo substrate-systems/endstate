@@ -5,6 +5,7 @@ package commands
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/additions"
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -26,8 +28,11 @@ func (w *addedWorld) seedAdditions(run string, list ...string) {
 		id, version, _ := strings.Cut(one, "@")
 		kind, name, _ := strings.Cut(id, ":")
 		place := filepath.Join(w.host.Home, ".vscode", "extensions")
-		if kind == "uv" {
+		switch kind {
+		case "uv":
 			place = filepath.Dir(w.toolFolder("x"))
+		case "pipx":
+			place = w.pipxFolder()
 		}
 		g.AddedRefs = append(g.AddedRefs, id)
 		g.Additions = append(g.Additions, provision.AdditionRecord{Kind: kind, Name: name, Version: version, Place: place})
@@ -324,18 +329,63 @@ func TestCaptureSaysWhatItCouldNotRead(t *testing.T) {
 	wantWarnings(t, captureAdded(t, CaptureFlags{}).Warnings, WarningAdditionsUnread)
 }
 
-// A variable names another folder of uv than on the day of the run.
+// The daily look makes one new save when the last extension goes, and not one each day. The save of an earlier
+// engine keeps its own list among the settings.
+func TestTheLastAdditionGoesOnce(t *testing.T) {
+	w := newAddedWorld(t)
+	w.writeList()
+	save := saveFile(t, `{"version": 1, "name": "example", "apps": []}`)
+	w.put(`[{"identifier":{"id":"example.linter"},"version":"1.0.0","metadata":{"source":"gallery"}}]`, filepath.Dir(save), "configs", "vscode", "extensions.json")
+	look := func() []byte {
+		mf, err := manifest.LoadManifest(save)
+		if err != nil {
+			t.Fatal(err)
+		}
+		change, err := refreshedAdditions(keptSave{path: save, save: mf})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return change
+	}
+	first := look()
+	if first == nil {
+		t.Fatal("the look did not see that the extension is gone")
+	}
+	before, err := os.ReadFile(save)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := bundle.ChangeApps(before, bundle.AppChanges{Record: map[string]json.RawMessage{"additions": first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.put(string(after), save)
+	if second := look(); second != nil {
+		t.Errorf("the second look writes again: %s", second)
+	}
+	w.has("example.other", "1.0.0")
+	if look() == nil {
+		t.Error("an extension that came later is not seen")
+	}
+}
+
+// The variables name other folders of uv and pipx than on the day of the run. That stops neither the two tools nor
+// the rest of the run.
 func TestUndoOfAToolUsesTheFolderOfTheRun(t *testing.T) {
 	w := newAddedWorld(t)
 	w.hasTool("example-tool", "9.0.0")
-	w.seedAdditions("run-1", "uv:example-tool@9.0.0")
+	w.hasPipxTool("other-tool", "1.0.0")
+	w.has("example.linter", "1.0.0")
+	w.seedAdditions("run-1", "uv:example-tool@9.0.0", "pipx:other-tool@1.0.0", "vscode:example.linter@1.0.0")
 	today := filepath.Join(w.host.Home, "elsewhere")
-	w.host.Getenv = func(name string) string { return map[string]string{"UV_TOOL_DIR": today}[name] }
+	w.host.Getenv = func(name string) string {
+		return map[string]string{"UV_TOOL_DIR": today, "PIPX_HOME": today}[name]
+	}
 	var folders []string
 	w.host.Run = func(ctx context.Context, c additions.Command) (string, int, error) {
 		for _, one := range c.Env {
-			if folder, ok := strings.CutPrefix(one, "UV_TOOL_DIR="); ok {
-				folders = append(folders, folder)
+			if name, _, _ := strings.Cut(one, "="); name == "UV_TOOL_DIR" || name == "PIPX_HOME" {
+				folders = append(folders, one)
 			}
 		}
 		return w.run(ctx, c)
@@ -344,8 +394,9 @@ func TestUndoOfAToolUsesTheFolderOfTheRun(t *testing.T) {
 	if failure != nil {
 		t.Fatal(failure)
 	}
-	wantUndo(t, r, "uv:example-tool removed")
-	if want := []string{filepath.Dir(w.toolFolder("x"))}; !slices.Equal(folders, want) {
-		t.Errorf("uv looked in %v, want %v", folders, want)
+	wantUndo(t, r, "uv:example-tool removed", "pipx:other-tool removed", "vscode:example.linter removed")
+	slices.Sort(folders)
+	if want := []string{"PIPX_HOME=" + w.pipxFolder(), "UV_TOOL_DIR=" + filepath.Dir(w.toolFolder("x"))}; !slices.Equal(folders, want) {
+		t.Errorf("the programs worked in %v, want %v", folders, want)
 	}
 }

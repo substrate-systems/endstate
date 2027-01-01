@@ -159,9 +159,10 @@ var (
 const savedExtensions = "extensions.json"
 
 // savedAdditions gives the additions of a save, and the kinds of which it has a list that nobody can read. file is
-// the save, or the manifest in an unpacked one.
+// the save, or the manifest in an unpacked one. A list without an entry is a list: only a save that has none can be
+// of an earlier engine.
 func savedAdditions(mf *manifest.Manifest, file string) (list []manifest.Addition, unread []string) {
-	if mf == nil || len(mf.Additions) > 0 || file == "" {
+	if mf == nil || mf.Additions != nil || file == "" {
 		if mf != nil {
 			list = mf.Additions
 		}
@@ -264,7 +265,7 @@ func refreshedAdditions(save keptSave) ([]byte, error) {
 		return nil, nil
 	}
 	if len(now) == 0 {
-		return []byte("null"), nil
+		return []byte("[]"), nil // without a list, the one of an earlier engine would count again
 	}
 	return jsontext.Marshal(withOwners(now, owner))
 }

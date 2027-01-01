@@ -105,6 +105,15 @@ func (w *addedWorld) hasTool(name, version string) {
 	w.put("", w.toolFolder(name), "lib", "python3.12", "site-packages", name+"-"+version+".dist-info", "METADATA")
 }
 
+func (w *addedWorld) pipxFolder() string { return filepath.Join(w.host.Home, ".local", "pipx") }
+
+// hasPipxTool puts pipx and a tool of it there.
+func (w *addedWorld) hasPipxTool(name, version string) {
+	w.put("", w.host.Root, "opt", "homebrew", "bin", "pipx")
+	w.put(fmt.Sprintf(`{"main_package":{"package":%q,"package_or_url":%q,"package_version":%q,"pip_args":[],"suffix":""},"injected_packages":{},"pipx_metadata_version":"0.5"}`, name, name, version),
+		w.pipxFolder(), "venvs", name, "pipx_metadata.json")
+}
+
 func (w *addedWorld) toolIsThere(name string) bool {
 	_, err := os.Stat(w.toolFolder(name))
 	return err == nil
@@ -129,6 +138,10 @@ func (w *addedWorld) run(_ context.Context, c additions.Command) (string, int, e
 		return "", 0, nil
 	case w.missing[name]:
 		return "Extension '" + name + "' not found.", 1, nil
+	}
+	if filepath.Base(c.Path) == "pipx" {
+		_ = os.RemoveAll(filepath.Join(w.pipxFolder(), "venvs", name))
+		return "", 0, nil
 	}
 	if filepath.Base(c.Path) == "uv" {
 		if install {
