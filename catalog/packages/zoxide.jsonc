@@ -3,6 +3,7 @@
   "id": "zoxide",
   "displayName": "zoxide",
   "nix": { "attribute": "zoxide" },
+  "homebrew": "zoxide",
   "aliases": {
     "debian": ["zoxide"],
     "rpm": ["zoxide"],

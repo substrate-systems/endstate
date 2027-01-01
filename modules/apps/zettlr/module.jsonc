@@ -22,6 +22,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.zettlr.Zettlr", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:zettlr" }
     }
   },
 

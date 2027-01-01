@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed by itself. ZBrush comes from the Maxon App: install that, sign in, and get ZBrush there."
+    }
+  },
+
   "verify": [
     // ZBrush writes its customization tree to the shared Public Documents folder
     // (legacy layout through 2026.0.1). Presence of the stored UI config is the

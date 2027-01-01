@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. RivaTuner Statistics Server is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles(x86)%\\RivaTuner Statistics Server\\RTSS.exe" }
   ],

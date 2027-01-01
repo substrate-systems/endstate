@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^AIMP\\b"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of AIMP."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\AIMP\\AIMP.exe" }
   ],

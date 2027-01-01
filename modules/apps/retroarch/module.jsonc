@@ -32,6 +32,10 @@
       "class": "exact",
       "install": { "ref": "org.libretro.RetroArch", "driver": "flatpak" },
       "equivalents": { "apt": ["retroarch"], "dnf": ["retroarch"], "pacman": ["retroarch"], "zypper": ["retroarch"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:retroarch" }
     }
   },
 

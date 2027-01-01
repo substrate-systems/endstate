@@ -14,6 +14,13 @@
     "uninstallDisplayName": ["^CCleaner"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:ccleaner" }
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Piriform\\CCleaner" }
   ],

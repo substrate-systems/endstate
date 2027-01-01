@@ -23,6 +23,10 @@
       "equivalents": { "apt": ["hexchat"], "dnf": ["hexchat"], "pacman": ["hexchat"], "zypper": ["hexchat"] },
       "note": "HexChat is no longer developed, so it gets no more fixes. Set up its networks and options again.",
       "matches": { "exe": ["hexchat"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. HexChat is no longer developed, and Homebrew does not have it."
     }
   },
 

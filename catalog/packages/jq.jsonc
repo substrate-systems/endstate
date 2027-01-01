@@ -3,6 +3,7 @@
   "id": "jq",
   "displayName": "jq",
   "nix": { "attribute": "jq" },
+  "homebrew": "jq",
   "aliases": {
     "debian": ["jq"],
     "rpm": ["jq"],

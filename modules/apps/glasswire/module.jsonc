@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^GlassWire"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Its maker publishes GlassWire for Windows and Android only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\GlassWire\\glasswire.conf" }
   ],

@@ -8,7 +8,14 @@
   "sensitivity": "high",
 
   "platforms": {
-    "linux": { "class": "exact", "install": { "ref": "rclone" } }
+    "linux": { "class": "exact", "install": { "ref": "rclone" } },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "rclone" },
+      "verify": [
+        { "type": "command-exists", "command": "rclone" }
+      ]
+    }
   },
 
   "matches": {

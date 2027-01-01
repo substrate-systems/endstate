@@ -30,6 +30,13 @@
       "verify": [
         { "type": "command-exists", "command": "starship" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "starship" },
+      "verify": [
+        { "type": "command-exists", "command": "starship" }
+      ]
     }
   },
 

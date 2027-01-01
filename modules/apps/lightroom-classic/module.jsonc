@@ -18,6 +18,13 @@
       "%APPDATA%\\Adobe\\Lightroom\\Preferences\\Lightroom Classic CC 7 Preferences.agprefs"
     ]
   },
+
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed by itself. Lightroom Classic comes with Adobe Creative Cloud: install that, sign in, and get Lightroom Classic there."
+    }
+  },
   
   // No check: the install folder is free to choose, and the only folder that every restore
   // creates (%APPDATA%\Adobe) belongs to all Adobe apps.

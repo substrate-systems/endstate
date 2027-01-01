@@ -3,6 +3,7 @@
   "id": "powershell",
   "displayName": "PowerShell",
   "nix": { "attribute": "powershell" },
+  "homebrew": "powershell",
   "aliases": {
     "debian": ["powershell"],
     "rpm": ["powershell"],

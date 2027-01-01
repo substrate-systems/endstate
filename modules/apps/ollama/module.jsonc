@@ -20,6 +20,13 @@
       "class": "exact",
       "install": { "ref": "ollama" },
       "equivalents": { "dnf": ["ollama"], "zypper": ["ollama"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:ollama-app" },
+      "verify": [
+        { "type": "command-exists", "command": "ollama" }
+      ]
     }
   }
 }

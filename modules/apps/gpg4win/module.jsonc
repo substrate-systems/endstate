@@ -25,6 +25,10 @@
       "class": "lossy",
       "note": "Installs Kleopatra, the part of Gpg4win that manages your keys. The parts for Outlook and for Windows Explorer stay behind. Your keys do not come along, so move them yourself.",
       "install": { "ref": "org.kde.kleopatra", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Gpg4win is for Windows only."
     }
   },
 

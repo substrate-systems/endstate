@@ -26,6 +26,10 @@
       "note": "In a Wayland session some features may not work. On GNOME with Wayland, the Flatpak of CopyQ 17.0.0 does not record what you copy: run `flatpak override --user --nosocket=wayland --env=QT_QPA_PLATFORM=xcb com.github.hluk.copyq` and restart CopyQ, or install CopyQ from your distribution and use its GNOME Shell extension.",
       "install": { "ref": "com.github.hluk.copyq", "driver": "flatpak" },
       "equivalents": { "apt": ["copyq"], "dnf": ["copyq"], "pacman": ["copyq"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. CopyQ has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the CopyQ website."
     }
   },
 

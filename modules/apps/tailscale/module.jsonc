@@ -29,6 +29,10 @@
       },
       "equivalents": { "apt": ["tailscale"], "dnf": ["tailscale"], "zypper": ["tailscale"] },
       "note": "Where the distribution does not package Tailscale, add Tailscale's own repository first; Endstate does not add it. On Debian and Ubuntu the package starts its background service. Elsewhere, run `sudo systemctl enable --now tailscaled` yourself. Then run `sudo tailscale up`."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:tailscale-app" }
     }
   }
 }

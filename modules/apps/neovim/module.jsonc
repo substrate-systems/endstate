@@ -21,6 +21,10 @@
       "class": "exact",
       "install": { "ref": "neovim" },
       "equivalents": { "apt": ["neovim"], "dnf": ["neovim"], "pacman": ["neovim"], "zypper": ["neovim"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "neovim" }
     }
   },
 

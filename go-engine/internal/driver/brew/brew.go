@@ -188,7 +188,7 @@ func (b *BrewDriver) install(ref, version string, force bool) (*driver.InstallRe
 			// Nobody knows whether it is there (e.g. brew is missing) — surface it.
 			return nil, err
 		}
-		if before.here {
+		if before.here || before.byHand {
 			return present, nil
 		}
 	}

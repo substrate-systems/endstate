@@ -57,6 +57,13 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "kubectl" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "kubernetes-cli" },
+      "verify": [
+        { "type": "command-exists", "command": "kubectl" }
+      ]
     }
   },
 

@@ -14,6 +14,13 @@
     "uninstallDisplayName": ["^RPCS3"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. RPCS3 has a macOS version, as a download of its own that Endstate does not install from. Get it from the RPCS3 website."
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "rpcs3" }
   ],

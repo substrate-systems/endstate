@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "org.openshot.OpenShot", "driver": "flatpak" },
       "equivalents": { "apt": ["openshot-qt"], "dnf": ["openshot"], "zypper": ["openshot-qt"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:openshot-video-editor" }
     }
   },
 

@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. OneCommander is a file manager for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\OneCommander\\Settings" }
   ],

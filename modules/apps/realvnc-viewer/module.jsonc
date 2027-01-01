@@ -22,6 +22,10 @@
     "linux": {
       "class": "unsupported",
       "note": "Not installed. No Linux package is known to be this same program. RealVNC offers its viewer at https://www.realvnc.com."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:realvnc-connect-viewer" }
     }
   },
 

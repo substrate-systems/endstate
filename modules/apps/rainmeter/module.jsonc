@@ -12,6 +12,13 @@
     "uninstallDisplayName": ["^Rainmeter"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Rainmeter is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Rainmeter\\Rainmeter.exe" }
   ],

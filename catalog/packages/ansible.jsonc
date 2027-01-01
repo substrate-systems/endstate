@@ -6,6 +6,7 @@
   "id": "ansible",
   "displayName": "Ansible",
   "nix": { "attribute": "ansible" },
+  "homebrew": "ansible",
   "aliases": {
     "debian": ["ansible-core"],
     "rpm": ["ansible-core"],

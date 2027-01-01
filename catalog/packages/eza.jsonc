@@ -3,6 +3,7 @@
   "id": "eza",
   "displayName": "eza",
   "nix": { "attribute": "eza" },
+  "homebrew": "eza",
   "aliases": {
     "debian": ["eza"],
     "rpm": ["eza"],

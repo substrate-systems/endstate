@@ -425,8 +425,7 @@ func TestEveryInstallingRowOfTheCatalogueSaysWhatItGives(t *testing.T) {
 				}
 			}
 		}
-		// No module names a package for macOS yet. The first one that does is checked above.
-		if installing[OutcomeSameApp] == 0 && goos != PlatformDarwin {
+		if installing[OutcomeSameApp] == 0 {
 			t.Errorf("no row installs an app on %s: %v", goos, installing)
 		}
 	}

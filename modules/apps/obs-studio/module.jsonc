@@ -490,6 +490,10 @@
       "equivalents": { "apt": ["obs-studio"], "dnf": ["obs-studio"], "pacman": ["obs-studio"], "zypper": ["obs-studio"] },
       "otherCopies": { "snap": "obs-studio", "nix": "obs" },
       "matches": { "exe": ["obs"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:obs" }
     }
   },
 

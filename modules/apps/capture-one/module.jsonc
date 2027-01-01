@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Capture One has a macOS version, as a download of its own that Endstate does not install from. Get it from the Capture One website."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\CaptureOne\\Preferences.plist" }
   ],

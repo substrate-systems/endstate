@@ -27,6 +27,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Maya has a macOS version, as a download of its own that Endstate does not install from. Get it from Autodesk."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\maya" }
   ],

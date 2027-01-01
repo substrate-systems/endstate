@@ -1892,6 +1892,285 @@
     {"platform": "linux", "id": "impression", "what": "USB stick writer"},
     {"platform": "linux", "id": "filezilla", "what": "File transfer"},
     {"platform": "linux", "id": "remmina", "what": "Remote desktop"},
-    {"platform": "linux", "id": "strawberry", "from": ["winget:AIMP.AIMP", "winget:VentisMedia.MediaMonkey.2024", "winget:VentisMedia.MediaMonkey.4", "winget:9P4CLT2RJ1RS", "winget:VentisMedia.MediaMonkey.5"], "what": "Music player"}
+    {"platform": "linux", "id": "strawberry", "from": ["winget:AIMP.AIMP", "winget:VentisMedia.MediaMonkey.2024", "winget:VentisMedia.MediaMonkey.4", "winget:9P4CLT2RJ1RS", "winget:VentisMedia.MediaMonkey.5"], "what": "Music player"},
+    {
+      "platform": "darwin", "id": "adobe-creative-cloud", "from": ["winget:Adobe.CreativeCloud"], "what": "Adobe app manager", "sameApp": true,
+      "sources": {"sameApp": "https://www.adobe.com/creativecloud.html"}
+    },
+    {"platform": "darwin", "id": "adobe-creative-cloud", "what": "Adobe app manager"},
+    {"platform": "darwin", "id": "maxon-app", "what": "Maxon app manager"},
+    {"platform": "darwin", "id": "steinberg-download-assistant", "what": "Steinberg app manager"},
+    {
+      "platform": "darwin", "id": "ableton-live-suite", "what": "Music studio", "sameApp": true,
+      "sources": {"sameApp": "https://www.ableton.com/en/live/"}
+    },
+    {
+      "platform": "darwin", "id": "ableton-live-standard", "what": "Music studio", "sameApp": true,
+      "sources": {"sameApp": "https://www.ableton.com/en/live/"}
+    },
+    {
+      "platform": "darwin", "id": "ableton-live-intro", "what": "Music studio", "sameApp": true,
+      "sources": {"sameApp": "https://www.ableton.com/en/live/"}
+    },
+    {
+      "platform": "darwin", "id": "ableton-live-lite", "what": "Music studio", "sameApp": true,
+      "sources": {"sameApp": "https://www.ableton.com/en/products/live-lite/"}
+    },
+    {"platform": "darwin", "id": "affinity", "what": "Picture editor"},
+    {"platform": "darwin", "id": "krita", "what": "Painting program"},
+    {
+      "platform": "darwin", "id": "gimp", "from": ["winget:GIMP.GIMP", "linux::gimp", "apt:gimp", "dnf:gimp", "pacman:gimp", "zypper:gimp"], "what": "Picture editor", "sameApp": true,
+      "sources": {"sameApp": "https://www.gimp.org/"}
+    },
+    {"platform": "darwin", "id": "gimp", "what": "Picture editor"},
+    {"platform": "darwin", "id": "rawtherapee", "what": "Raw photo editor"},
+    {"platform": "darwin", "id": "inkscape", "what": "Vector drawing"},
+    {"platform": "darwin", "id": "scribus", "what": "Page layout"},
+    {"platform": "darwin", "id": "blender", "what": "3D modelling"},
+    {"platform": "darwin", "id": "reaper", "what": "Music studio"},
+    {"platform": "darwin", "id": "wezterm", "what": "Terminal"},
+    {"platform": "darwin", "id": "ghostty", "what": "Terminal"},
+    {"platform": "darwin", "id": "iterm2", "what": "Terminal"},
+    {"platform": "darwin", "id": "tabby", "what": "Terminal"},
+    {"platform": "darwin", "id": "rectangle", "what": "Window arranger"},
+    {"platform": "darwin", "id": "amethyst", "what": "Window arranger"},
+    {"platform": "darwin", "id": "raycast", "what": "App launcher"},
+    {"platform": "darwin", "id": "hammerspoon", "what": "Automation tool"},
+    {"platform": "darwin", "id": "maccy", "what": "Clipboard history"},
+    {"platform": "darwin", "id": "stats", "what": "System monitor"},
+    {"platform": "darwin", "id": "macs-fan-control", "what": "Fan control"},
+    {"platform": "darwin", "id": "smartmontools", "what": "Drive health checker"},
+    {"platform": "darwin", "id": "losslesscut", "what": "Video cutter"},
+    {"platform": "darwin", "id": "kdenlive", "what": "Video editor"},
+    {"platform": "darwin", "id": "handbrake", "what": "Video converter"},
+    {"platform": "darwin", "id": "grandperspective", "what": "Disk space viewer"},
+    {"platform": "darwin", "id": "omnidisksweeper", "what": "Disk space viewer"},
+    {"platform": "darwin", "id": "iina", "what": "Video player"},
+    {"platform": "darwin", "id": "vlc", "what": "Video player"},
+    {"platform": "darwin", "id": "swinsian", "what": "Music player"},
+    {"platform": "darwin", "id": "foobar2000", "what": "Music player"},
+    {"platform": "darwin", "id": "thunderbird", "what": "Email program"},
+    {"platform": "darwin", "id": "vscode", "what": "Code editor"},
+    {"platform": "darwin", "id": "dbeaver", "what": "Database program"},
+    {"platform": "darwin", "id": "sequel-ace", "what": "Database program"},
+    {"platform": "darwin", "id": "retroarch", "what": "Game emulator"},
+    {"platform": "darwin", "id": "meld", "what": "Compares files"},
+    {"platform": "darwin", "id": "coteditor", "what": "Text editor"},
+    {"platform": "darwin", "id": "marta", "what": "File manager"},
+    {
+      "platform": "darwin", "id": "cyberduck", "from": ["winget:Iterate.Cyberduck"], "what": "File transfer", "sameApp": true,
+      "sources": {"sameApp": "https://cyberduck.io/"}
+    },
+    {"platform": "darwin", "id": "cyberduck", "what": "File transfer"},
+    {"platform": "darwin", "id": "shottr", "what": "Screenshot tool"},
+    {"platform": "darwin", "id": "ksnip", "what": "Screenshot tool"},
+    {"platform": "darwin", "id": "kap", "what": "Screen recorder"},
+    {"platform": "darwin", "id": "lulu", "what": "Firewall"},
+    {"platform": "darwin", "id": "gpg-suite", "what": "Encryption tools"},
+    {"platform": "darwin", "id": "halloy", "what": "Chat program"},
+    {"platform": "darwin", "id": "xnviewmp", "what": "Picture viewer"},
+    {"platform": "darwin", "id": "motrix", "what": "Download manager"},
+    {"platform": "darwin", "id": "keepassxc", "what": "Password manager"},
+    {"platform": "darwin", "id": "carbon-copy-cloner", "what": "Backup program"},
+    {"platform": "darwin", "id": "freefilesync", "what": "Folder sync"},
+    {"platform": "darwin", "id": "typora", "what": "Markdown editor"},
+    {"platform": "darwin", "id": "zettlr", "what": "Markdown editor"},
+    {"platform": "darwin", "id": "transmission", "what": "Torrent program"},
+    {"platform": "darwin", "id": "royal-tsx", "what": "Remote access"},
+    {
+      "platform": "darwin", "id": "windows-app", "from": ["winget:Microsoft.WindowsApp"], "what": "Remote desktop", "sameApp": true,
+      "sources": {"sameApp": "https://aka.ms/WindowsApp"}
+    },
+    {"platform": "darwin", "id": "windows-app", "what": "Remote desktop"},
+    {"platform": "darwin", "id": "tigervnc", "what": "Remote desktop"},
+    {"platform": "darwin", "id": "skim", "what": "PDF reader"},
+    {"platform": "darwin", "id": "openscad-snapshot", "what": "3D modelling"},
+    {"platform": "darwin", "id": "keka", "what": "Archive program"},
+    {
+      "platform": "darwin", "id": "pycharm-professional", "what": "Python editor", "sameApp": true,
+      "sources": {"sameApp": "https://www.jetbrains.com/pycharm/"}
+    },
+    {"platform": "darwin", "id": "heroic", "what": "Game launcher"},
+    {"platform": "darwin", "id": "ubersicht", "what": "Desktop widgets"},
+    {"platform": "darwin", "id": "appcleaner", "what": "Uninstaller"},
+    {"platform": "darwin", "id": "raspberry-pi-imager", "what": "USB stick writer"},
+    {"platform": "darwin", "id": "texshop", "what": "LaTeX editor"},
+    {"platform": "darwin", "id": "utm", "what": "Virtual machines"},
+    {
+      "platform": "darwin", "id": "devin-desktop", "what": "Code editor", "sameApp": true,
+      "sources": {"sameApp": "https://devin.ai/desktop"}
+    },
+    {"platform": "darwin", "id": "yubico-authenticator", "what": "Security key manager"},
+    {"platform": "darwin", "id": "eqmac", "what": "Equaliser"},
+    {"platform": "darwin", "id": "opentofu", "what": "Infrastructure tool"},
+    {
+      "platform": "darwin", "id": "focusrite-control", "what": "Audio device control", "sameApp": true,
+      "sources": {"sameApp": "https://focusrite.com/en"}
+    },
+    {"platform": "darwin", "id": "burn", "what": "Disc burner"},
+    {
+      "platform": "darwin", "id": "epic-games", "what": "Game launcher", "sameApp": true,
+      "sources": {"sameApp": "https://www.epicgames.com/"}
+    },
+    {
+      "platform": "darwin", "id": "gog-galaxy", "from": ["winget:GOG.Galaxy"], "what": "Game launcher", "sameApp": true,
+      "sources": {"sameApp": "https://www.gog.com/galaxy"}
+    },
+    {"platform": "darwin", "id": "gog-galaxy", "what": "Game launcher"},
+    {
+      "platform": "darwin", "id": "capcut", "what": "Video editor", "sameApp": true,
+      "sources": {"sameApp": "https://www.capcut.com/"}
+    },
+    {
+      "platform": "darwin", "id": "samsung-magician", "what": "Drive manager", "sameApp": true,
+      "sources": {"sameApp": "https://semiconductor.samsung.com/consumer-storage/support/tools/"}
+    },
+    {
+      "platform": "darwin", "id": "qobuz", "what": "Music streaming", "sameApp": true,
+      "sources": {"sameApp": "https://www.qobuz.com/applications"}
+    },
+    {
+      "platform": "darwin", "id": "microsoft-outlook", "what": "Email program", "sameApp": true,
+      "sources": {"sameApp": "https://www.microsoft.com/en-us/microsoft-365/outlook/outlook-for-business"}
+    },
+    {
+      "platform": "darwin", "id": "google-drive", "what": "Cloud storage", "sameApp": true,
+      "sources": {"sameApp": "https://www.google.com/drive/"}
+    },
+    {
+      "platform": "darwin", "id": "kopia", "what": "Backup program", "sameApp": true,
+      "sources": {"sameApp": "https://kopia.io"}
+    },
+    {"platform": "darwin", "id": "syncthing", "what": "Folder sync"},
+    {
+      "platform": "darwin", "id": "google-chrome", "what": "Web browser", "sameApp": true,
+      "sources": {"sameApp": "https://www.google.com/chrome/"}
+    },
+    {
+      "platform": "darwin", "id": "backblaze", "what": "Cloud backup", "sameApp": true,
+      "sources": {"sameApp": "https://backblaze.com/"}
+    },
+    {
+      "platform": "darwin", "id": "vb-cable", "what": "Virtual audio cable", "sameApp": true,
+      "sources": {"sameApp": "https://vb-audio.com/Cable/index.htm"}
+    },
+    {
+      "platform": "darwin", "id": "foxit-reader", "what": "PDF reader", "sameApp": true,
+      "sources": {"sameApp": "https://www.foxit.com/pdf-reader/"}
+    },
+    {
+      "platform": "darwin", "id": "opera", "what": "Web browser", "sameApp": true,
+      "sources": {"sameApp": "https://www.opera.com/"}
+    },
+    {
+      "platform": "darwin", "id": "vivaldi", "what": "Web browser", "sameApp": true,
+      "sources": {"sameApp": "https://vivaldi.com/"}
+    },
+    {
+      "platform": "darwin", "id": "bambu-studio", "what": "3D print slicer", "sameApp": true,
+      "sources": {"sameApp": "https://bambulab.com/en/download/studio"}
+    },
+    {
+      "platform": "darwin", "id": "ultimaker-cura", "what": "3D print slicer", "sameApp": true,
+      "sources": {"sameApp": "https://ultimaker.com/software/ultimaker-cura"}
+    },
+    {
+      "platform": "darwin", "id": "ghostscript", "what": "PDF tools", "sameApp": true,
+      "sources": {"sameApp": "https://www.ghostscript.com/"}
+    },
+    {
+      "platform": "darwin", "id": "dropbox", "what": "Cloud storage", "sameApp": true,
+      "sources": {"sameApp": "https://www.dropbox.com/"}
+    },
+    {
+      "platform": "darwin", "id": "google-earth-pro", "what": "Virtual globe", "sameApp": true,
+      "sources": {"sameApp": "https://www.google.com/earth/"}
+    },
+    {
+      "platform": "darwin", "id": "1password", "what": "Password manager", "sameApp": true,
+      "sources": {"sameApp": "https://1password.com/"}
+    },
+    {
+      "platform": "darwin", "id": "eclipse-java", "what": "Code editor", "sameApp": true,
+      "sources": {"sameApp": "https://eclipse.org/"}
+    },
+    {
+      "platform": "darwin", "id": "r", "what": "Statistics program", "sameApp": true,
+      "sources": {"sameApp": "https://www.r-project.org/"}
+    },
+    {
+      "platform": "darwin", "id": "comet", "what": "Web browser", "sameApp": true,
+      "sources": {"sameApp": "https://www.perplexity.ai/comet"}
+    },
+    {
+      "platform": "darwin", "id": "microsoft-teams", "what": "Meetings and chat", "sameApp": true,
+      "sources": {"sameApp": "https://www.microsoft.com/en/microsoft-teams/group-chat-software/"}
+    },
+    {
+      "platform": "darwin", "id": "whatsapp", "what": "Chat program", "sameApp": true,
+      "sources": {"sameApp": "https://www.whatsapp.com/"}
+    },
+    {"platform": "darwin", "id": "pdfsam-basic", "what": "PDF tools"},
+    {"platform": "darwin", "id": "libreoffice", "what": "Office programs"},
+    {"platform": "darwin", "id": "mactex", "what": "LaTeX system"},
+    {
+      "platform": "darwin", "id": "onedrive", "what": "Cloud storage", "sameApp": true,
+      "sources": {"sameApp": "https://www.microsoft.com/en-us/microsoft-365/onedrive/online-cloud-storage"}
+    },
+    {
+      "platform": "darwin", "id": "evernote", "what": "Notes program", "sameApp": true,
+      "sources": {"sameApp": "https://evernote.com/"}
+    },
+    {
+      "platform": "darwin", "id": "github-desktop", "what": "Git program", "sameApp": true,
+      "sources": {"sameApp": "https://desktop.github.com/"}
+    },
+    {
+      "platform": "darwin", "id": "chatgpt", "what": "AI assistant", "sameApp": true,
+      "sources": {"sameApp": "https://chatgpt.com/"}
+    },
+    {
+      "platform": "darwin", "id": "ilok-license-manager", "from": ["winget:PACE.iLokLicenseManager"], "what": "Licence manager", "sameApp": true,
+      "sources": {"sameApp": "https://ilok.com/#!license-manager"}
+    },
+    {"platform": "darwin", "id": "ilok-license-manager", "what": "Licence manager"},
+    {
+      "platform": "darwin", "id": "rode-central", "what": "Microphone control", "sameApp": true,
+      "sources": {"sameApp": "https://rode.com/en/apps/rode-central"}
+    },
+    {
+      "platform": "darwin", "id": "teamviewer", "what": "Remote access", "sameApp": true,
+      "sources": {"sameApp": "https://www.teamviewer.com/"}
+    },
+    {
+      "platform": "darwin", "id": "zerotier-one", "what": "Private network", "sameApp": true,
+      "sources": {"sameApp": "https://www.zerotier.com/"}
+    },
+    {
+      "platform": "darwin", "id": "microsoft-copilot", "what": "AI assistant", "sameApp": true,
+      "sources": {"sameApp": "https://www.microsoft.com/en-us/copilot/download-copilot-app"}
+    },
+    {
+      "platform": "darwin", "id": "grammarly-desktop", "what": "Writing helper", "sameApp": true,
+      "sources": {"sameApp": "https://www.grammarly.com/desktop"}
+    },
+    {
+      "platform": "darwin", "id": "avast-security", "what": "Virus scanner", "sameApp": true,
+      "sources": {"sameApp": "https://www.avast.com/"}
+    },
+    {
+      "platform": "darwin", "id": "avg-antivirus", "what": "Virus scanner", "sameApp": true,
+      "sources": {"sameApp": "https://www.avg.com/us-en/avg-antivirus-for-mac"}
+    },
+    {
+      "platform": "darwin", "id": "ansible", "what": "Server automation", "sameApp": true,
+      "sources": {"sameApp": "https://www.ansible.com/"}
+    },
+    {"platform": "darwin", "id": "rustup", "what": "Rust tools"},
+    {
+      "platform": "darwin", "id": "pytest", "what": "Test tool for Python", "sameApp": true,
+      "sources": {"sameApp": "https://docs.pytest.org/en/latest/"}
+    },
+    {"platform": "darwin", "id": "docker-desktop", "what": "Container program"}
   ]
 }

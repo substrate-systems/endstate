@@ -25,6 +25,10 @@
       "class": "exact",
       "install": { "ref": "io.github.peazip.PeaZip", "driver": "flatpak" },
       "equivalents": { "pacman": ["peazip"], "zypper": ["peazip"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. PeaZip has a macOS version, as a download of its own that Endstate does not install from. Get it from the PeaZip website."
     }
   },
 

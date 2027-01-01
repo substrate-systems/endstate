@@ -21,6 +21,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "logseq_2" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:logseq" }
     }
   },
 

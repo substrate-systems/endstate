@@ -16,6 +16,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It adds a status bar to the Windows desktop, and it is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\.config\\yasb\\styles.css" }
   ],

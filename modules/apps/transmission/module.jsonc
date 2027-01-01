@@ -342,6 +342,10 @@
       "install": { "ref": "com.transmissionbt.Transmission", "driver": "flatpak" },
       "equivalents": { "apt": ["transmission-gtk", "transmission-qt"], "dnf": ["transmission-gtk", "transmission-qt"], "pacman": ["transmission-gtk", "transmission-qt"], "zypper": ["transmission-gtk", "transmission-qt"] },
       "matches": { "exe": ["transmission-gt*", "transmission-qt"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:transmission" }
     }
   },
 

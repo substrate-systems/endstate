@@ -26,6 +26,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "io.beekeeperstudio.Studio", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:beekeeper-studio" }
     }
   },
 

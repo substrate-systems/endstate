@@ -23,6 +23,10 @@
       "class": "exact",
       "note": "The Linux package requires approval for nonfree software.",
       "install": { "ref": "rambox", "requiresUnfree": true }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:rambox" }
     }
   },
 

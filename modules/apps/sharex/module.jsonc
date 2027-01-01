@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^ShareX"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. ShareX is for Windows only. On a Mac, press Shift, Command and 5 to take a picture or a film of the screen."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\ShareX\\ShareX.exe" }
   ],

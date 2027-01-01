@@ -20,6 +20,14 @@
       "class": "exact",
       "install": { "ref": "mariadb" },
       "note": "The package supplies the server. Database contents and service configuration stay on the source machine."
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "The package supplies the server. Database contents and service configuration stay on the source machine.",
+      "install": { "driver": "brew", "ref": "mariadb" },
+      "verify": [
+        { "type": "command-exists", "command": "mariadbd" }
+      ]
     }
   }
 }

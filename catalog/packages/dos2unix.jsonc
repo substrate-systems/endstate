@@ -3,6 +3,7 @@
   "id": "dos2unix",
   "displayName": "dos2unix",
   "nix": { "attribute": "dos2unix" },
+  "homebrew": "dos2unix",
   "aliases": {
     "debian": ["dos2unix"],
     "rpm": ["dos2unix"],

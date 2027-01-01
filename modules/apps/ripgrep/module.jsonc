@@ -153,6 +153,15 @@
           }
         ]
       }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "ripgrep" },
+      "realization": "endstate-restore",
+      "matches": { "exe": ["rg"] },
+      "verify": [
+        { "type": "command-exists", "command": "rg" }
+      ]
     }
   },
 

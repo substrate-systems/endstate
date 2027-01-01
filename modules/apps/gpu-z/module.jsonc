@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^GPU-Z", "^TechPowerUp GPU-Z"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. GPU-Z is for Windows only. On a Mac, System Information names the graphics chip."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\techPowerUp\\GPU-Z" }
   ],

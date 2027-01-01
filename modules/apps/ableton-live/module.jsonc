@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed by itself. Ableton has one app for each edition of Live: choose the edition that your licence is for."
+    }
+  },
+
   // The one folder that the settings of this module go to
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\Ableton\\User Library" }

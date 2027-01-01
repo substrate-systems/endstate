@@ -12,6 +12,13 @@
     "uninstallDisplayName": ["^TreeSize Free"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. TreeSize Free is for Windows only. On a Mac, System Settings shows under General and Storage what fills the drive."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\JAM Software\\TreeSize Free" }
   ],

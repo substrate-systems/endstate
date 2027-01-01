@@ -16,6 +16,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of WizTree. On a Mac, System Settings shows under General and Storage what fills the drive."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\WizTree\\WizTree64.exe" }
   ],

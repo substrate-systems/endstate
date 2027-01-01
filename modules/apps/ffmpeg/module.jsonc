@@ -26,6 +26,13 @@
       "class": "exact",
       "install": { "ref": "ffmpeg" },
       "equivalents": { "dnf": ["ffmpeg"], "zypper": ["ffmpeg"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "ffmpeg" },
+      "verify": [
+        { "type": "command-exists", "command": "ffmpeg" }
+      ]
     }
   }
 }

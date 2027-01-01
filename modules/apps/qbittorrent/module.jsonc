@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "org.qbittorrent.qBittorrent", "driver": "flatpak" },
       "equivalents": { "apt": ["qbittorrent"], "dnf": ["qbittorrent"], "pacman": ["qbittorrent"], "zypper": ["qbittorrent"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. qBittorrent has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the qBittorrent website."
     }
   },
 

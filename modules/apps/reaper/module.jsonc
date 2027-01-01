@@ -22,6 +22,10 @@
       "class": "exact",
       "install": { "ref": "fm.reaper.Reaper", "driver": "flatpak" },
       "equivalents": { "pacman": ["reaper"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:reaper" }
     }
   },
 

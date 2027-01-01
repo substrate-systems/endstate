@@ -3,6 +3,7 @@
   "id": "imagemagick",
   "displayName": "ImageMagick",
   "nix": { "attribute": "imagemagick" },
+  "homebrew": "imagemagick",
   "aliases": {
     "debian": ["imagemagick"],
     "rpm": ["imagemagick"],

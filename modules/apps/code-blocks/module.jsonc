@@ -29,6 +29,10 @@
       "note": "The Flatpak cannot start the tools installed on your system.",
       "install": { "ref": "org.codeblocks.codeblocks", "driver": "flatpak" },
       "equivalents": { "apt": ["codeblocks"], "dnf": ["codeblocks"], "pacman": ["codeblocks"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Homebrew has no Code::Blocks. Its website says what there is for macOS."
     }
   },
 

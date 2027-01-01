@@ -99,6 +99,10 @@
       "install": { "ref": "org.flameshot.Flameshot", "driver": "flatpak" },
       "equivalents": { "apt": ["flameshot"], "dnf": ["flameshot"], "pacman": ["flameshot"], "zypper": ["flameshot"] },
       "otherCopies": { "snap": "flameshot", "nix": "flameshot" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Flameshot has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the Flameshot website."
     }
   },
 

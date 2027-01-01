@@ -20,6 +20,10 @@
       "install": { "ref": "com.heroicgameslauncher.hgl", "driver": "flatpak" },
       "equivalents": { "pacman": ["heroic-games-launcher-bin", "heroic-games-launcher"], "zypper": ["heroic-games-launcher"] },
       "matches": { "exe": ["heroic"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:heroic" }
     }
   },
 

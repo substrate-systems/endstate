@@ -31,13 +31,16 @@ var ErrBrewNotAvailable = errors.New("brew is not installed or not available on 
 //	  - non-zero → not installed (false, "", nil)
 //	  - binary not found → (false, "", ErrBrewNotAvailable)
 //
+// A cask also counts as installed when the person put its apps on the Mac by hand. A cask with only an installer
+// package does not say what its app is called, so nobody sees such an app here.
+//
 // The display name is simply the bare package name (brew's identifier is the
 // human-facing name); we keep this simple rather than parsing `brew info`.
 func (b *BrewDriver) Detect(ref string) (bool, string, error) {
 	name, isCask := parseRef(ref)
 	if isCask || withTap(name) {
 		one, err := b.findOne(name, isCask)
-		if err = cmp.Or(err, one.err); err != nil || !one.here {
+		if err = cmp.Or(err, one.err); err != nil || !one.here && !one.byHand {
 			return false, "", err
 		}
 		return true, name, nil
@@ -88,6 +91,7 @@ func (b *BrewDriver) DetectBatch(refs []string) (map[string]driver.DetectResult,
 			if all[name].here {
 				result.Installed, result.Version = true, all[name].version
 			}
+			result.Installed = result.Installed || all[name].byHand
 			results[ref] = result
 		}
 	}

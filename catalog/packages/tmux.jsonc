@@ -3,6 +3,7 @@
   "id": "tmux",
   "displayName": "tmux",
   "nix": { "attribute": "tmux" },
+  "homebrew": "tmux",
   "aliases": {
     "debian": ["tmux"],
     "rpm": ["tmux"],

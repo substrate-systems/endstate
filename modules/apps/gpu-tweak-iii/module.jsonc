@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It sets ASUS graphics cards, and a Mac has none."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%PROGRAMDATA%\\ASUS\\GPUTweakIII" }
   ],

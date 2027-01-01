@@ -50,6 +50,10 @@
       "class": "exact",
       "install": { "ref": "org.mozilla.thunderbird", "driver": "flatpak" },
       "equivalents": { "dnf": ["thunderbird"], "zypper": ["MozillaThunderbird"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:thunderbird" }
     }
   },
 

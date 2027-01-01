@@ -3,6 +3,7 @@
   "id": "ripgrep",
   "displayName": "ripgrep",
   "nix": { "attribute": "ripgrep" },
+  "homebrew": "ripgrep",
   "aliases": {
     "debian": ["ripgrep"],
     "rpm": ["ripgrep"],

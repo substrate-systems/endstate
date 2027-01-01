@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Cemu has a macOS version, as a download of its own that Endstate does not install from. Get it from its page on GitHub."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Cemu" }
   ],

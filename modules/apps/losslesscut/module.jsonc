@@ -394,6 +394,10 @@
       "class": "exact",
       "install": { "ref": "no.mifi.losslesscut", "driver": "flatpak" },
       "matches": { "exe": ["losslesscut"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:losslesscut" }
     }
   },
 

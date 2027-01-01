@@ -12,6 +12,13 @@
     "uninstallDisplayName": ["^MSI Afterburner"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It sets the graphics card of a Windows computer. A Mac has no such settings."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles(x86)%\\MSI Afterburner\\MSIAfterburner.exe" }
   ],

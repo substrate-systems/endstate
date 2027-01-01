@@ -25,6 +25,13 @@
       "verify": [
         { "type": "command-exists", "command": "fastfetch" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "fastfetch" },
+      "verify": [
+        { "type": "command-exists", "command": "fastfetch" }
+      ]
     }
   },
 

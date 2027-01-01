@@ -23,6 +23,10 @@
       "class": "exact",
       "note": "The Flatpak cannot start the tools installed on your system. To upload to a board, add yourself to the group that owns the serial port and restart: dialout on most distributions (`sudo usermod -a -G dialout $USER`), uucp on Arch.",
       "install": { "ref": "cc.arduino.IDE2", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:arduino-ide" }
     }
   },
 

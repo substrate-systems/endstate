@@ -25,6 +25,10 @@
       "class": "lossy",
       "note": "This computer cannot be reached while the program is closed, unattended or at the login screen.",
       "install": { "ref": "com.anydesk.Anydesk", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:anydesk" }
     }
   },
 

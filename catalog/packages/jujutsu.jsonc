@@ -3,6 +3,7 @@
   "id": "jujutsu",
   "displayName": "Jujutsu",
   "nix": { "attribute": "jujutsu" },
+  "homebrew": "jj",
   "aliases": {
     "debian": ["jujutsu"],
     "rpm": ["jujutsu"],

@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^ScreenToGif"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. ScreenToGif is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\ScreenToGif\\Settings.xaml" }
   ],

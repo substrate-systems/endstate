@@ -20,6 +20,10 @@
       "class": "exact",
       "install": { "ref": "com.valvesoftware.Steam", "driver": "flatpak" },
       "equivalents": { "dnf": ["steam"], "zypper": ["steam"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:steam" }
     }
   }
 }

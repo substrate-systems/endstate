@@ -171,6 +171,14 @@
       // The vendor's Debian package, Terra and the AUR.
       "equivalents": { "apt": ["cursor"], "dnf": ["cursor"], "pacman": ["cursor-bin"] },
       "note": "The Linux package requires approval for nonfree software."
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "Cursor is now called Grok Build on a Mac. It keeps the settings of Cursor.",
+      "install": { "driver": "brew", "ref": "cask:grok-build-app" },
+      "verify": [
+        { "type": "command-exists", "command": "cursor" }
+      ]
     }
   },
 

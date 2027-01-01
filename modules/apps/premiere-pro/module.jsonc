@@ -16,6 +16,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed by itself. Premiere Pro comes with Adobe Creative Cloud: install that, sign in, and get Premiere Pro there."
+    }
+  },
+
   // The folder of the program has the version in its name, and a check follows no wildcard: this is the folder with the settings of all versions
   "verify": [
     { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\Adobe\\Premiere Pro" }

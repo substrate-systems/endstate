@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Screenpresso"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Screenpresso is for Windows only. On a Mac, press Shift, Command and 5 to take a picture or a film of the screen."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Learnpulse\\Screenpresso" }
   ],

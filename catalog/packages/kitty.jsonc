@@ -3,6 +3,7 @@
   "id": "kitty",
   "displayName": "kitty",
   "nix": { "attribute": "kitty" },
+  "homebrew": "cask:kitty",
   "aliases": {
     "debian": ["kitty"],
     "rpm": ["kitty"],

@@ -19,6 +19,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:elgato-stream-deck" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Elgato\\StreamDeck\\StreamDeck.exe" }
   ],

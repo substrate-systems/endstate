@@ -19,6 +19,11 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "postgresql_18" }
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "The package supplies the server and its tools. Database contents stay on the source machine. Homebrew does not add the commands to the Terminal by itself; brew info postgresql@18 shows how to add them.",
+      "install": { "driver": "brew", "ref": "postgresql@18" }
     }
   }
 }

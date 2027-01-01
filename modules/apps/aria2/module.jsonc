@@ -27,6 +27,13 @@
       "verify": [
         { "type": "command-exists", "command": "aria2c" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "aria2" },
+      "verify": [
+        { "type": "command-exists", "command": "aria2c" }
+      ]
     }
   },
 

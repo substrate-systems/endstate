@@ -50,6 +50,13 @@
       "class": "exact",
       "install": { "ref": "antigravity-ide", "requiresUnfree": true },
       "note": "The Linux package requires approval for nonfree software."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:antigravity-ide" },
+      "verify": [
+        { "type": "command-exists", "command": "antigravity-ide" }
+      ]
     }
   },
 

@@ -62,6 +62,10 @@
         ],
         "zypper": ["google-chrome-stable"]
       }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:google-chrome" }
     }
   },
   "verify": [

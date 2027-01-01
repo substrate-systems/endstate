@@ -25,6 +25,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "picgo" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:picgo" }
     }
   },
 

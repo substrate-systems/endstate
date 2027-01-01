@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Listary is a search tool for Windows only. Spotlight, which comes with macOS, finds files and apps."
+    }
+  },
+
   "verify": [
     // A save of Listary 5 holds only the older file, so the check is on the folder of both
     { "type": "file-exists", "path": "%APPDATA%\\Listary" }

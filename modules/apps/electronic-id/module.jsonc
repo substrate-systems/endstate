@@ -28,6 +28,10 @@
         "driver": "packagekit"
       },
       "note": "The DigiDoc client does not install browser integration, card drivers or the full identity software suite."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:open-eid" }
     }
   }
 }

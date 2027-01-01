@@ -24,6 +24,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.onlyoffice.desktopeditors", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:onlyoffice" }
     }
   },
 

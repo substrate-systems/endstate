@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Winamp\\b"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Winamp publishes its player for Windows and phones only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Winamp" }
   ],

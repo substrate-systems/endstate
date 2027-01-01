@@ -18,6 +18,10 @@
     "linux": {
       "class": "unsupported",
       "note": "Not installed. Shutter Encoder is not on any source Endstate can install from without administrator rights, so get it from its website if you want it."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:shutter-encoder" }
     }
   }
 }

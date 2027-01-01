@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Mp3tag"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mp3tag" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Mp3tag" }
   ],

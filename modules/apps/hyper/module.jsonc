@@ -13,6 +13,14 @@
     "uninstallDisplayName": ["^Hyper\\b"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "note": "Hyper is no longer developed.",
+      "install": { "driver": "brew", "ref": "cask:hyper" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Hyper" }
   ],

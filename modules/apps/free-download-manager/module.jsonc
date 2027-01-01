@@ -27,6 +27,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.freedownloadmanager.Manager", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:free-download-manager" }
     }
   },
 

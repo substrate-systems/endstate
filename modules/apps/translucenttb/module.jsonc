@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^TranslucentTB"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It makes the Windows taskbar see-through, and a Mac does not have that taskbar."
+    }
+  },
+
   "verify": [
     // Packaged (Store/winget) build keeps its only config here.
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Packages\\28017CharlesMilette.TranslucentTB_v826wp6bftszj\\RoamingState\\settings.json" }
