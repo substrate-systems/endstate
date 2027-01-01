@@ -404,6 +404,15 @@ func TestInstallUpdates_AnInstallerThatSomebodyClosed(t *testing.T) {
 	}
 }
 
+func TestInstallUpdates_NobodyKnowsThePermissionWithoutTheList(t *testing.T) {
+	for want, failure := range map[string]error{"unknown": errors.New("no answer"), "not_needed": nil} {
+		facts := updateFacts{goos: "darwin", failures: map[string]error{"brew": failure}}
+		if got := facts.permission("brew", driver.AppState{}, arp.Entry{}); got != want {
+			t.Errorf("after %v the permission is %q, want %q", failure, got, want)
+		}
+	}
+}
+
 func TestInstallUpdates_WhatARowSaysAfterItsUpdate(t *testing.T) {
 	row := func(source string) UpdatedApp {
 		return UpdatedApp{Source: source, Ref: "x", Name: "Example Notes", Version: "2.5.0", Available: "2.6.0"}
