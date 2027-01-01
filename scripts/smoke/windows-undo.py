@@ -30,18 +30,24 @@ WORK = pathlib.Path(os.environ.get("RUNNER_TEMP", ".")) / "windows-undo"
 
 EXTENSION = "editorconfig.editorconfig"
 EARLIER = "BurntSushi.ripgrep.MSVC"  # it is there before the setup
-# The apps of the setup: one installer for the user, one MSI, one archive and one NSIS installer.
+# The apps of the setup: one installer for the user, one MSI, one archive, one NSIS installer, and then two installers
+# for the user of which one keeps its data in the folder of the program.
 APPS = {
     "editor": ("Microsoft.VisualStudioCode", [LOCAL / "Programs/Microsoft VS Code/Code.exe", PROGRAMS / "Microsoft VS Code/Code.exe"]),
     "terminal": ("PuTTY.PuTTY", [PROGRAMS / "PuTTY/putty.exe"]),
     "viewer": ("sharkdp.bat", list()),
     "notes": ("Notepad++.Notepad++", [PROGRAMS / "Notepad++/notepad++.exe"]),
+    "vault": ("Obsidian.Obsidian", [LOCAL / "Programs/Obsidian/Obsidian.exe"]),
+    "chat": ("Telegram.TelegramDesktop", [ROAMING / "Telegram Desktop/Telegram.exe"]),
 }
 # Settings that are there before the setup. The setup writes over the first two.
 BEFORE = {
     ROAMING / "Code/User/settings.json": b'{\r\n  // my own line\r\n  "editor.fontSize": 13,\r\n  "window.zoomLevel": 1\r\n}\r\n',
     ROAMING / "bat/config": b'--theme="Nord"\r\n',
     ROAMING / "Notepad++/before.txt": b"from an earlier installation\r\n",
+    ROAMING / "obsidian/before.txt": b"from an earlier installation\r\n",
+    ROAMING / "Telegram Desktop/before.txt": b"from an earlier installation\r\n",
+    ROAMING / "Telegram Desktop/tdata/before.txt": b"from an earlier installation\r\n",
 }
 NEW_FILE = ROAMING / "bat/themes/brought.tmTheme"
 SESSION = r"Software\SimonTatham\PuTTY\Sessions\made-by-me"
@@ -159,8 +165,9 @@ mine = []  # what the person makes with the apps after the setup
 def make_my_files():
     for app in APPS:
         for program in programs(app)[:1]:
-            mine.append(program.parent / "made-by-me.txt")
-    mine.extend([ROAMING / "Code/User/snippets/made-by-me.json", ROAMING / "bat/made-by-me.txt", ROAMING / "Notepad++/made-by-me.xml", HOME / "Documents/made-by-me.txt"])
+            mine.extend([program.parent / "made-by-me.txt", program.parent / "made-by-me/notes.txt"])
+    mine.extend([ROAMING / "Code/User/snippets/made-by-me.json", ROAMING / "bat/made-by-me.txt", ROAMING / "Notepad++/made-by-me.xml", ROAMING / "obsidian/made-by-me.json",
+                 ROAMING / "Telegram Desktop/tdata/made-by-me.txt", HOME / "Documents/made-by-me.txt"])
     for path in mine:
         write(path, b"{}\r\n")
     winreg.CloseKey(winreg.CreateKey(winreg.HKEY_CURRENT_USER, SESSION))
@@ -179,7 +186,7 @@ def setup_file():
         ],
         "additions": [
             {"kind": "vscode", "name": EXTENSION, "source": "shop", "app": "apps.vscode"},
-            {"kind": "npm", "name": "semver", "source": "shop", "app": "apps.nodejs"},
+            {"kind": "npm", "name": "semver", "version": "7.7.2", "source": "shop", "app": "apps.nodejs"},
         ],
     }
     path = WORK / "setup.jsonc"
@@ -251,7 +258,7 @@ def look(title, before, scenario, came):
 def settings_are_back():
     for path, data in BEFORE.items():
         found = read(path)
-        check(f"the earlier file is back byte for byte: {path.name}", found == data, repr(found) if found != data else "")
+        check(f"the earlier file is back byte for byte: {path.parent.name}/{path.name}", found == data, repr(found) if found != data else "")
     check("the file that the setup brought is gone", not NEW_FILE.exists())
 
 
@@ -308,9 +315,8 @@ def main():
     preview = endstate(engine, "rollback", "--run-id", run_id, "--enable-restore", "--dry-run")
     endstate(engine, "revert", "--dry-run")
     check("the preview changed nothing", snapshot() == at_first)
-    named = {row.get("id") for row in (preview["data"] or {}).get("removedPackages") or []}
-    check("the preview names each app of the setup", named >= set(came), ", ".join(sorted(filter(None, named))))
-    check("the preview does not name the earlier app", EARLIER not in ((preview["data"] or {}).get("removedRefs") or []))
+    named = (preview["data"] or {}).get("removedRefs") or []
+    check("the preview names each app of the setup and no other", sorted(named) == sorted(APPS[app][0] for app in came), ", ".join(named))
 
     live = undo(engine, run_id, scenario, 420 if scenario == "open" else 1200)
     look("directly after the undo", before, scenario, came)
