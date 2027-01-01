@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/Artexis10/endstate/go-engine/internal/addresses"
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
@@ -695,21 +693,20 @@ func (u *saveUpdate) warn(code string, app capturedApp, message string) {
 	u.warnings = append(u.warnings, CommandWarning{Code: code, Message: message, Driver: cmp.Or(app.Driver, app.Backend), Source: entry.Source, Ref: entry.Ref})
 }
 
-// warnManualText gives a person the words back that they wrote for an app that Homebrew installs now. The row of a
-// package has no place for them.
+// warnManualText says that a person wrote words for an app that Homebrew installs now. The row of a package has no place
+// for them. It names only the fields: in words of a person, nobody can tell a password.
 func (u *saveUpdate) warnManualText(now capturedApp, was savedApp) {
-	var texts []string
-	for _, text := range []string{was.Manual.Launch, was.Manual.Instructions, was.Manual.Fallback} {
-		switch text = strings.TrimSpace(text); {
-		case text == "" || text == fromAppStore:
-		case addresses.HoldsLogin(text):
-			texts = append(texts, "a text with a login in it, which is not repeated here")
-		default:
-			texts = append(texts, strconv.Quote(text))
+	var fields []string
+	for _, field := range []struct{ name, text string }{
+		{"manual.launch", was.Manual.Launch}, {"manual.instructions", was.Manual.Instructions}, {"manual.fallback", was.Manual.Fallback},
+	} {
+		if text := strings.TrimSpace(field.text); text != "" && text != fromAppStore {
+			fields = append(fields, field.name)
 		}
 	}
-	if len(texts) > 0 {
-		u.warn(warningManualText, now, fmt.Sprintf("Homebrew installs %s now, so the save no longer has your text on how to install it: %s.", cmp.Or(was.Name, was.ID), strings.Join(texts, ", ")))
+	if len(fields) > 0 {
+		u.warn(warningManualText, now, fmt.Sprintf("Homebrew installs %s now, so the save no longer has your own text on how to install it (%s). An earlier save that you kept still has it.",
+			cmp.Or(was.Name, was.ID), strings.Join(fields, ", ")))
 	}
 }
 

@@ -26,6 +26,8 @@ func TestValidateManifestApps_CrossOSFields(t *testing.T) {
 		{"a path in the home folder", brewApp("~/taps/demo"), "INVALID_PACKAGE_REF"},
 		{"a file in a folder", brewApp("casks/demo"), "INVALID_PACKAGE_REF"},
 		{"a file", brewApp("cask:demo.RB"), "INVALID_PACKAGE_REF"},
+		{"a file of a cask", brewApp("cask:owner/tap/demo.json"), "INVALID_PACKAGE_REF"},
+		{"a file of a built formula", brewApp("demo.bottle.tar.gz"), "INVALID_PACKAGE_REF"},
 		{"an address", brewApp("https://example.com/demo.rb"), "INVALID_PACKAGE_REF"},
 		{"an address as a cask", brewApp("CASK:file:///demo"), "INVALID_PACKAGE_REF"},
 		{"a path as a cask without a driver", Manifest{Apps: []App{{ID: "demo", Refs: map[string]string{"darwin": " Cask:/tmp/demo"}}}}, "INVALID_PACKAGE_REF"},

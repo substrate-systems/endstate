@@ -259,13 +259,15 @@ func readWindowsApps(flags *CaptureFlags, emitter *events.Emitter) (*installedRe
 // reading: a save, a comparison and what the computer keeps of its saves.
 func (r *installedReading) leaveOutLogins() {
 	kept, warnings := withoutLogins(r.apps)
-	for _, app := range r.apps {
+	unowned, others := withoutLogins(r.unowned)
+	for _, app := range slices.Concat(r.apps, r.unowned) {
 		if appHoldsLogin(app) {
 			r.unsaved = append(r.unsaved, installPlace(app))
 			r.unsaved = append(r.unsaved, cameFrom(app, nil)...)
 		}
 	}
-	r.apps, r.provenance = kept, append(r.provenance, warnings...)
+	r.apps, r.unowned, r.provenance = kept, unowned, slices.Concat(r.provenance, warnings, others)
+	r.withoutRecord = slices.DeleteFunc(r.withoutRecord, addresses.HoldsLogin)
 	holds := func(p place) bool { return addresses.HoldsLogin(p.ref) }
 	for _, one := range r.unread {
 		if holds(one) {

@@ -149,6 +149,7 @@ func discoveryWithoutLogins(result discovery.Result) discovery.Result {
 	result.Resolved = withoutLoginRows(result.Resolved)
 	result.Settings = withoutLoginRows(result.Settings)
 	result.Unresolved = withoutLoginRows(result.Unresolved)
+	result.Warnings = withoutLoginRows(result.Warnings)
 	return result
 }
 

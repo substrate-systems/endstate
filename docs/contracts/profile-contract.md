@@ -357,7 +357,7 @@ Test-ProfileManifest -Path <path>
 | `MISSING_APPS` | No `apps` field present |
 | `INVALID_APPS_TYPE` | `apps` is not an array |
 | `INVALID_APP_ENTRY` | App entry missing required `id` field (warning) |
-| `INVALID_PACKAGE_REF` | A package reference in `refs` starts with `-`, also after `cask:`, or is `all` for the driver `chocolatey`, which reads it as every package. For the driver `brew`, a reference that is not a name such as `name` or `owner/tap/name`, also after `cask:`: a path, an address, or a name with the ending `.rb`, because Homebrew would run the file |
+| `INVALID_PACKAGE_REF` | A package reference in `refs` starts with `-`, also after `cask:`, or is `all` for the driver `chocolatey`, which reads it as every package. For the driver `brew`, a reference that is not a name such as `name` or `owner/tap/name`, also after `cask:`: a path, an address, or a name with the ending `.rb`, `.json` or `.gz`, because Homebrew would run the file |
 
 ---
 

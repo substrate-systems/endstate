@@ -114,6 +114,16 @@ func TestNoSourceBringsALogin(t *testing.T) {
 			reflect.ValueOf(&entry).Elem().FieldByName(field).SetString(textWithLogin)
 			readARPInventoryFn = func() []arp.Entry { return []arp.Entry{entry} }
 		}},
+		"uninstall_list beside a package without details": {fields: []string{"Key", "DisplayName", "DisplayVersion", "Publisher"}, put: func(t *testing.T, field string) {
+			newComputer(t, "windows")
+			byManager := map[string][]driver.InstalledPackage{"winget": {{Ref: "Example.Kept", DisplayName: "kept", Version: "1"}}}
+			resolveCaptureEnumeratorFn = func(name string, _ bool) (driver.InstalledEnumerator, error) {
+				return fakeInstalledEnumerator{packages: byManager[name]}, nil
+			}
+			entry := arp.Entry{Key: "Tool_is1", DisplayName: "Example Tool", DisplayVersion: "1", Publisher: "Example"}
+			reflect.ValueOf(&entry).Elem().FieldByName(field).SetString(textWithLogin)
+			readARPInventoryFn = func() []arp.Entry { return []arp.Entry{entry} }
+		}},
 		"brew": {fields: append(ofPackage, "FormerRefs"), put: func(t *testing.T, field string) {
 			recordMac(t, noNix(), nil)
 			newBrewDriverFn = func() (driver.Driver, error) { return &fakeBrewEnumerator{apps: packages(field)}, nil }
@@ -151,8 +161,9 @@ func TestNoSourceBringsALogin(t *testing.T) {
 				reflect.ValueOf(&intent).Elem().FieldByName(field).SetString(textWithLogin)
 			}
 			intent.Evidence = []discovery.Evidence{evidence}
+			warned := []discovery.Warning{{Code: "input_provenance_unavailable", Source: "nix_profile", ItemID: intent.ID, Message: "x"}}
 			discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
-				return discovery.Result{SchemaVersion: discovery.SchemaVersion, Resolved: []discovery.ResolvedIntent{{ID: "kept", Installable: "kept"}, intent},
+				return discovery.Result{SchemaVersion: discovery.SchemaVersion, Resolved: []discovery.ResolvedIntent{{ID: "kept", Installable: "kept"}, intent}, Warnings: warned,
 					Sources: []discovery.SourceStatus{{ID: (discovery.FlatpakAdapter{}).ID(), State: discovery.SourceSucceeded}}}, nil
 			}
 		}},

@@ -36,7 +36,7 @@ On macOS, `capture` and `scan` without `--driver` SHALL list each app in `/Appli
 #### Scenario: A text of a person on an app that Homebrew takes over
 
 - **WHEN** the save has "Example Player.app" with a text of the person in `manual.instructions`, and an installed cask brings this file now
-- **THEN** the row is the one of the cask, and the warning `manual_text_dropped` repeats the text
+- **THEN** the row is the one of the cask, and the warning `manual_text_dropped` names the field and does not repeat the text
 
 #### Scenario: A package with the name of a left-out app
 

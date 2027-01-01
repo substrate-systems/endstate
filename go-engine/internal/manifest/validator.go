@@ -262,7 +262,8 @@ func RefIsNoHomebrewName(ref string) bool {
 	}
 	parts := strings.Split(ref, "/")
 	return len(parts) != 1 && len(parts) != 3 || strings.ContainsAny(ref, `:\`) || strings.HasPrefix(ref, "~") ||
-		strings.HasSuffix(strings.ToLower(ref), ".rb") || slices.ContainsFunc(parts, func(part string) bool { return strings.Trim(part, ".") == "" })
+		slices.ContainsFunc([]string{".rb", ".json", ".gz"}, func(end string) bool { return strings.HasSuffix(strings.ToLower(ref), end) }) ||
+		slices.ContainsFunc(parts, func(part string) bool { return strings.Trim(part, ".") == "" })
 }
 
 // normalizeAppDriver canonicalizes the stable package-backend names while
