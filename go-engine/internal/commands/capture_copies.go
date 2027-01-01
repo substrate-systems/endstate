@@ -17,7 +17,7 @@ import (
 )
 
 // WarningSettingsFilesInPart names the apps of the save of which it has no settings, or only a part,
-// because their module knows the place of the others on another system only.
+// because their module can save the others on another system only.
 const WarningSettingsFilesInPart = "settings_files_in_part"
 
 // copiedFiles takes out of catalog, off Windows, the modules of which only the files that they
@@ -46,6 +46,7 @@ func copiedFiles(request captureConfigFinalizeRequest, everything, catalog map[s
 		warnings = append(warnings, packageQueryWarning(hidden, "Of an app that is installed as a Flatpak, this capture read only the settings files of the Flatpak. Check the package manager, then capture again."))
 	}
 	home, _ := os.UserHomeDir()
+	ofHome := modulesOfHome(request.Home, everything)
 	var nothing, inPart []string
 	for _, id := range slices.Sorted(maps.Keys(forms)) {
 		m := forms[id]
@@ -59,7 +60,7 @@ func copiedFiles(request captureConfigFinalizeRequest, everything, catalog map[s
 			if use.Beside != nil {
 				warnings = append(warnings, CommandWarning{Code: WarningTwoCopiesInstalled, ModuleID: id, Message: twoCopiesMessage(m.DisplayName, use.App, *use.Beside, use.Alone)})
 			}
-			if _, all := everything[id].SavesOn(request.Platform); !all && use.Files > 0 {
+			if _, all := everything[id].SavesOn(request.Platform); !all && (use.Files > 0 || ofHome[id]) {
 				inPart = append(inPart, id)
 			} else if !all {
 				nothing = append(nothing, id)
@@ -85,10 +86,8 @@ func copiedFiles(request captureConfigFinalizeRequest, everything, catalog map[s
 	search = slices.DeleteFunc(search, func(m *modules.Module) bool {
 		return waiting[m.ID] != nil && slices.Contains(request.Selection.moduleIDs, m.ID) // and so has this one
 	})
-	none, part, others := otherSettings(request, everything, forms, search, rows, home)
-	if message := missingMessage(append(nothing, none...), append(inPart, part...), everything); message != "" {
-		warnings = append(warnings, CommandWarning{Code: WarningSettingsFilesInPart, Message: message})
-	}
+	none, part, others := otherSettings(request, everything, forms, ofHome, search, rows, home)
+	warnings = append(warnings, missingWarning(append(nothing, none...), append(inPart, part...), everything, "from this computer", "")...)
 	if len(others) > 0 {
 		warnings = append(warnings, CommandWarning{Code: "setting_owner_unavailable",
 			Message: fmt.Sprintf("Endstate found settings of these apps that are not in the save: %s. No installed copy that Endstate knows reads these files. They can belong to another copy, such as a snap or an AppImage, or to one that is gone. If you use them, copy them yourself.", appNames(others, everything))})
@@ -100,7 +99,7 @@ func copiedFiles(request captureConfigFinalizeRequest, everything, catalog map[s
 // system, does not have: of which apps of the save it has no settings, and of which only a part, the
 // preferences. elsewhere has those of all modules, with the ones of search, that have settings on this computer
 // which no known copy of their app reads.
-func otherSettings(request captureConfigFinalizeRequest, everything, forms map[string]*modules.Module, search []*modules.Module, rows []manifest.App, home string) (nothing, inPart, elsewhere []string) {
+func otherSettings(request captureConfigFinalizeRequest, everything, forms map[string]*modules.Module, ofHome map[string]bool, search []*modules.Module, rows []manifest.App, home string) (nothing, inPart, elsewhere []string) {
 	others := map[string]*modules.Module{} // those with something that this save cannot have
 	var preferences []*modules.Module      // those with preferences only
 	saving := slices.Collect(maps.Values(forms))
@@ -126,13 +125,13 @@ func otherSettings(request captureConfigFinalizeRequest, everything, forms map[s
 		rows = append(slices.Clone(rows), more...)
 	}
 	isThere := func(m *modules.Module) bool {
-		return slices.ContainsFunc(rows, func(app manifest.App) bool { return app.Installed && m.Names(app, request.Platform) })
+		return slices.ContainsFunc(rows, func(app manifest.App) bool { return app.Installed && m.IsProgram(app, request.Platform) })
 	}
 	// Two modules can describe one app, each for its own versions. The one that saves it here answers for both.
 	saved := func(m *modules.Module) bool {
 		return slices.ContainsFunc(rows, func(app manifest.App) bool {
-			return app.Installed && m.Names(app, request.Platform) && slices.ContainsFunc(saving, func(other *modules.Module) bool {
-				return other.ID != m.ID && other.Names(app, request.Platform)
+			return app.Installed && m.IsProgram(app, request.Platform) && slices.ContainsFunc(saving, func(other *modules.Module) bool {
+				return other.ID != m.ID && other.IsProgram(app, request.Platform)
 			})
 		})
 	}
@@ -141,7 +140,7 @@ func otherSettings(request captureConfigFinalizeRequest, everything, forms map[s
 		if !isThere(m) || saved(m) {
 			continue
 		}
-		if use, known := portable.ChooseCopy(home, m, rows); known && use.Files > 0 && !request.Flags.Share {
+		if use, known := portable.ChooseCopy(home, m, rows); ofHome[id] || known && use.Files > 0 && !request.Flags.Share {
 			inPart = append(inPart, id)
 		} else {
 			nothing = append(nothing, id)
@@ -157,11 +156,12 @@ func otherSettings(request captureConfigFinalizeRequest, everything, forms map[s
 	return nothing, inPart, portable.SettingsOfOtherCopies(home, rows, everything, search)
 }
 
-// missingMessage says of which apps a save has no settings, and of which only a part.
-func missingMessage(nothing, inPart []string, catalog map[string]*modules.Module) string {
+// missingWarning says in one warning of which apps a save has no settings, and of which only a part. from and
+// where say which computer that is: for a capture this one.
+func missingWarning(nothing, inPart []string, catalog map[string]*modules.Module, from, where string) []CommandWarning {
 	var said []string
 	if len(nothing) > 0 {
-		said = append(said, fmt.Sprintf("The save has no settings of these apps from this computer: %s.", appNames(nothing, catalog)))
+		said = append(said, fmt.Sprintf("The save has no settings of these apps %s: %s.", from, appNames(nothing, catalog)))
 	}
 	if len(inPart) > 0 {
 		said = append(said, fmt.Sprintf("It has only a part of the settings of these apps: %s.", appNames(inPart, catalog)))
@@ -170,9 +170,72 @@ func missingMessage(nothing, inPart []string, catalog map[string]*modules.Module
 		}
 	}
 	if len(said) == 0 {
-		return ""
+		return nil
 	}
-	return strings.Join(said, " ") + " Endstate does not know where the missing ones are on Linux. Copy what you need of them yourself."
+	said = append(said, "Endstate cannot save the missing ones on Linux. Copy what you need of them yourself"+where+". This list can lack an app that Endstate does not know.")
+	return []CommandWarning{{Code: WarningSettingsFilesInPart, Message: strings.Join(said, " ")}}
+}
+
+// missingFromSave names the apps that a run brings from save and of which save, if it is from a computer with
+// Linux, has no settings or only a part. capture names the same apps when it makes the save. chosen is what of
+// the save --only takes, or the save. named has the modules that --only names without an app, and home the
+// Home Manager part of a save that runs on this system.
+func missingFromSave(save, chosen *manifest.Manifest, named map[string]bool, home *manifest.HomeManagerConfig, catalog map[string]*modules.Module) []CommandWarning {
+	const linux = modules.PlatformLinux
+	if save.CaptureOS != linux || len(chosen.Apps)+len(chosen.SourceInventory)+len(named) == 0 {
+		return nil
+	}
+	packages := map[string]bool{}
+	for _, app := range chosen.Apps {
+		if identity := modules.PackageIdentity(linux, app.Driver, app.Refs[linux]); identity != "" {
+			packages[identity] = true
+		}
+	}
+	for manager, names := range chosen.SourceInventory {
+		for _, name := range names {
+			packages[modules.InventoryIdentity(manager, name)] = true
+		}
+	}
+	catalog = hostCatalog(catalog, resolveRepoRootFn())
+	programs, savedBy := map[string][]string{}, map[string][]string{} // the packages of a module, and the modules that save one
+	for _, id := range slices.Sorted(maps.Keys(catalog)) {
+		m := catalog[id]
+		programs[id] = slices.DeleteFunc(m.ProgramIdentities(), func(identity string) bool { return !packages[identity] })
+		if some, _ := m.SavesOn(linux); some {
+			for _, identity := range programs[id] {
+				savedBy[identity] = append(savedBy[identity], id)
+			}
+		}
+	}
+	saved := modulesOfHome(cmp.Or(home, save.DroppedHome), catalog)
+	for _, id := range slices.Concat(modulesWithFiles(save), save.DroppedModules) {
+		saved[modules.CurrentID(id)] = true
+	}
+	for _, item := range save.Staying {
+		saved[modules.CurrentID(item.ModuleID)] = true
+	}
+	for _, setting := range save.Settings {
+		saved[modules.CurrentID(setting.ModuleID)] = true
+	}
+	var nothing, inPart []string
+	for _, id := range slices.Sorted(maps.Keys(catalog)) {
+		m := catalog[id]
+		if _, all := m.SavesOn(linux); all || len(programs[id]) == 0 && !named[id] {
+			continue
+		}
+		// As in otherSettings, another module that saves the app answers for both.
+		if m.SavedOn(linux) == nil && slices.ContainsFunc(programs[id], func(identity string) bool {
+			return slices.ContainsFunc(savedBy[identity], func(other string) bool { return other != id })
+		}) {
+			continue
+		}
+		if saved[id] {
+			inPart = append(inPart, id)
+		} else {
+			nothing = append(nothing, id)
+		}
+	}
+	return missingWarning(nothing, inPart, catalog, "from the computer that it was made on", " from there")
 }
 
 // twoCopiesMessage says which of two copies of an app a save takes, for its preferences and its files. alone

@@ -87,6 +87,7 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	}
 	leaveKeptOnly(mf, whole)
 	takeSaved(mf, placementCatalog, placementGOOS(), newRestoreEntryOwners(placementCatalog, flags.Manifest, flags.Export))
+	notes.add(missingFromSave(mf, mf, nil, mf.HomeManager, whole)...)
 	if needsHostConfigProjection(mf) {
 		notes.add(projectHostConfig(mf, placementCatalog)...)
 	}

@@ -65,6 +65,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			return nil, err
 		}
 	}
+	missing := missingFromSave(&whole, mf, chosen.named, whole.HomeManager, catalog)
 	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true, chosen.choicesScope())
 	if err != nil {
 		return nil, err
@@ -86,6 +87,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	describePackages(result, mf.Apps, goos)
 	result.Target, result.fileApps, result.entries, result.Unread = goos, fileApps, entries, unread
 	appendCommandWarnings(result, aboutTheSave(&whole))
+	appendCommandWarnings(result, missing)
 	appendCommandWarnings(result, outsideHomeFiles(mf, goos))
 
 	// Each app that placement left installs, or no module names its package.

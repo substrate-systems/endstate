@@ -139,6 +139,8 @@ type captureConfigFinalizeRequest struct {
 	// of the distribution the save lists. The settings files come from that copy.
 	Copies    *installedCopies
 	Inventory map[string][]string
+	// Home is the Home Manager part of the save, which can have settings of a module too.
+	Home *manifest.HomeManagerConfig
 	// Keep is set when --update can take over settings of the earlier save.
 	Keep *settingsToKeep
 	// MustHold refuses a save without settings, because --exclude left no app.

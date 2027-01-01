@@ -33,6 +33,8 @@ type Manifest struct {
 	texts int
 	// DroppedModules are the modules whose settings do not come to this system.
 	DroppedModules []string `json:"-"`
+	// DroppedHome is the HomeManager of a save from another system. No run uses it.
+	DroppedHome *HomeManagerConfig `json:"-"`
 	// Elsewhere is the configuration of a save from another system. No command runs it: a run
 	// takes from it only what the catalogue of the engine proves, and Staying has the rest.
 	Elsewhere *SavedElsewhere `json:"-"`

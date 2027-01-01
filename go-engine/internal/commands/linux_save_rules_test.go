@@ -15,6 +15,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
@@ -114,7 +115,7 @@ func missingIn(answer []CommandWarning, code string) (said []string) {
 // A module can name a place on Linux for some of its settings, or for none. The answer names these apps once.
 func TestASaveOnLinuxNamesTheAppsOfWhichItHasNotAll(t *testing.T) {
 	files := map[string]string{".config/bat/config": "--theme=x", ".emacs.d/init.el": "(x)", ".emacs.d/early-init.el": "(y)"}
-	const next = " Endstate does not know where the missing ones are on Linux. Copy what you need of them yourself."
+	const next = " Endstate cannot save the missing ones on Linux. Copy what you need of them yourself. This list can lack an app that Endstate does not know."
 	for name, test := range map[string]struct {
 		sources linuxSources
 		home    map[string]string
@@ -125,6 +126,8 @@ func TestASaveOnLinuxNamesTheAppsOfWhichItHasNotAll(t *testing.T) {
 		"a part":                  {sources: linuxSources{rpm: []string{"bat", "emacs"}}, home: files, want: "The save has only a part of the settings of these apps: Emacs."},
 		"a part that is not here": {sources: linuxSources{rpm: []string{"emacs"}}, home: map[string]string{".config/bat/config": "x"}, want: "The save has no settings of these apps from this computer: Emacs."},
 		"nothing":                 {sources: linuxSources{flatpak: []string{"org.blender.Blender", "io.beekeeperstudio.Studio"}}, want: "The save has no settings of these apps from this computer: Beekeeper Studio, Blender."},
+		"nothing installs them":   {sources: linuxSources{flatpak: []string{"org.claws_mail.Claws-Mail", "org.wezfurlong.wezterm"}}, want: "The save has no settings of these apps from this computer: Claws Mail, WezTerm."},
+		"and as a package":        {sources: linuxSources{rpm: []string{"wezterm"}}, home: map[string]string{".wezterm.lua": "return {}"}, want: "The save has no settings of these apps from this computer: WezTerm."},
 		"both":                    {sources: linuxSources{rpm: []string{"emacs"}, flatpak: []string{"org.blender.Blender"}}, home: files, want: "The save has no settings of these apps from this computer: Blender. It has only a part of the settings of these apps: Emacs."},
 		"preferences are all":     {sources: linuxSources{flatpak: []string{"com.obsproject.Studio"}}, home: map[string]string{".var/app/com.obsproject.Studio/config/obs-studio/user.ini": "[BasicWindow]\nSysTrayEnabled=true\n"}},
 		"nothing to save":         {sources: linuxSources{flatpak: []string{"net.ankiweb.Anki"}}},
@@ -138,6 +141,162 @@ func TestASaveOnLinuxNamesTheAppsOfWhichItHasNotAll(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Somebody who opens a save from Linux reads the same names as the person who made it, whichever command and
+// whichever system that is.
+func TestEachCommandNamesTheAppsOfASaveWithoutTheirSettings(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := homeOfLinux(t, map[string]string{".config/bat/config": "--theme=x", ".emacs.d/init.el": "(x)"})
+	captured := answerFromSources(t, linuxSources{rpm: []string{"bat", "emacs", "wezterm"}, flatpak: []string{"org.blender.Blender", "org.claws_mail.Claws-Mail"}}, home, CaptureFlags{})
+	const lists = "The save has no settings of these apps from this computer: Blender, Claws Mail, WezTerm. It has only a part of the settings of these apps: GNU Emacs. "
+	said := missingIn(captured.Warnings, WarningSettingsFilesInPart)
+	if len(said) != 1 || !strings.HasPrefix(said[0], lists) {
+		t.Fatalf("the capture says %q, want %q", said, lists)
+	}
+	elsewhere := strings.NewReplacer("from this computer", "from the computer that it was made on", "of them yourself.", "of them yourself from there.")
+	_, next, _ := strings.Cut(said[0], "GNU Emacs. ")
+	save := unpacked(t, captured.OutputPath)
+	mf, err := manifest.LoadManifest(save)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := func(identity string) string {
+		for _, app := range mf.Apps {
+			if modules.PackageIdentity("linux", app.Driver, app.Refs["linux"]) == identity {
+				return app.ID
+			}
+		}
+		t.Fatalf("the save has no %s: %+v", identity, mf.Apps)
+		return ""
+	}
+	fromWindows := writeTempManifest(t, `{"version":1,"name":"from-windows","captureOs":"windows","apps":[{"id":"blender","refs":{"windows":"BlenderFoundation.Blender"}}]}`)
+	for name, test := range map[string]struct{ file, only, want string }{
+		"everything":               {file: save, want: elsewhere.Replace(said[0])},
+		"an app with its settings": {file: save, only: row("linux::bat")},
+		"an app without them":      {file: save, only: row("linux:flatpak:org.blender.Blender"), want: elsewhere.Replace("The save has no settings of these apps from this computer: Blender. " + next)},
+		"a save from Windows":      {file: fromWindows},
+	} {
+		commands := map[string]func() ([]CommandWarning, *envelope.Error){
+			"apply, not a preview": func() ([]CommandWarning, *envelope.Error) {
+				raw, e := RunApply(ApplyFlags{Manifest: test.file, Only: test.only})
+				if e != nil {
+					return nil, e
+				}
+				return raw.(*ApplyResult).Warnings, nil
+			},
+		}
+		for _, target := range []string{"", "linux", "windows"} {
+			commands["plan "+target] = func() ([]CommandWarning, *envelope.Error) {
+				raw, e := RunPlan(PlanFlags{Manifest: test.file, Target: target, Only: test.only})
+				if e != nil {
+					return nil, e
+				}
+				return raw.(*PlanResult).Warnings, nil
+			}
+		}
+		for label, settings := range map[string]bool{"apply": false, "apply with settings": true} {
+			commands[label] = func() ([]CommandWarning, *envelope.Error) {
+				raw, e := RunApply(ApplyFlags{Manifest: test.file, Only: test.only, EnableRestore: settings, DryRun: true})
+				if e != nil {
+					return nil, e
+				}
+				return raw.(*ApplyResult).Warnings, nil
+			}
+		}
+		if test.only == "" {
+			commands["restore"] = func() ([]CommandWarning, *envelope.Error) {
+				raw, e := RunRestore(RestoreFlags{Manifest: test.file, EnableRestore: true, DryRun: true})
+				if e != nil {
+					return nil, e
+				}
+				return raw.(*RestoreData).Warnings, nil
+			}
+		}
+		for command, run := range commands {
+			t.Run(name+", "+command, func(t *testing.T) {
+				linuxHost{catalog: catalog, present: []string{"bat"}}.use(t)
+				warnings, e := run()
+				if e != nil {
+					t.Fatalf("%+v", e)
+				}
+				if said := missingIn(warnings, WarningSettingsFilesInPart); test.want == "" && len(said) != 0 || test.want != "" && (len(said) != 1 || said[0] != test.want) {
+					t.Errorf("warnings %q, want %q", said, test.want)
+				}
+			})
+		}
+	}
+}
+
+// What a save has of an app decides what its warning says, in whichever part of the save that is.
+func TestAPartOfTheSettingsIsAPartInEachFormOfASave(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := resolveRepoRootFn
+	t.Cleanup(func() { resolveRepoRootFn = root })
+	resolveRepoRootFn = func() string { return filepath.Join("..", "..", "..") }
+	emacs := manifest.Manifest{CaptureOS: "linux", SourceInventory: map[string][]string{"dnf": {"emacs"}}}
+	wezterm := manifest.Manifest{CaptureOS: "linux", Apps: []manifest.App{{ID: "wezterm", Driver: "flatpak", Refs: map[string]string{"linux": "org.wezfurlong.wezterm"}}}}
+	home := func(settings *manifest.HomeManagerSettings, config string) *manifest.HomeManagerConfig {
+		return &manifest.HomeManagerConfig{Config: config, Settings: settings}
+	}
+	for name, test := range map[string]struct {
+		save   manifest.Manifest
+		change func(save *manifest.Manifest)
+		want   string
+	}{
+		"nothing":                     {save: emacs, want: "nothing"},
+		"its files":                   {save: emacs, change: func(save *manifest.Manifest) { save.Restore = []manifest.RestoreEntry{{FromModule: "apps.emacs"}} }, want: "part"},
+		"the files of another app":    {save: emacs, change: func(save *manifest.Manifest) { save.Restore = []manifest.RestoreEntry{{FromModule: "apps.bat"}} }, want: "nothing"},
+		"its files, for another host": {save: emacs, change: func(save *manifest.Manifest) { save.DroppedModules = []string{"apps.emacs"} }, want: "part"},
+		"a preference":                {save: emacs, change: func(save *manifest.Manifest) { save.Settings = []manifest.PortableSetting{{ModuleID: "apps.emacs"}} }, want: "part"},
+		"no settings of a Flatpak":    {save: wezterm, want: "nothing"},
+		"a program of Home Manager": {save: wezterm, change: func(save *manifest.Manifest) {
+			save.HomeManager = home(&manifest.HomeManagerSettings{Wezterm: &manifest.WeztermSettings{}}, "")
+		}, want: "part"},
+		"the same, for another host": {save: wezterm, change: func(save *manifest.Manifest) {
+			save.DroppedHome = home(&manifest.HomeManagerSettings{Programs: map[string]any{"wezterm": map[string]any{"enable": true}}}, "")
+		}, want: "part"},
+		"a file of Home Manager": {save: wezterm, change: func(save *manifest.Manifest) {
+			save.HomeManager = home(&manifest.HomeManagerSettings{Files: map[string]string{".config/wezterm/wezterm.lua": "files/wezterm.lua"}}, "")
+		}, want: "part"},
+		"a file of another app": {save: wezterm, change: func(save *manifest.Manifest) {
+			save.HomeManager = home(&manifest.HomeManagerSettings{Files: map[string]string{".config/wezterm-notes": "files/notes"}}, "")
+		}, want: "nothing"},
+		"a configuration of the person": {save: wezterm, change: func(save *manifest.Manifest) { save.HomeManager = home(nil, "./home.nix") }, want: "part"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			save := test.save
+			if test.change != nil {
+				test.change(&save)
+			}
+			name := "WezTerm"
+			if len(save.Apps) == 0 {
+				name = "GNU Emacs"
+			}
+			said := strings.Join(missingIn(missingFromSave(&save, &save, nil, save.HomeManager, catalog), WarningSettingsFilesInPart), " ")
+			if got := listWith(said, name); got != test.want {
+				t.Errorf("%s: %s, want %s: %q", name, got, test.want, said)
+			}
+		})
+	}
+}
+
+// listWith says in which list of the warning name is: that of the apps without settings, or with a part of them.
+func listWith(said, name string) string {
+	nothing, part, _ := strings.Cut(strings.ReplaceAll(said, "The save has only a part", "It has only a part"), "It has only a part")
+	switch {
+	case strings.Contains(part, name):
+		return "part"
+	case strings.Contains(nothing, name):
+		return "nothing"
+	}
+	return "complete"
 }
 
 // otherCopies begins the warning about settings that no known copy of their app reads.
@@ -238,18 +397,41 @@ func TestAKnownCopyDoesNotHideTheOneInUse(t *testing.T) {
 	}
 }
 
-// Each module that carries settings on another system and installs its app on Linux is complete, or the
-// answer names it: as a part, or as an app without settings. The files of each app that is there without a
-// package are named too, and those of another copy beside a Flatpak that nobody uses.
+// linuxPackage gives a package on Linux of the app of m, also where m has no way to install it.
+func linuxPackage(m *modules.Module) (app manifest.App, ok bool) {
+	app = manifest.App{ID: strings.TrimPrefix(m.ID, "apps."), Installed: true}
+	if p := m.PlatformFor(modules.PlatformLinux); p != nil && p.Install != nil && p.Install.Ref != "" {
+		app.Driver, app.Refs = p.Install.Driver, map[string]string{"linux": p.Install.Ref}
+		return app, true
+	}
+	for _, identity := range m.ProgramIdentities() {
+		if driverAndRef, linux := strings.CutPrefix(identity, "linux:"); linux {
+			name, ref, _ := strings.Cut(driverAndRef, ":")
+			app.Driver, app.Refs = name, map[string]string{"linux": ref}
+			return app, true
+		}
+	}
+	return app, false
+}
+
+// Each module that carries settings on another system and has a known package on Linux is complete, or the
+// answer names it: as a part, or as an app without settings. A command that opens the save says the same. The
+// files of each app that is there without a package are named too, and those of another copy beside a Flatpak
+// that nobody uses.
 func TestEveryModuleIsCompleteOrNamed(t *testing.T) {
 	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
 	kinds := map[string]int{}
+	for _, id := range []string{"claws-mail", "wezterm", "kleopatra", "lmms", "cemu", "bash-profile", "ssh-config"} {
+		if app, ok := linuxPackage(catalog["apps."+id]); !ok {
+			t.Errorf("no package on Linux is known for %s: %+v", id, app)
+		}
+	}
 	for id, m := range catalog {
-		p := m.PlatformFor(modules.PlatformLinux)
-		if p == nil || p.Install == nil || p.Install.Ref == "" {
+		app, ok := linuxPackage(m)
+		if !ok {
 			continue
 		}
 		// What the module declares, read from its text.
@@ -308,23 +490,23 @@ func TestEveryModuleIsCompleteOrNamed(t *testing.T) {
 			}
 		}
 		withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{}}, nil }, fakeHostPackages{manager: distro.DNF})
-		app := manifest.App{ID: strings.TrimPrefix(id, "apps."), Installed: true, Driver: p.Install.Driver, Refs: map[string]string{"linux": p.Install.Ref}}
 		ask := func(apps ...manifest.App) []CommandWarning {
-			request := captureConfigFinalizeRequest{Platform: modules.PlatformLinux, Apps: apps, Copies: &installedCopies{listing: discovery.SourceSucceeded, flatpaks: map[string]string{p.Install.Ref: "1"}}}
+			request := captureConfigFinalizeRequest{Platform: modules.PlatformLinux, Apps: apps, Copies: &installedCopies{listing: discovery.SourceSucceeded, flatpaks: map[string]string{app.Refs["linux"]: "1"}}}
 			_, _, warnings := copiedFiles(request, catalog, modules.FilterCatalogForPlatform(catalog, modules.PlatformLinux))
 			return warnings
 		}
 		name := resolveModuleDisplayName(m)
 		said := strings.Join(missingIn(ask(app), WarningSettingsFilesInPart), " ")
-		nothing, part, _ := strings.Cut(strings.ReplaceAll(said, "The save has only a part", "It has only a part"), "It has only a part")
-		got := "complete"
-		if strings.Contains(part, name) {
-			got = "part"
-		} else if strings.Contains(nothing, name) {
-			got = "nothing"
-		}
+		got := listWith(said, name)
 		if got != want && !(want != "complete" && sharesItsApp(catalog, m)) {
 			t.Errorf("%s: %s, want %s: %q", id, got, want, said)
+		}
+		save := manifest.Manifest{CaptureOS: "linux", Apps: []manifest.App{app}}
+		if got == "part" {
+			save.ConfigModules = []string{id}
+		}
+		if opened := strings.Join(missingIn(missingFromSave(&save, &save, nil, nil, catalog), WarningSettingsFilesInPart), " "); listWith(opened, name) != got {
+			t.Errorf("%s: %s, but who opens the save reads %q", id, got, opened)
 		}
 		if m.EffectiveSchemaVersion() != 3 && len(placed) > 0 {
 			if said := missingIn(ask(), "setting_owner_unavailable"); len(said) != 1 || !strings.Contains(said[0], name) {
@@ -356,7 +538,7 @@ func TestEveryModuleIsCompleteOrNamed(t *testing.T) {
 // sharesItsApp reports another module for the same package that saves something on Linux.
 func sharesItsApp(catalog map[string]*modules.Module, m *modules.Module) bool {
 	for _, other := range catalog {
-		if some, _ := other.SavesOn("linux"); some && other.ID != m.ID && slices.ContainsFunc(other.SourceIdentities(), func(identity string) bool { return slices.Contains(m.SourceIdentities(), identity) }) {
+		if some, _ := other.SavesOn("linux"); some && other.ID != m.ID && slices.ContainsFunc(other.ProgramIdentities(), func(identity string) bool { return slices.Contains(m.ProgramIdentities(), identity) }) {
 			return true
 		}
 	}

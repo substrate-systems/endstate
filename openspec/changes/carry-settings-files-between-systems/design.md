@@ -412,11 +412,26 @@ without the field stays out, as today.
   says that those of the other one stay behind, or that only one copy has settings. The next step
   is to remove the copy that the person does not use, and to save again.
 - **What a save does not have.** A module can name a place on Linux for some of its settings, or for
-  none. Endstate does not know where the others are on Linux, and does not guess. So the answer of the
+  none. Endstate cannot save the others on Linux, and does not guess their places. So the answer of the
   save has one warning `settings_files_in_part`. It names the apps of which the save has no settings,
   and those of which it has only a part. Files, registry settings, config sets and preferences count
   alike. An app with a place for all of them is not named, and neither is one whose module carries
   nothing anywhere. When two modules describe one app, the one that saves it here answers for both.
+- **Which apps that warning can name.** It goes by every package on Linux that the catalogue knows for
+  the app of a module. These are the package that the module installs, with its names at the
+  distributions, and the packages of the entry in `catalog/packages` that names the module. The third
+  kind is the install of an alternative with the name of the app, such as the Flatpak of Claws Mail. The
+  last two serve answers only, so no install and no restore changes. Some apps stay unknown: a
+  distribution package that none of these three lists has, a snap, an AppImage, and an app without a
+  module. So the warning and the documentation say that the list can lack an app. When the list is empty,
+  no warning comes, also when such an app is there.
+- **The same names when the save opens.** The person who opens a save did not always make it. So `plan`,
+  `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux give the warning too, on each
+  system. They ask the catalogue about the apps and the packages of the save, and not this computer.
+  Settings in the save count as a part: files, config sets, preferences, and the Home Manager part. A
+  Home Manager configuration that the person wrote can have settings of every program that the registry
+  lists, so the save counts as having a part for each of these. With `--only`, the warning names only what
+  this option takes. `verify` has no such warning, because it checks what the save has.
 - **Settings that no known copy reads.** A copy that Endstate knows can be there unused, beside the one
   in use: the package of the vendor, a snap, an AppImage or a program from cargo. So a known copy ends
   no search. For each module with a place on Linux, a save looks at every place where a copy can have
@@ -484,7 +499,7 @@ restore backs up what it replaces, and `two_copies_installed` says where it writ
 | `plan --target`, `modules[].files` | `restored` when all files of the module cross, `stays` when none does |
 | | New: `partly`, with `modules[].staying[]` in the same form |
 | `file_names_other_system` | New warning, part 5: `moduleId`, `files`, `path`, `line` |
-| `settings_files_in_part` | New warning of `capture`, part 9: one for all apps, without a `moduleId`. It names in its message those without settings in the save, and those with only a part |
+| `settings_files_in_part` | New warning, part 9: one for all apps, without a `moduleId`. It names in its message those without settings in the save, and those with only a part. `capture` on Linux gives it, and `plan`, `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux. It does not change the outcome, because the save does not hold these settings |
 | `setting_owner_unavailable` | A new form in `capture`, part 9: one for all apps with settings that no copy known to Endstate reads, without a `moduleId` |
 | Undo | `revert` for files, as today. The record holds the place that was written |
 

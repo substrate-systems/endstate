@@ -9,10 +9,12 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
@@ -328,6 +330,41 @@ func homeSettings(home *manifest.HomeManagerConfig) *manifest.HomeManagerSetting
 		return &manifest.HomeManagerSettings{}
 	}
 	return home.Settings
+}
+
+// modulesOfHome gives the modules of catalog with settings in home, the Home Manager part of a save. A
+// configuration of the person can have settings of each program that Home Manager knows, and nobody can look
+// into it, so then it gives the modules of all of these.
+func modulesOfHome(home *manifest.HomeManagerConfig, catalog map[string]*modules.Module) map[string]bool {
+	there := map[string]bool{}
+	if home == nil {
+		return there
+	}
+	settings, programs := homeSettings(home), map[string]json.RawMessage{}
+	if data, err := json.Marshal(settings); err == nil {
+		_ = json.Unmarshal(data, &programs)
+	}
+	registry, err := hmregistry.Load(filepath.Join(resolveRepoRootFn(), "catalog", "home-manager", "registry.jsonc"))
+	if err == nil {
+		for _, entry := range registry.Entries {
+			_, own := programs[entry.Program]
+			_, raw := settings.Programs[entry.Program]
+			there[entry.ModuleID] = there[entry.ModuleID] || own || raw || home.Config != "" || home.Flake != ""
+		}
+	}
+	for id, m := range catalog {
+		if m.Capture == nil {
+			continue
+		}
+		for _, file := range m.Capture.Files {
+			place := modules.TargetPlace(file.Source)
+			for target := range settings.Files {
+				at := modules.TargetPlace("~/" + strings.TrimPrefix(target, "~/"))
+				there[id] = there[id] || at == place || strings.HasPrefix(at, place+"/")
+			}
+		}
+	}
+	return there
 }
 
 // changeHomeSettings takes the programs of out from settings, and then adds those of in.

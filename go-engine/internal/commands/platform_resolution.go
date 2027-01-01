@@ -954,7 +954,7 @@ func projectTransfer(m *manifest.Manifest, host string) {
 	}
 	out := manifest.Manifest{Version: m.Version, Name: m.Name, CaptureOS: m.CaptureOS, Captured: m.Captured, Settings: m.Settings, SourceInventory: m.SourceInventory, SourceInventorySections: m.SourceInventorySections, AdditiveOnly: true}
 	out.DroppedConfig = m.HomeManager != nil || len(m.Restore)+len(m.Verify)+len(m.ConfigModules)+len(m.ConfigCaptures)+len(m.LegacyConfigLanes) > 0
-	out.DroppedModules, out.Hash = modulesWithFiles(m), m.Hash
+	out.DroppedModules, out.DroppedHome, out.Hash = modulesWithFiles(m), m.HomeManager, m.Hash
 	out.Elsewhere = &manifest.SavedElsewhere{Restore: m.Restore, ConfigCaptures: m.ConfigCaptures, LegacyConfigLanes: m.LegacyConfigLanes, Verify: m.Verify, HomeManager: m.HomeManager != nil, Version: m.Version}
 	// No run acts on an app that waits. It names it, also here.
 	out.WaitingApps = m.WaitingApps

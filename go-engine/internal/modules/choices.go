@@ -78,6 +78,18 @@ type LeftBehind struct {
 	Source string `json:"source,omitempty"`
 }
 
+// alternativesFile is catalog/alternatives.json.
+type alternativesFile struct {
+	Version      int           `json:"version"`
+	Alternatives []Alternative `json:"alternatives"`
+	LeftBehind   []LeftBehind  `json:"leftBehind"`
+}
+
+func readAlternatives(root string) (file alternativesFile, err error) {
+	err = readData(filepath.Join(root, "catalog", "alternatives.json"), &file)
+	return file, err
+}
+
 func readData(file string, dest any) error {
 	data, _, err := safepath.ReadRegularFileBounded(file, 1<<20)
 	if err != nil {
@@ -121,12 +133,7 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 	}
 	p.packages = packages
 	p.facts, p.FactsProblems = loadFacts(filepath.Join(root, "catalog", "app-facts.json"), osName)
-	var index struct {
-		Version      int           `json:"version"`
-		Alternatives []Alternative `json:"alternatives"`
-		LeftBehind   []LeftBehind  `json:"leftBehind"`
-	}
-	err = readData(filepath.Join(root, "catalog", "alternatives.json"), &index)
+	index, err := readAlternatives(root)
 	if os.IsNotExist(err) || len(catalog) == 0 && path == "" {
 		return p, nil
 	}

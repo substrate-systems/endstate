@@ -717,6 +717,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 
 	// Phase 1b: --only filter — runs on the fully-expanded app list (including
 	// synthesized apps) and returns a copy, so mf keeps the whole manifest.
+	save := mf
 	var chosen onlySettings
 	var only *onlySettings
 	owners := func(catalog map[string]*modules.Module) *restoreEntryOwners {
@@ -734,6 +735,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			placementWarnings = append(placementWarnings, chosen.warnings...)
 		}
 	}
+	notes.add(missingFromSave(save, mf, chosen.named, declaredHome, placementCatalog)...)
 	if mf.DroppedConfig {
 		placementWarnings = append(placementWarnings, projectHostConfig(mf, placementCatalog)...)
 	}

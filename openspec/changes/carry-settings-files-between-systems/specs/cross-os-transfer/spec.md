@@ -157,6 +157,19 @@ A save on Linux SHALL hold the files for which a version 1 module names a place 
 - **WHEN** a save on Linux has an app whose module carries settings on another system, and names no place on Linux for some or all of them
 - **THEN** the answer has one warning `settings_files_in_part`, which names each app of which the save has no settings, and each of which it has only a part
 - **AND** it names no app whose settings are all in the save, and none whose module carries no settings on any system
+- **AND** it says that the list can lack an app that Endstate does not know
+
+#### Scenario: The catalogue cannot install an app on Linux
+
+- **WHEN** the module of an app has no package on Linux, and the package catalogue or an alternative with the name of the app knows one
+- **THEN** a save on Linux with that package names the app in `settings_files_in_part`
+- **AND** no command installs or restores the app because of that package
+
+#### Scenario: A save from Linux without all settings opens
+
+- **WHEN** `plan`, `plan --target`, `apply`, `rebuild` or `restore` opens a save from Linux
+- **THEN** its answer names the same apps in one `settings_files_in_part` as the answer of that save, and says that the settings stayed on the computer that the save comes from
+- **AND** with `--only` it names only apps that this option takes
 
 #### Scenario: Settings are there that no known copy of the app reads
 

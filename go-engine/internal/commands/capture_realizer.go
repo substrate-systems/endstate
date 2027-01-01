@@ -541,7 +541,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		request := captureConfigFinalizeRequest{
 			Flags: flags, ManifestPath: absoluteOutput, Apps: read, Keep: keep,
 			Platform: captureGOOSFn(), Selection: appSelection, ValidationContext: currentValidationMode,
-			Copies: &copies, Inventory: outManifest.SourceInventory,
+			Copies: &copies, Inventory: outManifest.SourceInventory, Home: homeConfig,
 		}
 		preparedCapture, err = prepareCaptureConfig(request)
 		if err != nil {
