@@ -40,6 +40,11 @@ function Assert-Missing($answer, $app, $what) {
     if ($said.Count -ne 1 -or !$said[0].message.Contains($app)) { throw "$what does not name $app." }
 }
 
+# No app lacks settings, so the warning is absent.
+function Assert-NothingMissing($answer, $what) {
+    if ($answer.warnings | Where-Object code -eq 'settings_files_in_part') { throw "$what names an app, and no settings are missing." }
+}
+
 # The warning about a program that this computer lacks is there for the tasks of the editor, or for nothing.
 function Assert-MissingProgram($answer, $want, $what) {
     $said = @($answer.warnings | Where-Object code -eq 'file_names_other_system')
@@ -99,8 +104,8 @@ if ($Leg -eq 'save') {
     foreach ($module in 'bat', 'vscodium') {
         if (!(Get-SavedFiles $saved $module)) { throw "The save has no settings files of $module." }
     }
-    # The list of extensions of VSCodium has no place on Linux in the catalogue.
-    Assert-Missing $capture 'VSCodium' 'The save'
+    # The extensions of VSCodium are in the list of the save, so nothing of the two apps is missing.
+    Assert-NothingMissing $capture 'The save'
 
     # The person uses the snap of Sublime Text, and the Flatpak is there unused. The module of Claws Mail knows
     # no place on Linux. A person reads both names, and no settings are lost without a word.
@@ -145,7 +150,7 @@ $apply = Invoke-Cli apply @flags
 Assert-Text $batSettings $batText 'The settings file of bat'
 Assert-Text $editorKeys $keysText 'The keyboard shortcuts of the editor'
 Assert-Text $editorTasks $tasksText 'The tasks of the editor'
-Assert-Missing $apply 'VSCodium' 'The apply'
+Assert-NothingMissing $apply 'The apply'
 if (!$IsWindows) {
     Assert-MissingProgram $preview $true 'The preview'
     Assert-MissingProgram $apply $true 'The apply'
