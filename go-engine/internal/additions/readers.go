@@ -247,13 +247,9 @@ func (l *list) readPipx(root *os.Root, from origins, elsewhere func(tool string)
 			continue
 		}
 		main := about.Main
-		public := !from.pip && !otherIndex(main.PipArgs) && !elsewhere(entry.Name())
-		switch about.Backend {
-		case "", "pip":
-		case "uv": // pipx gave the work to uv, which has settings of its own
-			public = public && !from.uvPip
-		default:
-			public = false
+		public := !from.pipx && !otherIndex(main.PipArgs) && !elsewhere(entry.Name())
+		if !slices.Contains([]string{"", "pip", "uv"}, about.Backend) {
+			public = false // it has settings that this reader does not know
 		}
 		source := FromOther
 		if spec := plainSpec.FindStringSubmatch(strings.TrimSpace(main.Spec)); spec != nil && Same(Pipx, spec[1], main.Package) && public {
@@ -324,7 +320,7 @@ func (l *list) readUV(root *os.Root, elsewhere bool) error {
 				source = FromOther // git, url, path, index and what a later version of uv adds
 			}
 		}
-		if elsewhere || uvNamesIndex(receipt.Tool.Options, false) || slices.ContainsFunc(slices.Concat(receipt.Tool.Constraints, receipt.Tool.Overrides), moreThanAVersion) {
+		if elsewhere || uvNamesIndex(receipt.Tool.Options) || slices.ContainsFunc(slices.Concat(receipt.Tool.Constraints, receipt.Tool.Overrides), moreThanAVersion) {
 			source = FromOther
 		}
 		l.add(UV, name, versionIn(root, folder, name), source)

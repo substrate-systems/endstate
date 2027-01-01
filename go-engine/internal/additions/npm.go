@@ -27,7 +27,8 @@ type npmSettings struct {
 type npmPaths struct{ prefix, userconfig, globalconfig string }
 
 // public says that no settings of npm name another registry for name, and that all of them were read. Which one
-// wins in npm does not count: a package can be there since before the setting that wins today.
+// wins in npm does not count, also not that of a scope over that for all names: a package can be there since before
+// the setting that wins today. The registry of another scope never had this name.
 func (s npmSettings) public(name string) bool {
 	if s.unsure {
 		return false
@@ -36,8 +37,8 @@ func (s npmSettings) public(name string) bool {
 	for _, scope := range s.scopes {
 		named = append(named, s.registries[scope]...)
 	}
-	if scope, _, scoped := strings.Cut(strings.ToLower(name), "/"); scoped && len(s.registries[scope]) > 0 {
-		named = s.registries[scope]
+	if scope, _, scoped := strings.Cut(strings.ToLower(name), "/"); scoped {
+		named = append(named, s.registries[scope]...)
 	}
 	return !slices.ContainsFunc(named, func(address string) bool { return !isNPMRegistry(address) })
 }

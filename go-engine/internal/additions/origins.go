@@ -28,8 +28,8 @@ const maxSettingsBytes = 1 << 20
 // origins is what the settings on this computer say about where the tools came from.
 type origins struct {
 	npm npmSettings
-	// pip and uv say that the settings can name another index than PyPI. uvPip is the same for what pipx lets uv do.
-	pip, uv, uvPip bool
+	// pipx and uv say that the settings can name another index than PyPI.
+	pipx, uv bool
 	// golang says that the program with this path can have come from another proxy than the public one.
 	golang func(path string) bool
 }
@@ -41,9 +41,10 @@ func (h Host) origins(names ...string) (o origins) {
 		case NPM:
 			o.npm = h.npmSettings()
 		case Pipx:
-			o.pip, o.uvPip = h.pipElsewhere(), h.uvElsewhere(true)
+			// pipx can have uv do its work, and its list has only the one that did it last.
+			o.pipx = h.pipElsewhere() || h.uvElsewhere()
 		case UV:
-			o.uv = h.uvElsewhere(false)
+			o.uv = h.uvElsewhere()
 		case Go:
 			o.golang = h.goElsewhere()
 		}
@@ -160,9 +161,10 @@ func (l *lookup) elsewhere(names func(data []byte) bool) bool {
 	})
 }
 
-// isPyPI says that address is the public index itself.
+// isPyPI says that address is the public index itself, or the place where it takes packages.
 func isPyPI(address string) bool {
-	return strings.TrimSuffix(strings.TrimSpace(address), "/") == strings.TrimSuffix(PyPIIndex, "/")
+	address = strings.TrimSuffix(strings.TrimSpace(address), "/")
+	return address == PyPIIndex || address == "https://upload.pypi.org/legacy"
 }
 
 // allPyPI is isPyPI for a list with spaces between.
@@ -303,8 +305,8 @@ func otherIndex(args []string) bool {
 }
 
 // uvElsewhere reads the settings of uv for the computer and for the person, and its variables. A tool gets none of a
-// project. pip says to read the part for "uv pip" too, which uv uses when pipx starts it.
-func (h Host) uvElsewhere(pip bool) bool {
+// project. The part for "uv pip" counts too, though uv passes over it for a tool of its own.
+func (h Host) uvElsewhere() bool {
 	l := lookup{host: h}
 	if h.windows() {
 		l.add(h.env("ProgramData"), "uv", "uv.toml")
@@ -320,14 +322,16 @@ func (h Host) uvElsewhere(pip bool) bool {
 	list, ok := h.variables("UV_")
 	return !ok || slices.ContainsFunc(list, uvVariableNamesIndex) || l.elsewhere(func(data []byte) bool {
 		var all map[string]any
-		return toml.Unmarshal(data, &all) != nil || uvNamesIndex(all, pip)
+		return toml.Unmarshal(data, &all) != nil || uvNamesIndex(all)
 	})
 }
 
 func uvVariableNamesIndex(one setting) bool {
 	switch name := strings.ToUpper(one.name); name {
-	case "INDEX_STRATEGY", "PUBLISH_INDEX":
+	case "INDEX_STRATEGY":
 		return false
+	case "PUBLISH_URL", "PUBLISH_CHECK_URL":
+		return !allPyPI(one.value)
 	case "FIND_LINKS", "TORCH_BACKEND", "CONSTRAINT", "OVERRIDE":
 		return true
 	default:
@@ -336,20 +340,20 @@ func uvVariableNamesIndex(one setting) bool {
 }
 
 // uvNoIndex are the settings of uv that can hold an address and never that of a package.
-var uvNoIndex = []string{"index-strategy", "http-proxy", "https-proxy", "no-proxy", "publish-url", "check-url", "audit",
+var uvNoIndex = []string{"index-strategy", "http-proxy", "https-proxy", "no-proxy", "audit",
 	"python-install-mirror", "pypy-install-mirror", "graalpy-install-mirror", "pyodide-install-mirror", "python-downloads-json-url"}
 
 // uvNamesIndex says that settings of uv, or the options in the receipt of a tool, name another index than PyPI.
-func uvNamesIndex(all map[string]any, pip bool) bool {
+func uvNamesIndex(all map[string]any) bool {
 	for name, value := range all {
 		name = strings.ReplaceAll(strings.ToLower(name), "_", "-")
 		switch {
 		case slices.Contains(uvNoIndex, name):
 		case name == "pip":
-			if inner, ok := value.(map[string]any); pip && (!ok || uvNamesIndex(inner, false)) {
+			if inner, ok := value.(map[string]any); !ok || uvNamesIndex(inner) {
 				return true
 			}
-		case strings.Contains(name, "index"), name == "find-links", name == "torch-backend", name == "sources":
+		case strings.Contains(name, "index"), name == "publish-url", name == "check-url", name == "find-links", name == "torch-backend", name == "sources":
 			if !onlyPyPI(value) {
 				return true
 			}
@@ -372,7 +376,11 @@ func onlyPyPI(value any) bool {
 	case map[string]any:
 		for name, inner := range value {
 			switch name {
-			case "url", "publish-url":
+			case "url":
+			case "publish-url":
+				if !onlyPyPI(inner) {
+					return false
+				}
 			case "format":
 				if inner != "simple" {
 					return false
@@ -442,7 +450,12 @@ func cargoReplaces(data []byte) bool {
 	if toml.Unmarshal(data, &all) != nil || all.Include != nil { // include names more files
 		return true
 	}
-	_, source := all.Source["crates-io"]
+	source := false
+	for name, one := range all.Source {
+		about, ok := one.(map[string]any)
+		_, replaced := about["replace-with"] // also under another name: that one can have the address of crates.io
+		source = source || !ok || replaced || name == "crates-io"
+	}
 	_, index := all.Registry["index"]
 	_, public := all.Registries["crates-io"]["index"]
 	return source || index || public
