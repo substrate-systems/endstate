@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -175,6 +176,32 @@ func TestAnArchiveAndItsFilesHaveTheSameLimitOfReads(t *testing.T) {
 		}
 		if err := checkReadsIn(folder, save); errors.Is(err, ErrBundleDamaged) != refused {
 			t.Errorf("its files with %d: %v", bytes, err)
+		}
+	}
+}
+
+// A save can name a file on another computer, which is none of its own. So its size counts nothing,
+// and nothing looks at it. Here the share is a folder of this computer, which a look would find.
+func TestTheLimitOfReadsDoesNotLookAtAShare(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the share of this test is a folder that only other systems find under such a path")
+	}
+	before := maxReads
+	t.Cleanup(func() { maxReads = before })
+	maxReads.bytes = 1
+	away, folder := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(away, "a"), []byte(strings.Repeat("a", 20)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"share": "/" + away, "near": away} {
+		if err := os.Symlink(text, filepath.Join(folder, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, looks := range map[string]bool{"share": false, "near": true} {
+		err := checkReadsIn(folder, &Manifest{Restore: merges(2, "append", "./"+name+"/a", "~/one")})
+		if errors.Is(err, ErrBundleDamaged) != looks {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

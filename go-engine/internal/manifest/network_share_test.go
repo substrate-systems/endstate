@@ -88,6 +88,7 @@ func TestLoadManifestRefusesIncludeBehindALinkToAShare(t *testing.T) {
 		"./local.jsonc":                                  "own",
 		"./local/deep/base.jsonc":                        "away",
 		"./share/../own/base.jsonc":                      "own", // the loader cleans the path first
+		setup + "/share/../own/base.jsonc":               "own",
 		filepath.Join(away, "deep", "base.jsonc"):        "away",
 		filepath.Join(setup, "own", "..", "local.jsonc"): "own",
 		"../setup/local/../../setup/own/base.jsonc":      "own",

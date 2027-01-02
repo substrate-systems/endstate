@@ -73,7 +73,7 @@ func TestLinksOfWindows(t *testing.T) {
 			makeLink(t, filepath.Join(setup, "link"), true, linkData(test.tag, test.relative, fill(test.text), false))
 			for _, path := range []string{
 				`link\a`, `.\link\a`, `link/a`, `own\..\link\a`, `..\setup\link\a`, `link.\a`,
-				filepath.Join(setup, `link\a`), `\\?\` + filepath.Join(setup, `link\a`), `link::$INDEX_ALLOCATION\a`,
+				filepath.Join(setup, `link\a`), `\\?\` + filepath.Join(setup, `link\a`), `\??\` + filepath.Join(setup, `link\a`), `link::$INDEX_ALLOCATION\a`,
 			} {
 				place, own, err := FollowLinks(setup, path)
 				if err != nil || own != "" || !strings.EqualFold(strings.TrimPrefix(place, `\\?\`), strings.TrimPrefix(fill(test.want), `\\?\`)) {

@@ -460,13 +460,13 @@ func TestNoRestoreWritesAHeldFileUnderAnotherPath(t *testing.T) {
 // A preference in the registry meets a held value under any name of its hive, and no
 // other value of the same key.
 func TestAHeldRegistryValueMeetsThePreferenceThatWritesIt(t *testing.T) {
-	held := heldActionClaims(configrestore.Action{Kind: configrestore.ActionRegistrySet, RegistryValue: &configrestore.RegistryValue{Key: `HKEY_CURRENT_USER\Software\Editor`, ValueName: "Wrap"}})
+	held := heldActionClaims(configrestore.Action{Kind: configrestore.ActionRegistrySet, RegistryValue: &configrestore.RegistryValue{Key: `HKEY_CURRENT_USER\Software\Editor`, ValueName: "Wrap"}}, false)
 	for at, want := range map[portable.Destination]bool{
 		{RegistryKey: `HKCU\software\editor`, RegistryValue: "wrap"}:  true,
 		{RegistryKey: `HKCU\software\editor`, RegistryValue: "ruler"}: false,
 		{RegistryKey: `HKCU\software\viewer`, RegistryValue: "wrap"}:  false,
 	} {
-		if len(held) != 1 || held[0].meets(destinationClaims(at)) != want {
+		if len(held) != 1 || held[0].meets(destinationClaims(at, false)) != want {
 			t.Errorf("%+v meets %+v: want %t", at, held, want)
 		}
 	}

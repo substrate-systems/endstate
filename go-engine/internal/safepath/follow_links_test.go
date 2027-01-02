@@ -4,6 +4,8 @@
 package safepath
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -96,6 +98,15 @@ func TestLeadsToShareByTheText(t *testing.T) {
 		{"same share", `\\files.example\setups\team`, `\\files.example\setups\base.jsonc`, false},
 		{"same share in another spelling", `\\files.example\setups\team`, `//?/UNC/FILES.example/Setups/base.jsonc`, false},
 		{"another share of the server", `\\files.example\setups\team`, `\\files.example\other\base.jsonc`, true},
+		{"below /net", `/srv/setups`, `/net/files.example/setups/base.jsonc`, true},
+		{"below /net on macOS", ``, `/System/Volumes/Data/net/files.example/base.jsonc`, true},
+		{"a computer in /net", ``, `/NET/files.example`, true},
+		{"/net after a way back", `/srv/setups`, `/srv/../net//files.example/a`, true},
+		{"a way back out of /net", `/srv/setups`, `/net/files.example/../../srv/a`, true},
+		{"/net itself", `/srv/setups`, `/net`, false},
+		{"a name like /net", `/srv/setups`, `/network/files.example/a`, false},
+		{"a folder net that is not at the top", `/srv/setups`, `/srv/net/files.example/a`, false},
+		{"a folder net of a drive", `C:\setups`, `C:\net\files.example\a`, false},
 		{"another server", `\\files.example\setups\team`, `\\other.example\setups\base.jsonc`, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -128,22 +139,62 @@ func TestLeadsToShareThroughLinks(t *testing.T) {
 		"own/a": "", "no": "", "share/../own/a": "", "../away/deep/a": "", "../alias/own/a": "",
 	} {
 		for _, dir := range []string{base + "/setup", base + "/alias"} {
-			for _, spelled := range []string{path, dir + "/" + path} {
-				if got, err := LeadsToShare(dir, spelled); err != nil || got != want {
-					t.Errorf("%q from %s leads to %q, %v; want %q", spelled, dir, got, err, want)
-				}
+			if got, err := LeadsToShare(dir, path); err != nil || got != want {
+				t.Errorf("%q from %s leads to %q, %v; want %q", path, dir, got, err, want)
 			}
-			if got, err := LeadsToShare("", dir+"/"+path); err != nil || got != want {
-				t.Errorf("%q leads to %q, %v; want %q", dir+"/"+path, got, err, want)
+			whole := want
+			if path == "share/../own/a" {
+				// The caller can open a whole path as it is written, and that looks behind the link.
+				whole = share + "/../own/a"
+			}
+			for _, from := range []string{dir, ""} {
+				if got, err := LeadsToShare(from, dir+"/"+path); err != nil || got != whole {
+					t.Errorf("%q from %q leads to %q, %v; want %q", dir+"/"+path, from, got, err, whole)
+				}
 			}
 		}
 	}
 	// A setup on a share is read there, and no other share is.
 	for path, there := range map[string]bool{
-		"own/a": false, "../setup/own/a": false, "share/deep/a": false, "/" + base + "/setup/own/a": false, "//files.example/setups/a": true,
+		"own/a": false, "../setup/own/a": false, "share/deep/a": false, "/" + base + "/setup/own/../own/a": false, "/" + base + "/setup/own/a": false, "//files.example/setups/a": true,
 	} {
 		if got, err := LeadsToShare("/"+base+"/setup", path); err != nil || (got != "") != there {
 			t.Errorf("%q from a setup on the share leads to %q, %v", path, got, err)
 		}
+	}
+}
+
+// The path as it is written and the clean one can lead to two places. A share at one of them counts also when the
+// other one cannot be followed, and an error at one of them is an error.
+func TestLeadsToShareTellsAShareAndAnErrorOfEachWay(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows opens the clean path")
+	}
+	base := tree(t, []string{"own/a", "deep/below/a", "deep/loop/a", "deep/far/a", "shut/a"}, map[string]string{
+		"far": "/BASE/own", "loop": "loop", "near": "deep/below", "deep/own": "own", "deep/shut": "shut",
+	})
+	share := "/" + base + "/own"
+	for path, want := range map[string]string{
+		"far/../loop/a":  share + "/../loop/a", // the clean one goes in a circle
+		"near/../far/a":  share + "/a",         // as it is written it stays here
+		"near/../loop/a": "", "near/../own/a": "", "loop/../own/a": "",
+	} {
+		for _, dir := range []string{"", base} {
+			got, err := LeadsToShare(dir, base+"/"+path)
+			if got != want || (err != nil) != (want == "") {
+				t.Errorf("%q from %q leads to %q, %v; want %q", path, dir, got, err, want)
+			}
+		}
+	}
+	if err := os.Chmod(base+"/shut", 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(base+"/shut", 0o700) })
+	if got, err := LeadsToShare("", base+"/near/../shut/a"); err == nil || errors.Is(err, fs.ErrPermission) {
+		t.Errorf("a path whose clean form is shut, and that goes in a circle as it is written, leads to %q, %v", got, err)
+	}
+	t.Chdir(base)
+	if got, err := LeadsToShare("", "/proc/self/cwd/far/../own/a"); runtime.GOOS == "linux" && (err != nil || got == "") {
+		t.Errorf("a path over the working directory leads to %q, %v", got, err)
 	}
 }

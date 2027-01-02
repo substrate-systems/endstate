@@ -153,8 +153,16 @@ func (b *Bundle) checkReads(m *Manifest) error {
 
 // checkReadsIn counts with the files that the save has in the folder dir.
 func checkReadsIn(dir string, m *Manifest) error {
+	dir, err := filepath.Abs(dir) // the paths below have the folder already
+	if err != nil {
+		return err
+	}
 	return checkReads(m, func(source string) (savedFile, bool) {
 		file := filepath.Join(dir, filepath.FromSlash(source))
+		// A name that leads to another computer is no file of the save.
+		if share, err := safepath.LeadsToShare(dir, file); err != nil || share != "" {
+			return savedFile{}, false
+		}
 		info, err := os.Stat(file)
 		if err != nil || !info.Mode().IsRegular() {
 			return savedFile{}, false

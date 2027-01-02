@@ -108,6 +108,11 @@ type configRestoreExecutionOptions struct {
 	homeModulePlaces []string
 }
 
+// preview says that the run only looks, and not in the sandbox of a validation.
+func (options configRestoreExecutionOptions) preview() bool {
+	return options.DryRun && options.ValidationContext == nil
+}
+
 // HomeManagerBlock is why the selected Home Manager activation must not run; it is
 // empty when the activation is not blocked.
 type configRestoreExecutionResult struct {
@@ -219,7 +224,7 @@ func (session *configRestoreExecutionSession) Execute(
 			options.HomeManagerTargets = options.PrepareHomeManager(&result.Plan, prepared)
 		}
 		consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
-		options.homeModulePlaces = homeModulePlaces(consumerOwned, prepared)
+		options.homeModulePlaces = homeModulePlaces(consumerOwned, prepared, true)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside, session.runtime.notes.keptSettings())
 		result.HomeManagerBlock = collisions.homeManagerBlock
@@ -310,7 +315,7 @@ func (session *configRestoreExecutionSession) Execute(
 	}
 	// The Home Manager consumer emits the one final resolution for each set it accepted.
 	consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
-	options.homeModulePlaces = homeModulePlaces(consumerOwned, prepared)
+	options.homeModulePlaces = homeModulePlaces(consumerOwned, prepared, false)
 	prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 	aside := guard.SetAside()
 	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside, session.runtime.notes.keptSettings())
@@ -1254,11 +1259,11 @@ func (state *configRestoreCollisionState) holdBesideModules(claims []ownedConfig
 }
 
 // homeModulePlaces gives the claims of the files that Home Manager places for the modules of sets.
-func homeModulePlaces(sets map[int]bool, prepared []preparedConfigRestoreExecution) (places []string) {
+func homeModulePlaces(sets map[int]bool, prepared []preparedConfigRestoreExecution, preview bool) (places []string) {
 	for _, item := range prepared {
 		if sets[item.setIndex] {
 			for _, file := range item.homeFiles {
-				places = append(places, homeTargetClaims(file.Target)...)
+				places = append(places, homeTargetClaims(file.Target, preview)...)
 			}
 		}
 	}
@@ -1334,7 +1339,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	}
 	heldClaims := []ownedConfigRestoreClaim{}
 	hold := func(action configrestore.Action, block configRestoreBlock) {
-		for _, holds := range heldActionClaims(action) {
+		for _, holds := range heldActionClaims(action, options.preview()) {
 			heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: holds.claim, kind: "held", block: block, backing: holds.backing})
 		}
 	}
@@ -1392,7 +1397,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	spellings := make([][]string, len(writers))
 	if len(heldClaims) > 0 {
 		for index, owner := range writers {
-			spellings[index] = claimSpellings(owner.claim)
+			spellings[index] = claimSpellings(owner.claim, options.preview())
 		}
 	}
 	// An owner that is blocked already writes nothing, so it keeps its first reason.
@@ -1460,7 +1465,7 @@ func homeManagerFileClaims(others []ownedConfigRestoreClaim, options configResto
 	}
 	var claims []string
 	for _, target := range options.HomeManagerTargets {
-		claims = append(claims, homeTargetClaims(target)...)
+		claims = append(claims, homeTargetClaims(target, options.preview())...)
 	}
 	return claims, nil
 }
@@ -1510,25 +1515,35 @@ func (held heldClaim) meets(writes []string) bool {
 
 // heldActionClaims names what an interrupted restore holds. Its file may be a link by
 // now, so its claim must not ask for a writable target.
-func heldActionClaims(action configrestore.Action) []heldClaim {
+func heldActionClaims(action configrestore.Action, preview bool) []heldClaim {
 	if action.DesktopTarget == nil && action.RegistryValue == nil {
-		return heldFileClaims(action.Target, false)
+		return heldFileClaims(action.Target, false, preview)
 	}
 	held := []heldClaim{{claim: concreteConfigRestoreClaim(action)}}
 	if action.DesktopTarget != nil {
 		if file, err := config.ResolveHostEnginePath(action.DesktopTarget.Backing()); err == nil {
-			held = append(held, heldFileClaims(file, true)...)
+			held = append(held, heldFileClaims(file, true, preview)...)
 		}
 	}
 	return held
 }
 
-func heldFileClaims(path string, backing bool) []heldClaim {
+func heldFileClaims(path string, backing, preview bool) []heldClaim {
 	var held []heldClaim
-	for _, claim := range append(homeTargetClaims(path), placeClaims(path)...) {
+	for _, claim := range fileClaims(path, preview) {
 		held = append(held, heldClaim{claim, backing})
 	}
 	return held
+}
+
+// fileClaims names a file by each spelling that is known. A preview knows a place that it does not
+// look at by its text alone.
+func fileClaims(path string, preview bool) []string {
+	claims := homeTargetClaims(path, preview)
+	if previewLeaves(path, preview) {
+		return claims
+	}
+	return append(claims, placeClaims(path)...)
 }
 
 // placeClaims names a place by the identity of its folders. Windows takes many spellings of one path,
@@ -1549,9 +1564,9 @@ func placeClaims(path string) []string {
 }
 
 // claimSpellings gives a claim, and for a file also its other known spellings.
-func claimSpellings(claim string) []string {
+func claimSpellings(claim string, preview bool) []string {
 	if path, file := strings.CutPrefix(claim, "file\x00"); file {
-		return slices.Concat(homeTargetClaims(path), placeClaims(path), []string{claim})
+		return append(fileClaims(path, preview), claim)
 	}
 	return []string{claim}
 }
