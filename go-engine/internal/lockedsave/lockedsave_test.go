@@ -368,11 +368,21 @@ func TestWhatAnotherProgramLocked(t *testing.T) {
 		t.Errorf("the letters as they were typed: %q, %v", content, err)
 	}
 
-	key, err := age.GenerateX25519Identity()
+	key, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
 	unlockFails(t, "a file for a key", lockedFor(key.Recipient()), password, ErrForKey)
+	for _, name := range keyTypes {
+		unlockFails(t, "a file for "+name, lockedFor(keyOfType(name)), password, ErrForKey)
+	}
+}
+
+// keyOfType locks a file as for a key of this type. Nobody can open it.
+type keyOfType string
+
+func (name keyOfType) Wrap([]byte) ([]*age.Stanza, error) {
+	return []*age.Stanza{{Type: string(name), Args: []string{"invented"}, Body: make([]byte, 32)}}, nil
 }
 
 // The text of an error can repeat a line of the file, and nobody prints the password by accident.
