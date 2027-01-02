@@ -741,7 +741,10 @@ func TestExtractNamesWhatWaitsForAnInstall(t *testing.T) {
 			}
 			// Viewer has no row that Nix would install in this fixture, so plan itself says that it does not come.
 			comes := map[bool]int{true: 2, false: 1}[there]
-			result, _ := extractAt(t, ExtractSettingsFlags{From: from})
+			result, guide := extractAt(t, ExtractSettingsFlags{From: from})
+			if strings.Contains(guide[extractGuideName], "Waiting for their program") == there {
+				t.Errorf("the guide is\n%s", guide[extractGuideName])
+			}
 			if len(result.Restorable) != comes || len(result.Programs) != 2-comes || strings.Contains(result.String(), "wait for their program (1)") == there || strings.Contains(result.String(), "Endstate restores these here") != there {
 				t.Fatalf("%+v\n%s", result, result)
 			}
@@ -765,7 +768,7 @@ func TestExtractNamesWhatWaitsForAnInstall(t *testing.T) {
 					t.Fatalf("--also %s has %+v", program.ModuleID, wrote.Programs)
 				}
 				reason := map[bool]string{true: extractRestored, false: extractWaits}[there]
-				if wrote.Programs[at].Reasons[0].Reason != reason || strings.Contains(tree[extractGuideName], "Waiting for their program") == there {
+				if wrote.Programs[at].Reasons[0].Reason != reason || strings.Contains(tree[extractGuideName], "Waiting for their program") {
 					t.Errorf("the reason is %+v, and the guide\n%s", wrote.Programs[at].Reasons, tree[extractGuideName])
 				}
 			}
