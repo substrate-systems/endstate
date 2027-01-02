@@ -314,6 +314,9 @@ func TestARemovalWithoutWinget(t *testing.T) {
 // next pick whether the app is gone.
 func TestNothingStartsBesideAnUninstallerThatWaits(t *testing.T) {
 	w := newWindowsWithApps(t)
+	rights := hasAdministratorRightsFn
+	t.Cleanup(func() { hasAdministratorRightsFn = rights })
+	hasAdministratorRightsFn = func() bool { return true } // each app has a call of its own
 	installerPatience = 30 * time.Millisecond
 	hold, ended := make(chan struct{}), make(chan struct{})
 	setup := 0
@@ -334,6 +337,9 @@ func TestNothingStartsBesideAnUninstallerThatWaits(t *testing.T) {
 	if file := runningInstaller(); file == nil || file.Ref != "Example.Notes" || file.Action != removing || file.Process != setup {
 		t.Fatalf("the file = %+v", file)
 	}
+	if cut := interruptedUpdate(); cut != nil {
+		t.Errorf("a removal counts as an update that was cut off: %+v", cut)
+	}
 	for name, run := range map[string]func() *envelope.Error{
 		"the same pick": func() *envelope.Error {
 			_, failure := rolledBack(t, RollbackFlags{RemoveApps: "winget:Example.Notes", Confirm: true})
@@ -353,6 +359,9 @@ func TestNothingStartsBesideAnUninstallerThatWaits(t *testing.T) {
 	}
 	// The person answers.
 	w.programs.end(setup)
+	if cut := interruptedUpdate(); cut != nil {
+		t.Errorf("a removal that ended counts as an update that was cut off: %+v", cut)
+	}
 	close(hold)
 	<-ended
 	delete(w.winget.copies, "Example.Notes")
@@ -394,6 +403,8 @@ func TestThePreviewOfARemovalNamesOpenApps(t *testing.T) {
 		entry := notesEntry
 		entry.DisplayIcon = `C:\Example\Notes.exe`
 		c.listed = []arp.Entry{entry}
+		// The save says which entry of the uninstall list is the app.
+		c.save = windowsSave(`{"id": "notes", "refs": {"windows": "Example.Notes"}, "fingerprint": {"key": "ExampleNotes", "publisher": "Example"}}`)
 	})
 	seedDriverGeneration(t, "winget", "run-1", "Example.Notes", "Example.Unknown")
 	preview := func() []CommandWarning {
@@ -419,7 +430,7 @@ func TestThePreviewOfARemovalNamesOpenApps(t *testing.T) {
 		t.Errorf("a closed app: %q", says)
 	}
 	c.programs.start(1, `C:\Example\Notes.exe`)
-	if says := about(preview(), "Example.Notes"); !strings.Contains(says, " is open. ") {
+	if says := about(preview(), "Example.Notes"); !strings.HasPrefix(says, "Example Notes 2 is open. ") {
 		t.Errorf("an open app: %q", says)
 	}
 	c.programs.mu.Lock()
@@ -433,6 +444,29 @@ func TestThePreviewOfARemovalNamesOpenApps(t *testing.T) {
 	c.programs.unreadable = true
 	if says := about(preview(), "Example.Notes"); !strings.Contains(says, "cannot tell") {
 		t.Errorf("without a list of the programs: %q", says)
+	}
+}
+
+// The apps of a run can be gone already, or it added none.
+func TestARunWithoutAnAppToRemove(t *testing.T) {
+	w := newWindowsWithApps(t)
+	if _, failure := rolledBack(t, RollbackFlags{RunID: "run-1", RemoveApps: allOfRun, Confirm: true}); failure != nil {
+		t.Fatal(failure)
+	}
+	before, err := provision.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flags := range []RollbackFlags{{DryRun: true}, {Confirm: true}} {
+		flags.RunID, flags.RemoveApps = "run-1", allOfRun
+		r, failure := rolledBack(t, flags)
+		if failure != nil || r.Warning != "This run has no app that --remove-apps can remove." || len(r.RemovedRefs)+len(r.FailedRefs)+len(r.Warnings) > 0 || r.Partial || r.NewGeneration != 0 {
+			t.Errorf("%+v: %+v, %+v", flags, r, failure)
+		}
+	}
+	after, err := provision.List()
+	if err != nil || len(after) != len(before) || len(w.winget.calls) != 1 {
+		t.Errorf("%d records after %d, started %v, %v", len(after), len(before), w.winget.calls, err)
 	}
 }
 

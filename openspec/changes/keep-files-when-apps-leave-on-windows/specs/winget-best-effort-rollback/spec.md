@@ -31,6 +31,11 @@ A rollback that undoes a run, or goes back to a generation, SHALL NOT start an u
 - **WHEN** `all` names the apps of a run, and a later run that was not undone added one of them again
 - **THEN** the engine SHALL leave this app and name it with `package_left`
 
+#### Scenario: No app is left to remove
+- **WHEN** `all` names a run that has no app left to remove
+- **THEN** the command SHALL succeed and say that there is none in `warning`
+- **AND** it SHALL start and record nothing
+
 #### Scenario: The preview of a removal
 - **WHEN** `--remove-apps` runs with `--dry-run`
 - **THEN** the answer SHALL name the picked apps in `removedRefs`, have the full caveat in `warning` and that a later setup can use the apps too, and have an `app_running` warning for each app that is open or for which the engine cannot tell
@@ -54,6 +59,10 @@ The engine SHALL report and record a picked app as removed only when its package
 #### Scenario: The next command comes while the uninstaller runs
 - **WHEN** an `apply`, a rollback or a second removal starts while an uninstaller runs for which the engine no longer waits
 - **THEN** the command SHALL fail with `INSTALLER_RUNNING` and SHALL have started nothing
+
+#### Scenario: An uninstaller is no update
+- **WHEN** the record names an uninstaller, whether it runs or has ended
+- **THEN** `scan` SHALL NOT report it as an interrupted update
 
 #### Scenario: Several copies of one app
 - **WHEN** Winget removes nothing because several versions are installed, or one of several copies is still there

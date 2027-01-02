@@ -202,7 +202,7 @@ func removeApps(flags RollbackFlags) (interface{}, *envelope.Error) {
 	}
 	res := &RollbackResult{DryRun: flags.DryRun, Backend: rollbackResultBackend(groups, nil), Warnings: later}
 	if len(groups) == 0 {
-		res.Warning = "There is nothing to remove."
+		res.Warning = "This run has no app that --remove-apps can remove."
 		return res, nil
 	}
 	if flags.DryRun {
@@ -465,6 +465,7 @@ func openApps(groups []rollbackDriverGroup) (open []CommandWarning) {
 	facts, unread := readUpdateFacts(ctx, rows)
 	list, err := processListFn()
 	// The person can close no program of the Windows services.
+	facts.closable = true
 	list = slices.DeleteFunc(slices.Clone(list), func(p proclist.Process) bool { return p.Service })
 	facts.processes = configrestore.ProcessObserverFunc(func(context.Context) ([]string, error) {
 		var names []string

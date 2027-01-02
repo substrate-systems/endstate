@@ -3306,7 +3306,7 @@ for the programs of the uninstall list. They are no part of the answer. An insta
 | `systemPackages` | number | No | Linux: the packages of the distribution that a person chose and that are no app of Endstate. They have no row. Absent when they cannot be counted; it is never 0 for that reason |
 | `restartDue[]` | array | No | The apps that `install-updates` updated since the computer last started and whose new version works only after a restart: `source`, `ref`, `name` when it is known, and `since`, when the update ended. Empty when no restart is due. Absent when the engine cannot read its own record; then nobody knows. It says nothing about a restart that Windows or another program wants |
 | `restartDue[].reason` | string | No | `start_time_unknown`: the start time of the computer cannot be read, so the restart can have happened already |
-| `interrupted` | object | No | An update that was cut off, because the computer or the run ended: `source`, `ref`, `name` when it is known, and `since`, when it started. Nobody saw how it ended, so the person checks the app and looks for updates again. Absent while its installer still runs, and from the start of the next update on |
+| `interrupted` | object | No | An update that was cut off, because the computer or the run ended: `source`, `ref`, `name` when it is known, and `since`, when it started. Nobody saw how it ended, so the person checks the app and looks for updates again. Absent while its installer still runs, and from the start of the next update on. An uninstaller of `rollback --remove-apps` is no update and never comes here |
 
 `change` is one of these:
 
@@ -4181,6 +4181,7 @@ Their uninstallers come from the makers of the apps. Such a program decides alon
 
 - The preview has the picked apps in `removedRefs`, an `app_running` warning for each one that is open, and in `warning` what an uninstaller can delete. Show this text before the person agrees. The preview does not look whether the apps are still there.
 - An open app refuses nothing. Its uninstaller can close it, or wait for the person.
+- When `all` finds no app to remove, the command succeeds, also with `--dry-run`. `warning` says so, `removedRefs` is absent, and nothing starts and nothing is recorded.
 - Before each removal, Endstate looks whether the app is there. If it is gone, Endstate records that and starts nothing.
 - Each call of a package manager has ten minutes from the start of its program. Endstate stops nothing then. It ends its own wait, starts no further uninstaller and answers. `installer-running.json` keeps the name of the uninstaller, or of the program that waits for it, so [no other command starts one beside it](#an-installer-that-does-not-end).
 - After a call, Endstate looks again for up to one minute. Only an app that its package manager no longer lists is in `removedRefs` and in the history. Every other one is in `failedRefs`, with a `removal_unknown` or `removal_failed` warning. An app whose removal did not begin is there too, and the `message` of a warning names it.
