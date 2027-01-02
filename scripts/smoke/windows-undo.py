@@ -342,17 +342,18 @@ def make_it_wait(name):
 
 def remove_waiting(engine, setup):
     go = make_it_wait("Obsidian")
-    vault, terminal = APPS["vault"][0], APPS["terminal"][0]
+    # The apps go in the order of the setup, so the other one would come after the one that waits.
+    vault, other = APPS["vault"][0], APPS["chat"][0]
     at_first = snapshot()
     begun = time.monotonic()
-    live = endstate(engine, "rollback", "--remove-apps", f"winget:{vault},winget:{terminal}", "--confirm", seconds=1500)
+    live = endstate(engine, "rollback", "--remove-apps", f"winget:{vault},winget:{other}", "--confirm", seconds=1500)
     say("info", "the removal answered after", f"{time.monotonic() - begun:.0f} seconds")
     check("the removal answered while the uninstaller waits", live is not None and not go.exists())
-    check("it says that nobody knows yet, and names both apps", live is not None and live["error"]["code"] == "ROLLBACK_FAILED" and warned(live, "removal_unknown") == [vault]
-          and sorted(live["data"]["failedRefs"]) == sorted([vault, terminal]) and terminal in live["error"]["message"])
+    check("it says that nobody knows yet, and names both apps", bool(live and live["error"]) and live["error"]["code"] == "ROLLBACK_FAILED" and warned(live, "removal_unknown") == [vault]
+          and sorted(live["data"]["failedRefs"]) == sorted([vault, other]) and other in live["error"]["message"])
     check("nothing is gone", snapshot() == at_first)
     for what, args in (("a second removal of the same app", ["rollback", "--remove-apps", "winget:" + vault, "--confirm"]),
-                       ("a removal of another app", ["rollback", "--remove-apps", "winget:" + terminal, "--confirm"]),
+                       ("a removal of another app", ["rollback", "--remove-apps", "winget:" + other, "--confirm"]),
                        ("a setup", ["apply", "--manifest", setup, "--no-bootstrap"])):
         answer = endstate(engine, *args)
         check(f"{what} starts nothing beside it", answer["error"] is not None and answer["error"]["code"] == "INSTALLER_RUNNING" and "removed" in answer["error"]["message"])
