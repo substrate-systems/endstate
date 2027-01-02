@@ -67,6 +67,34 @@ func TestLeadsToShareFollowsWhatAWildcardStandsFor(t *testing.T) {
 	}
 }
 
+// A name can have the characters of a wildcard itself. The search opens it also in a folder that gives no list,
+// and "[0-9]" stands for a digit only, so no list shows that one.
+func TestLeadsToShareFollowsANameWithTheCharactersOfAWildcard(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a link to a share needs a share here")
+	}
+	folder := filepath.Join(t.TempDir(), "folder")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"t*", "v[0-9]"} {
+		if err := os.Symlink("//files.example/apps", filepath.Join(folder, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	for _, mode := range []os.FileMode{0o700, 0o311} {
+		if err := os.Chmod(folder, mode); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"t*", "v[0-9]", "v[0-9]/tool"} {
+			if got, err := LeadsToShare(folder + "/" + name); err != nil || got == "" {
+				t.Errorf("%s in a folder of mode %o leads to %q, %v", name, mode, got, err)
+			}
+		}
+	}
+}
+
 // A wildcard in the name of the computer is one on a share too, on every system.
 func TestLeadsToShareSeesAWildcardInTheNameOfTheComputer(t *testing.T) {
 	for _, path := range []string{`\\*.example\share\tool`, `\\host[0-9].example\share\app *`, `\\?\UNC\host?.example\share\tool`, "//music?.example/share/tool"} {

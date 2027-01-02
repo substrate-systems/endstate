@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -326,7 +327,8 @@ func withoutUncheckedHomeSources(flags ApplyFlags, mf *manifest.Manifest) (_ *ma
 		sources = append(sources, home.Config)
 	}
 	if !slices.ContainsFunc(sources, func(source string) bool {
-		share, err := safepath.LeadsToShare(flags.folder(), nix.HomeSource(flags.folder(), source))
+		// Not the path that nix.HomeSource gives: that one has the folder already.
+		share, err := safepath.LeadsToShare(flags.folder(), config.ExpandPath(source))
 		return err != nil || share != ""
 	}) {
 		return mf, nil

@@ -218,7 +218,19 @@ var wildcard = regexp.MustCompile(`[*?]|\[0-9\]`)
 // a wildcard stands for, and lists no folder on a share. A wildcard can stand for a computer too.
 func LeadsToShare(path string) (string, error) {
 	volume := filepath.VolumeName(path)
-	return shareBelow(volume, path[len(volume):])
+	if share, err := shareBelow(volume, path[len(volume):]); share != "" || err != nil {
+		return share, err
+	}
+	// The search first asks for the path as it is written, and a name can have these characters itself. The
+	// list above does not show it in a folder that gives no list. Windows has no name with "*" or "?".
+	if runtime.GOOS == "windows" {
+		path = volume + strings.NewReplacer("*", "~", "?", "~").Replace(path[len(volume):])
+	}
+	share, err := safepath.LeadsToShare("", path)
+	if errors.Is(err, fs.ErrPermission) {
+		err = nil // the system opens nothing there either
+	}
+	return share, err
 }
 
 func shareBelow(start, rest string) (string, error) {

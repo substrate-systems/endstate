@@ -154,3 +154,32 @@ func TestDryRunLeavesAFileForHomeManagerOnAShare(t *testing.T) {
 		}
 	}
 }
+
+// A command can name the setup from another folder. The file is then still looked for from the folder of the
+// setup, and a link there that leads to a share is seen.
+func TestDryRunOfASetupNamedFromAnotherFolderLeavesAFileOnAShare(t *testing.T) {
+	for kind, home := range map[string]map[string]any{
+		"files":  {"settings": map[string]any{"files": map[string]any{".tool": "./far/tool"}}},
+		"config": {"config": "./far/tool"},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			path, _, _, _, backend := capturedStrategyFixture(t, capturedFixtureOptions{})
+			file := filepath.Join(t.TempDir(), "tool")
+			putFile(t, file, "{ ... }: { }")
+			if err := os.Rename(filepath.Dir(throughLink(t, file)), filepath.Join(filepath.Dir(path), "far")); err != nil {
+				t.Fatal(err)
+			}
+			declareInManifest(t, path, map[string]any{"homeManager": home})
+			t.Chdir(filepath.Dir(filepath.Dir(path)))
+			named := filepath.Join(filepath.Base(filepath.Dir(path)), filepath.Base(path))
+			raw, err := RunApply(ApplyFlags{Manifest: named, EnableRestore: true, NoBootstrap: true, DryRun: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := raw.(*ApplyResult)
+			if backend.prepared != 0 || result.HomeManager == nil || warningByCode(result.Warnings, "home_manager_not_evaluated") == nil {
+				t.Errorf("prepared=%d home=%+v warnings=%+v", backend.prepared, result.HomeManager, result.Warnings)
+			}
+		})
+	}
+}
