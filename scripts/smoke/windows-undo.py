@@ -85,6 +85,7 @@ def endstate(engine, *args, seconds=1200):
         sys.exit(f"no answer from {args[0]}: {done.stdout[-3000:]}\n{done.stderr[-3000:]}")
     data = envelope.get("data") or {}
     words = {name: data[name] for name in ("removedRefs", "failedRefs", "removedPackages", "partial", "newGeneration", "warning", "warnings", "settings", "additions", "results", "stateRunId", "summary") if name in data}
+    envelope["stderr"] = done.stderr
     print("  answer:", json.dumps({"success": envelope.get("success"), "error": envelope.get("error"), **words})[:6000], flush=True)
     return envelope
 
@@ -290,6 +291,7 @@ def remove_one(engine, app, gone):
     live = pick(engine, app, "--confirm")
     now = snapshot()
     check(f"{app} is removed and said to be", live["success"] and removed(live) == [ref])
+    check("the removal says what an uninstaller can delete, before it starts and in its answer", "can delete" in live["data"].get("warning", "") and "can delete" in live["stderr"])
     check(f"{app}: no program is left, and Winget no longer lists it", not now["apps"][app] and not listed(ref))
     same(f"after the removal of {app}", at_first, now, [app])
     my_files(f"after the removal of {app}", [*gone, app])

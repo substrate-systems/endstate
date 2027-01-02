@@ -5,7 +5,7 @@ on:
       run:
         description: What to try
         type: choice
-        options: [transfer, settings-from-linux, windows-updates, jetbrains-first-start, added-tools]
+        options: [transfer, settings-from-linux, windows-updates, jetbrains-first-start, added-tools, windows-undo]
         default: transfer
   schedule:
     - cron: '17 5 * * 0'
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   source:
-    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools' && inputs.run != 'windows-undo'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
-    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools' && inputs.run != 'windows-undo'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -299,3 +299,30 @@ jobs:
           bus=()
           if [ "$RUNNER_OS" = Linux ]; then bus=(dbus-run-session --); fi
           ${bus[@]+"${bus[@]}"} python3 scripts/smoke/added-tools.py setup "$RUNNER_TEMP/endstate" "$RUNNER_TEMP/added"
+
+  # Only by hand, and no required check, for the same reasons. It installs real apps and removes some of them.
+  windows-undo:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'windows-undo'
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [whole, cut, removed, waits]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - name: Install Endstate as a person has it
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/distribution/endstate.exe" bootstrap --json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Set up, undo and look
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python "$env:GITHUB_WORKSPACE/scripts/smoke/windows-undo.py" ${{ matrix.scenario }} "$env:LOCALAPPDATA/Endstate/bin/lib/endstate.exe"
+          exit $LASTEXITCODE
