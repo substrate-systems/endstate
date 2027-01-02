@@ -2451,6 +2451,7 @@ One file has one writer. When the save brings a file, the preferences in this fi
 | Field | Meaning |
 |-------|---------|
 | `staying[].moduleId` | The module that the save names. Absent for an entry of the setup's own |
+| `staying[].displayName` | The name of the program for a person: of the catalogue, else of the app in the save, else the module id without `apps.`. Absent with `moduleId`, and from an older engine |
 | `staying[].path` | Its name in the save: the file, the folder, a file or folder inside of it, or the registry value |
 | `staying[].reason` | `no_place_on_this_system`: no module names a place for it here. `several_places_on_this_system`: on Windows, a file of a save from Linux for which its module names more than one place here. Endstate does not know which one the app uses, and the person can copy the file. `save_again`: an older save holds the whole folder of the app, and a new save would bring files of it. `plan --target linux` also gives it for a file whose name Linux cannot store. `not_saved`: a new save leaves this file out by the rules of its module, so a new save does not bring it either. `in_earlier_save`: this entry is from Windows, and the save was last made on another system. Windows does not bring it back from this save; the earlier save from Windows has it. `not_compared`: the catalogue could not be read. `for_another_system`: an entry without a module, in a setup that names no source system, that can run only on another system. `kept_only`: the matching files stay in the save for reference |
 | `staying[].message` | The explanation for the person |
@@ -4021,15 +4022,16 @@ endstate extract-settings --from my-computer.endstate --out C:\Example\Settings 
 |----------|---------|
 | `--from <save>` | A save as a file or an unpacked folder, or the setup file in such a folder. It stays as it is |
 | `--out <folder>` | A folder that does not exist yet, in one that does, or an empty one |
+| `--choices <path>` | The same file as with `plan`, so that both decide for the same programs |
 | `--also <modules>` | Write also the settings of these modules that do come, separated by commas. For a module that this Endstate does not know, the name of its folder in the save |
 | `--all` | The same for every program |
 | `--dry-run` | Give the same answer and write nothing |
 
 The command takes only these options, `--json`, `--help` and `--debug-cli`.
 
-**What does not come** is what `plan` says for this computer: the rules of the system, and the programs that are on it. So the settings of a program that is not installed yet can be among `programs` now, and come after its installation. Three limits:
+**What does not come** is what `plan` says for this computer: the rules of the system, and the programs that are on it. So the settings of a program that `plan` leaves waiting can be among `programs` now, and come after its installation. Settings that come, but whose program the setup has and this computer does not, stay in `restorable` with `waitsForProgram`: the install failed or did not run yet. Three limits:
 
-- For a configuration set (`configCaptures[]`) from the same system, `plan` does not say whether the program is here. Such a set counts as one that comes when the catalogue still has it.
+- For a configuration set (`configCaptures[]`) from the same system, `plan` does not say whether the version that is here fits. Such a set counts as one that comes when the catalogue still has it.
 - Settings of an app that waits for an answer (`answer_needed`) count as settings that do not come.
 - When the plan fails, the command decides by the save, the catalogue and the system alone. Typed values then count as values that stay. `warnings[]` has `computer_not_checked`.
 
@@ -4054,11 +4056,12 @@ The command takes only these options, `--json`, `--help` and `--debug-cli`.
       "reasons": [{ "reason": "no_place_on_this_system", "message": "...", "files": 2, "values": 1 }]
     }
   ],
-  "restorable": [{ "moduleId": "apps.example-editor", "displayName": "Example Editor", "files": 3, "values": 0 }],
+  "restorable": [{ "moduleId": "apps.example-editor", "displayName": "Example Editor", "files": 3, "values": 0, "waitsForProgram": false }],
   "notWritten": [
     { "moduleId": "apps.example-ftp", "displayName": "Example FTP", "path": "configs/example-ftp/sites.xml", "reason": "can_hold_password", "message": "..." }
   ],
-  "missing": [{ "moduleId": "apps.example-game", "displayName": "Example Game", "part": false }],
+  "missing": [{ "moduleId": "apps.example-game", "displayName": "Example Game", "part": false, "unread": false }],
+  "missingRecorded": true,
   "warnings": [{ "code": "cloud_folder", "message": "...", "path": "C:\\Example\\Settings" }]
 }
 ```
@@ -4072,25 +4075,26 @@ The command takes only these options, `--json`, `--help` and `--debug-cli`.
 | `programs[]` | array | The programs in the folder. `moduleId` is `""` for settings that belong to no module that this Endstate knows, and for Home Manager. `folder` is the name below the top folder |
 | `files`, `values` | number | The settings files, and the single settings that `settings.txt` lists. `settings.txt` itself is not one of `files` |
 | `programs[].login` | string | `login_found`: the search of a capture finds an address with a login, up to 1 MiB for each file. `can_hold_login`: a capture suggests a password for such settings, as in `privateContent[]`. `nothing_known`: neither. That is no promise that they hold none, and a client MUST NOT show it as one. The answer never repeats a login |
-| `programs[].reasons[]` | array | Why the settings did not come, with the numbers for each. `reason` is one that `plan` gives: of [`staying[]`](#cross-os-bundles), of a warning about waiting files such as `target_not_detected`, of a preference, or `excluded_by_profile` and `alternative_not_available` of an app that the choices leave out. Others are `answer_needed` for an app that waits for an answer, `by_hand` for a setting that nothing in the save restores here, and `restored` for one that also comes here (only with `--all` and `--also`) |
-| `restorable[]` | array | The programs with settings that come to this computer, and that are not in the folder |
+| `programs[].reasons[]` | array | Why the settings did not come, with the numbers for each. `reason` is one that `plan` gives: of [`staying[]`](#cross-os-bundles), of a warning about waiting files such as `target_not_detected`, of a preference, or `excluded_by_profile` and `alternative_not_available` of an app that the choices leave out. Others are `answer_needed` for an app that waits for an answer, `by_hand` for a setting that nothing in the save restores here, and `restored` or `waits_for_program` for one that also comes here (only with `--all` and `--also`) |
+| `restorable[]` | array | The programs with settings that come to this computer, and that are not in the folder. With `waitsForProgram` the setup has the program, and this computer has no copy that Endstate knows. A client MUST NOT show it as one whose settings are here. `--also` with its `moduleId` writes the settings |
 | `notWritten[]` | array | What is in neither. `path` is the one in the save, or `Key\Value` for a single registry value. It names a folder when the whole folder cannot be read. `reason` is `can_hold_password`, `link`, `unreadable`, `name_not_storable` or `name_taken` |
-| `missing[]` | array | The programs that `missingSettings` of the save names: it has none of their settings, or with `part` only some |
+| `missing[]` | array | The programs that `missingSettings` or `unreadSettings` of the save names: it has none of their settings, or with `part` only some. `unread` says that the capture could not read them all. `moduleId` is `*` when the capture had no catalogue and read none |
+| `missingRecorded` | boolean | The save has the list `missingSettings`. When it is `false`, as for most saves of Windows, `missing[]` has only what could not be read, and other programs can lack settings too. Programs without a module are in neither |
 | `warnings[]` | array | `cloud_folder`: the path looks like one of a service that copies files to its servers. `computer_not_checked`: see above |
 
 `message` is plain text for a person. Consumers MUST accept an unknown `reason`, `login` and `code`.
 
-- **Passwords.** A file or registry value that the module of today lists in its `secrets` is never written, also not with `--all`. An earlier Endstate can have saved one. When nothing in the save says where a file was, its name decides. A file is written when a rule of its module took the login out of it, and a registry export with a listed value is left out whole.
+- **Passwords.** A file or registry value that the module of today lists in its `secrets` is never written, also not with `--all`. An earlier Endstate can have saved one. A file in a folder of `secrets.unnamedFilesIn` that no capture takes counts as listed. When nothing says where a file was, its name decides. This is no search for passwords: a file that no module lists, such as `.gitconfig` or the settings of Poetry, is written, and `login` says that it can hold one. A file is written when a rule of its module took the login out of it, and a registry export with a listed value is left out whole.
 - **Names.** A folder has the display name of its program, with `_` for each character that a system refuses. The second program with a name gets its module id behind it. A file has its name of the old computer. The second file with a name gets the one that it has in the save, and the guide says where each was.
-- **Nothing starts by a double click.** A registry export, and a file with an ending that a system runs or imports, gets `.txt` behind its name. The guide gives the original name.
-- **The guide** is plain text that needs no other context. It says from which system and when the save is, where each file was, what it is when the ending tells, and why it did not come. It names all of `notWritten` and `missing`. Places in a home folder have the form with a variable, such as `%APPDATA%`. The content of the files and their names are otherwise as before, so they can hold names of people.
+- **Double click.** A registry export, and a file with an ending that the engine knows as one that a system runs or imports, gets `.txt` behind its name. The guide gives the original name. The list does not have every such ending.
+- **The guide** is plain text that needs no other context. It says from which system and when the save is, where each file was, what it is when the ending tells, and why it did not come. It names all of `notWritten`, `missing` and what waits for its program, and says how to get a file of `notWritten` out of a copy of the save with the ending `.zip`. Places in a home folder have the form with a variable, such as `%APPDATA%`. The content of the files and their names are otherwise as before, so they can hold names of people.
 - **Links** in an unpacked save are not followed.
 - **The folder** is readable only for the own account, on Windows also for the system and its administrators. The command refuses each place that `unlock` refuses. To test the disk it makes an empty file and removes it, also with `--dry-run`.
 - **The dry run** reads each file. Only a full disk, and a name that only this one disk refuses, show first in the real run.
 - **The folder is complete when it has `READ ME.txt`**, which is written last. When a write fails or the disk is full, the command removes what it wrote. A run that is killed or stopped with Ctrl-C can leave a folder without the guide. Delete it.
 - **Undo:** delete the folder. Delete an unlocked copy of a save too when you no longer need it.
 
-The text output of `plan` without `--target`, `apply` and `rebuild` gives this command with its paths when settings of the save do not come. Their JSON answers stay as they are. A client builds the command itself.
+The text output of `plan` without `--target`, `apply` and `rebuild` gives this command with its paths when settings of the save do not come. Their JSON answers do not have it. A client builds the command itself.
 
 **Errors:** `SAVE_LOCKED` for a save with a password. `SAVE_OUTPUT_EXISTS` when `--out` has content or is a file or a link. `MANIFEST_VALIDATION_ERROR` for a missing option, a module of `--also` without settings in the save, and an `--out` in a folder that does not exist, in the save, or where programs read their settings. `MANIFEST_NOT_FOUND` and `MANIFEST_PARSE_ERROR` for the save, as in `plan`. `PERMISSION_DENIED` when the person may not look or write into `--out`. `MANIFEST_WRITE_FAILED` for a folder that other accounts could read, a failed write or a full disk. When a part could not be removed after that, `message` says where it is.
 

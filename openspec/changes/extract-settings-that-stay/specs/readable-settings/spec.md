@@ -16,6 +16,10 @@
 - **WHEN** `plan` says that the files of a program wait because the program is not on this computer
 - **THEN** the folder holds them, with the reason of `plan`
 
+#### Scenario: The choices of the person
+- **WHEN** `--choices` names the file that `plan` takes
+- **THEN** the command decides by the answer that `plan` gives with this file
+
 #### Scenario: The same system
 - **WHEN** every setting of the save is restored on this computer
 - **THEN** the command succeeds, makes no folder, and says that nothing stays
@@ -39,8 +43,19 @@
 - **WHEN** `--also` names a module without settings in the save
 - **THEN** the command fails, names the module, and writes nothing
 
+### Requirement: A program that waits for its installation is named
+When the setup has a program and this computer does not, and its settings would come, `restorable[]` SHALL have it with `waitsForProgram` `true`. The text and the guide SHALL say that its settings wait for the program. `--also` and `--all` SHALL write them with the reason `waits_for_program`.
+
+#### Scenario: An install that failed
+- **WHEN** a setup could not install a program, and the command runs afterwards
+- **THEN** the answer names the program with `waitsForProgram` `true`, and not as one whose settings are here
+
+#### Scenario: The person wants them now
+- **WHEN** `--also` names this module, with `--dry-run` and then without it
+- **THEN** both answers have the same programs and numbers, and the folder holds the files
+
 ### Requirement: No setting goes missing without a word
-Each settings file, each registry value, each typed value of `settings[]` and each option of Home Manager in the save SHALL be restored here, be written into the folder, or be named in `notWritten` with the reason. One that nothing explains SHALL count as one that stays. The guide and the answer SHALL name the programs of `missingSettings`, whose settings the save does not have.
+Each settings file, each registry value, each typed value of `settings[]` and each option of Home Manager in the save SHALL be restored here, be written into the folder, or be named in `notWritten` with the reason. One that nothing explains SHALL count as one that stays.
 
 #### Scenario: A file beside the entries
 - **WHEN** the save holds a file in the folder of a module, and no entry reads it
@@ -58,12 +73,31 @@ Each settings file, each registry value, each typed value of `settings[]` and ea
 - **WHEN** `--from` is a setup file in a folder without `metadata.json`, and other files of the person are beside it
 - **THEN** the command looks only at `configs/` and at the files that the setup names
 
+### Requirement: The answer says what the save lacks
+The guide and the answer SHALL name the programs of `missingSettings` and of `unreadSettings`, whose settings the save does not have or has only in part. When the save has no whole `missingSettings`, `missingRecorded` SHALL be `false`, and the guide and the text SHALL say that the save does not record which programs it has no settings of.
+
+#### Scenario: A save without the list
+- **WHEN** a save of a Windows computer has no `missingSettings`
+- **THEN** `missingRecorded` is `false`, and the guide says that a program that is not named there can have settings that the save lacks
+
+#### Scenario: Settings that the capture could not read
+- **WHEN** the save names a module in `unreadSettings`
+- **THEN** `missing[]` has it with `unread` `true`
+
 ### Requirement: A file that can hold a password stays in the save
 A file or registry value that the module of today lists in its `secrets` SHALL NOT be written, also with `--all`. When it does not come to this computer, `notWritten` and the guide SHALL name it with its place in the save and the reason `can_hold_password`. A file from which a capture took the login, by a rule of the module, holds none and SHALL be written.
 
 #### Scenario: A file of an earlier save
 - **WHEN** an earlier save holds a file with the logins of a program, and the module lists it in `secrets.files` today
 - **THEN** the folder does not have it, and the guide and the answer name it with its place in the save
+
+#### Scenario: A file that the module does not name
+- **WHEN** a file lies in a folder of `secrets.unnamedFilesIn`, and no capture of the module takes it
+- **THEN** the command does not write it
+
+#### Scenario: A file that no module lists
+- **WHEN** the save holds a `.gitconfig`, which no module lists in `secrets`
+- **THEN** the folder has it, and `login` is at least `can_hold_login`
 
 #### Scenario: A file whose place is unknown
 - **WHEN** nothing in the save says where a file was, and its name is that of a file in `secrets.files` of its module
@@ -76,8 +110,8 @@ For each program, `login` SHALL be `login_found` when the search of a capture fi
 - **WHEN** a copied file holds `https://alex:example@host.example/`
 - **THEN** the program has `login_found`, and neither guide nor answer repeats the address
 
-### Requirement: Nothing in the folder starts by a double click
-A registry export, and a file with an ending that a system runs or imports on a double click, such as `.reg`, `.bat`, `.ps1`, `.sh` and `.desktop`, SHALL get `.txt` behind its name. The guide SHALL give the original name and SHALL say to open the files in a text editor.
+### Requirement: Known kinds of files do not start by a double click
+A registry export, and a file with an ending of one list in the engine, such as `.reg`, `.bat`, `.ps1`, `.sh` and `.desktop`, SHALL get `.txt` behind its name. The guide SHALL give the original name. It SHALL say that Endstate does not know every such kind, and ask to open the files from a text editor.
 
 #### Scenario: A script
 - **WHEN** the files of a program have `start.bat`
@@ -149,15 +183,22 @@ The folder SHALL hold one guide, `READ ME.txt`, as plain text. It SHALL say from
 - **THEN** the guide says `%USERPROFILE%` in its place
 
 ### Requirement: The answer names every program
-The JSON answer SHALL give for each program in the folder its module, name, folder, reasons, and the number of files and of single settings. It SHALL list the programs with settings that Endstate restores here with the same numbers, and each setting that could not be written with its reason. The text output SHALL say the same in words.
+The JSON answer SHALL give for each program in the folder its module, name, folder, reasons, and the number of files and of single settings. It SHALL list the programs with settings that Endstate restores here with the same numbers, and each setting that could not be written with its reason. The text output SHALL say the same in words, and SHALL be what the command prints without `--json`.
 
 #### Scenario: The answer adds up
 - **WHEN** the command succeeds
 - **THEN** the files of `programs`, of `restorable` and of `notWritten` are together all settings files of the save
 - **AND** `settings.txt`, which Endstate makes itself, counts only by its `values`
 
+### Requirement: What stays has the name of its program
+Each item of `staying[]` in the JSON answers of `plan`, `apply` and `rebuild` that has a `moduleId` SHALL have `displayName`, the name of the program for a person.
+
+#### Scenario: A program that the catalogue does not have
+- **WHEN** an item of `staying[]` belongs to a module that this Endstate does not know, and the save has a name for its app
+- **THEN** `displayName` is the name of the save, and the module id only when nothing gives a name
+
 ### Requirement: A setup names the command
-When settings of the save do not come to this computer, the text output of `plan`, `apply` and `rebuild` SHALL give the whole `extract-settings` command, with the path of the save and a new folder in the home folder. It SHALL NOT give it for `plan --target`, or when settings stay only because restore is off.
+When settings of the save do not come to this computer, the text output of `plan`, `apply` and `rebuild` SHALL give the whole `extract-settings` command, with the path of the save, the choices of the run and a new folder in the home folder. It SHALL NOT give it for `plan --target`, or when settings stay only because restore is off.
 
 #### Scenario: A plan on another system
 - **WHEN** `plan` runs for a save of another system and a file has no place here

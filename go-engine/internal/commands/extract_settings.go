@@ -31,6 +31,7 @@ import (
 const (
 	extractByHand   = "by_hand"  // nothing in the save restores it here
 	extractRestored = "restored" // the save also restores it here
+	extractWaits    = "waits_for_program"
 )
 
 // The reasons of ExtractLeftOut.
@@ -57,15 +58,18 @@ const (
 	registryValuesSaved = "registry-values.json"
 	otherSettingsName   = "Other settings of the setup"
 	alsoRestored        = "Endstate also restores this here when you set up the save with restore on."
+	alsoWaits           = "Endstate did not find the program of this on this computer. It restores this when you set up the save with restore on."
 )
 
 // ExtractSettingsFlags are the options of `extract-settings`.
 type ExtractSettingsFlags struct {
-	From   string // a save as a file or an unpacked folder, or the setup file in such a folder
-	Out    string
-	All    bool   // also what the save restores here
-	Also   string // the same only of these modules, or folders of the save
-	DryRun bool
+	From string // a save as a file or an unpacked folder, or the setup file in such a folder
+	Out  string
+	// Choices is the file with the choices of the person, as in PlanFlags.
+	Choices string
+	All     bool   // also what the save restores here
+	Also    string // the same only of these modules, or folders of the save
+	DryRun  bool
 }
 
 // ExtractSettingsResult is the data of `extract-settings`.
@@ -80,7 +84,9 @@ type ExtractSettingsResult struct {
 	Restorable []ExtractCount     `json:"restorable"`
 	NotWritten []ExtractLeftOut   `json:"notWritten"`
 	Missing    []ExtractMissing   `json:"missing"`
-	Warnings   []CommandWarning   `json:"warnings"`
+	// MissingRecorded says that the save has a list of the programs without settings, as Missing gives it.
+	MissingRecorded bool             `json:"missingRecorded"`
+	Warnings        []CommandWarning `json:"warnings"`
 }
 
 // ExtractedProgram is a program with a folder of its own.
@@ -108,6 +114,8 @@ type ExtractCount struct {
 	DisplayName string `json:"displayName"`
 	Files       int    `json:"files"`
 	Values      int    `json:"values"`
+	// WaitsForProgram says that the setup has the program, and this computer has no copy that Endstate knows.
+	WaitsForProgram bool `json:"waitsForProgram"`
 }
 
 // ExtractLeftOut is a file or a value, or a folder that cannot be read, that is neither restored nor written.
@@ -120,10 +128,12 @@ type ExtractLeftOut struct {
 }
 
 // ExtractMissing is a program whose settings the save says it does not have, or with Part only in part.
+// With Unread the capture could not read them all. ModuleID is manifest.AllSettings for a capture that read none.
 type ExtractMissing struct {
 	ModuleID    string `json:"moduleId"`
 	DisplayName string `json:"displayName"`
 	Part        bool   `json:"part"`
+	Unread      bool   `json:"unread"`
 }
 
 func (r *ExtractSettingsResult) String() string {
@@ -148,9 +158,19 @@ func (r *ExtractSettingsResult) String() string {
 		}
 		p.put("  ", loginSentence(program.Login))
 	}
-	if len(r.Restorable) > 0 {
-		p.section(fmt.Sprintf("Endstate restores these here (%d). --also <module> or --all writes them too", len(r.Restorable)))
-		for _, program := range r.Restorable {
+	for _, group := range []struct {
+		waits bool
+		title string
+	}{
+		{false, "Endstate restores these here (%d). --also <module> or --all writes them too"},
+		{true, "These wait for their program (%d), which Endstate did not find on this computer. They come when you set up the save. --also <module> or --all writes them too"},
+	} {
+		programs := slices.DeleteFunc(slices.Clone(r.Restorable), func(program ExtractCount) bool { return program.WaitsForProgram != group.waits })
+		if len(programs) == 0 {
+			continue
+		}
+		p.section(fmt.Sprintf(group.title, len(programs)))
+		for _, program := range programs {
 			p.put("  ", label(program.DisplayName, strings.TrimPrefix(program.ModuleID, "apps."))+": "+amounts(program.Files, program.Values))
 		}
 	}
@@ -165,16 +185,34 @@ func (r *ExtractSettingsResult) String() string {
 		for _, missing := range r.Missing {
 			p.put("  ", missing.sentence())
 		}
+		p.line(r.missingLimit())
+	} else {
+		p.section(r.missingLimit())
 	}
 	p.warnings(r.Warnings)
 	return strings.TrimSuffix(p.String(), "\n")
 }
 
 func (m ExtractMissing) sentence() string {
-	if m.Part {
+	switch {
+	case m.ModuleID == manifest.AllSettings:
+		return m.DisplayName + ": the capture had no catalogue, so it could not look for settings."
+	case m.Part && m.Unread:
+		return m.DisplayName + ": the capture could not read all of its settings."
+	case m.Part:
 		return m.DisplayName + ": the save has only a part of its settings."
+	case m.Unread:
+		return m.DisplayName + ": the save has none of its settings, because the capture could not read them."
 	}
 	return m.DisplayName + ": the save has none of its settings."
+}
+
+// missingLimit says what the list of missing programs does not tell.
+func (r *ExtractSettingsResult) missingLimit() string {
+	if !r.MissingRecorded {
+		return "This save does not record which programs it has no settings of. So a program of the old computer that is not named here can have settings that are not in the save."
+	}
+	return "Endstate knows the settings of some programs only. The save has no settings of another program, and does not name it here."
 }
 
 // amounts counts files and single settings in words.
@@ -222,8 +260,13 @@ func extractSettings(flags ExtractSettingsFlags) (*ExtractSettingsResult, *envel
 		DryRun: flags.DryRun, System: goos,
 		Programs: []ExtractedProgram{}, Restorable: []ExtractCount{}, NotWritten: []ExtractLeftOut{}, Missing: []ExtractMissing{}, Warnings: []CommandWarning{},
 	}
-	plan, failure := extractPlanFn(save.manifest)
+	plan, failure := extractPlanFn(save.manifest, flags.Choices)
 	if failure != nil { // the rest is still an answer
+		if root := resolveRepoRootFn(); flags.Choices != "" {
+			if _, err := modules.LoadPreferences(root, goos, flags.Choices, hostCatalog(nil, root)); err != nil {
+				return nil, envelope.NewError(envelope.ErrManifestValidationError, err.Error())
+			}
+		}
 		plan = nil
 		result.Warnings = append(result.Warnings, CommandWarning{Code: warnComputerNotAsked, Message: "Endstate could not check which programs are on this computer: " + failure.Message +
 			" So settings that wait for a program can be missing here. Try again, or take everything with --all."})
@@ -237,6 +280,7 @@ func extractSettings(flags ExtractSettingsFlags) (*ExtractSettingsResult, *envel
 		return nil, failure
 	}
 	result.SourceOS, result.CapturedAt, result.Missing = decided.sourceOS, decided.capturedAt, append(result.Missing, decided.missing...)
+	result.MissingRecorded = decided.missingRecorded
 	if failure := refuseExtractTarget(out, save.folder, goos, decided.targets()); failure != nil {
 		return nil, failure
 	}
@@ -247,8 +291,8 @@ func extractSettings(flags ExtractSettingsFlags) (*ExtractSettingsResult, *envel
 }
 
 // extractPlanFn asks this computer what a setup would bring. Tests replace it.
-var extractPlanFn = func(setup string) (*PlanResult, *envelope.Error) {
-	answer, failure := RunPlan(PlanFlags{Manifest: setup})
+var extractPlanFn = func(setup, choices string) (*PlanResult, *envelope.Error) {
+	answer, failure := RunPlan(PlanFlags{Manifest: setup, Choices: choices})
 	if failure != nil {
 		return nil, failure
 	}
@@ -481,7 +525,13 @@ type extractDecision struct {
 	homeManager                *manifest.HomeManagerConfig
 	homeComes                  bool
 	missing                    []ExtractMissing
+	missingRecorded            bool
+	apps                       []manifest.App
+	absent                     map[string]bool // the modules whose program the setup has and this computer does not
 }
+
+// name gives the name of the program of the module id.
+func (d *extractDecision) name(id string) string { return appNameIn(id, d.catalog, d.apps) }
 
 // at is the spelling of a name of the save in the lists of d.
 func (d *extractDecision) at(name string) string { return d.fold(bundle.PortableSource(name)) }
@@ -515,14 +565,15 @@ func decideExtract(save *saveToExtract, goos string, plan *PlanResult) (*extract
 		saved:   &manifest.SavedElsewhere{Version: mf.Version, Restore: mf.Restore, ConfigCaptures: mf.ConfigCaptures, LegacyConfigLanes: mf.LegacyConfigLanes},
 		running: map[string][]manifest.RestoreEntry{}, sets: map[string]map[string]bool{}, home: map[string]bool{},
 		staying: map[string][]manifest.Staying{}, owners: map[string]string{}, places: map[string]placeBefore{},
-		plan: plan, blocked: map[string]CommandWarning{}, settings: mf.Settings, homeManager: mf.HomeManager,
+		plan: plan, blocked: map[string]CommandWarning{}, settings: mf.Settings, homeManager: mf.HomeManager, apps: mf.Apps,
 	}
-	ids, home, missing := modulesWithFiles(mf), mf.HomeManager, mf.MissingSettings
+	ids, home, missing, unread := modulesWithFiles(mf), mf.HomeManager, mf.MissingSettings, mf.UnreadSettings
 	projectTransfer(mf, goos)
 	root := resolveRepoRootFn()
 	if d.catalog = hostCatalog(nil, root); len(d.catalog) == 0 {
 		return nil, catalogUnavailableError(goos, root)
 	}
+	d.absent = plan.absentPrograms(d.catalog)
 	setup := newRestoreEntryOwners(d.catalog, save.manifest, "")
 	setup.away = true
 	d.values = setup.registryValues
@@ -566,17 +617,7 @@ func decideExtract(save *saveToExtract, goos string, plan *PlanResult) (*extract
 	}
 	d.learnOwners(ids)
 	d.learnPlaces(home)
-	if missing != nil {
-		for _, list := range []struct {
-			ids  []string
-			part bool
-		}{{missing.All, false}, {missing.Some, true}} {
-			for _, id := range list.ids {
-				id = modules.CurrentID(id)
-				d.missing = append(d.missing, ExtractMissing{ModuleID: id, DisplayName: appName(id, d.catalog[id]), Part: list.part})
-			}
-		}
-	}
+	d.learnMissing(missing, unread, ids)
 	if d.homeComes = home != nil && mf.HomeManager != nil && goos != modules.PlatformWindows; d.homeComes {
 		d.home[d.at(home.Config)] = home.Config != ""
 		if home.Settings != nil {
@@ -586,6 +627,34 @@ func decideExtract(save *saveToExtract, goos string, plan *PlanResult) (*extract
 		}
 	}
 	return d, nil
+}
+
+// learnMissing notes what the save says of settings that it does not have. ids are the modules with files.
+func (d *extractDecision) learnMissing(missing *manifest.MissingSettings, unread, ids []string) {
+	note := func(id string, part, unread bool) {
+		id = modules.CurrentID(id)
+		if at := slices.IndexFunc(d.missing, func(known ExtractMissing) bool { return known.ModuleID == id }); at >= 0 {
+			d.missing[at].Unread = d.missing[at].Unread || unread
+			return
+		}
+		name := d.name(id)
+		if id == manifest.AllSettings {
+			name = "All programs"
+		}
+		d.missing = append(d.missing, ExtractMissing{ModuleID: id, DisplayName: name, Part: part, Unread: unread})
+	}
+	if missing != nil {
+		d.missingRecorded = !missing.Partly
+		for _, id := range missing.All {
+			note(id, false, false)
+		}
+		for _, id := range missing.Some {
+			note(id, true, false)
+		}
+	}
+	for _, id := range unread {
+		note(id, slices.Contains(ids, id) || slices.ContainsFunc(d.settings, func(setting manifest.PortableSetting) bool { return setting.ModuleID == id }), true)
+	}
 }
 
 func nameOfSaved(setting manifest.PortableSetting) string {
@@ -666,7 +735,7 @@ func (d *extractDecision) ownerOf(name string) (id, folder, display string) {
 		folder, display = "configs/"+parts[1], parts[1]
 	}
 	if id != "" {
-		display = appName(id, d.catalog[id])
+		display = d.name(id)
 	}
 	return id, folder, cmp.Or(display, otherSettingsName)
 }
@@ -953,7 +1022,8 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 			file.why = leftOutSecret
 			p.left = append(p.left, file)
 		case comes:
-			p.files = append(p.files, extractFile{extractSource: file, reason: extractRestored, message: alsoRestored})
+			reason, message := d.alsoComes(id)
+			p.files = append(p.files, extractFile{extractSource: file, reason: reason, message: message})
 		default:
 			reason, message := d.why(file.name, id)
 			p.files = append(p.files, extractFile{extractSource: file, reason: reason, message: message})
@@ -965,7 +1035,7 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 			return
 		}
 		if comes {
-			value.reason, value.message = extractRestored, alsoRestored
+			value.reason, value.message = d.alsoComes(p.id)
 		}
 		p.values = append(p.values, value)
 	}
@@ -977,7 +1047,7 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 		}
 		id, display := resolveRestoreEntryModule(entry, d.catalog), otherSettingsName
 		if id != "" {
-			display = appName(id, d.catalog[id])
+			display = d.name(id)
 		}
 		p, add := program(id, display), chosen(id, "")
 		comes := saysAll([]bundle.CapturedRegistryValue{{Key: entry.Key, ValueName: entry.ValueName, Existed: true}}, nil, d.runningValues)
@@ -1001,7 +1071,7 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 		switch {
 		case comes:
 		case known:
-			value.reason, value.message = why, "Endstate does not set this here: "+because("", why)+"."
+			value.reason, value.message = why, "Endstate does not set this here: "+cmp.Or(extractWords[why], because("", why))+"."
 		case waits:
 			value.reason, value.message = blocked.Code, blocked.Message
 		case d.plan == nil:
@@ -1009,7 +1079,7 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 		default:
 			value.reason, value.message = d.why(setting.ID, setting.ModuleID)
 		}
-		put(program(setting.ModuleID, appName(setting.ModuleID, d.catalog[setting.ModuleID])), value, comes, chosen(setting.ModuleID, ""))
+		put(program(setting.ModuleID, d.name(setting.ModuleID)), value, comes, chosen(setting.ModuleID, ""))
 	}
 	for _, value := range homeValues(d.homeManager) {
 		value.reason, value.message = manifest.StaysNoPlace, "Home Manager, which has this setting, does not run on "+systemName(d.goos)+"."
@@ -1033,6 +1103,34 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 			WithRemediation("Leave out --also and add --dry-run to see the programs of the save.")
 	}
 	return programs, nil
+}
+
+// extractWords are the reasons of a preference for a reader who knows nothing of Endstate.
+var extractWords = map[string]string{
+	"invalid_setting":           "this version of Endstate does not know the value that the save has",
+	"setting_owner_unavailable": "the program was not found on this computer",
+}
+
+// alsoComes gives the reason of something that is in the folder although the save restores it.
+func (d *extractDecision) alsoComes(id string) (reason, message string) {
+	if d.absent[modules.CurrentID(id)] {
+		return extractWaits, alsoWaits
+	}
+	return extractRestored, alsoRestored
+}
+
+// absentPrograms gives the modules of which the setup has a program and this computer has none, because its
+// install failed or did not run yet.
+func (r *PlanResult) absentPrograms(catalog map[string]*modules.Module) map[string]bool {
+	if r == nil {
+		return nil
+	}
+	actions := actionsOfPlan(r.Actions)
+	absent := modulesOfActions(actions, r.apps, catalog, func(ApplyAction) bool { return true })
+	for id := range modulesOfActions(actions, r.apps, catalog, func(a ApplyAction) bool { return a.isThere(false) }) {
+		delete(absent, id)
+	}
+	return absent
 }
 
 // maxSecretFile limits what is read to see whether a login was taken out of a file.

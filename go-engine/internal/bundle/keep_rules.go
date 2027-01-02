@@ -51,7 +51,9 @@ type saveRules struct {
 	secrets []string // with the values of their variables
 	unknown bool     // a secret has a variable without a value: a capture takes no file then
 	named   []string // the folders in which only what a capture names is known to hold no login
+	cleaned []modules.FileWithoutLogin
 	scope   modules.RegistrySecretScope
+	at      func(authored string) string // the spelling of a place
 }
 
 // savedPlace is a file or a folder of the computer that a capture reads or its restore writes.
@@ -86,32 +88,45 @@ func inPlace(place, inside string) string {
 }
 
 func rulesOf(m *modules.Module) *saveRules {
-	r := &saveRules{module: m}
+	r := &saveRules{module: m, at: placeOf}
 	r.scope, _ = modules.ResolveRegistrySecretScope(m)
-	if m.Secrets != nil {
-		var detectors []modules.InstanceDetectorDef
-		if m.Config != nil {
-			detectors = m.Config.InstanceDetectors
-		}
-		var patterns []string
-		for _, pattern := range m.Secrets.Files {
-			patterns = append(patterns, inAnyInstance(pattern, detectors)...)
-		}
-		expanded, err := expandSecretPatterns(patterns, modules.ConfigInstance{})
-		r.secrets, r.unknown = expanded, err != nil
-		for _, folder := range m.Secrets.UnnamedFilesIn {
-			r.named = append(r.named, placeOf(folder))
-		}
+	patterns := r.read(m.Secrets, m.Config)
+	expanded, err := expandSecretPatterns(patterns, modules.ConfigInstance{})
+	r.secrets, r.unknown = expanded, err != nil
+	r.addAll(m.Capture, m.Restore, m.Config)
+	return r
+}
+
+// read takes the lists of secrets that name files, for a capture of today and for a save alike. scope has
+// the ones of the registry.
+func (r *saveRules) read(secrets *modules.SecretsDef, config *modules.ConfigDef) (patterns []string) {
+	if secrets == nil {
+		return nil
 	}
-	r.add(m.Capture, m.Restore, nil)
-	if m.Config != nil {
-		for _, set := range m.Config.Sets {
+	var detectors []modules.InstanceDetectorDef
+	if config != nil {
+		detectors = config.InstanceDetectors
+	}
+	for _, pattern := range secrets.Files {
+		patterns = append(patterns, inAnyInstance(pattern, detectors)...)
+	}
+	for _, folder := range secrets.UnnamedFilesIn {
+		r.named = append(r.named, r.at(folder))
+	}
+	r.cleaned = append(r.cleaned, secrets.WithoutLogin...)
+	return patterns
+}
+
+// addAll adds the places of a capture and of each config set.
+func (r *saveRules) addAll(capture *modules.CaptureDef, restores []modules.RestoreDef, config *modules.ConfigDef) {
+	r.add(capture, restores, nil)
+	if config != nil {
+		for _, set := range config.Sets {
 			for _, generation := range set.Generations {
-				r.add(generation.Capture, generation.Restore, m.Config.InstanceDetectors)
+				r.add(generation.Capture, generation.Restore, config.InstanceDetectors)
 			}
 		}
 	}
-	return r
 }
 
 func (r *saveRules) add(capture *modules.CaptureDef, restores []modules.RestoreDef, detectors []modules.InstanceDetectorDef) {
@@ -119,13 +134,13 @@ func (r *saveRules) add(capture *modules.CaptureDef, restores []modules.RestoreD
 		return
 	}
 	for _, file := range capture.Files {
-		for _, source := range sourcesOf(file, detectors) {
+		for _, source := range sourcesOf(file, detectors, r.at) {
 			r.places = append(r.places, savedPlace{path: source, source: source, file: file, exclude: capture.ExcludeGlobs})
 		}
 		dest := PortableSource(file.Dest)
 		for _, restore := range restores {
 			source := strings.TrimPrefix(PortableSource(restore.Source), "payload/")
-			target := savedPlace{path: placeOf(restore.Target), source: placeOf(file.Source), file: file, exclude: capture.ExcludeGlobs}
+			target := savedPlace{path: r.at(restore.Target), source: r.at(file.Source), file: file, exclude: capture.ExcludeGlobs}
 			if rest, inside := below(dest, source); inside {
 				target.below = rest
 			} else if rest, inside := below(source, dest); inside {
@@ -141,14 +156,14 @@ func (r *saveRules) add(capture *modules.CaptureDef, restores []modules.RestoreD
 const instanceRoot = "${instance.root}"
 
 // sourcesOf puts the folders that the detectors look for in the place of the root of an instance.
-func sourcesOf(file modules.CaptureFile, detectors []modules.InstanceDetectorDef) (sources []string) {
+func sourcesOf(file modules.CaptureFile, detectors []modules.InstanceDetectorDef, at func(string) string) (sources []string) {
 	for _, detector := range detectors {
 		if detector.Glob != "" && strings.HasPrefix(file.Source, instanceRoot) {
-			sources = append(sources, placeOf(detector.Glob+strings.TrimPrefix(file.Source, instanceRoot)))
+			sources = append(sources, at(detector.Glob+strings.TrimPrefix(file.Source, instanceRoot)))
 		}
 	}
 	if len(sources) == 0 {
-		sources = []string{placeOf(file.Source)}
+		sources = []string{at(file.Source)}
 	}
 	return sources
 }
@@ -260,13 +275,10 @@ func (k *keptSettings) tooLarge(name string) bool {
 // savedWithoutLogin says that the file of the earlier save is one that a capture of today makes of a
 // withheld file. A file of an earlier version, or a changed one, is not.
 func (k *keptSettings) savedWithoutLogin(rules *saveRules, place, name string) bool {
-	if rules.module.Secrets == nil {
-		return false
-	}
-	for i, rule := range rules.module.Secrets.WithoutLogin {
+	for i, rule := range rules.cleaned {
 		if inside, is := rest(placeOf(rule.File), place); is && inside == "" {
 			content, err := k.read(name)
-			return err == nil && isSavedWithout(&rules.module.Secrets.WithoutLogin[i], content)
+			return err == nil && isSavedWithout(&rules.cleaned[i], content)
 		}
 	}
 	return false
@@ -754,7 +766,7 @@ func (k *keptSettings) judgeSet(capture manifest.ConfigCapture, rules *saveRules
 			}
 			if inside, ok := rest(instanceWord.ReplaceAllString(PortableSource(declared.Dest), "*"), file.RelativePath); ok {
 				name = path.Join(strings.TrimPrefix(strings.TrimPrefix(catalogPath(declared.Source), instanceRoot), "/"), inside)
-				folder, within = sourcesOf(declared, detectors)[0], inside
+				folder, within = sourcesOf(declared, detectors, placeOf)[0], inside
 				place = inPlace(folder, inside)
 				taken = !k.tooLarge(path.Join(capture.PayloadRoot, file.RelativePath)) && rules.takes(place)
 				break

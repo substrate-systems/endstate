@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
@@ -76,7 +78,7 @@ func planSays(t *testing.T, plan *PlanResult, failure *envelope.Error) {
 	t.Helper()
 	before := extractPlanFn
 	t.Cleanup(func() { extractPlanFn = before })
-	extractPlanFn = func(string) (*PlanResult, *envelope.Error) { return plan, failure }
+	extractPlanFn = func(string, string) (*PlanResult, *envelope.Error) { return plan, failure }
 }
 
 // builtSave is a save that a test builds.
@@ -203,7 +205,7 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 			if result.System != "linux" || result.SourceOS != "windows" || result.CapturedAt != "2026-01-02T03:04:05Z" || len(result.NotWritten) != 0 {
 				t.Errorf("the answer is %+v", result)
 			}
-			if want := []ExtractCount{{"apps.paint", "Paint", 1, 0}, {"apps.viewer", "Viewer", 1, 0}}; !slices.Equal(result.Restorable, want) {
+			if want := []ExtractCount{{"apps.paint", "Paint", 1, 0, false}, {"apps.viewer", "Viewer", 1, 0, false}}; !slices.Equal(result.Restorable, want) {
 				t.Errorf("restorable are %+v, want %+v", result.Restorable, want)
 			}
 			reasons := map[string]string{}
@@ -699,10 +701,10 @@ func TestExtractNamesSingleSettingsAndWhatIsMissing(t *testing.T) {
 	if got := tree["Home Manager/settings.txt"]; !strings.Contains(got, "git.defaultBranch\nValue: trunk\n") {
 		t.Errorf("the list is %q", got)
 	}
-	if want := []ExtractMissing{{"apps.viewer", "Viewer", false}, {"apps.relic", "Relic: Pro", true}}; !slices.Equal(result.Missing, want) || !strings.Contains(tree[extractGuideName], "Viewer: the save has none of its settings.") {
+	if want := []ExtractMissing{{"apps.viewer", "Viewer", false, false}, {"apps.relic", "Relic: Pro", true, false}}; !slices.Equal(result.Missing, want) || !result.MissingRecorded || strings.Contains(tree[extractGuideName], "does not record") || !strings.Contains(tree[extractGuideName], "Viewer: the save has none of its settings.") {
 		t.Errorf("missing are %+v", result.Missing)
 	}
-	if want := []ExtractCount{{"apps.paint", "Paint", 0, 1}}; !slices.Equal(result.Restorable, want) || result.Programs[1].Values != 1 || result.Programs[1].Reasons[0].Reason != "handler_unavailable" || result.Programs[1].Files != 0 {
+	if want := []ExtractCount{{"apps.paint", "Paint", 0, 1, false}}; !slices.Equal(result.Restorable, want) || result.Programs[1].Values != 1 || result.Programs[1].Reasons[0].Reason != "handler_unavailable" || result.Programs[1].Files != 0 {
 		t.Errorf("the answer is %+v", result)
 	}
 }
@@ -722,6 +724,157 @@ func TestExtractWritesWhatWaitsForAProgram(t *testing.T) {
 	result, _ = extractAt(t, ExtractSettingsFlags{From: from})
 	if len(result.Restorable) != 2 || len(result.Warnings) != 1 || result.Warnings[0].Code != warnComputerNotAsked || !strings.Contains(result.String(), "no list.") {
 		t.Errorf("%+v\n%s", result, result)
+	}
+}
+
+// An install that failed, or did not run yet: the save restores the settings once the program is here.
+func TestExtractNamesWhatWaitsForAnInstall(t *testing.T) {
+	for name, there := range map[string]bool{"the programs are here": true, "their install failed": false} {
+		t.Run(name, func(t *testing.T) {
+			host := linuxHost{catalog: inventedCatalog(t), flatpak: there, nix: there, fails: !there}
+			host.use(t)
+			from := saveFromWindows(t, paintApp+","+viewerApp, savedKeys+","+savedViewer, savedSmooth, "")
+			if !there {
+				if _, failure := RunApply(ApplyFlags{Manifest: from, EnableRestore: true}); failure != nil {
+					t.Logf("apply ends with %s", failure.Message)
+				}
+			}
+			result, _ := extractAt(t, ExtractSettingsFlags{From: from})
+			if len(result.Restorable) != 2 || strings.Contains(result.String(), "wait for their program (2)") == there || strings.Contains(result.String(), "Endstate restores these here") != there {
+				t.Fatalf("%+v\n%s", result, result)
+			}
+			for _, program := range result.Restorable {
+				if program.WaitsForProgram == there {
+					t.Errorf("%+v waits, and its program is here: %v", program, there)
+				}
+				flags := ExtractSettingsFlags{From: from, Also: program.ModuleID}
+				wrote, tree := extractAt(t, flags)
+				flags.Out, flags.DryRun = filepath.Join(t.TempDir(), "settings"), true
+				answer, failure := RunExtractSettings(flags)
+				if failure != nil {
+					t.Fatal(failure)
+				}
+				dry := answer.(*ExtractSettingsResult)
+				if !reflect.DeepEqual(dry.Programs, wrote.Programs) || !reflect.DeepEqual(dry.Restorable, wrote.Restorable) || !reflect.DeepEqual(dry.NotWritten, wrote.NotWritten) || len(wrote.Restorable) != 1 {
+					t.Errorf("--also %s gives %+v before the click and %+v after it", program.ModuleID, dry, wrote)
+				}
+				at := slices.IndexFunc(wrote.Programs, func(p ExtractedProgram) bool { return p.ModuleID == program.ModuleID })
+				if at < 0 || wrote.Programs[at].Files != program.Files || wrote.Programs[at].Values != program.Values {
+					t.Fatalf("--also %s has %+v", program.ModuleID, wrote.Programs)
+				}
+				reason := map[bool]string{true: extractRestored, false: extractWaits}[there]
+				if wrote.Programs[at].Reasons[0].Reason != reason || strings.Contains(tree[extractGuideName], "Waiting for their program") == there {
+					t.Errorf("the reason is %+v, and the guide\n%s", wrote.Programs[at].Reasons, tree[extractGuideName])
+				}
+			}
+		})
+	}
+}
+
+// On the same system nothing else says that a program is not here.
+func TestExtractNamesWhatWaitsOnTheSameSystem(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "windows")
+	save := programsSave()
+	save.more = map[string]any{"missingSettings": nil, "unreadSettings": []string{"apps.relic", "apps.gone", "*"}}
+	from := zipFolder(t, save.at(t))
+	app := manifest.App{ID: "viewer", Driver: "winget", Refs: map[string]string{"windows": "Example.Viewer"}}
+	planSays(t, &PlanResult{apps: []manifest.App{app}, Actions: []planner.PlanAction{{ID: "viewer", Driver: "winget", CurrentStatus: "missing", PlannedAction: "install"}}}, nil)
+	result, tree := extractAt(t, ExtractSettingsFlags{From: from})
+	waits := 0
+	for _, program := range result.Restorable {
+		if program.WaitsForProgram {
+			waits++
+		}
+		if program.WaitsForProgram != (program.ModuleID == "apps.viewer") {
+			t.Errorf("%+v", program)
+		}
+	}
+	if waits != 1 {
+		t.Errorf("restorable are %+v", result.Restorable)
+	}
+	want := []ExtractMissing{{"apps.relic", "Relic: Pro", true, true}, {"apps.gone", "gone", false, true}, {manifest.AllSettings, "All programs", false, true}}
+	if !slices.Equal(result.Missing, want) || result.MissingRecorded {
+		t.Errorf("missing are %+v", result.Missing)
+	}
+	for _, text := range []string{tree[extractGuideName], result.String()} {
+		for _, said := range []string{"This save does not record which programs", "Relic: Pro: the capture could not read all", "All programs: the capture had no catalogue"} {
+			if !strings.Contains(text, said) {
+				t.Errorf("%q is not in\n%s", said, text)
+			}
+		}
+	}
+}
+
+// A file that a module keeps from a save because nothing names it there can hold a login.
+func TestExtractHoldsBackUnnamedFiles(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "linux")
+	catalog, _ := loadPlacementCatalogFn("")
+	catalog["apps.relic"].Secrets.UnnamedFilesIn = []string{`%APPDATA%\Relic`}
+	save := programsSave()
+	save.files["configs/relic/Extra/web.ini"] = "key=invented"
+	save.entries = append(save.entries, crossingFile("apps.relic", "./configs/relic/plugin.ini", `C:\Users\alex\AppData\Roaming\Relic\plugin.ini`))
+	save.files["configs/relic/plugin.ini"] = "key=invented"
+	result, tree := extractAt(t, ExtractSettingsFlags{From: save.at(t)})
+	if tree["Relic_ Pro/plugin.ini"]+tree["Relic_ Pro/Extra/web.ini"] != "" || tree["Relic_ Pro/keys.ini"] == "" || tree["Relic_ Pro/Presets/soft.preset"] == "" {
+		t.Errorf("the folder has %q", extractedNames(tree))
+	}
+	if len(result.NotWritten) != 2 || result.NotWritten[0].Reason != leftOutSecret || !strings.Contains(tree[extractGuideName], "the ending of the copy to .zip") {
+		t.Errorf("not written are %+v", result.NotWritten)
+	}
+}
+
+func TestExtractTakesTheChoices(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "linux")
+	from := programsSave().at(t)
+	before, given := extractPlanFn, ""
+	t.Cleanup(func() { extractPlanFn = before })
+	extractPlanFn = func(_, choices string) (*PlanResult, *envelope.Error) {
+		given = choices
+		return nil, envelope.NewError(envelope.ErrInternalError, "no list.")
+	}
+	good := writeTempManifest(t, `{"version":1,"target":"linux","apps":{}}`)
+	if result, _ := extractAt(t, ExtractSettingsFlags{From: from, Choices: good}); given != good || len(result.Warnings) != 1 {
+		t.Errorf("plan got %q, and the warnings are %+v", given, result.Warnings)
+	}
+	bad := writeTempManifest(t, `{"version":1,"target":"linux","apps":`)
+	refusedExtract(t, ExtractSettingsFlags{From: from, Out: filepath.Join(t.TempDir(), "settings"), Choices: bad}, envelope.ErrManifestValidationError)
+}
+
+func TestStayingItemsNameTheirProgram(t *testing.T) {
+	host := linuxHost{catalog: inventedCatalog(t), flatpak: true, nix: true}
+	host.use(t)
+	const windowsOnly = `{"type":"copy","source":"./configs/paint/windows.ini","target":"%APPDATA%\\Paint\\windows.ini","optional":true,"fromModule":"apps.paint"}`
+	lost := `{"type":"copy","source":"./configs/lost/a.ini","target":"%APPDATA%\\Lost\\a.ini","fromModule":"apps.lost"}`
+	nameless := strings.ReplaceAll(strings.ReplaceAll(lost, "lost", "nameless"), "Lost", "Nameless")
+	from := saveFromWindows(t, paintApp+`,{"id":"lost","displayName":"Lost Tool","refs":{"windows":"Example.Lost"}}`, windowsOnly+","+lost+","+nameless, "", "")
+	putHome(t, filepath.Dir(from), map[string]string{"configs/lost/a.ini": "a", "configs/nameless/a.ini": "a"})
+	planned, failure := RunPlan(PlanFlags{Manifest: from})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	applied, failure := RunApply(ApplyFlags{Manifest: from, EnableRestore: true, DryRun: true})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	target, failure := RunPlan(PlanFlags{Manifest: from, Target: "linux"})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	for what, staying := range map[string][]manifest.Staying{"plan": planned.(*PlanResult).Staying, "apply": applied.(*ApplyResult).Staying, "plan --target": target.(*PlanResult).Staying} {
+		names := map[string]string{}
+		for _, item := range staying {
+			names[item.ModuleID] = item.DisplayName
+		}
+		if want := map[string]string{"apps.paint": "Paint", "apps.lost": "Lost Tool", "apps.nameless": "nameless"}; !maps.Equal(names, want) {
+			t.Errorf("%s has the names %v", what, names)
+		}
+	}
+	result, _ := extractAt(t, ExtractSettingsFlags{From: from})
+	if at := slices.IndexFunc(result.Programs, func(p ExtractedProgram) bool { return p.ModuleID == "apps.lost" }); at < 0 || result.Programs[at].DisplayName != "Lost Tool" {
+		t.Errorf("the programs are %+v", result.Programs)
 	}
 }
 

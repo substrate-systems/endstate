@@ -48,7 +48,7 @@ func Text(result interface{}, failed bool) string {
 		}
 	}
 	switch r := result.(type) {
-	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData, *LockedSaveResult:
+	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData, *LockedSaveResult, *ExtractSettingsResult:
 		return fmt.Sprint(r)
 	}
 	return ""
@@ -459,7 +459,11 @@ func (r *PlanResult) String() string {
 	p.closing("Nothing was changed.", apps, preferences, saved)
 	r.next(&p, setup, set+late+len(writes) > 0)
 	if p.stays = p.stays || len(r.Staying)+len(r.held)+len(r.waits) > 0; r.Target == "" {
-		p.leftBehind(r.Manifest.Path)
+		choices := ""
+		if r.flags != nil {
+			choices = r.flags.Choices
+		}
+		p.leftBehind(r.Manifest.Path, choices)
 	}
 	p.fileWord()
 	return p.String()

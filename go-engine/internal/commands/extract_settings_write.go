@@ -463,7 +463,7 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 	writes := false
 	for _, p := range programs {
 		if p.restored.Files+p.restored.Values > 0 {
-			p.restored.ModuleID, p.restored.DisplayName = p.id, p.name
+			p.restored.ModuleID, p.restored.DisplayName, p.restored.WaitsForProgram = p.id, p.name, d.absent[modules.CurrentID(p.id)]
 			result.Restorable = append(result.Restorable, p.restored)
 		}
 		for _, file := range p.left {

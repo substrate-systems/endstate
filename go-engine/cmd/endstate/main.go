@@ -734,7 +734,7 @@ func parseExtractArgs(p *parsedArgs, args []string) {
 		if value, ok := strings.CutPrefix(arg, "--also="); ok {
 			arg, args = "--also", slices.Insert(slices.Clone(args), i+1, value)
 		}
-		value := map[string]*string{"--from": &p.from, "--out": &p.out, "--also": &p.extractAlso}[arg]
+		value := map[string]*string{"--from": &p.from, "--out": &p.out, "--choices": &p.choices, "--also": &p.extractAlso}[arg]
 		switch {
 		case arg == "--json":
 			p.jsonMode = true
@@ -921,7 +921,7 @@ func commandUsage(cmd string) string {
 	case "unlock":
 		return "Usage: endstate unlock --from <file> --out <new file>.endstate [--json]\n\nMake an ordinary save of a locked one. The locked file stays as it is.\nEndstate asks for the password, or reads it as one line from standard input.\nThe new file opens without a password. Delete it when you no longer need it.\nIt has to come into a folder of your own on the disk of this computer, not on a stick or in a network folder.\n\nOptions:\n  --from <file>      The locked save\n  --out <new file>   The ordinary save. Its name ends in .endstate or .zip, and\n                     no file has it yet\n"
 	case "extract-settings":
-		return "Usage: endstate extract-settings --from <save> --out <new folder> [--also <modules>] [--all] [--dry-run] [--json]\n\nWrite the settings of a save that do not come to this computer into an ordinary folder: one folder for\neach program, with the original files, and a guide READ ME.txt. It says where each file was, what it is\nand why it did not come. A file that can hold a password is not written, and the guide names it.\nThe command changes nothing outside the new folder.\n\nOptions:\n  --from <save>      A save as a file or an unpacked folder. Unlock a save with a password first\n  --out <folder>     A new or empty folder of your own on a disk of this computer, and not one where\n                     programs read their settings\n  --also <modules>   Write also the settings of these modules that do come, separated by commas\n  --all              Write also the settings of every program that do come\n  --dry-run          Say what would be in the folder, and write nothing\n"
+		return "Usage: endstate extract-settings --from <save> --out <new folder> [--choices <path>] [--also <modules>] [--all] [--dry-run] [--json]\n\nWrite the settings of a save that do not come to this computer into an ordinary folder: one folder for\neach program, with the original files, and a guide READ ME.txt. It says where each file was, what it is\nand why it did not come. A file that can hold a password is not written, and the guide names it.\nThe command changes nothing outside the new folder.\n\nOptions:\n  --from <save>      A save as a file or an unpacked folder. Unlock a save with a password first\n  --out <folder>     A new or empty folder of your own on a disk of this computer, and not one where\n                     programs read their settings\n  --choices <path>   The same file as with plan, so that the answer is for the same programs\n  --also <modules>   Write also the settings of these modules that do come, separated by commas\n  --all              Write also the settings of every program that do come\n  --dry-run          Say what would be in the folder, and write nothing\n"
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
@@ -1557,7 +1557,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.missingValue != "" {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
 		}
-		return runExtractSettingsFn(commands.ExtractSettingsFlags{From: p.from, Out: p.out, All: p.extractAll, Also: p.extractAlso, DryRun: p.dryRun})
+		return runExtractSettingsFn(commands.ExtractSettingsFlags{From: p.from, Out: p.out, Choices: p.choices, All: p.extractAll, Also: p.extractAlso, DryRun: p.dryRun})
 
 	case "doctor":
 		return commands.RunDoctor(commands.DoctorFlags{

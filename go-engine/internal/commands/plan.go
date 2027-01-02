@@ -79,6 +79,7 @@ type PlanResult struct {
 	flags      *PlanFlags      // as the person gave them, for the commands of the text
 	// held has why no settings of a module come, and waits why its files for another system do not.
 	held, waits map[string]CommandWarning
+	apps        []manifest.App // those of this computer, as the catalogue placed them
 }
 
 // PlanModule is what happens to the saved files, registry values or desktop
@@ -208,7 +209,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		rows, warnings := restoreEntryRows(&listed, by, selection)
 		p.RestoreEntries, p.selection = rows, selection
 		appendCommandWarnings(p, warnings)
-		p.Staying = chosenStaying(withoutPlaced(stayingOn(whole, catalog, placementGOOS()), placedByPlan(whole, selection)), flags.RestoreFilter, only)
+		p.Staying = withNames(chosenStaying(withoutPlaced(stayingOn(whole, catalog, placementGOOS()), placedByPlan(whole, selection)), flags.RestoreFilter, only), wholeCatalog, whole.Apps)
 		if selection != nil {
 			appendCommandWarnings(p, selection.entries.leftOutWarnings(restoreOn(whole, owners, placementGOOS()), whole.ConfigCaptures))
 		}
@@ -229,7 +230,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			}
 		}
 		waiting := waitingFiles(crossing, catalog)
-		p.waits, p.held = map[string]CommandWarning{}, only.heldBack()
+		p.waits, p.held, p.apps = map[string]CommandWarning{}, only.heldBack(), mf.Apps
 		for _, warning := range waiting {
 			p.waits[warning.ModuleID] = warning
 		}

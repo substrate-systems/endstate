@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -146,7 +147,7 @@ func guideText(result *ExtractSettingsResult, chapters []guideChapter) string {
 	}
 	say(". It was written on a computer with %s. Each program has one folder. The files have the same content as in the save. Only a file %s is a list that Endstate wrote, of settings that are in no file of their own.\n\n", systemName(result.System), quoted(extractValuesName))
 	say("Open the files in a text editor. No program reads this folder. To use a setting, find it in the file and set it by hand in the program that you use now. Do not copy a file over the settings of a program without a copy of the old ones.\n\n")
-	say("Some files would start or change something when somebody opens them with a double click. Their names end in %q here, and this guide gives the original name.\n\n", extractTextEnding)
+	say("Scripts, registry exports and some other kinds of files start or change something with a double click. Their names end in %q here, and this guide gives the original name. Endstate does not know every such kind, so open each file from a text editor and not with a double click.\n\n", extractTextEnding)
 	say("You can delete this folder when you no longer need it. %s\n\n", extractDeleteCopy)
 
 	for _, chapter := range chapters {
@@ -168,15 +169,26 @@ func guideText(result *ExtractSettingsResult, chapters []guideChapter) string {
 		for _, left := range result.NotWritten {
 			say("- %s of %s. %s\n", quoted(left.Path), terminal.Line(left.DisplayName), left.Message)
 		}
-		say("\n")
+		say("\nTo get such a file, copy the save and change the ending of the copy to .zip. Open it as an archive and go to the place. A locked save has to be unlocked first. Delete the copy afterwards.\n\n")
 	}
-	if len(result.Missing) > 0 {
-		title("Not in the save", "-")
-		for _, missing := range result.Missing {
-			say("- %s\n", terminal.Line(missing.sentence()))
+	if slices.ContainsFunc(result.Restorable, func(program ExtractCount) bool { return program.WaitsForProgram }) {
+		title("Waiting for their program", "-")
+		say("Endstate did not find these programs on this computer. It restores their settings when the save is set up again and the program is installed:\n\n")
+		for _, program := range result.Restorable {
+			if program.WaitsForProgram {
+				say("- %s, %s\n", terminal.Line(program.DisplayName), amounts(program.Files, program.Values))
+			}
 		}
 		say("\n")
 	}
+	title("Not in the save", "-")
+	for _, missing := range result.Missing {
+		say("- %s\n", terminal.Line(missing.sentence()))
+	}
+	if len(result.Missing) > 0 {
+		say("\n")
+	}
+	say("%s\n\n", result.missingLimit())
 	return strings.TrimSuffix(out.String(), "\n")
 }
 

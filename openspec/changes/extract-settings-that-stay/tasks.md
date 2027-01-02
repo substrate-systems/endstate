@@ -2,8 +2,9 @@
 
 - [x] 1.1 List every settings file of a save, from a file and from an unpacked folder, without folding letter case and with the links named.
 - [x] 1.2 Decide for each file and each single setting whether it comes, with the projection of a setup and the plan for this computer. Give each other one the reason of these, or `by_hand`.
-- [x] 1.3 Keep back what the module of today lists in `secrets`.
-- [x] 1.4 Prove with a test that builds many saves: every file and every single setting is restored here, in the folder, or named.
+- [x] 1.3 Keep back what the module of today lists in `secrets`, with one reading of all its lists and a test over the whole catalogue.
+- [x] 1.4 Name the programs that wait for their installation, and what the save says it lacks or could not read.
+- [x] 1.5 Prove with a test that builds many saves: every file and every single setting is restored here, in the folder, or named.
 
 ## 2. Write
 
@@ -13,12 +14,13 @@
 
 ## 3. Command and texts
 
-- [x] 3.1 Add `extract-settings` with `--from`, `--out`, `--also`, `--all`, `--dry-run` and `--json` to the command line, the help, `capabilities` and the text output.
+- [x] 3.1 Add `extract-settings` with `--from`, `--out`, `--choices`, `--also`, `--all`, `--dry-run` and `--json` to the command line, the help, `capabilities` and the text output.
 - [x] 3.2 Name the command in the text of `plan`, `apply` and `rebuild`.
-- [x] 3.3 Change `docs/contracts/cli-json-contract.md`, `readme.md` and `docs/what-a-save-holds.md`.
+- [x] 3.3 Give `staying[]` of `plan`, `apply` and `rebuild` the name of each program.
+- [x] 3.4 Change `docs/contracts/cli-json-contract.md`, `readme.md` and `docs/what-a-save-holds.md`.
 
 ## 4. Proof
 
-- [x] 4.1 Test Windows to Linux, Linux to Windows, the same system, a program that is not here, a registry export, a module that exists only on Windows, a folder and a file, two programs with one name, a name that Windows cannot store, a link, a target with content, a folder that others can read, a full disk, a failed write and a locked save.
+- [x] 4.1 Test Windows to Linux, Linux to Windows, the same system, a program that is not here, an install that failed, a registry export, a module that exists only on Windows, a folder and a file, two programs with one name, a name that Windows cannot store, a link, a target with content, a folder that others can read, a full disk, a failed write and a locked save.
 - [ ] 4.2 Run all packages on Linux, macOS and Windows, and the quality gate.
 - [ ] 4.3 Mirror the contract in the app repository. This comes with the button of the app.

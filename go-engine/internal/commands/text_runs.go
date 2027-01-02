@@ -134,7 +134,7 @@ func (r *ApplyResult) text(stopped bool) string {
 		p.command("To check the setup", f.check().command(goos))
 	}
 	if p.stays = p.stays || len(r.Staying) > 0; !stopped {
-		p.leftBehind(f.Manifest)
+		p.leftBehind(f.Manifest, f.Choices)
 	}
 	p.fileWord()
 	p.undo(r.StateRunID, left)
@@ -707,7 +707,7 @@ func (r *RebuildResult) text(stopped bool) string {
 	}
 	if applied, ok := r.Apply.(*ApplyResult); ok && applied != nil && !stopped {
 		p.stays = p.stays || len(applied.Staying) > 0
-		p.leftBehind(f.From)
+		p.leftBehind(f.From, f.Choices)
 	}
 	p.fileWord()
 	p.undo(run, left)

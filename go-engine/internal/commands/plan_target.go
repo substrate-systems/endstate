@@ -103,7 +103,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			packages[a.Mapping.SourceID] = a.ID
 		}
 	}
-	result.Staying = chosenStaying(stayingOn(&whole, catalog, goos), "", only)
+	result.Staying = withNames(chosenStaying(stayingOn(&whole, catalog, goos), "", only), catalog, whole.Apps)
 	owned, rows := modulesOfRows(&whole, catalog, packages), planRowsOf(result.Actions, mf, runs)
 	for _, id := range savedModules {
 		if flags.Only != "" && !chosen.modules[id] {

@@ -14,44 +14,33 @@ import (
 // SaveSecrets answers for a save that a capture of today would leave out one of its files or values,
 // because it can hold a login. An earlier version can have saved it. Like FileOfASave it asks by the text
 // of the module, because a folder of the old computer has no value here.
-type SaveSecrets struct {
-	rules    *saveRules
-	patterns []string
-	cleaned  []modules.FileWithoutLogin
-}
+type SaveSecrets struct{ rules *saveRules }
 
 // SecretsOfASave gives the answers for module. Without a module nothing is known to be a login.
 func SecretsOfASave(module *modules.Module) *SaveSecrets {
-	s := &SaveSecrets{rules: &saveRules{module: module}}
+	r := &saveRules{module: module, at: func(authored string) string {
+		return modules.TargetPlace(instanceWord.ReplaceAllString(authored, "*"))
+	}}
+	s := &SaveSecrets{rules: r}
 	if module == nil {
 		return s
 	}
-	s.rules.scope, _ = modules.ResolveRegistrySecretScope(module)
-	add := func(secrets *modules.SecretsDef, config *modules.ConfigDef) {
-		if secrets == nil {
-			return
+	r.scope, _ = modules.ResolveRegistrySecretScope(module)
+	add := func(secrets *modules.SecretsDef, capture *modules.CaptureDef, restores []modules.RestoreDef, config *modules.ConfigDef) {
+		for _, pattern := range filesystemSecretPatterns(r.read(secrets, config)) {
+			r.secrets = append(r.secrets, modules.TargetPlace(pattern))
 		}
-		var detectors []modules.InstanceDetectorDef
-		if config != nil {
-			detectors = config.InstanceDetectors
-		}
-		for _, pattern := range filesystemSecretPatterns(secrets.Files) {
-			for _, one := range inAnyInstance(pattern, detectors) {
-				s.patterns = append(s.patterns, modules.TargetPlace(one))
-			}
-		}
-		s.cleaned = append(s.cleaned, secrets.WithoutLogin...)
+		r.addAll(capture, restores, config)
 	}
-	add(module.Secrets, module.Config)
+	add(module.Secrets, module.Capture, module.Restore, module.Config)
 	for _, goos := range modules.PlatformOSes() {
 		if form := module.SavedOn(goos); form != nil {
-			add(form.Secrets, form.Config)
+			add(form.Secrets, form.Capture, form.Restore, form.Config)
 		}
 		if platform := module.PlatformFor(goos); platform != nil {
-			add(platform.Secrets, platform.Config)
+			add(platform.Secrets, platform.Capture, platform.Restore, platform.Config)
 		}
 	}
-	s.rules.secrets = s.patterns
 	return s
 }
 
@@ -59,13 +48,15 @@ func SecretsOfASave(module *modules.Module) *SaveSecrets {
 // which a capture takes the login out of such a file, and a file that is as the rule makes it holds none.
 func (s *SaveSecrets) HoldsFile(place string, read func() ([]byte, error)) bool {
 	place = modules.TargetPlace(place)
-	return s.rules.holdsBack(place) && !s.isCleaned(read, func(file string) bool {
+	return s.rules.withholds(place) && !s.isCleaned(read, func(file string) bool {
 		inside, is := rest(modules.TargetPlace(file), place)
 		return is && inside == ""
 	})
 }
 
-// HoldsName asks by the name of a file below the folder of its module, when nothing says where it was.
+// HoldsName asks by the name of a file below the folder of its module, when neither the save nor the capture
+// says where it was. Of a module with a folder in which only a named file is known to hold no login, every such
+// file can hold one.
 func (s *SaveSecrets) HoldsName(name string, read func() ([]byte, error)) bool {
 	names := strings.Split(strings.ToLower(name), "/")
 	is := func(pattern string) bool {
@@ -79,14 +70,14 @@ func (s *SaveSecrets) HoldsName(name string, read func() ([]byte, error)) bool {
 			return matches || name == last
 		})
 	}
-	return slices.ContainsFunc(s.patterns, is) && !s.isCleaned(read, is)
+	return (len(s.rules.named) > 0 || slices.ContainsFunc(s.rules.secrets, is)) && !s.isCleaned(read, is)
 }
 
 func (s *SaveSecrets) isCleaned(read func() ([]byte, error), is func(file string) bool) bool {
-	for i := range s.cleaned {
-		if is(s.cleaned[i].File) {
+	for i := range s.rules.cleaned {
+		if is(s.rules.cleaned[i].File) {
 			content, err := read()
-			return err == nil && isSavedWithout(&s.cleaned[i], content)
+			return err == nil && isSavedWithout(&s.rules.cleaned[i], content)
 		}
 	}
 	return false

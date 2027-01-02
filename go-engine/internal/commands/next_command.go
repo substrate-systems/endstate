@@ -211,13 +211,13 @@ func removalPreviewCommand(goos, app string) *nextCommand {
 }
 
 // leftBehind has the command that writes what of the save does not come to this computer.
-func (p *page) leftBehind(save string) {
+func (p *page) leftBehind(save, choices string) {
 	home, err := os.UserHomeDir()
 	if !p.stays || save == "" || err != nil {
 		return
 	}
 	p.command("To get the settings that do not come, as ordinary files", newCommand(runtime.GOOS, "extract-settings").
-		with("--from", save).with("--out", filepath.Join(home, "Settings that stayed")))
+		with("--from", save).with("--choices", choices).with("--out", filepath.Join(home, "Settings that stayed")))
 }
 
 func revertCommand(goos string) *nextCommand { return newCommand(goos, "revert") }
