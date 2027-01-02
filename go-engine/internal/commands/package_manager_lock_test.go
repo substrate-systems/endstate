@@ -420,8 +420,8 @@ func TestEveryCommandWaitsForAnotherRunAndThenHoldsThePackageManagers(t *testing
 			if command.name == "restore" && len(after) > 0 && after[0] == "phase restore" {
 				after = after[1:] // it looks once whether somebody still reads the events
 			}
-			if command.name == "rollback" { // it does the same, and sends no other events
-				if !slices.Equal(after, []string{"phase restore"}) {
+			if command.name == "rollback" { // it does the same, and names the app before its uninstaller starts
+				if !slices.Equal(after, []string{"phase restore", "item"}) {
 					t.Errorf("events after the wait = %q", after)
 				}
 				after = nil

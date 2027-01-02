@@ -24,6 +24,7 @@ var fixedAdvice = regexp.MustCompile("^(" + strings.Join([]string{
 	`(saves|schedule) --help`, `updates --json`,
 	`schedule (set --save-changes on|enable)'`, `schedule run has no option`, `schedule discard-upload --artifact-sha256 <sha> --confirm`, `saves (list|refresh)'`, `scan --manifest <file>`, `capture --out <file>`,
 	`import --from unigetui".\n`,                                     // the first line of an imported setup says where it comes from
+	`rollback --remove-apps removes the ones that you name`,          // the option; the person chooses the apps
 	`restore --manifest <setup> --enable-restore --restore-filter $`, // planner.RestoreAlone, for a client
 }, "|") + ")")
 
