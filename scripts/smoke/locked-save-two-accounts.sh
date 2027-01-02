@@ -73,7 +73,7 @@ without() {
   go build -C "$ROOT/go-engine" -overlay "$WORK/$name/overlay.json" -o "$WORK/$name/endstate" ./cmd/endstate
 }
 
-phase "a second account, and two engines without a check"
+phase "a second account, and three engines without a check"
 sudo sysadminctl -addUser "$OTHER" -password "$(openssl rand -hex 16)" 2>&1
 OTHER_ID="$(id -u "$OTHER")"
 sudo createhomedir -c -u "$OTHER" > /dev/null 2>&1 || true
@@ -82,7 +82,8 @@ cd / # the second account does not get into the folder of this run
 [ "$(as_other id -u)" = "$OTHER_ID" ] || fail "nothing runs as the second account"
 as_other mkdir -m 755 "$THEIRS"
 without no-look-at-the-disk rename_darwin.go keepsRights nil
-without no-look-at-the-owner output_unix.go mustBePrivate nil
+without no-look-at-the-owner output_unix.go mustBePrivate nil output.go tryPrivate nil
+without only-the-last-look output.go tryPrivate nil
 
 cat > "$WORK/attack.c" <<'C'
 // attack FOLDER STOP: takes each temporary folder in FOLDER, and reads each file that it can open there.
@@ -190,9 +191,12 @@ mkdir -m 755 "$MINE/taken"
 chmod +a "$OTHER allow read,readattr,readextattr,readsecurity,writeattr,writesecurity,chown,file_inherit,directory_inherit,only_inherit" "$MINE/taken"
 attacked "$WORK/no-look-at-the-owner/endstate" 80 "$MINE/taken" once
 [ "$BYTES" -gt 0 ] || fail "the attack reads nothing without the check either, so it shows nothing"
-attacked "$ENGINE" 40 "$MINE/taken"
-[ "$TAKEN" -gt 0 ] || fail "the second account took no folder, so this shows nothing"
-[ "$BYTES" -eq 0 ] || fail "the second account read a part of the save"
+# Most attacks end at the look before the password. The one before the first byte has to be enough too.
+for engine in "$ENGINE" "$WORK/only-the-last-look/endstate"; do
+  attacked "$engine" 40 "$MINE/taken"
+  [ "$TAKEN" -gt 0 ] || fail "the second account took no folder, so this shows nothing"
+  [ "$BYTES" -eq 0 ] || fail "the second account read a part of the save"
+done
 [ -z "$(ls -A "$MINE/taken")" ] || fail "something is left"
 
 phase "new files take an entry for the second account from their folder"
