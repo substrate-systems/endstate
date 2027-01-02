@@ -28,6 +28,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Discord.Discord", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.discordapp.Discord", "driver": "flatpak" },

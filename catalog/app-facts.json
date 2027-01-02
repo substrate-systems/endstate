@@ -429,6 +429,9 @@
     "winget:namazso.PawnIO": ["namazso"],
     "winget:uvncbvba.UltraVNC": ["uvnc bvba"]
   },
+  "entryNotes": {
+    "apps.firefox": "Windows lists Firefox Beta under the same name. If you had Firefox Beta, you get the released Firefox instead."
+  },
   "apps": [
     {
       "from": ["winget:Chocolatey.Chocolatey", "chocolatey:chocolatey"], "name": "Chocolatey", "what": "Package manager",

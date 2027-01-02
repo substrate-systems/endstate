@@ -147,6 +147,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "RARLab.WinRAR", "driver": "winget" }
+    },
     "linux": {
       "class": "lossy",
       "note": "The nonfree command-line archiver omits the Windows interface and does not transfer a licence.",

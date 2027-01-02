@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.firefox",
-  "moduleRevision": "4d9a990e4861010ce358093c96f8ca3df3c8a3a64b8a5e6a0a6e8329988cb771",
+  "moduleRevision": "c80eda1036828b3969731ad9cfdb923ca078ef47e6b0adad730de5ef2f39f1db",
   "synthetic": {
     "scenarios": [
       {

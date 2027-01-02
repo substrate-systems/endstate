@@ -108,6 +108,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "darktable.darktable", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "driver": "flatpak", "ref": "org.darktable.Darktable" }

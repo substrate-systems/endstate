@@ -16,6 +16,10 @@
   "verify": [],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "KDE.Kdenlive", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.kde.kdenlive", "driver": "flatpak" },

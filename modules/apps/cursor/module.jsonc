@@ -12,7 +12,8 @@
   "matches": {
     "winget": ["Anysphere.Cursor"],
     "exe": ["cursor.exe"],
-    "uninstallDisplayName": ["^Cursor"]
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^Cursor", "^Cursor( \\(User\\))?$"]
   },
 
   "verify": [
@@ -164,6 +165,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Anysphere.Cursor", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "code-cursor", "requiresUnfree": true },

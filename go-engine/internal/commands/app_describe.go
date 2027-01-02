@@ -56,8 +56,9 @@ func newDescriber(catalog map[string]*modules.Module) *describer {
 		var names, packages []string
 		for id := range of {
 			names = []string{id}
+			languages := catalog[id].LanguagePackages() // the own package has the line for all of them
 			for _, identity := range catalog[id].SourceIdentities() {
-				if strings.HasPrefix(identity, "winget:") && !slices.Contains(packages, identity) {
+				if strings.HasPrefix(identity, "winget:") && !slices.Contains(packages, identity) && languages[identity[strings.LastIndex(identity, ".")+1:]] != identity {
 					packages = append(packages, identity)
 				}
 			}

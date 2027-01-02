@@ -18,6 +18,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "SMPlayer.SMPlayer", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "info.smplayer.SMPlayer", "driver": "flatpak" },

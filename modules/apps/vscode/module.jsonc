@@ -11,7 +11,8 @@
   "matches": {
     "winget": ["Microsoft.VisualStudioCode"],
     "exe": ["code.exe"],
-    "uninstallDisplayName": ["^Microsoft Visual Studio Code"]
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^Microsoft Visual Studio Code", "^Microsoft Visual Studio Code( \\(User\\))?$"]
   },
 
   "verify": [
@@ -160,6 +161,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Microsoft.VisualStudioCode", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "note": "settings that name Windows paths, shells or interpreters need editing on Linux; the extensions are in the list of the save, and a setup installs those that you choose",

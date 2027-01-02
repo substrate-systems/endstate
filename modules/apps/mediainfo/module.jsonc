@@ -70,6 +70,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "MediaArea.MediaInfo.GUI", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "net.mediaarea.MediaInfo", "driver": "flatpak" },

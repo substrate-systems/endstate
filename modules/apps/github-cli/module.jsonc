@@ -46,6 +46,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "GitHub.cli", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "gh" },

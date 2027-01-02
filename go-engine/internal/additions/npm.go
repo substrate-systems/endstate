@@ -187,6 +187,7 @@ func (h Host) readNPMSettings(s *npmSettings, place string) (named npmPaths) {
 }
 
 // noRegistry are settings of npm that have the word in their name and lead nowhere.
+// nosemgrep: ep-word-set-hint-go -- npm defines these names of its settings
 var noRegistry = []string{"metrics-registry", "replace-registry-host", "omit-lockfile-registry-resolved"}
 
 func (h Host) takeNPM(s *npmSettings, named *npmPaths, key, value string) {

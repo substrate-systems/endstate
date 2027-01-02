@@ -14,7 +14,8 @@
   "matches": {
     "winget": ["KDE.Krita"],
     "exe": ["krita.exe"],
-    "uninstallDisplayName": ["^Krita\\b"]
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^Krita\\b", "^Krita( \\(git [0-9a-f]+\\))?$"]
   },
 
   "verify": [
@@ -417,6 +418,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "KDE.Krita", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "driver": "flatpak", "ref": "org.kde.krita" },

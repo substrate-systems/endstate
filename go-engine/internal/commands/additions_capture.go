@@ -152,6 +152,7 @@ func withOwners(list []manifest.Addition, owner map[string]string) []manifest.Ad
 
 // The save of an earlier engine has the list of an editor as a file among its settings.
 var (
+	// nosemgrep: ep-word-search-go -- the engine itself gave the folders of a save these names
 	extensionFolder = regexp.MustCompile(`^(?:apps[.-])?(vscode|vscodium|cursor|windsurf)(?:-[0-9a-f]+)?$`)
 	maxSavedList    = int64(20 << 20)
 )

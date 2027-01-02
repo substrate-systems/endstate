@@ -170,6 +170,9 @@ func (p Preferences) findSkips(catalog map[string]*Module, byIdentity map[string
 				s.apps[i].also = append(s.apps[i].also, InventoryIdentity(manager, ref))
 			}
 		}
+		if app.LanguagePackage != "" {
+			s.apps[i].also = append(s.apps[i].also, app.LanguagePackage)
+		}
 		// Read replacement intent independently of skips under another name.
 		choice, options := p.forApp(app)
 		facts := p.factsOf(byIdentity, ids, goos)

@@ -21,6 +21,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Giorgiotani.Peazip", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "io.github.peazip.PeaZip", "driver": "flatpak" },

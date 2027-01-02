@@ -32,10 +32,13 @@
 - [x] 2.19 Hold the settings of a doubtful entry back until the answer, and say so on the row and with `--only`
 - [x] 2.20 Know the app again by the saved key and its name, on this computer, in `scan` and in `capture --update`
 - [x] 2.21 Answer on Linux for every module of the catalogue, with a test that finds one without
+- [x] 2.22 Name the Windows package of 68 more common programs, with true names, other editions and other makers in the tests, and the reason for each common program that stays outside
+- [x] 2.23 Install an app in the language of its entry, and ask when no package has that language
 
 ## 3. Real Windows
 
 - [ ] 3.1 Install each package on a new Windows, restore the settings and start the app
+- [x] 3.2 Install the programs of the second table from made-up entries on hosted Windows computers, check them, and read the entries that their installers write
 
 ## 4. Before the merge
 

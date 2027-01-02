@@ -11,7 +11,8 @@
   "matches": {
     "winget": ["VSCodium.VSCodium"],
     "exe": ["codium.exe"],
-    "uninstallDisplayName": ["^VSCodium"]
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^VSCodium", "^VSCodium( \\(User\\))?$"]
   },
   
   "verify": [
@@ -164,6 +165,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "VSCodium.VSCodium", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "note": "settings that name Windows paths, shells or interpreters need editing on Linux; the extensions are in the list of the save, and a setup installs those that you choose",

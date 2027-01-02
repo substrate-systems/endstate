@@ -127,6 +127,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Audacity.Audacity", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.audacityteam.Audacity", "driver": "flatpak" },
