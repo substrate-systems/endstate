@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.49.0](https://github.com/substrate-systems/endstate/compare/v2.48.0...v2.49.0) (2027-01-02)
+
+
+### Features
+
+* **engine:** put a password on a save, and undo a whole setup on Windows ([#343](https://github.com/substrate-systems/endstate/issues/343)) ([2df8224](https://github.com/substrate-systems/endstate/commit/2df8224e2202d8f37e590152c4cf06e64b012787))
+
 ## [2.48.0](https://github.com/substrate-systems/endstate/compare/v2.47.0...v2.48.0) (2027-01-02)
 
 
