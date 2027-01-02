@@ -185,6 +185,10 @@ func tryPrivate(destination string) error {
 	return err
 }
 
+// CanKeepPrivate gives the error that Unlock would give for the new file destination, when its folder does
+// not keep a file from other accounts.
+func CanKeepPrivate(destination string) error { return tryPrivate(destination) }
+
 func (o *output) Write(p []byte) (int, error) {
 	if err := o.open(); err != nil {
 		return 0, err

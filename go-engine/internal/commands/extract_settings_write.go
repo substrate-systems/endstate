@@ -21,6 +21,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
@@ -31,7 +32,7 @@ func refuseExtractTarget(out, save, goos string, targets []string) *envelope.Err
 	refuse := func(code envelope.ErrorCode, message, advice string) *envelope.Error {
 		return envelope.NewError(code, message).WithDetail(map[string]string{"path": out}).WithRemediation(advice)
 	}
-	const another = "Name a new folder with --out, for example in Documents."
+	const another = "Name a new folder of your own with --out."
 	info, err := os.Lstat(out)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -170,6 +171,26 @@ func (c *nameClaims) first(names ...string) string {
 	}
 }
 
+// startsByItself has the endings of files that a system runs, or takes into its settings, when somebody
+// opens them with a double click. They get extractTextEnding, so that an editor opens them instead.
+var startsByItself = endingsOf(`
+	.reg .inf .bat .cmd .com .exe .scr .pif .msi .msp .msc .cpl .ps1 .psm1 .vbs .vbe .js .jse .ws .wsf .wsh .sct .hta .chm
+	.scf .lnk .url .website .appref-ms .application .settingcontent-ms .library-ms .search-ms .gadget .xll
+	.theme .themepack .deskthemepack .ahk .au3 .a3x .py .pyw .pyz .pl .rb .php .lua .jar .jnlp
+	.sh .bash .zsh .fish .ksh .csh .command .tool .workflow .scpt .applescript .pkg .mpkg .dmg .mobileconfig .terminal
+	.desktop .run .appimage .deb .rpm .flatpakref .flatpakrepo .snap .webloc .rdp .vsix .crx .xpi .oxt
+	.cer .crt .p7b .pfx .p12`)
+
+const extractTextEnding = ".txt"
+
+func endingsOf(list string) map[string]bool {
+	endings := map[string]bool{}
+	for _, ending := range strings.Fields(list) {
+		endings[ending] = true
+	}
+	return endings
+}
+
 // nameFiles gives each file of p its name in the folder and its line in the guide.
 func (d *extractDecision) nameFiles(p *extractProgram) {
 	taken := newNameClaims()
@@ -188,37 +209,46 @@ func (d *extractDecision) nameFiles(p *extractProgram) {
 			}
 			name = path.Join(name, below)
 		}
+		before := ""
+		// Windows leaves out points and spaces at the end of a name, and then the ending counts.
+		if place.registry || startsByItself[strings.ToLower(path.Ext(strings.TrimRight(name, ". ")))] {
+			before, name, inSave = path.Base(name), name+extractTextEnding, inSave+extractTextEnding
+		}
 		file.to = taken.first(name, inSave)
 		switch {
-		case known && below != "" && file.to == name:
+		case known && below != "" && file.to == name && before == "":
 			top := strings.TrimSuffix(name, "/"+below)
 			file.row = extractRow{name: top + "/", place: old}
 		default:
 			if below != "" {
 				old = oldPlace(place.target+"/"+below, d.sourceOS)
 			}
-			file.row = extractRow{name: file.to, place: old, kind: fileKind(file.name, place.registry)}
+			file.row = extractRow{name: file.to, before: before, place: old, kind: fileKind(file.name, place.registry)}
 		}
 	}
 	if len(p.values) > 0 {
-		name := taken.first(registryValuesText)
-		content := valuesText(p.values)
-		value := p.values[max(0, slices.IndexFunc(p.values, func(value extractValue) bool { return value.reason != extractRestored }))]
-		p.files = append(p.files, extractFile{ // the file has the reason of each value
+		name := taken.first(extractValuesName)
+		content := valuesText(p.name, p.values)
+		p.files = append(p.files, extractFile{
 			extractSource: extractSource{name: name, open: func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(content)), nil }},
-			to:            name, reason: value.reason, message: value.message,
-			row: extractRow{name: name, place: "the registry of Windows. The file has the key of each value", kind: "a list that Endstate wrote"},
+			to:            name, row: extractRow{name: name}, values: p.values,
 		})
 	}
 }
 
-// valuesText writes registry values for a person.
-func valuesText(values []extractValue) string {
+// valuesText writes single settings for a person.
+func valuesText(program string, values []extractValue) string {
 	var out strings.Builder
-	out.WriteString("Registry values of the old computer\r\n")
+	fmt.Fprintf(&out, "Settings of %s on the old computer that are in no file of their own\n", oneLine(program))
 	for _, value := range values {
-		fmt.Fprintf(&out, "\r\nKey:  %s\r\nName: %s\r\nType: %s\r\nData: %s\r\nWhy:  %s\r\n",
-			oneLine(value.Key), oneLine(value.ValueName), oneLine(value.ValueType), oneLine(value.Data), oneLine(value.message))
+		fmt.Fprintf(&out, "\nName:  %s\nValue: %s\n", oneLine(value.name), strings.Join(strings.Split(strings.ReplaceAll(value.value, "\r\n", "\n"), "\n"), "\n       "))
+		if value.kind != "" {
+			fmt.Fprintf(&out, "Type:  %s\n", oneLine(value.kind))
+		}
+		if value.place != "" {
+			fmt.Fprintf(&out, "Place: %s in the registry of Windows\n", oneLine(value.place))
+		}
+		fmt.Fprintf(&out, "Why it is here: %s\n", oneLine(value.message))
 	}
 	return out.String()
 }
@@ -264,7 +294,44 @@ func (f *firstBytes) Write(data []byte) (int, error) {
 // extractCopyFn is a seam for a disk that refuses a write.
 var extractCopyFn = safepath.Copy
 
-// extractFolder is the folder that the command writes.
+// extractPrivateFn is a seam for the disk of a test.
+var extractPrivateFn = lockedsave.CanKeepPrivate
+
+// extractPrivate refuses a folder that others can read, by the rule of unlock. It leaves nothing there.
+func extractPrivate(out string) *envelope.Error {
+	destination := out
+	if _, err := os.Lstat(out); err == nil { // it is empty
+		destination = filepath.Join(out, extractGuideName)
+	}
+	if err := extractPrivateFn(destination); err != nil {
+		return lockedSaveError(err, "")
+	}
+	return nil
+}
+
+// cloudFolders has the names, or their beginnings, of folders that a service copies to its servers.
+var cloudFolders = []struct{ start, service string }{
+	{"onedrive", "OneDrive"}, {"dropbox", "Dropbox"}, {"google drive", "Google Drive"}, {"googledrive", "Google Drive"}, {"my drive", "Google Drive"},
+	{"icloud", "iCloud"}, {"mobile documents", "iCloud"}, {"cloudstorage", "a cloud service"}, {"nextcloud", "Nextcloud"}, {"owncloud", "ownCloud"},
+	{"pcloud", "pCloud"}, {"megasync", "MEGA"}, {"proton drive", "Proton Drive"}, {"syncthing", "Syncthing"},
+}
+
+// cloudService names the service that seems to copy folder, by its path alone.
+func cloudService(folder string) string {
+	if place, err := safepath.PlaceOf(filepath.Dir(folder)); err == nil { // a link can lead there
+		folder = filepath.Join(place, filepath.Base(folder))
+	}
+	for _, name := range strings.Split(strings.ToLower(filepath.ToSlash(folder)), "/") {
+		for _, cloud := range cloudFolders {
+			if strings.HasPrefix(name, cloud.start) {
+				return cloud.service
+			}
+		}
+	}
+	return ""
+}
+
+// extractFolder is the folder that the command writes. Without root it is a dry run.
 type extractFolder struct {
 	path    string
 	root    *os.Root
@@ -274,29 +341,35 @@ type extractFolder struct {
 	content []string // the names in it that this run made
 }
 
-func openExtractFolder(out string) (*extractFolder, bool, error) {
+func openExtractFolder(out string) (*extractFolder, error) {
 	folder := &extractFolder{path: out, space: bundle.KeepSpace(out)}
 	err := os.Mkdir(out, 0o700)
 	if folder.made = err == nil; err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, false, err
+		return nil, err
 	}
 	info, err := os.Lstat(out)
 	if err != nil || !info.IsDir() || safepath.IsLinkOrReparse(info) {
-		return nil, false, errors.Join(errors.New("another file came in the place of the folder"), err)
+		return nil, errors.Join(errors.New("another file came in the place of the folder"), err)
 	}
 	folder.before = info.Mode().Perm()
-	private := keepForOwnAccount(out)
-	if folder.root, err = os.OpenRoot(out); err != nil {
+	if folder.root, err = os.OpenRoot(out); err == nil && !keepForOwnAccount(out) {
+		folder.undo()
+		return nil, lockedsave.ErrNotPrivate
+	}
+	if err != nil {
 		if folder.made {
 			_ = os.Remove(out)
 		}
-		return nil, false, err
+		return nil, err
 	}
-	return folder, private, nil
+	return folder, nil
 }
 
 // undo removes what this run made, and gives what could not be removed.
 func (f *extractFolder) undo() (left []string) {
+	if f.root == nil {
+		return nil
+	}
 	for _, name := range f.content {
 		if err := f.root.RemoveAll(name); err != nil {
 			left = append(left, filepath.Join(f.path, name))
@@ -318,6 +391,14 @@ func (f *extractFolder) put(to string, open func() (io.ReadCloser, error)) (logi
 		return false, fmt.Errorf("%w: %w", errExtractRead, err)
 	}
 	defer in.Close()
+	from, head := &fileReader{in: in}, &firstBytes{}
+	if f.root == nil {
+		_, _ = io.Copy(head, from)
+		if from.err != nil {
+			return false, fmt.Errorf("%w: %w", errExtractRead, from.err)
+		}
+		return !head.over && bundle.HoldsLogin(head.Bytes()), nil
+	}
 	top, _, nested := strings.Cut(to, "/")
 	if !slices.Contains(f.content, top) {
 		if nested {
@@ -333,7 +414,6 @@ func (f *extractFolder) put(to string, open func() (io.ReadCloser, error)) (logi
 			return false, ofName(err)
 		}
 	}
-	from, head := &fileReader{in: in}, &firstBytes{}
 	err = f.space.Replace(filepath.Join(f.path, name), from, func(content io.Reader) error {
 		file, err := f.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
@@ -368,7 +448,7 @@ func ofName(err error) error {
 }
 
 // writeExtract writes the files of programs and the guide, and completes result. A file that cannot be read
-// or named is left out; any other error ends the run and takes back the folder.
+// or named is left out; any other error ends the run and takes back the folder. A dry run only reads.
 func writeExtract(out string, programs []*extractProgram, d *extractDecision, result *ExtractSettingsResult) *envelope.Error {
 	leftOut := func(p *extractProgram, file, reason string) {
 		message := map[string]string{
@@ -376,13 +456,15 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 			leftOutUnreadable: "The save has this, but it could not be read.",
 			leftOutName:       fmt.Sprintf("The disk on %s cannot store this name.", systemName(d.goos)),
 			leftOutNameTaken:  "The disk does not tell this name apart from the one of another file.",
+			leftOutSecret:     "It can hold a password, so Endstate does not write it as an ordinary file. It is still in the save.",
 		}[reason]
 		result.NotWritten = append(result.NotWritten, ExtractLeftOut{ModuleID: p.id, DisplayName: p.name, Path: file, Reason: reason, Message: message})
 	}
 	writes := false
 	for _, p := range programs {
-		if p.restored > 0 {
-			result.Restorable = append(result.Restorable, ExtractCount{ModuleID: p.id, DisplayName: p.name, Files: p.restored})
+		if p.restored.Files+p.restored.Values > 0 {
+			p.restored.ModuleID, p.restored.DisplayName = p.id, p.name
+			result.Restorable = append(result.Restorable, p.restored)
 		}
 		for _, file := range p.left {
 			leftOut(p, file.name, file.why)
@@ -392,9 +474,17 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 	if !writes {
 		return nil
 	}
-	folder, private, err := openExtractFolder(out)
-	if err != nil {
-		return extractFailed(out, err, nil)
+	if failure := extractPrivate(out); failure != nil {
+		return failure
+	}
+	folder := &extractFolder{path: out}
+	if !result.DryRun {
+		var err error
+		if folder, err = openExtractFolder(out); errors.Is(err, lockedsave.ErrNotPrivate) {
+			return lockedSaveError(err, "")
+		} else if err != nil {
+			return extractFailed(out, err, nil)
+		}
 	}
 	taken := newNameClaims()
 	taken.take(extractGuideName)
@@ -409,7 +499,10 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 		if p.id != "" {
 			names = append(names, safeFolderName(name+" ("+p.id+")"))
 		}
-		program := ExtractedProgram{ModuleID: p.id, DisplayName: p.name, Folder: taken.first(names...), Reasons: []ExtractedReason{}}
+		program := ExtractedProgram{ModuleID: p.id, DisplayName: p.name, Folder: taken.first(names...), Login: loginUnknown, Reasons: []ExtractedReason{}}
+		if canHoldPrivate(p.id, d.catalog[p.id]) {
+			program.Login = privatePossible
+		}
 		chapter := guideChapter{}
 		for _, file := range p.files {
 			to := program.Folder + "/" + file.to
@@ -428,13 +521,18 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 			case err != nil:
 				return extractFailed(out, err, folder.undo())
 			default:
-				program.add(file, login)
+				if login {
+					program.Login = privateFound
+				}
+				program.add(file)
 				chapter.add(file)
 			}
 		}
-		if program.Files == 0 { // each of its files is in notWritten
-			if err := folder.root.RemoveAll(program.Folder); err != nil {
-				return extractFailed(out, err, folder.undo())
+		if program.Files+program.Values == 0 { // each of its files is in notWritten
+			if folder.root != nil {
+				if err := folder.root.RemoveAll(program.Folder); err != nil {
+					return extractFailed(out, err, folder.undo())
+				}
 			}
 			continue
 		}
@@ -452,21 +550,33 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 	if _, err := folder.put(extractGuideName, func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(guide)), nil }); err != nil {
 		return extractFailed(out, err, folder.undo())
 	}
-	_ = folder.root.Close()
-	result.Folder, result.Guide, result.OwnAccountOnly = out, filepath.Join(out, extractGuideName), private
+	if folder.root != nil {
+		_ = folder.root.Close()
+	}
+	result.Folder, result.Guide = out, filepath.Join(out, extractGuideName)
+	if service := cloudService(out); service != "" {
+		result.Warnings = append(result.Warnings, CommandWarning{Code: warnCloudFolder, Path: out,
+			Message: "By its path, this folder belongs to " + service + ", which can copy what is in it to other computers. Choose another folder if the settings must stay on this one."})
+	}
 	return nil
 }
 
-func (p *ExtractedProgram) add(file extractFile, login bool) {
-	p.Files++
-	p.HoldsLogin = p.HoldsLogin || login
-	at := slices.IndexFunc(p.Reasons, func(reason ExtractedReason) bool {
-		return reason.Reason == file.reason && reason.Message == file.message
-	})
-	if at < 0 {
-		at, p.Reasons = len(p.Reasons), append(p.Reasons, ExtractedReason{Reason: file.reason, Message: file.message})
+func (p *ExtractedProgram) add(file extractFile) {
+	count := func(reason, message string) *ExtractedReason {
+		at := slices.IndexFunc(p.Reasons, func(known ExtractedReason) bool { return known.Reason == reason && known.Message == message })
+		if at < 0 {
+			at, p.Reasons = len(p.Reasons), append(p.Reasons, ExtractedReason{Reason: reason, Message: message})
+		}
+		return &p.Reasons[at]
 	}
-	p.Reasons[at].Files++
+	for _, value := range file.values {
+		p.Values++
+		count(value.reason, value.message).Values++
+	}
+	if len(file.values) == 0 {
+		p.Files++
+		count(file.reason, file.message).Files++
+	}
 }
 
 // extractFailed is the error of a run that wrote nothing that stays, apart from left.

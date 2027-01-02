@@ -20,8 +20,10 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -49,15 +51,31 @@ func extractCatalog(t *testing.T) {
 	relic.Restore = append(relic.Restore, modules.RestoreDef{Type: "registry-import", Source: "./payload/apps/relic/options.reg", Target: `HKCU\Software\Relic`, Optional: true})
 	relic.Capture.RegistryKeys = []modules.CaptureRegistryKey{{Key: `HKCU\Software\Relic`, Dest: "apps/relic/options.reg"}}
 	relic.KeptOnly = []modules.KeptOnlyDef{{Dest: "apps/relic/Profiles", Files: `**\card_*`, Save: "Kept.", Setup: "These profiles are only for the old card. They are in {path}."}}
+	relic.Secrets = &modules.SecretsDef{Files: []string{`%APPDATA%\Relic\sites.xml`, `%APPDATA%\Relic\Sessions\**`}, RegistryValues: []modules.RegistrySecretValue{{Key: `HKCU\Software\Relic\View`, ValueName: "Password"}}}
+	relic.Sensitivity = "low"
 	add("viewer-two", "viewer", `%APPDATA%\ViewerTwo\config`)
 	shell := add("shell", "Shell")
 	restores, capture := copies("shell", "~/.config/shell/rc", "~/.config/shell/themes")
 	shell.Platforms = map[string]modules.PlatformVariant{"linux": {Restore: restores, Capture: capture}}
 
+	useExtractCatalog(t, catalog)
+}
+
+// useExtractCatalog gives the command the catalogue, and a computer on which nothing waits.
+func useExtractCatalog(t *testing.T, catalog map[string]*modules.Module) {
+	t.Helper()
 	load, root := loadPlacementCatalogFn, resolveRepoRootFn
 	t.Cleanup(func() { loadPlacementCatalogFn, resolveRepoRootFn = load, root })
 	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return catalog, nil }
 	resolveRepoRootFn = func() string { return "/test-repo-root" }
+	planSays(t, &PlanResult{}, nil)
+}
+
+func planSays(t *testing.T, plan *PlanResult, failure *envelope.Error) {
+	t.Helper()
+	before := extractPlanFn
+	t.Cleanup(func() { extractPlanFn = before })
+	extractPlanFn = func(string) (*PlanResult, *envelope.Error) { return plan, failure }
 }
 
 // builtSave is a save that a test builds.
@@ -65,6 +83,7 @@ type builtSave struct {
 	os      string
 	entries []manifest.RestoreEntry
 	files   map[string]string
+	more    map[string]any // of the setup
 }
 
 func programsSave() builtSave {
@@ -99,7 +118,9 @@ func programsSave() builtSave {
 func (s builtSave) at(t *testing.T) string {
 	t.Helper()
 	folder := t.TempDir()
-	setup, err := json.Marshal(map[string]any{"version": 1, "name": "example", "apps": []any{}, "captureOs": s.os, "restore": s.entries})
+	parts := map[string]any{"version": 1, "name": "example", "apps": []any{}, "captureOs": s.os, "restore": s.entries}
+	maps.Copy(parts, s.more)
+	setup, err := json.Marshal(parts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,9 +170,9 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			result, tree := extractAt(t, ExtractSettingsFlags{From: from})
 			want := []string{
-				"Paint/stray.txt", "Paint/windows.ini", "READ ME.md",
+				"Paint/stray.txt", "Paint/windows.ini", "READ ME.txt",
 				"Relic_ Pro/Presets/old/hard.preset", "Relic_ Pro/Presets/soft.preset", "Relic_ Pro/Profiles/card_1.cfg",
-				"Relic_ Pro/keys.ini", "Relic_ Pro/options.reg", "Relic_ Pro/registry values.txt", "gone/gone.conf", "viewer/config",
+				"Relic_ Pro/keys.ini", "Relic_ Pro/options.reg.txt", "Relic_ Pro/settings.txt", "gone/gone.conf", "viewer/config",
 			}
 			if got := extractedNames(tree); !slices.Equal(got, want) {
 				t.Errorf("the folder has %q, want %q", got, want)
@@ -159,14 +180,15 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 			if tree["Relic_ Pro/keys.ini"] != programsSave().files["configs/relic/keys.ini"] {
 				t.Errorf("the file is no exact copy: %q", tree["Relic_ Pro/keys.ini"])
 			}
-			if !strings.Contains(tree["Relic_ Pro/registry values.txt"], `HKCU\Software\Relic\View`) || !strings.Contains(tree["Relic_ Pro/registry values.txt"], "red") {
-				t.Errorf("the values are %q", tree["Relic_ Pro/registry values.txt"])
+			if !strings.Contains(tree["Relic_ Pro/settings.txt"], `HKCU\Software\Relic\View`) || !strings.Contains(tree["Relic_ Pro/settings.txt"], "red") {
+				t.Errorf("the values are %q", tree["Relic_ Pro/settings.txt"])
 			}
-			guide := tree["READ ME.md"]
+			guide := tree["READ ME.txt"]
 			for _, said := range []string{
 				"a computer with Windows", "2026-01-02", "written on a computer with Linux", `%APPDATA%\Paint\windows.ini`,
-				`%USERPROFILE%\AppData\Roaming\Relic\keys.ini`, "`Presets/`, a folder with 2 files", "registry export", `HKCU\Software\Relic`,
-				"These profiles are only for the old card.", "login in the files of: Relic: Pro.", "Endstate knows no place on Linux", "Nothing in the save restores this file on Linux.",
+				`%USERPROFILE%\AppData\Roaming\Relic\keys.ini`, `"Presets/", a folder with 2 files`, "registry export", `original name "options.reg"`, "in a text editor", `HKCU\Software\Relic`,
+				"These profiles are only for the old card.", "found an internet address with a login", "Endstate knows no place on Linux", "Nothing in the save restores this on Linux.",
+				"another person or to an online assistant", "That is no promise", `"settings.txt", with 1 single setting`,
 			} {
 				if !strings.Contains(guide, said) {
 					t.Errorf("the guide does not say %q:\n%s", said, guide)
@@ -180,7 +202,7 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 			if result.System != "linux" || result.SourceOS != "windows" || result.CapturedAt != "2026-01-02T03:04:05Z" || len(result.NotWritten) != 0 {
 				t.Errorf("the answer is %+v", result)
 			}
-			if want := []ExtractCount{{"apps.paint", "Paint", 1}, {"apps.viewer", "Viewer", 1}}; !slices.Equal(result.Restorable, want) {
+			if want := []ExtractCount{{"apps.paint", "Paint", 1, 0}, {"apps.viewer", "Viewer", 1, 0}}; !slices.Equal(result.Restorable, want) {
 				t.Errorf("restorable are %+v, want %+v", result.Restorable, want)
 			}
 			reasons := map[string]string{}
@@ -188,8 +210,8 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 				for _, reason := range program.Reasons {
 					reasons[program.ModuleID] += reason.Reason + " "
 				}
-				if program.HoldsLogin != (program.ModuleID == "apps.relic") {
-					t.Errorf("%s holds a login: %v", program.DisplayName, program.HoldsLogin)
+				if want := map[string]string{"apps.relic": privateFound, "": privatePossible, "apps.paint": loginUnknown, "apps.viewer-two": loginUnknown}[program.ModuleID]; program.Login != want {
+					t.Errorf("%s has the login %q, want %q", program.DisplayName, program.Login, want)
 				}
 			}
 			for id, want := range map[string]string{
@@ -202,7 +224,7 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 			if !strings.Contains(reasons["apps.relic"], manifest.StaysKeptOnly) {
 				t.Errorf("Relic has the reasons %q", reasons["apps.relic"])
 			}
-			if text := result.String(); !strings.Contains(text, "Relic: Pro (7)") || !strings.Contains(text, "Endstate restores here (2)") {
+			if text := result.String(); !strings.Contains(text, "Relic: Pro (5 files, 1 single setting)") || !strings.Contains(text, "Endstate restores these here (2)") {
 				t.Errorf("the text is %s", text)
 			}
 		})
@@ -219,16 +241,16 @@ func TestExtractFromLinuxToWindows(t *testing.T) {
 		save.files["configs/shell/themes/a:b.conf"] = "a name of Linux"
 	}
 	result, tree := extractAt(t, ExtractSettingsFlags{From: zipFolder(t, save.at(t))})
-	if want := []string{"READ ME.md", "Shell/rc", "Shell/themes/dark"}; !slices.Equal(extractedNames(tree), want) {
+	if want := []string{"READ ME.txt", "Shell/rc", "Shell/themes/dark"}; !slices.Equal(extractedNames(tree), want) {
 		t.Errorf("the folder has %q", extractedNames(tree))
 	}
-	if !strings.Contains(tree["READ ME.md"], "`~/.config/shell/rc`") || result.Programs[0].Reasons[0].Reason != manifest.StaysNoPlace {
-		t.Errorf("%+v\n%s", result.Programs, tree["READ ME.md"])
+	if !strings.Contains(tree["READ ME.txt"], `"~/.config/shell/rc"`) || result.Programs[0].Reasons[0].Reason != manifest.StaysNoPlace {
+		t.Errorf("%+v\n%s", result.Programs, tree["READ ME.txt"])
 	}
 	if runtime.GOOS == "windows" {
 		return
 	}
-	if len(result.NotWritten) != 1 || result.NotWritten[0].Path != "configs/shell/themes/a:b.conf" || result.NotWritten[0].Reason != leftOutName || !strings.Contains(tree["READ ME.md"], "a:b.conf") {
+	if len(result.NotWritten) != 1 || result.NotWritten[0].Path != "configs/shell/themes/a:b.conf" || result.NotWritten[0].Reason != leftOutName || !strings.Contains(tree["READ ME.txt"], "a:b.conf") {
 		t.Errorf("not written are %+v", result.NotWritten)
 	}
 }
@@ -247,7 +269,7 @@ func TestExtractOnTheSameSystem(t *testing.T) {
 		t.Errorf("%+v\n%s", result, result)
 	}
 	result, tree := extractAt(t, ExtractSettingsFlags{From: from, All: true})
-	if want := []string{"Other settings of the setup/a.conf", "Other settings of the setup/themes/dark", "READ ME.md"}; !slices.Equal(extractedNames(tree), want) || result.Programs[0].Reasons[0].Reason != extractRestored {
+	if want := []string{"Other settings of the setup/a.conf", "Other settings of the setup/themes/dark", "READ ME.txt"}; !slices.Equal(extractedNames(tree), want) || result.Programs[0].Reasons[0].Reason != extractRestored {
 		t.Errorf("--all has %q, %+v", extractedNames(tree), result.Programs)
 	}
 
@@ -273,19 +295,18 @@ func TestExtractOnTheSameSystem(t *testing.T) {
 	}
 }
 
-func TestExtractNamedModules(t *testing.T) {
+func TestExtractAddsNamedModules(t *testing.T) {
 	extractCatalog(t)
 	computerOf(t, "linux")
 	from := programsSave().at(t)
-	result, tree := extractAt(t, ExtractSettingsFlags{From: from, Only: "paint, apps.viewer"})
-	if want := []string{"Paint/keys.ini", "Paint/stray.txt", "Paint/windows.ini", "READ ME.md", "Viewer/config"}; !slices.Equal(extractedNames(tree), want) || len(result.Restorable) != 0 {
-		t.Errorf("--only has %q, %+v", extractedNames(tree), result)
+	result, tree := extractAt(t, ExtractSettingsFlags{From: from, Also: "paint, apps.viewer,gone"})
+	if tree["Paint/keys.ini"] == "" || tree["Viewer/config"] != "viewer" || tree["Relic_ Pro/keys.ini"] == "" || tree["gone/gone.conf"] == "" || len(result.Restorable) != 0 {
+		t.Errorf("--also has %q, %+v", extractedNames(tree), result)
 	}
 	out := filepath.Join(t.TempDir(), "settings")
-	if failure := refusedExtract(t, ExtractSettingsFlags{From: from, Out: out, Only: "apps.paint,apps.shell"}, envelope.ErrManifestValidationError); !strings.Contains(failure.Message, "apps.shell") || strings.Contains(failure.Message, "apps.paint") {
+	if failure := refusedExtract(t, ExtractSettingsFlags{From: from, Out: out, Also: "apps.paint,apps.shell"}, envelope.ErrManifestValidationError); !strings.Contains(failure.Message, "apps.shell") || strings.Contains(failure.Message, "apps.paint") {
 		t.Errorf("the error is %q", failure.Message)
 	}
-	refusedExtract(t, ExtractSettingsFlags{From: from, Out: out, Only: "apps.paint", All: true}, envelope.ErrManifestValidationError)
 	refusedExtract(t, ExtractSettingsFlags{From: from}, envelope.ErrManifestValidationError)
 	refusedExtract(t, ExtractSettingsFlags{From: filepath.Join(from, "none.endstate"), Out: out}, envelope.ErrManifestNotFound)
 	refusedExtract(t, ExtractSettingsFlags{From: t.TempDir(), Out: out}, envelope.ErrManifestNotFound)
@@ -336,7 +357,7 @@ func TestExtractGivesEachProgramAndFileItsOwnName(t *testing.T) {
 		}
 	}
 	for _, place := range []string{`%LOCALAPPDATA%\Relic\KEYS.ini`, `%PROGRAMDATA%\Relic\keys.ini`} {
-		if !strings.Contains(tree["READ ME.md"], place) {
+		if !strings.Contains(tree["READ ME.txt"], place) {
 			t.Errorf("the guide does not say %s", place)
 		}
 	}
@@ -421,10 +442,7 @@ func TestExtractRefusesAPlaceWithContentOrSettings(t *testing.T) {
 	if err := os.MkdirAll(empty, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	result, _ := extractAt(t, ExtractSettingsFlags{From: from, Out: empty, All: true})
-	if !result.OwnAccountOnly {
-		t.Error("other accounts can read the folder")
-	}
+	extractAt(t, ExtractSettingsFlags{From: from, Out: empty, All: true})
 	if runtime.GOOS == "windows" {
 		return
 	}
@@ -471,13 +489,50 @@ func TestExtractLeavesNothingAfterAFailedWrite(t *testing.T) {
 	}
 }
 
-// Every settings file of a save is restored here, in the folder or named. The content of each file is its
+// addValues gives save single settings of each kind, and returns the values. Each is there once.
+func addValues(save *builtSave, random *rand.Rand) (values []string) {
+	value := func() string {
+		values = append(values, fmt.Sprintf("value-%d.", len(values)))
+		return values[len(values)-1]
+	}
+	for i := range random.Intn(3) {
+		save.entries = append(save.entries, manifest.RestoreEntry{Type: "registry-set", Key: `HKCU\Software\Example`, ValueName: fmt.Sprint("v", i), ValueType: "REG_SZ", Data: value(), FromModule: []string{"apps.relic", "apps.gone", ""}[random.Intn(3)]})
+	}
+	var settings []any
+	for i := range random.Intn(3) {
+		settings = append(settings, map[string]string{"appId": "paint", "moduleId": "apps.paint", "id": fmt.Sprint("s", i), "sourceOs": save.os, "value": value()})
+	}
+	save.more = map[string]any{"settings": settings}
+	if save.os != "windows" && random.Intn(2) == 0 {
+		save.more["homeManager"] = map[string]any{"settings": map[string]any{"git": map[string]string{"defaultBranch": value()}, "programs": map[string]any{"example": map[string]string{"colour": value()}}}}
+	}
+	return values
+}
+
+// somePlan says of each preference of save at random that it comes, that it does not, or nothing.
+func somePlan(save builtSave, random *rand.Rand) *PlanResult {
+	plan := &PlanResult{}
+	settings, _ := save.more["settings"].([]any)
+	for _, setting := range settings {
+		row := portable.Result{AppID: "paint", ModuleID: "apps.paint", ID: setting.(map[string]string)["id"], Status: "planned"}
+		switch random.Intn(3) {
+		case 0:
+			row.Status, row.Reason = "skipped", "setting_owner_unavailable"
+		case 1:
+			continue
+		}
+		plan.Settings = append(plan.Settings, row)
+	}
+	return plan
+}
+
+// Every setting of a save is restored here, in the folder or named. The content of each file is its
 // name, so the folder itself says which ones it has.
 func TestExtractNamesEverySettingsFile(t *testing.T) {
 	extractCatalog(t)
 	random := rand.New(rand.NewSource(1))
 	layouts := []string{"configs/paint", "configs/viewer", "configs/viewer-two", "configs/relic", "configs/relic/Presets", "configs/relic/Profiles", "configs/shell", "configs/shell/themes", "configs/gone", "configs", "own", "own/deep"}
-	names := []string{"keys.ini", "config", "rc", "windows.ini", "options.reg", "registry-values.json", "card_1", "old.bak", "dark", "stray.txt", "READ ME.md", "registry values.txt"}
+	names := []string{"keys.ini", "config", "rc", "windows.ini", "options.reg", "registry-values.json", "card_1", "old.bak", "dark", "stray.txt", "READ ME.txt", "settings.txt", "start.bat"}
 	targets := []string{`%APPDATA%\Example\`, "~/.config/example/", `HKCU\Software\`, "~/"}
 	pick := func(from []string) string { return from[random.Intn(len(from))] }
 	for round := range 150 {
@@ -505,22 +560,37 @@ func TestExtractNamesEverySettingsFile(t *testing.T) {
 		}
 		goos := pick([]string{"windows", "linux", "darwin"})
 		computerOf(t, goos)
+		values := addValues(&save, random)
+		planSays(t, somePlan(save, random), nil)
 		from := save.at(t)
 		if random.Intn(2) == 0 {
 			from = zipFolder(t, from)
 		}
 		result, tree := extractAt(t, ExtractSettingsFlags{From: from})
-		written := 0
+		written, lists := 0, ""
 		for name, content := range tree {
 			if save.files[content] != "" {
 				written++
-			} else if name != "READ ME.md" {
+			} else if strings.HasPrefix(path.Base(name), "settings") {
+				lists += content
+			} else if name != "READ ME.txt" {
 				t.Errorf("%s has the content %q", name, content)
 			}
 		}
-		restorable, listed := 0, 0
+		restorable, listed, valuesHere, valuesListed := 0, 0, 0, 0
 		for _, program := range result.Restorable {
 			restorable += program.Files
+			valuesHere += program.Values
+		}
+		for _, program := range result.Programs {
+			valuesListed += program.Values
+		}
+		shown := 0
+		for _, value := range values {
+			shown += strings.Count(lists, value+"\n")
+		}
+		if shown != valuesListed || shown+valuesHere != len(values) {
+			t.Fatalf("round %d, %s to %s: of %q, %d are in the lists (%d said) and %d come", round, save.os, goos, values, shown, valuesListed, valuesHere)
 		}
 		for _, program := range result.Programs {
 			listed += program.Files
@@ -538,7 +608,7 @@ func TestExtractNamesEverySettingsFile(t *testing.T) {
 		if listed != written || written+restorable+len(result.NotWritten) != len(save.files) {
 			t.Fatalf("round %d, %s to %s: %d files, %d in the folder (%d said), %d restored, %+v\n%+v\n%q", round, save.os, goos, len(save.files), written, listed, restorable, result.NotWritten, save, extractedNames(tree))
 		}
-		if _, whole := extractAt(t, ExtractSettingsFlags{From: from, All: true}); len(whole) != len(save.files)+1 {
+		if _, whole := extractAt(t, ExtractSettingsFlags{From: from, All: true}); len(slices.DeleteFunc(slices.Collect(maps.Values(whole)), func(content string) bool { return save.files[content] == "" })) != len(save.files) {
 			t.Fatalf("round %d: --all has %q of %+v", round, extractedNames(whole), save.files)
 		}
 	}
@@ -549,10 +619,7 @@ func TestExtractOfAConfigSetAndAnEarlierSave(t *testing.T) {
 	home := computerOf(t, runtime.GOOS)
 	config := filepath.Join(home, "configs-of-programs")
 	catalog := earlierSaveCatalog(config)
-	load, root := loadPlacementCatalogFn, resolveRepoRootFn
-	t.Cleanup(func() { loadPlacementCatalogFn, resolveRepoRootFn = load, root })
-	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return catalog, nil }
-	resolveRepoRootFn = func() string { return "/test-repo-root" }
+	useExtractCatalog(t, catalog)
 
 	from := saveOfEachPart(t)
 	result, _ := extractAt(t, ExtractSettingsFlags{From: from})
@@ -580,5 +647,177 @@ func TestPlacesOfTheOldComputer(t *testing.T) {
 		if got := oldPlace(c.target, c.system); got != c.want {
 			t.Errorf("%q becomes %q, want %q", c.target, got, c.want)
 		}
+	}
+}
+
+// An earlier save can have a file in which the program keeps its logins.
+func TestExtractLeavesLoginFilesInTheSave(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "linux")
+	save := programsSave()
+	save.entries = append(save.entries, crossingFile("apps.relic", "./configs/relic/saved.xml", `C:\Users\alex\AppData\Roaming\Relic\sites.xml`),
+		manifest.RestoreEntry{Type: "registry-set", Key: `HKCU\Software\Relic\View`, ValueName: "Password", ValueType: "REG_SZ", Data: "secret-value", FromModule: "apps.relic"})
+	for name, place := range map[string]string{"configs/relic/saved.xml": "named", "configs/relic/SITES.xml": "stray", "configs/relic/Sessions/one": "in a folder"} {
+		save.files[name] = "secret of a file " + place
+	}
+	for _, all := range []bool{false, true} {
+		result, tree := extractAt(t, ExtractSettingsFlags{From: save.at(t), All: all})
+		for name, content := range tree {
+			if strings.Contains(content, "secret of a file") || strings.Contains(content, "secret-value") {
+				t.Errorf("%s has %q", name, content)
+			}
+		}
+		if len(result.NotWritten) != 4 {
+			t.Errorf("not written are %+v", result.NotWritten)
+		}
+		for _, left := range result.NotWritten {
+			if left.Reason != leftOutSecret || !strings.Contains(tree[extractGuideName], left.Path) || !strings.Contains(left.Message, "can hold a password") {
+				t.Errorf("%+v is not in the guide:\n%s", left, tree[extractGuideName])
+			}
+		}
+	}
+}
+
+func TestExtractNamesSingleSettingsAndWhatIsMissing(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "windows")
+	save := builtSave{os: "linux", files: map[string]string{}, more: map[string]any{
+		"settings": []any{
+			map[string]any{"appId": "paint", "moduleId": "apps.paint", "id": "smooth", "sourceOs": "linux", "value": true},
+			map[string]any{"appId": "paint", "moduleId": "apps.paint", "id": "colour", "sourceOs": "linux", "value": "red\nblue"},
+		},
+		"homeManager":     map[string]any{"settings": map[string]any{"git": map[string]any{"defaultBranch": "trunk"}}},
+		"missingSettings": map[string]any{"all": []string{"apps.viewer"}, "some": []string{"apps.relic"}},
+	}}
+	planSays(t, &PlanResult{Settings: []portable.Result{{AppID: "paint", ModuleID: "apps.paint", ID: "smooth", Status: "planned"}, {AppID: "paint", ModuleID: "apps.paint", ID: "colour", Status: "skipped", Reason: "handler_unavailable"}}}, nil)
+	result, tree := extractAt(t, ExtractSettingsFlags{From: save.at(t)})
+	if got := tree["Paint/settings.txt"]; !strings.Contains(got, "Name:  colour\nValue: red\n       blue\n") || strings.Contains(got, "smooth") {
+		t.Errorf("the list is %q", got)
+	}
+	if got := tree["Home Manager/settings.txt"]; !strings.Contains(got, "git.defaultBranch\nValue: trunk\n") {
+		t.Errorf("the list is %q", got)
+	}
+	if want := []ExtractMissing{{"apps.viewer", "Viewer", false}, {"apps.relic", "Relic: Pro", true}}; !slices.Equal(result.Missing, want) || !strings.Contains(tree[extractGuideName], "Viewer: the save has none of its settings.") {
+		t.Errorf("missing are %+v", result.Missing)
+	}
+	if want := []ExtractCount{{"apps.paint", "Paint", 0, 1}}; !slices.Equal(result.Restorable, want) || result.Programs[1].Values != 1 || result.Programs[1].Reasons[0].Reason != "handler_unavailable" || result.Programs[1].Files != 0 {
+		t.Errorf("the answer is %+v", result)
+	}
+}
+
+// What plan says of this computer counts, and not only the system.
+func TestExtractWritesWhatWaitsForAProgram(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "linux")
+	from := programsSave().at(t)
+	wait := CommandWarning{Code: "target_not_detected", ModuleID: "apps.paint", Message: "Paint is not here."}
+	planSays(t, &PlanResult{waits: map[string]CommandWarning{"apps.paint": wait}, held: map[string]CommandWarning{"apps.viewer": {Code: answerNeeded, Message: "Say it."}}}, nil)
+	result, tree := extractAt(t, ExtractSettingsFlags{From: from})
+	if len(result.Restorable) != 0 || tree["Paint/keys.ini"] == "" || tree["Viewer/config"] == "" || !strings.Contains(tree[extractGuideName], wait.Message) || !strings.Contains(tree[extractGuideName], "Say it.") {
+		t.Errorf("%+v\n%s", result, tree[extractGuideName])
+	}
+	planSays(t, nil, envelope.NewError(envelope.ErrInternalError, "no list."))
+	result, _ = extractAt(t, ExtractSettingsFlags{From: from})
+	if len(result.Restorable) != 2 || len(result.Warnings) != 1 || result.Warnings[0].Code != warnComputerNotAsked || !strings.Contains(result.String(), "no list.") {
+		t.Errorf("%+v\n%s", result, result)
+	}
+}
+
+func TestExtractAgreesWithTheRealPlan(t *testing.T) {
+	for name, here := range map[string]bool{"the app is here": true, "the app cannot come": false} {
+		t.Run(name, func(t *testing.T) {
+			host := linuxHost{catalog: inventedCatalog(t), flatpak: here, fails: !here}
+			host.use(t)
+			file := saveFromWindows(t, paintApp+","+viewerApp, savedKeys+","+savedViewer, savedSmooth, "")
+			answer, failure := RunPlan(PlanFlags{Manifest: file})
+			if failure != nil {
+				t.Fatal(failure)
+			}
+			plan := answer.(*PlanResult)
+			result, tree := extractAt(t, ExtractSettingsFlags{From: file})
+			for id, file := range map[string]string{"apps.paint": "Paint/keys.ini", "apps.viewer": "Viewer/config"} {
+				_, waits := plan.waits[id]
+				_, held := plan.held[id]
+				if (waits || held) != (tree[file] != "") {
+					t.Errorf("%s waits: %v, %v; the folder has %q", id, waits, held, extractedNames(tree))
+				}
+			}
+			if len(result.Warnings) != 0 {
+				t.Errorf("warnings are %+v", result.Warnings)
+			}
+			stays := len(result.Programs) > 0
+			if text := plan.String(); strings.Contains(text, "extract-settings --from") != stays {
+				t.Errorf("something stays: %v, and the text is %s", stays, text)
+			}
+		})
+	}
+}
+
+func TestExtractRefusesAFolderThatOthersRead(t *testing.T) {
+	extractCatalog(t)
+	home := computerOf(t, "linux")
+	from := programsSave().at(t)
+	before := extractPrivateFn
+	t.Cleanup(func() { extractPrivateFn = before })
+	extractPrivateFn = func(string) error { return lockedsave.ErrNotPrivate }
+	out := filepath.Join(home, "settings")
+	for _, dry := range []bool{false, true} {
+		if failure := refusedExtract(t, ExtractSettingsFlags{From: from, Out: out, DryRun: dry}, envelope.ErrManifestWriteFailed); failure.Message != lockedSaveError(lockedsave.ErrNotPrivate, "").Message {
+			t.Errorf("the error is %q", failure.Message)
+		}
+	}
+	if _, err := os.Lstat(out); !os.IsNotExist(err) {
+		t.Errorf("a refusal made the folder: %v", err)
+	}
+	extractPrivateFn = before
+	cloud := filepath.Join(home, "OneDrive - Example")
+	if err := os.Mkdir(cloud, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	result, _ := extractAt(t, ExtractSettingsFlags{From: from, Out: filepath.Join(cloud, "settings")})
+	if len(result.Warnings) != 1 || result.Warnings[0].Code != warnCloudFolder || !strings.Contains(result.String(), "belongs to OneDrive") {
+		t.Errorf("warnings are %+v", result.Warnings)
+	}
+}
+
+func TestExtractDryRunGivesTheSameAnswer(t *testing.T) {
+	extractCatalog(t)
+	home := computerOf(t, "linux")
+	save := programsSave()
+	save.files["configs/relic/sites.xml"] = "secret"
+	flags := ExtractSettingsFlags{From: save.at(t), Out: filepath.Join(home, "settings"), DryRun: true}
+	before := readTree(t, home)
+	answer, failure := RunExtractSettings(flags)
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	dry := answer.(*ExtractSettingsResult)
+	if after := readTree(t, home); !maps.Equal(before, after) || !dry.DryRun || !strings.Contains(dry.String(), "Nothing was written yet.") {
+		t.Errorf("the dry run leaves %q and says %s", after, dry)
+	}
+	if _, err := os.Lstat(flags.Out); !os.IsNotExist(err) {
+		t.Errorf("the dry run made the folder: %v", err)
+	}
+	flags.DryRun = false
+	real, _ := extractAt(t, flags)
+	dry.DryRun = false
+	one, _ := json.Marshal(dry)
+	other, _ := json.Marshal(real)
+	if string(one) != string(other) {
+		t.Errorf("the dry run says\n%s\nand the real one\n%s", one, other)
+	}
+}
+
+func TestExtractedFilesDoNotStartByADoubleClick(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "linux")
+	save := builtSave{os: "windows", files: map[string]string{}}
+	for _, name := range []string{"start.bat", "Run.PS1", "x.desktop", "keys.ahk", "plain.ini", "odd.cmd.txt"} {
+		save.files["configs/relic/"+name] = name
+	}
+	_, tree := extractAt(t, ExtractSettingsFlags{From: save.at(t)})
+	want := []string{"READ ME.txt", "Relic_ Pro/Run.PS1.txt", "Relic_ Pro/keys.ahk.txt", "Relic_ Pro/odd.cmd.txt", "Relic_ Pro/plain.ini", "Relic_ Pro/start.bat.txt", "Relic_ Pro/x.desktop.txt"}
+	if !slices.Equal(extractedNames(tree), want) || !strings.Contains(tree[extractGuideName], `original name "start.bat"`) {
+		t.Errorf("the folder has %q\n%s", extractedNames(tree), tree[extractGuideName])
 	}
 }

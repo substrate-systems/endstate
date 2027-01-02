@@ -47,7 +47,7 @@ Commands:
   saves           Endstate's own copies of the saves of this computer (keep, list, refresh, undo)
   lock            Make a copy of a save that opens only with a password
   unlock          Make an ordinary save of a locked one
-  extract-settings  Write the settings that do not come to this system into an ordinary folder
+  extract-settings  Write the settings that do not come to this computer into an ordinary folder
   plan            Generate execution plan
   catalog-plan    Resolve one tracked catalog bundle
   native          Preview or approve a separate native package transaction
@@ -77,7 +77,7 @@ Per-command flags:
                        Alias: --profile <path> (apply, verify, plan)
   --target <system>    Answer for a new computer with windows, linux or darwin (plan)
   --bundle <path>      Tracked bundle path (catalog-plan)
-  --dry-run            Preview changes without applying them (apply, rebuild, restore, revert, rollback, native, export-config)
+  --dry-run            Preview changes without applying them (apply, rebuild, restore, revert, rollback, native, export-config, extract-settings)
   --expect-manifest-hash <hash>
                        Start only when the setup file has this manifest.hash, as plan gives it (apply)
   --install-added <l>  Install these extensions and command-line tools of the save, for example npm:example-tool, or all (apply, rebuild)
@@ -85,7 +85,8 @@ Per-command flags:
   --enable-restore     Enable restore operations during apply, and the undo of app preferences or of the
                        home-manager configuration during rollback (opt-in)
   --out <path>         Output file path (capture, lock, unlock); a new folder (extract-settings)
-  --all                Write the settings of every program in the save (extract-settings)
+  --all                Write also the settings that come to this computer (extract-settings)
+  --also <modules>     Write also the settings of these modules that come to this computer (extract-settings)
   --name <name>        Manifest name (capture)
   --profile <name>     Profile name for output (capture)
   --portable           Capture apps and declared preferences without copying config files
@@ -229,6 +230,7 @@ type parsedArgs struct {
 	removeApps         string
 	only               string // apply --only: comma-separated app id subset to process
 	extractAll         bool   // --all of extract-settings
+	extractAlso        string // --also of it
 	onlyMissingValue   bool   // --only was present but had no value (next token was a flag or EOL)
 	onlyNamesNothing   bool   // the last --only had a value, and it names nothing
 	expectHash         string // apply --expect-manifest-hash: start only with this setup file
@@ -728,28 +730,31 @@ func parseLockArgs(p *parsedArgs, args []string) {
 // parseExtractArgs takes the options of extract-settings. Every other one is refused by its name.
 func parseExtractArgs(p *parsedArgs, args []string) {
 	for i := 0; i < len(args); i++ {
-		if value, ok := strings.CutPrefix(args[i], "--only="); ok {
-			p.only, p.onlyMissingValue = value, p.onlyMissingValue || namesNoID(value)
-			continue
+		arg := args[i]
+		if value, ok := strings.CutPrefix(arg, "--also="); ok {
+			arg, args = "--also", slices.Insert(slices.Clone(args), i+1, value)
 		}
-		value := map[string]*string{"--from": &p.from, "--out": &p.out, "--only": &p.only}[args[i]]
+		value := map[string]*string{"--from": &p.from, "--out": &p.out, "--also": &p.extractAlso}[arg]
 		switch {
-		case args[i] == "--json":
+		case arg == "--json":
 			p.jsonMode = true
-		case args[i] == "--debug-cli":
+		case arg == "--debug-cli":
 			p.debugCLI = true
-		case args[i] == "--help" || args[i] == "-h":
+		case arg == "--help" || arg == "-h":
 			p.helpRequested = true
-		case args[i] == "--all":
+		case arg == "--all":
 			p.extractAll = true
+		case arg == "--dry-run":
+			p.dryRun = true
+		case value == nil && strings.HasPrefix(arg, "-"):
+			p.unknownFlag = cmp.Or(p.unknownFlag, arg)
 		case value == nil:
-			p.unknownFlag = cmp.Or(p.unknownFlag, args[i])
-		case i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "--"):
-			p.missingValue = args[i]
+			p.positionalArgs = append(p.positionalArgs, arg)
+		case i+1 == len(args) || strings.HasPrefix(args[i+1], "--") || value == &p.extractAlso && namesNoID(args[i+1]) || args[i+1] == "":
+			p.missingValue = arg
 		default:
 			i++
 			*value = args[i]
-			p.onlyMissingValue = p.onlyMissingValue || value == &p.only && namesNoID(*value)
 		}
 	}
 }
@@ -915,7 +920,7 @@ func commandUsage(cmd string) string {
 	case "unlock":
 		return "Usage: endstate unlock --from <file> --out <new file>.endstate [--json]\n\nMake an ordinary save of a locked one. The locked file stays as it is.\nEndstate asks for the password, or reads it as one line from standard input.\nThe new file opens without a password. Delete it when you no longer need it.\nIt has to come into a folder of your own on the disk of this computer, not on a stick or in a network folder.\n\nOptions:\n  --from <file>      The locked save\n  --out <new file>   The ordinary save. Its name ends in .endstate or .zip, and\n                     no file has it yet\n"
 	case "extract-settings":
-		return "Usage: endstate extract-settings --from <save> --out <new folder> [--all | --only <modules>] [--json]\n\nWrite the settings of each program in the save that do not come to this system into an ordinary folder:\none folder for each program, with the original files, and a guide READ ME.md. It says where each file was,\nwhat it is and why it did not come. The command changes nothing outside the new folder.\n\nOptions:\n  --from <save>      A save as a file or an unpacked folder. Unlock a save with a password first\n  --out <folder>     A new or empty folder, and not one where programs read their settings\n  --all              Write the settings of every program in the save\n  --only <modules>   Write all settings of these modules, separated by commas\n"
+		return "Usage: endstate extract-settings --from <save> --out <new folder> [--also <modules>] [--all] [--dry-run] [--json]\n\nWrite the settings of a save that do not come to this computer into an ordinary folder: one folder for\neach program, with the original files, and a guide READ ME.txt. It says where each file was, what it is\nand why it did not come. A file that can hold a password is not written, and the guide names it.\nThe command changes nothing outside the new folder.\n\nOptions:\n  --from <save>      A save as a file or an unpacked folder. Unlock a save with a password first\n  --out <folder>     A new or empty folder of your own on a disk of this computer, and not one where\n                     programs read their settings\n  --also <modules>   Write also the settings of these modules that do come, separated by commas\n  --all              Write also the settings of every program that do come\n  --dry-run          Say what would be in the folder, and write nothing\n"
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
@@ -1543,13 +1548,14 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		return commands.RunUnlock(p.from, p.out)
 
 	case "extract-settings":
-		if p.onlyMissingValue {
-			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--only requires a non-empty list of modules.")
+		if len(p.positionalArgs) > 0 {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, "extract-settings takes only options, and does not know: "+strings.Join(p.positionalArgs, " ")+".").
+				WithRemediation("Put a path with a space in quotation marks.")
 		}
 		if p.missingValue != "" {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
 		}
-		return commands.RunExtractSettings(commands.ExtractSettingsFlags{From: p.from, Out: p.out, All: p.extractAll, Only: p.only})
+		return commands.RunExtractSettings(commands.ExtractSettingsFlags{From: p.from, Out: p.out, All: p.extractAll, Also: p.extractAlso, DryRun: p.dryRun})
 
 	case "doctor":
 		return commands.RunDoctor(commands.DoctorFlags{

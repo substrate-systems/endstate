@@ -4,6 +4,9 @@
 package commands
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -205,6 +208,16 @@ func rollbackCommand(goos, run string) *nextCommand {
 
 func removalPreviewCommand(goos, app string) *nextCommand {
 	return newCommand(goos, "rollback").with("--remove-apps", app).on("--dry-run", true)
+}
+
+// leftBehind has the command that writes what of the save does not come to this computer.
+func (p *page) leftBehind(save string) {
+	home, err := os.UserHomeDir()
+	if !p.stays || save == "" || err != nil {
+		return
+	}
+	p.command("To get the settings that do not come, as ordinary files", newCommand(runtime.GOOS, "extract-settings").
+		with("--from", save).with("--out", filepath.Join(home, "Settings that stayed")))
 }
 
 func revertCommand(goos string) *nextCommand { return newCommand(goos, "revert") }

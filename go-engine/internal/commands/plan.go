@@ -77,6 +77,8 @@ type PlanResult struct {
 	selection  *restoreSelection
 	afterSetup map[string]bool // the preferences whose app comes after the setup, by settingName
 	flags      *PlanFlags      // as the person gave them, for the commands of the text
+	// held has why no settings of a module come, and waits why its files for another system do not.
+	held, waits map[string]CommandWarning
 }
 
 // PlanModule is what happens to the saved files, registry values or desktop
@@ -226,7 +228,12 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 				wrote[lane.moduleID] = true
 			}
 		}
-		p.Warnings = append(p.Warnings, waitingFiles(crossing, catalog)...)
+		waiting := waitingFiles(crossing, catalog)
+		p.waits, p.held = map[string]CommandWarning{}, only.heldBack()
+		for _, warning := range waiting {
+			p.waits[warning.ModuleID] = warning
+		}
+		p.Warnings = append(p.Warnings, waiting...)
 		p.Warnings = append(p.Warnings, setup.looksBefore(restoreOn(whole, catalog, placementGOOS()), flags.RestoreFilter, only)...)
 		p.Warnings = append(p.Warnings, setup.foreignPlaces(crossing, programsThere(placementGOOS(), true, flags.sideLanes.nixSetupAvailable, actions, mf.Apps, catalog))...)
 		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrote, true)...)

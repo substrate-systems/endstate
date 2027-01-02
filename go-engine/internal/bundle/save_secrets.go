@@ -1,0 +1,111 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package bundle
+
+import (
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+)
+
+// SaveSecrets answers for a save that a capture of today would leave out one of its files or values,
+// because it can hold a login. An earlier version can have saved it. Like FileOfASave it asks by the text
+// of the module, because a folder of the old computer has no value here.
+type SaveSecrets struct {
+	rules    *saveRules
+	patterns []string
+	cleaned  []modules.FileWithoutLogin
+}
+
+// SecretsOfASave gives the answers for module. Without a module nothing is known to be a login.
+func SecretsOfASave(module *modules.Module) *SaveSecrets {
+	s := &SaveSecrets{rules: &saveRules{module: module}}
+	if module == nil {
+		return s
+	}
+	s.rules.scope, _ = modules.ResolveRegistrySecretScope(module)
+	add := func(secrets *modules.SecretsDef, config *modules.ConfigDef) {
+		if secrets == nil {
+			return
+		}
+		var detectors []modules.InstanceDetectorDef
+		if config != nil {
+			detectors = config.InstanceDetectors
+		}
+		for _, pattern := range filesystemSecretPatterns(secrets.Files) {
+			for _, one := range inAnyInstance(pattern, detectors) {
+				s.patterns = append(s.patterns, modules.TargetPlace(one))
+			}
+		}
+		s.cleaned = append(s.cleaned, secrets.WithoutLogin...)
+	}
+	add(module.Secrets, module.Config)
+	for _, goos := range modules.PlatformOSes() {
+		if form := module.SavedOn(goos); form != nil {
+			add(form.Secrets, form.Config)
+		}
+		if platform := module.PlatformFor(goos); platform != nil {
+			add(platform.Secrets, platform.Config)
+		}
+	}
+	s.rules.secrets = s.patterns
+	return s
+}
+
+// HoldsFile reports whether the file that was at place can hold a login. The module can have a rule by
+// which a capture takes the login out of such a file, and a file that is as the rule makes it holds none.
+func (s *SaveSecrets) HoldsFile(place string, read func() ([]byte, error)) bool {
+	place = modules.TargetPlace(place)
+	return s.rules.holdsBack(place) && !s.isCleaned(read, func(file string) bool {
+		inside, is := rest(modules.TargetPlace(file), place)
+		return is && inside == ""
+	})
+}
+
+// HoldsName asks by the name of a file below the folder of its module, when nothing says where it was.
+func (s *SaveSecrets) HoldsName(name string, read func() ([]byte, error)) bool {
+	names := strings.Split(strings.ToLower(name), "/")
+	is := func(pattern string) bool {
+		parts := strings.Split(strings.ToLower(strings.ReplaceAll(pattern, `\`, "/")), "/")
+		for len(parts) > 1 && strings.Trim(parts[len(parts)-1], "*") == "" {
+			parts = parts[:len(parts)-1]
+		}
+		last := parts[len(parts)-1]
+		return strings.Trim(last, "*") != "" && slices.ContainsFunc(names, func(name string) bool {
+			matches, _ := path.Match(last, name)
+			return matches || name == last
+		})
+	}
+	return slices.ContainsFunc(s.patterns, is) && !s.isCleaned(read, is)
+}
+
+func (s *SaveSecrets) isCleaned(read func() ([]byte, error), is func(file string) bool) bool {
+	for i := range s.cleaned {
+		if is(s.cleaned[i].File) {
+			content, err := read()
+			return err == nil && isSavedWithout(&s.cleaned[i], content)
+		}
+	}
+	return false
+}
+
+// HoldsKey reports whether the export of a registry key has something that a capture leaves out.
+func (s *SaveSecrets) HoldsKey(key string, read func() ([]byte, error)) bool {
+	if !s.rules.scope.Intersects(key) {
+		return false
+	}
+	export, err := read()
+	if err != nil {
+		return true
+	}
+	_, whole := s.rules.withoutLogins(key, export)
+	return !whole
+}
+
+// HoldsValue is HoldsKey for a single registry value.
+func (s *SaveSecrets) HoldsValue(key, name string) bool {
+	return s.rules.scope.ExcludesValue(key, name)
+}

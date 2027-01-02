@@ -223,7 +223,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"extract-settings": {
 				Supported: true,
-				Flags:     []string{"--from", "--out", "--all", "--only", "--json"},
+				Flags:     []string{"--from", "--out", "--also", "--all", "--dry-run", "--json"},
 			},
 			"profile": {
 				Supported: true,

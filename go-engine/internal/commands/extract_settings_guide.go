@@ -8,6 +8,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
@@ -27,20 +28,29 @@ type guideKey struct {
 
 type guideRow struct {
 	guideKey
-	files int
+	count  int  // of files, or with values of single settings
+	values bool // in the file that Endstate made of them
 }
 
 func (c *guideChapter) add(file extractFile) {
-	key := guideKey{file.row, file.message}
-	at, known := c.at[key]
-	if !known {
-		if c.at == nil {
-			c.at = map[guideKey]int{}
+	count := func(message string) {
+		key := guideKey{file.row, message}
+		at, known := c.at[key]
+		if !known {
+			if c.at == nil {
+				c.at = map[guideKey]int{}
+			}
+			at, c.rows = len(c.rows), append(c.rows, guideRow{guideKey: key, values: len(file.values) > 0})
+			c.at[key] = at
 		}
-		at, c.rows = len(c.rows), append(c.rows, guideRow{guideKey: key})
-		c.at[key] = at
+		c.rows[at].count++
 	}
-	c.rows[at].files++
+	for _, value := range file.values {
+		count(value.message)
+	}
+	if len(file.values) == 0 {
+		count(file.message)
+	}
 }
 
 var (
@@ -95,72 +105,99 @@ func fileKind(name string, registry bool) string {
 	return ""
 }
 
-// inCode shows a text of the save as it is, so that nothing in it counts as a mark of the guide.
-func inCode(text string) string {
-	return "`" + strings.ReplaceAll(terminal.Line(text), "`", "'") + "`"
+// quoted shows a text of the save in one line, so that it does not read like a sentence of the guide.
+func quoted(text string) string {
+	return `"` + strings.ReplaceAll(terminal.Line(text), `"`, "'") + `"`
 }
 
-// guideText writes the guide. A reader knows nothing of Endstate.
+// What the guide says first, and the text of the command too.
+const (
+	extractReadFirst  = "Read these files before you give them to another person or to an online assistant: they can hold names, addresses, passwords and keys."
+	extractDeleteCopy = "If you opened a locked save for this, delete the opened copy afterwards. It is not locked."
+)
+
+func loginSentence(login string) string {
+	switch login {
+	case privateFound:
+		return "Endstate found an internet address with a login in these settings."
+	case privatePossible:
+		return "These settings can hold a password or a key."
+	}
+	return "Endstate knows of no login in these settings. That is no promise that they have none."
+}
+
+// guideText writes the guide, as plain text for an editor. A reader knows nothing of Endstate.
 func guideText(result *ExtractSettingsResult, chapters []guideChapter) string {
 	var out strings.Builder
 	say := func(format string, args ...any) { fmt.Fprintf(&out, format, args...) }
+	title := func(text, line string) {
+		text = terminal.Line(text)
+		say("%s\n%s\n\n", text, strings.Repeat(line, utf8.RuneCountInString(text)))
+	}
 	from := "another computer"
 	if name := systemName(result.SourceOS); name != "" {
 		from = "a computer with " + name
 	}
-	say("# Settings from %s\n\n", from)
-	say("Endstate is a program that saves the settings of other programs and restores them on another computer. This folder has settings files from such a save of %s", from)
+	title("Settings from "+from, "=")
+	say("%s\n\n", extractReadFirst)
+	say("Endstate is a program that saves the settings of other programs and restores them on another computer. This folder has settings from such a save of %s", from)
 	if day := captureDay(result.CapturedAt); day != "" {
 		say(", made on %s", day)
 	}
-	say(". It was written on a computer with %s. Each program has one folder. The files are exact copies of those in the save.\n\n", systemName(result.System))
-	say("No program reads this folder. To use a setting, open the file, find the setting, and set it by hand in the program that you use now. Do not copy a file over the settings of a program without a copy of the old ones. You can delete this folder when you no longer need it.\n\n")
-
-	say("## Private data\n\nThese files can hold private data, such as names, addresses and the paths of your files. Look at them before you give them to somebody or to an online service.\n")
-	var logins []string
-	for _, chapter := range chapters {
-		if chapter.program.HoldsLogin {
-			logins = append(logins, chapter.program.DisplayName)
-		}
-	}
-	if len(logins) > 0 {
-		say("\nEndstate found an internet address with a login in the files of: %s.\n", terminal.Line(strings.Join(logins, ", ")))
-	}
+	say(". It was written on a computer with %s. Each program has one folder. The files have the same content as in the save. Only a file %s is a list that Endstate wrote, of settings that are in no file of their own.\n\n", systemName(result.System), quoted(extractValuesName))
+	say("Open the files in a text editor. No program reads this folder. To use a setting, find it in the file and set it by hand in the program that you use now. Do not copy a file over the settings of a program without a copy of the old ones.\n\n")
+	say("Some files would start or change something when somebody opens them with a double click. Their names end in %q here, and this guide gives the original name.\n\n", extractTextEnding)
+	say("You can delete this folder when you no longer need it. %s\n\n", extractDeleteCopy)
 
 	for _, chapter := range chapters {
-		say("\n## %s\n\nFolder: %s\n", terminal.Line(chapter.program.DisplayName), inCode(chapter.program.Folder))
+		title(chapter.program.DisplayName, "-")
+		say("Folder: %s\n%s\n", quoted(chapter.program.Folder), loginSentence(chapter.program.Login))
 		for _, reason := range chapter.program.Reasons {
 			say("\n%s\n\n", terminal.Line(reason.Message))
 			for _, row := range chapter.rows {
-				if row.message != reason.Message {
-					continue
+				if row.message == reason.Message {
+					say("- %s\n", row.text())
 				}
-				say("- %s", inCode(row.name))
-				if strings.HasSuffix(row.name, "/") {
-					say(", a folder with %s", countOf(row.files, "file"))
-				}
-				if row.kind != "" {
-					say(", %s", row.kind)
-				}
-				switch {
-				case row.place == "":
-					say(". The save does not say where this was.")
-				case row.kind != "" && strings.HasPrefix(row.name, registryValuesText):
-					say(". From %s.", row.place)
-				default:
-					say(". On the old computer: %s", inCode(row.place))
-				}
-				say("\n")
 			}
 		}
+		say("\n")
 	}
 	if len(result.NotWritten) > 0 {
-		say("\n## Not in this folder\n\nThe save also has these files, but they could not be written here:\n\n")
+		title("Not in this folder", "-")
+		say("The save also has these, each with its place in the save:\n\n")
 		for _, left := range result.NotWritten {
-			say("- %s of %s. %s\n", inCode(left.Path), terminal.Line(left.DisplayName), left.Message)
+			say("- %s of %s. %s\n", quoted(left.Path), terminal.Line(left.DisplayName), left.Message)
 		}
+		say("\n")
 	}
-	return out.String()
+	if len(result.Missing) > 0 {
+		title("Not in the save", "-")
+		for _, missing := range result.Missing {
+			say("- %s\n", terminal.Line(missing.sentence()))
+		}
+		say("\n")
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+func (r guideRow) text() string {
+	text := quoted(r.name)
+	switch {
+	case r.values:
+		return text + ", with " + countOf(r.count, "single setting")
+	case strings.HasSuffix(r.name, "/"):
+		text += ", a folder with " + countOf(r.count, "file")
+	}
+	if r.before != "" {
+		text += ", original name " + quoted(r.before)
+	}
+	if r.kind != "" {
+		text += ", " + r.kind
+	}
+	if r.place == "" {
+		return text + ". The save does not say where this was."
+	}
+	return text + ". On the old computer: " + quoted(r.place)
 }
 
 func countOf(count int, what string) string {
