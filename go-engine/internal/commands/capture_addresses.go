@@ -127,6 +127,12 @@ func appHoldsLogin(app capturedApp) bool {
 	}
 	if app.Manual != nil {
 		texts = append(texts, app.Manual.VerifyPath)
+		if from := app.Manual.From; from != nil {
+			texts = append(texts, from.SHA256, from.Program)
+		}
+	}
+	if app.Download != nil {
+		texts = append(texts, app.Download.Texts()...)
 	}
 	for _, entry := range slices.Concat(app.entries, app.namesakes) {
 		texts = append(texts, entry.LocalIdentifier, entry.Key, entry.DisplayName, entry.DisplayVersion, entry.Publisher)

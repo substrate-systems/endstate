@@ -500,7 +500,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		entries[position].row = len(actions)
 		switch {
 		case e.isManual:
-			a, envErr := planManualApp(e.app, e.name, flags.DryRun, mac, emitter)
+			a, envErr := planManualApp(e.app, e.name, flags, mac, emitter)
 			if envErr != nil {
 				return nil, envErr
 			}
@@ -652,12 +652,12 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		if !e.isManual {
 			continue
 		}
-		if actions[e.row].Status == "present" {
+		switch finishManualApp(&actions[e.row], &e.app, e.name, runID, emitter) {
+		case driver.StatusPresent, driver.StatusInstalled:
 			successCount++
-		} else {
-			actions[e.row].Status = "skipped"
-			actions[e.row].Reason = "manual_required"
-			emitter.EmitItem(e.app.ID, "manual", "skipped", "manual_required", actions[e.row].Message, e.name)
+		case driver.StatusFailed:
+			failedCount++
+		default:
 			skippedCount++
 		}
 	}
@@ -914,20 +914,21 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// --- Phase 3: Verify (read current generation) ---
 	emitter.EmitPhase("verify")
 	cur, _ := r.Current()
-	verifyPass, verifyFail := 0, 0
+	verifyPass, verifyFail, verifySkipped := 0, 0, len(unsupportedActions)
 	mac = newMacLook()
 	for _, e := range entries {
 		switch {
 		case e.isManual:
-			expanded, exists, _, verifyPathErr := lookForManualApp(e.app, false, mac)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+			item, verifyErr := verifyManualApp(e.app, e.name, mac, emitter)
+			if verifyErr != nil {
+				return nil, verifyErr
 			}
-			if exists {
-				emitter.EmitItem(e.app.ID, "manual", "present", "", fmt.Sprintf("Verified at %s", expanded), e.name)
+			switch item.Status {
+			case "pass":
 				verifyPass++
-			} else {
-				emitter.EmitItem(e.app.ID, "manual", "failed", "missing", fmt.Sprintf("Missing at %s", expanded), e.name)
+			case "skip":
+				verifySkipped++
+			default:
 				verifyFail++
 			}
 		case e.isNix:
@@ -946,7 +947,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	verifyPass += brewPass
 	verifyFail += brewVerifyFail
 	verifyUnsupportedDrivers(firstAppSlice(unsupportedApps), emitter)
-	verifySkipped := brewVerifySkip + len(unsupportedActions)
+	verifySkipped += brewVerifySkip
 
 	emitter.EmitSummary("verify", verifyPass+verifyFail+verifySkipped, verifyPass, verifySkipped, verifyFail)
 

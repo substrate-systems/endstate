@@ -1125,6 +1125,7 @@ type configRestoreCollisionState struct {
 
 type ownedConfigRestoreClaim struct {
 	claim       string
+	unasked     bool // a preview left its place on a network share
 	kind        string
 	setIndex    int
 	captureID   string
@@ -1266,8 +1267,8 @@ func homeModulePlaces(sets map[int]bool, prepared []preparedConfigRestoreExecuti
 }
 
 // applyUnifiedConcreteConfigRestoreCollisions blocks every owner whose targets meet
-// those of another owner, of an interrupted restore that recovery set aside, or of a
-// desktop value that recovery kept. An entry without a module never blocks a module.
+// those of another owner, of an interrupted restore that recovery set aside, of a
+// desktop value that recovery kept, or of an app from a link. An entry without a module never blocks a module.
 func applyUnifiedConcreteConfigRestoreCollisions(
 	plan *planner.ConfigPlan,
 	prepared []preparedConfigRestoreExecution,
@@ -1282,6 +1283,14 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	}
 	claims, unread := []ownedConfigRestoreClaim{}, []ownedConfigRestoreClaim{}
 	names := restore.NewTargetNames()
+	// A preview does not ask the server of a place on a share, or of one that a link leads to one.
+	onShare := func(path string) bool {
+		if !options.DryRun {
+			return false
+		}
+		share, err := safepath.LeadsToShare("", path)
+		return err != nil || share != ""
+	}
 	for _, item := range prepared {
 		for _, action := range item.materialized.Actions {
 			claim := configRestoreClaimIn(names, action)
@@ -1289,14 +1298,19 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 				if action.Target != "" {
 					// A folder above the target cannot be listed. Its path as given still
 					// tells that an interrupted restore holds it.
-					unread = append(unread, ownedConfigRestoreClaim{claim: "file\x00" + filepath.ToSlash(action.Target), kind: "generation", setIndex: item.setIndex})
+					unread = append(unread, ownedConfigRestoreClaim{claim: "file\x00" + filepath.ToSlash(action.Target), kind: "generation", setIndex: item.setIndex, unasked: onShare(action.Target)})
 				}
 				continue
 			}
-			claims = append(claims, ownedConfigRestoreClaim{claim: claim, kind: "generation", setIndex: item.setIndex})
+			claims = append(claims, ownedConfigRestoreClaim{claim: claim, kind: "generation", setIndex: item.setIndex, unasked: onShare(action.Target)})
 		}
 	}
 	restoreOptions := configRestoreActionOptions(options)
+	// The claim of a target on a share has lost the form of a share on Linux, so the action tells it.
+	leftOnShare := func(action restore.RestoreAction, claim string) bool {
+		path, file := strings.CutPrefix(claim, "file\x00")
+		return restore.PreviewLeavesTarget(action, restoreOptions) || file && onShare(path)
+	}
 	for _, lane := range inputs.legacyLanes {
 		if !lane.selected {
 			continue
@@ -1314,7 +1328,8 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 				break
 			}
 			if claim != "" {
-				laneClaims = append(laneClaims, ownedConfigRestoreClaim{claim: claim, kind: "legacy", captureID: lane.captureID, action: &action})
+				laneClaims = append(laneClaims, ownedConfigRestoreClaim{claim: claim, kind: "legacy", captureID: lane.captureID, action: &action,
+					unasked: leftOnShare(action, claim)})
 			}
 		}
 		if valid {
@@ -1329,7 +1344,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 			continue
 		}
 		if claim != "" {
-			claims = append(claims, ownedConfigRestoreClaim{claim: claim, kind: "ordinary", actionIndex: index})
+			claims = append(claims, ownedConfigRestoreClaim{claim: claim, kind: "ordinary", actionIndex: index, unasked: leftOnShare(action, claim)})
 		}
 	}
 	heldClaims := []ownedConfigRestoreClaim{}
@@ -1345,6 +1360,15 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	}
 	for _, action := range kept {
 		hold(action, configRestoreBlock{reason: planner.ReasonSettingConflict, kept: action.Target})
+	}
+	places := linkedAppPlaces()
+	if len(places) > 0 {
+		heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: unknownPlaceClaim, kind: "held", block: unknownPlaceBlock})
+	}
+	for _, place := range places {
+		for _, holds := range heldFileClaims(place, false) {
+			heldClaims = append(heldClaims, ownedConfigRestoreClaim{claim: holds.claim, kind: "held", block: linkedAppBlock(place)})
+		}
 	}
 	homeClaims, homeErr := homeManagerConfigRestoreClaims(append(slices.Clone(claims), heldClaims...), options)
 	if homeErr != nil {
@@ -1392,7 +1416,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	spellings := make([][]string, len(writers))
 	if len(heldClaims) > 0 {
 		for index, owner := range writers {
-			spellings[index] = claimSpellings(owner.claim)
+			spellings[index] = claimSpellings(owner.claim, owner.unasked)
 		}
 	}
 	// An owner that is blocked already writes nothing, so it keeps its first reason.
@@ -1525,33 +1549,88 @@ func heldActionClaims(action configrestore.Action) []heldClaim {
 
 func heldFileClaims(path string, backing bool) []heldClaim {
 	var held []heldClaim
-	for _, claim := range append(homeTargetClaims(path), placeClaims(path)...) {
+	for _, claim := range homeTargetClaims(path) {
+		held = append(held, heldClaim{claim, backing})
+	}
+	names, err := placeClaims(path)
+	if err != nil {
+		return held // and its path as text still holds the place
+	}
+	for _, claim := range names {
 		held = append(held, heldClaim{claim, backing})
 	}
 	return held
 }
 
+// unknownPlaceClaim is the claim of a target whose place Windows does not tell. Only what must never
+// be written holds it: such a target can be any place.
+const unknownPlaceClaim = "file\x00?"
+
 // placeClaims names a place by the identity of its folders. Windows takes many spellings of one path,
-// and the list of them is open: device forms, short names, a share of this computer itself. It gives
-// nothing for a place that Windows does not tell, and then the text alone names it.
-func placeClaims(path string) []string {
+// and the list of them is open: device forms, short names, a share of this computer itself. A Linux of
+// WSL gives the files of a drive identities of its own, so its place has the names on the drive too.
+func placeClaims(path string) ([]string, error) {
 	if runtime.GOOS != "windows" {
-		return nil
+		return nil, nil
 	}
 	names, err := safepath.IdentityNames(path)
 	if err != nil {
-		return nil
+		return []string{unknownPlaceClaim}, err
+	}
+	if !slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, "id:") }) && hasNoPlaceOfItsOwn(path) {
+		return []string{unknownPlaceClaim}, safepath.ErrNoIdentity
+	}
+	for _, place := range drivePlacesInWSL(path, names) {
+		onDrive, err := safepath.IdentityNames(place)
+		if err != nil {
+			if _, noDrive := os.Stat(place[:len(`C:\`)]); noDrive != nil {
+				continue // a folder with a name of one letter, and no drive
+			}
+			return []string{unknownPlaceClaim}, err
+		}
+		names = append(names, onDrive...)
 	}
 	for index := range names {
 		names[index] = "file\x00" + names[index]
 	}
-	return names
+	return names, nil
 }
 
-// claimSpellings gives a claim, and for a file also its other known spellings.
-func claimSpellings(claim string) []string {
+// hasNoPlaceOfItsOwn reports a path that leads to all shares of a server, such as \\localhost, and one that
+// begins with the name of a device. Where Windows gives no identity for it, nothing tells what is below it.
+func hasNoPlaceOfItsOwn(path string) bool {
+	path = safepath.PlainPath(path)
+	return strings.HasPrefix(path, `\\?\`) || strings.HasPrefix(path, `\\.\`) ||
+		strings.HasPrefix(path, `\\`) && !strings.Contains(strings.Trim(path, `\`), `\`)
+}
+
+// drivePlacesInWSL is safepath.DrivePlacesInWSL for path as it is written and for the last of names,
+// its real path, because a drive can be connected to a Linux of WSL.
+func drivePlacesInWSL(path string, names []string) []string {
+	places := safepath.DrivePlacesInWSL(path)
+	if len(names) > 0 {
+		for _, place := range safepath.DrivePlacesInWSL(names[len(names)-1]) {
+			if !slices.ContainsFunc(places, func(one string) bool { return strings.EqualFold(one, place) }) {
+				places = append(places, place)
+			}
+		}
+	}
+	return places
+}
+
+// claimSpellings gives a claim, and for a file also its other known spellings. To look for them
+// asks the server of a network share, so an unasked place is compared by its text.
+func claimSpellings(claim string, unasked bool) []string {
+	if unasked {
+		spellings := []string{claim, strings.ToLower(claim)}
+		for _, place := range safepath.DrivePlacesInWSL(strings.TrimPrefix(claim, "file\x00")) {
+			spellings = append(spellings, "file\x00"+strings.ToLower(strings.TrimSuffix(strings.ReplaceAll(place, `\`, "/"), "/")))
+		}
+		return spellings
+	}
 	if path, file := strings.CutPrefix(claim, "file\x00"); file {
-		return slices.Concat(homeTargetClaims(path), placeClaims(path), []string{claim})
+		names, _ := placeClaims(path)
+		return slices.Concat(homeTargetClaims(path), names, []string{claim})
 	}
 	return []string{claim}
 }
@@ -1784,7 +1863,7 @@ func executeLegacyAndOrdinaryConfigRestores(
 					Status: "failed", Error: block.text(), RestoreType: descriptor.RestoreType,
 					TargetExistedBefore: descriptor.TargetExisted, Label: descriptor.Label,
 				}
-				if block.reason == planner.ReasonTargetCollision {
+				if block.reason == planner.ReasonTargetCollision || block.reason == planner.ReasonLinkedAppProtected {
 					result.Reason = block.reason.String() // nothing tried to write it, so it is no restore_failed
 				}
 				ordinary = append(ordinary, result)

@@ -123,6 +123,7 @@ func TestCapabilitiesGiveTheWordForEntriesWithoutAModuleAndSayThatCaptureNamesTh
 			CaptureNames  bool           `json:"captureNames"`
 			NetworkPaths  bool           `json:"previewNetworkPaths"`
 			Additions     bool           `json:"additions"`
+			Links         bool           `json:"links"`
 		} `json:"features"`
 	}
 	if err := json.Unmarshal(encoded, &got); err != nil {
@@ -133,6 +134,9 @@ func TestCapabilitiesGiveTheWordForEntriesWithoutAModuleAndSayThatCaptureNamesTh
 	}
 	if !got.Features.Additions {
 		t.Error("features.additions is not true")
+	}
+	if !got.Features.Links {
+		t.Error("features.links is not true")
 	}
 	if !got.Features.CaptureNames {
 		t.Error("features.captureNames is not true")

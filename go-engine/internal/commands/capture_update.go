@@ -95,6 +95,7 @@ func readSaveToUpdate(flags *CaptureFlags, reading *installedReading) (*saveUpda
 	for _, id := range parseOnlyIDs(flags.Exclude) {
 		excluded = append(excluded, excludeUnescapes.Replace(id))
 	}
+	flags.links.update(save, flags)
 	c := comparisonWith(save, reading, flags.sources, excluded...)
 	u := &saveUpdate{warnings: warnings, c: c, flags: flags, detected: c.apps,
 		partner: map[string]int{}, guessed: map[int]bool{}, twice: map[string]string{}, decided: map[*computerApp]bool{}, renewed: map[*computerApp]bool{}, tokens: map[string]bool{}}
@@ -347,6 +348,9 @@ func (u *saveUpdate) join(selected []capturedApp) (saved []capturedApp) {
 	for _, was := range u.saved {                           // so that a new app never looks like one that left
 		usedIDs[strings.ToLower(strings.TrimSpace(was.ID))] = true
 	}
+	for _, id := range u.flags.links.newIDs() {
+		usedIDs[strings.ToLower(id)] = true
+	}
 	missed := map[*computerApp][]string{}
 	for _, i := range u.fileOrder() {
 		was, row := u.saved[i], u.here[i]
@@ -583,6 +587,9 @@ func (u *saveUpdate) readingFor(i int, row *computerApp) (reading int, ok bool) 
 // update gives the entry was all that this computer says about its app, or leaves it as it is. picked
 // says that the person named the app.
 func (u *saveUpdate) update(was savedApp, now capturedApp, picked bool) (capturedApp, bool) {
+	if isLinkRow(was.Download, was.Manual) {
+		return was.capturedApp, true // a link and a package in one row would make both unusable
+	}
 	before := installPlace(was.capturedApp)
 	if from := cmp.Or(was.SeenSource, before.source); !picked && from != "" && from != now.SeenSource &&
 		(!u.c.answers(from) || u.c.isUnread(was.capturedApp, was.mapped) || now.SeenSource == "uninstall_list" && u.c.anyFailed()) {
