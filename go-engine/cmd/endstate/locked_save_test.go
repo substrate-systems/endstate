@@ -46,6 +46,13 @@ var lockedInputs = map[string]bool{
 	"install-updates --from":           false, // the answer of updates
 	"saves keep --locked":              false, // has to be a locked one, and only its place counts
 	"catalog-plan --bundle":            false, // a file of the catalogue
+	"apply --links":                    false, // what the person approved
+	"rebuild --links":                  false, // the same
+	"links look":                       false, // the address of a download, or the number of an app
+	"links add":                        false,
+	"links answer":                     false,
+	"links remove":                     false,
+	"links forget":                     false,
 	"backup pull --to":                 false, // these write
 	"backup signup --save-recovery-to": false,
 	"backup claim --save-recovery-to":  false,
@@ -56,7 +63,7 @@ var lockedInputs = map[string]bool{
 }
 
 // inputNames are the values that name no file of a person.
-var inputNames = regexp.MustCompile(`^(--(choices|expect-manifest-hash|only|install-added|remove-apps|exclude|without-kept|restore-filter|restore-target|driver|name|target|approve|ref|run-id|last|to|id|stop-file|email|token|backup-id|version-id|interval|time|root|state-root|artifact-sha|save-changes|export|events)|path)$`)
+var inputNames = regexp.MustCompile(`^(--(choices|expect-manifest-hash|only|install-added|remove-apps|exclude|without-kept|restore-filter|restore-target|driver|name|target|approve|ref|run-id|last|to|id|stop-file|email|token|backup-id|version-id|interval|time|root|state-root|artifact-sha|save-changes|export|events|program|sha256|signer|page)|path)$`)
 
 // documentedInputs gives the options with a value and the subcommands with one, as the help lists
 // them: "command option", with the subcommand between them where the help has one for each line.

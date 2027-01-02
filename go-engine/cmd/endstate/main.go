@@ -44,6 +44,7 @@ Commands:
   updates         List the updates that the package managers offer now (changes nothing)
   install-updates Install the updates that you saw, one app after the other
   saves           Endstate's own copies of the saves of this computer (keep, list, refresh, undo)
+  links           The apps that Endstate installed from a link (look, add, answer, remove, forget); only on Windows
   lock            Make a copy of a save that opens only with a password
   unlock          Make an ordinary save of a locked one
   plan            Generate execution plan
@@ -78,6 +79,7 @@ Per-command flags:
   --dry-run            Preview changes without applying them (apply, rebuild, restore, revert, rollback, native, export-config)
   --expect-manifest-hash <hash>
                        Start only when the setup file has this manifest.hash, as plan gives it (apply)
+  --links <path>       File with the apps from links that you approve (apply, rebuild)
   --install-added <l>  Install these extensions and command-line tools of the save, for example npm:example-tool, or all (apply, rebuild)
   --show-left-out      List also what --only and --restore-filter leave out (plan, apply --dry-run)
   --enable-restore     Enable restore operations during apply, and the undo of app preferences or of the
@@ -200,7 +202,7 @@ type parsedArgs struct {
 
 	// Saves flags
 	id           string // undo --id: the newest save that the person saw
-	missingValue string // a flag of saves or install-updates without its value, which would do something else
+	missingValue string // a flag of saves, links or install-updates without its value, which would do something else
 
 	// Backup / account flags
 	email              string
@@ -216,7 +218,10 @@ type parsedArgs struct {
 	noBootstrap        bool // apply --no-bootstrap: skip an absent backend rather than install
 	choices            string
 	choicesMissing     bool
-	target             string // plan --target: the system of a new computer
+	links              string // apply, rebuild --links: the file with the approved apps from links
+	linksMissing       bool
+	newLink            commands.LinksFlags // links look, links add: what the person says of an app
+	target             string              // plan --target: the system of a new computer
 	targetMissing      bool
 	nativeRefs         string
 	approval           string
@@ -325,6 +330,12 @@ func parseArgs(args []string) parsedArgs {
 			}
 		} else if arg == "--approve" || arg == "--ref" {
 			p.nativeInvalid = true
+		}
+		if p.command == "links" {
+			if took := p.readLinkOption(args[i:]); took > 0 {
+				i += took
+				continue
+			}
 		}
 		needsValue := p.command == "saves" && slices.Contains([]string{"--from", "--locked", "--id", "--to"}, arg) ||
 			p.command == "install-updates" && slices.Contains([]string{"--from", "--stop-file"}, arg)
@@ -446,6 +457,13 @@ func parseArgs(args []string) parsedArgs {
 				p.choices = args[i]
 			} else {
 				p.choicesMissing = true
+			}
+		case "--links":
+			if i+1 < len(args) && args[i+1] != "" && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				p.links = args[i]
+			} else {
+				p.linksMissing = true
 			}
 		case "--target":
 			if i+1 < len(args) && args[i+1] != "" && !strings.HasPrefix(args[i+1], "-") {
@@ -695,6 +713,31 @@ func parseArgs(args []string) parsedArgs {
 	return p
 }
 
+// readLinkOption reads an option of links look or links add at the start of args, and gives how many of them it
+// took. A publisher can be empty, which says that the program is not signed.
+func (p *parsedArgs) readLinkOption(args []string) int {
+	name, value, joined := strings.Cut(args[0], "=")
+	to := map[string]*string{"--id": &p.newLink.ID, "--name": &p.newLink.Name, "--sha256": &p.newLink.SHA256,
+		"--program": &p.newLink.Program, "--page": &p.newLink.Page, "--signer": new(string)}[name]
+	if to == nil {
+		return 0
+	}
+	took := 1
+	if !joined {
+		if len(args) == 1 || strings.HasPrefix(args[1], "--") {
+			p.missingValue = name
+			return 1
+		}
+		value, took = args[1], 2
+	}
+	if *to = value; name == "--signer" {
+		p.newLink.Signer = to
+	} else if value == "" {
+		p.missingValue = name
+	}
+	return took
+}
+
 // parseLockArgs takes only what lock and unlock need, and remembers nothing of the rest: a person
 // can have typed the password there.
 func parseLockArgs(p *parsedArgs, args []string) {
@@ -746,7 +789,7 @@ func savePath(p parsedArgs) string {
 // optionsWithValue are the options whose value can also stand after an equals sign. Those that
 // limit a command are not here: parseArgs reads their second form itself.
 var optionsWithValue = []string{
-	"--choices", "--driver", "--interval", "--time", "--root", "--state-root", "--events", "--manifest", "--bundle", "--out", "-Out",
+	"--choices", "--links", "--driver", "--interval", "--time", "--root", "--state-root", "--events", "--manifest", "--bundle", "--out", "-Out",
 	"--name", "-Name", "--profile", "-Profile", "--last", "--run-id", "--export", "--restore-target", "--from", "--path", "--email",
 	"--token", "--backup-id", "--artifact-sha256", "--version-id", "--to", "--save-recovery-to",
 }
@@ -777,11 +820,13 @@ func unusableFlag(p parsedArgs) string {
 		return "--expect-manifest-hash"
 	case (p.installAdded != "" || p.addedMissing) && p.command != "apply" && p.command != "rebuild":
 		return "--install-added"
+	case (p.links != "" || p.linksMissing) && p.command != "apply" && p.command != "rebuild":
+		return "--links"
 	case (p.target != "" || p.targetMissing) && p.command != "plan":
 		return "--target"
 	}
 	switch p.command {
-	case "capture", "import", "bootstrap", "backup", "account", "schedule":
+	case "capture", "import", "bootstrap", "backup", "account", "schedule", "links":
 		if p.dryRun {
 			return "--dry-run"
 		}
@@ -829,9 +874,9 @@ func commandUsage(cmd string) string {
 	case "capabilities":
 		return "Usage: endstate capabilities [--json]\n\nReport CLI capabilities for GUI handshake.\n"
 	case "apply":
-		return "Usage: endstate apply [--choices <path>] [--manifest <path>] [--expect-manifest-hash <hash>] [--dry-run] [--show-left-out] [--enable-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--only <id[,id...]>] [--install-added <kind:name[,...]|all>] [--prune] [--repin] [--confirm] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nExecute provisioning plan. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. With --only, limit the run to the comma-separated list of row ids that plan lists, of apps and of packages from a source list, or of modules with settings in the file, such as desktop.clock (filtering happens before planning so only the selected apps are installed, restored, and verified). What the setup writes itself belongs to no app: restore entries of no module, and the homeManager configuration. With --only it runs only when --restore-filter has the word _manifest. With --dry-run and --show-left-out, list also what --only and --restore-filter leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --install-added, also install the named extensions and command-line tools that the person added to the apps of the save, or all of them. They are programs of other people and run with your rights. They come after the apps and the settings. Without it, none is installed. With --prune, converge the engine-managed set to exactly the manifest by removing installed-but-undeclared packages (realizer backends only, e.g. Nix on Linux/macOS). With --repin, reinstall a declared app version when the installed version has drifted from it (supported versioned drivers). --prune and --repin both require --confirm to execute; use --dry-run to preview what would change. --only and --prune cannot be combined. When a selected optional package backend is absent, --bootstrap-backends authorizes the engine to install it via its official installer; --no-bootstrap forces skipping it. Without either flag the engine skips the lane and requests consent.\n"
+		return "Usage: endstate apply [--choices <path>] [--links <path>] [--manifest <path>] [--expect-manifest-hash <hash>] [--dry-run] [--show-left-out] [--enable-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--only <id[,id...]>] [--install-added <kind:name[,...]|all>] [--prune] [--repin] [--confirm] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nExecute provisioning plan. --links names a file with the apps from links that you approve, each with eight values of the setup, as plan shows them: [{\"id\": \"...\", \"name\": \"...\", \"url\": \"...\", \"sha256\": \"...\", \"program\": \"...\", \"version\": \"...\", \"signer\": \"...\", \"page\": \"...\"}]. Without it, or when one of the eight is another one, such an app is left out and nothing is downloaded. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. With --only, limit the run to the comma-separated list of row ids that plan lists, of apps and of packages from a source list, or of modules with settings in the file, such as desktop.clock (filtering happens before planning so only the selected apps are installed, restored, and verified). What the setup writes itself belongs to no app: restore entries of no module, and the homeManager configuration. With --only it runs only when --restore-filter has the word _manifest. With --dry-run and --show-left-out, list also what --only and --restore-filter leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --install-added, also install the named extensions and command-line tools that the person added to the apps of the save, or all of them. They are programs of other people and run with your rights. They come after the apps and the settings. Without it, none is installed. With --prune, converge the engine-managed set to exactly the manifest by removing installed-but-undeclared packages (realizer backends only, e.g. Nix on Linux/macOS). With --repin, reinstall a declared app version when the installed version has drifted from it (supported versioned drivers). --prune and --repin both require --confirm to execute; use --dry-run to preview what would change. --only and --prune cannot be combined. When a selected optional package backend is absent, --bootstrap-backends authorizes the engine to install it via its official installer; --no-bootstrap forces skipping it. Without either flag the engine skips the lane and requests consent.\n"
 	case "rebuild":
-		return "Usage: endstate rebuild --from <bundle.endstate|manifest.jsonc> [--choices <path>] [--only <id[,id...]>] [--install-added <kind:name[,...]|all>] [--dry-run] [--confirm] [--no-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nRebuild a machine from a capture bundle (.endstate, or the legacy .zip) or a bare manifest (.jsonc): install the declared apps, restore configuration, then verify. With --only, limit the rebuild to the listed ids, as for apply, so a recipient can take part of a shared setup; the selection scopes installs, config restore, and verification alike. With --install-added, also install the named extensions and command-line tools that the person added to the apps of the save, or all of them. They are programs of other people and run with your rights. They come after the apps and the settings. Without it, none is installed. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. Restore is ON by default, so a live run (not --dry-run, not --no-restore) requires --confirm. Use --dry-run to preview the plan without changing anything, or --no-restore to install and verify without touching configuration. Backend-bootstrap flags are propagated to apply. Overwritten files are backed up first and can be undone with 'endstate revert'. Local file input only — URL input is not supported.\n"
+		return "Usage: endstate rebuild --from <bundle.endstate|manifest.jsonc> [--choices <path>] [--links <path>] [--only <id[,id...]>] [--install-added <kind:name[,...]|all>] [--dry-run] [--confirm] [--no-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nRebuild a machine from a capture bundle (.endstate, or the legacy .zip) or a bare manifest (.jsonc): install the declared apps, restore configuration, then verify. With --only, limit the rebuild to the listed ids, as for apply, so a recipient can take part of a shared setup; the selection scopes installs, config restore, and verification alike. --links names a file with the apps from links that you approve, as for apply; without it, such an app is left out and nothing is downloaded. With --install-added, also install the named extensions and command-line tools that the person added to the apps of the save, or all of them. They are programs of other people and run with your rights. They come after the apps and the settings. Without it, none is installed. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. Restore is ON by default, so a live run (not --dry-run, not --no-restore) requires --confirm. Use --dry-run to preview the plan without changing anything, or --no-restore to install and verify without touching configuration. Backend-bootstrap flags are propagated to apply. Overwritten files are backed up first and can be undone with 'endstate revert'. Local file input only — URL input is not supported.\n"
 	case "import":
 		return "Usage: endstate import --from unigetui --path <file> [--out <path>] [--pin] [--json]\n\nImport an external package list into an Endstate manifest. The only supported source is 'unigetui' (a UniGetUI .ubundle backup/bundle, JSON). Winget-source packages become manifest apps; every non-winget package (chocolatey, scoop, pip, ...) and every incompatible entry is reported, never silently dropped. With --pin, the app version is recorded (a package's InstallationOptions.Version pin wins over the observed version). Output defaults to manifests/local/imported-unigetui.jsonc (gitignored). This is a pure transform: no installs, no network. Scope: the package list only — UniGetUI's own settings are not imported; Endstate's module catalog restores app config on plan/apply.\n"
 	case "verify":
@@ -880,6 +925,8 @@ func commandUsage(cmd string) string {
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
 		return "Usage: endstate bootstrap\n\nBootstrap Endstate installation.\n"
+	case "links":
+		return "Usage: endstate links [<subcommand>] [--json]\n\nLists the apps that Endstate installed from a link, each with its number and its folder. Only on Windows.\n\nSubcommands:\n  look <url> [--program <path>]\n                    Download a zip file and say what is in it: its checksum and its programs, and with\n                    --program who signed that one. Nothing is installed or started, and nothing stays.\n  add <url> --id <id> --name <name> --sha256 <checksum> --program <path> --signer <publisher> --page <url>\n                    Download the file again and install the app, when everything is as you say. Nobody\n                    checked the app. --page is a page where a person finds it. For a program without a\n                    publisher, write --signer= with nothing after it. The address and the page need no\n                    login. Endstate does not start the app.\n  answer <number> yes|no\n                    Say whether the program started. Only after yes, the next save has the link.\n  remove <number> [--confirm]\n                    Move the folder of an app to the folder Removed, with everything in it, and its entry\n                    in the start menu too. Nothing is deleted. --confirm goes on when Windows does not say\n                    whether the app runs.\n  forget <number>   Take an app out of the list whose folder you deleted or moved yourself, so that it can\n                    be installed again. No file is moved or deleted.\n"
 	case "schedule":
 		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  set --save-changes on|off   Save new apps and versions once a day, without Winget and the internet, and with\n                              each saves refresh. The drift check stays as it is\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler, a systemd user timer or launchd\n  disable                     End the drift check and its upload. The daily run stays while --save-changes is on\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--if-due] [--root <path>] [--state-root <path>]\n                              Save what changed, when that is on, and run the drift check, when that is on;\n                              write last-run.json; exit 0 on drift\n                              With --if-due it ends at once when a run came after the last planned time\n                              Waits at most one hour while another run uses the package managers\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
 	default:
@@ -913,7 +960,7 @@ var knownCommands = map[string]struct{}{
 	"capabilities": {}, "apply": {}, "rebuild": {}, "import": {}, "verify": {},
 	"capture": {}, "plan": {}, "report": {}, "generations": {}, "rollback": {},
 	"catalog-plan": {}, "native": {},
-	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {}, "scan": {}, "updates": {}, "install-updates": {}, "saves": {},
+	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {}, "scan": {}, "updates": {}, "install-updates": {}, "saves": {}, "links": {},
 	"lock": {}, "unlock": {},
 	"validate-export": {}, "bootstrap": {}, "backup": {}, "account": {}, "schedule": {},
 	"version": {},
@@ -1114,6 +1161,10 @@ func renderCLIResult(p parsedArgs, data interface{}, cmdErr *envelope.Error, val
 	return 0
 }
 
+func linksWithoutValue() *envelope.Error {
+	return envelope.NewError(envelope.ErrManifestValidationError, "--links requires a value: a file with the apps from links that you approve.")
+}
+
 func addedWithoutValue() *envelope.Error {
 	return envelope.NewError(envelope.ErrManifestValidationError, "--install-added requires a value: no extension or tool was named.").
 		WithRemediation("Name them as plan lists them, for example --install-added vscode:example.linter,npm:example-tool, or write --install-added all.")
@@ -1242,6 +1293,7 @@ var (
 
 	runInstallUpdatesFn = commands.RunInstallUpdates
 	runSavesFn          = commands.RunSaves
+	runLinksFn          = commands.RunLinks
 
 	runApplyFn    = commands.RunApply
 	runVerifyFn   = commands.RunVerify
@@ -1303,9 +1355,13 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.addedMissing {
 			return nil, addedWithoutValue()
 		}
+		if p.linksMissing {
+			return nil, linksWithoutValue()
+		}
 		return runApplyFn(commands.ApplyFlags{
 			InstallAdded:       p.installAdded,
 			Choices:            p.choices,
+			Links:              p.links,
 			Manifest:           p.manifest,
 			DryRun:             p.dryRun,
 			Icons:              p.jsonMode,
@@ -1334,9 +1390,13 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.addedMissing {
 			return nil, addedWithoutValue()
 		}
+		if p.linksMissing {
+			return nil, linksWithoutValue()
+		}
 		return runRebuildFn(commands.RebuildFlags{
 			InstallAdded:      p.installAdded,
 			Choices:           p.choices,
+			Links:             p.links,
 			From:              p.from,
 			DryRun:            p.dryRun,
 			Confirm:           p.confirm,
@@ -1495,6 +1555,13 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			flags.Subcommand = p.positionalArgs[0]
 		}
 		return runSavesFn(flags)
+
+	case "links":
+		if p.missingValue != "" {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value. For a program without a publisher, write --signer= with nothing after it.")
+		}
+		p.newLink.Args, p.newLink.Confirm = p.positionalArgs, p.confirm
+		return runLinksFn(p.newLink)
 
 	case "lock":
 		return commands.RunLock(p.from, p.out)
