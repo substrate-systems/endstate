@@ -15,24 +15,39 @@ import (
 // text of the modules, because a folder of the old computer has no value here. What it cannot tell counts as a
 // login: a file leaves the save as an ordinary one only when the catalogue says that it is no known login.
 type SaveSecrets struct {
-	rules   []*saveRules
-	unknown bool // the catalogue does not say which module it is, so each of its modules is asked
+	rules   []*saveRules // of the module itself
+	all     []*saveRules // of each module with secrets: a file can be at the place of another program
+	unknown bool         // the catalogue does not say which module it is
 }
 
-// SecretsOfASave gives the answers for the module id of a save: those of the module that has the name today,
-// together with those of each module that took over a target of it.
-func SecretsOfASave(catalog map[string]*modules.Module, id string) *SaveSecrets {
-	s := &SaveSecrets{}
-	for _, module := range modules.HoldersOf(catalog, id) {
-		s.rules = append(s.rules, rulesOfASave(module))
-	}
-	if s.unknown = len(s.rules) == 0; s.unknown {
-		for _, module := range catalog {
-			if r := rulesOfASave(module); r.hasFiles() || !r.scope.Empty() {
-				s.rules = append(s.rules, r)
-			}
+// CatalogSecrets has the rules of the modules, so that each is read once for all modules of a save.
+type CatalogSecrets struct {
+	catalog map[string]*modules.Module
+	rules   map[*modules.Module]*saveRules
+	all     []*saveRules
+}
+
+// SecretsOfCatalog reads the rules of catalog.
+func SecretsOfCatalog(catalog map[string]*modules.Module) *CatalogSecrets {
+	c := &CatalogSecrets{catalog: catalog, rules: map[*modules.Module]*saveRules{}}
+	for _, module := range catalog {
+		r := rulesOfASave(module)
+		c.rules[module] = r
+		if r.hasFiles() || !r.scope.Empty() {
+			c.all = append(c.all, r)
 		}
 	}
+	return c
+}
+
+// Of gives the answers for the module id of a save: those of the module that has the name today, together with
+// those of each module that took over a target of it.
+func (c *CatalogSecrets) Of(id string) *SaveSecrets {
+	s := &SaveSecrets{all: c.all}
+	for _, module := range modules.HoldersOf(c.catalog, id) {
+		s.rules = append(s.rules, c.rules[module])
+	}
+	s.unknown = len(s.rules) == 0
 	return s
 }
 
@@ -70,11 +85,13 @@ func (s *SaveSecrets) any(holds func(*saveRules) bool) bool {
 	return slices.ContainsFunc(s.rules, holds)
 }
 
-// HoldsFile reports whether the file that was at place can hold a login. The module can have a rule by
-// which a capture takes the login out of such a file, and a file that is as the rule makes it holds none.
+// HoldsFile reports whether the file that was at place can hold a login, by the rules of its module and by
+// those of every other one, when a capture of its own does not take it. A module can have a rule by which a
+// capture takes the login out of such a file, and a file that is as the rule makes it holds none.
 func (s *SaveSecrets) HoldsFile(place string, read func() ([]byte, error)) bool {
 	place = modules.TargetPlace(place)
-	return s.any(func(r *saveRules) bool { return r.withholds(place) && !r.isCleanedAt(place, read) })
+	holds := func(r *saveRules) bool { return r.withholds(place) && !r.isCleanedAt(place, read) }
+	return s.any(holds) || slices.ContainsFunc(s.all, holds) && !s.any(func(r *saveRules) bool { return r.takes(place) })
 }
 
 // HoldsGuess is HoldsFile for a place that only the capture of today gives to the name of the file. An earlier
@@ -102,26 +119,23 @@ func (r *saveRules) isCleanedAt(place string, read func() ([]byte, error)) bool 
 }
 
 // HoldsExport reports whether an export of registry keys has something that a capture leaves out. It asks by the
-// keys in the file, whatever the save says of its place.
+// keys in the file and the rules of every module, whatever the save says of its place.
 func (s *SaveSecrets) HoldsExport(read func() ([]byte, error)) bool {
-	if !s.HoldsRegistry() {
-		return false
-	}
 	export, err := read()
 	found := false
 	if err == nil {
 		err = registryfile.EachWritten(export, func(key, name string, value bool) {
-			found = found || s.any(func(r *saveRules) bool {
+			found = found || slices.ContainsFunc(s.all, func(r *saveRules) bool {
 				return r.scope.ExcludesKey(key) || value && r.scope.ExcludesValue(key, name)
 			})
 		})
 	}
-	return err != nil || found
+	return err != nil && (s.HoldsRegistry() || s.HoldsUnplaced()) || found // what cannot be read can be any file
 }
 
 // HoldsValue is HoldsExport for a single registry value.
 func (s *SaveSecrets) HoldsValue(key, name string) bool {
-	return s.any(func(r *saveRules) bool { return r.scope.ExcludesValue(key, name) })
+	return slices.ContainsFunc(s.all, func(r *saveRules) bool { return r.scope.ExcludesValue(key, name) })
 }
 
 // HoldsRegistry reports whether the module can have any registry value with a login.

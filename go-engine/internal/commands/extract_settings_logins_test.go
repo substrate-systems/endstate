@@ -94,6 +94,16 @@ func TestExtractHoldsBackWhatItCannotPlace(t *testing.T) {
 			files:   map[string]string{"mine/sites.xml": "", "mine/layout.xml": "", "mine/beside.xml": ""},
 			secret:  []string{"mine/sites.xml", "mine/beside.xml"}, ordinary: []string{"mine/layout.xml"},
 		},
+		"a file of the person": {
+			entries: []manifest.RestoreEntry{entry("", "./mine/npmrc", "~/.npmrc")},
+			files:   map[string]string{"mine/npmrc": ""},
+			secret:  []string{"mine/npmrc"},
+		},
+		"a login file that only the other edition lists": {
+			entries: []manifest.RestoreEntry{entry("apps.pycharm", "./configs/pycharm/options", `%APPDATA%\JetBrains\PyCharmCE2023.1\options`)},
+			files:   map[string]string{"configs/pycharm/options/token": "", "configs/pycharm/options/editor.xml": ""},
+			secret:  []string{"configs/pycharm/options/token"}, ordinary: []string{"configs/pycharm/options/editor.xml"},
+		},
 		"a module that is gone": {
 			entries: []manifest.RestoreEntry{entry("apps.an-earlier-one", "./configs/an-earlier-one/sites.xml", `%APPDATA%\FileZilla\sitemanager.xml`), entry("apps.an-earlier-one", "./configs/an-earlier-one/a.ini", `%APPDATA%\Earlier\a.ini`)},
 			files:   map[string]string{"configs/an-earlier-one/sites.xml": "", "configs/an-earlier-one/a.ini": "", "configs/an-earlier-one/b.ini": ""},
@@ -101,9 +111,9 @@ func TestExtractHoldsBackWhatItCannotPlace(t *testing.T) {
 		},
 		"files of Home Manager": {
 			os:     "linux",
-			more:   map[string]any{"homeManager": map[string]any{"settings": map[string]any{"files": map[string]string{".config/filezilla/sitemanager.xml": "./home/sites.xml", ".config/example/a.ini": "./home/a.ini"}}}},
-			files:  map[string]string{"home/sites.xml": "", "home/a.ini": ""},
-			secret: []string{"home/sites.xml"}, ordinary: []string{"home/a.ini"},
+			more:   map[string]any{"homeManager": map[string]any{"settings": map[string]any{"files": map[string]string{".npmrc": "./home/npmrc", ".config/example/a.ini": "./home/a.ini"}}}},
+			files:  map[string]string{"home/npmrc": "", "home/a.ini": ""},
+			secret: []string{"home/npmrc"}, ordinary: []string{"home/a.ini"},
 		},
 		"a list of values that nobody can read": {
 			files:  map[string]string{"configs/realvnc-viewer/registry-values.json": "{"},

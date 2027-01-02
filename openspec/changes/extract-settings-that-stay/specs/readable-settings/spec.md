@@ -134,7 +134,7 @@ A file or registry value that the module of today lists in its `secrets` SHALL N
 - **THEN** the folder has it, and `login` is at least `can_hold_login`
 
 ### Requirement: What Endstate cannot tell from a login stays in the save
-A file SHALL be written only when the catalogue of today says that it is no known login. An earlier name of a module SHALL count as the module that has its files today. Without a known module, the `secrets` of every module SHALL count. A file without a known place SHALL be written only when its module lists no login files. A registry export SHALL be judged by the keys in it. One that cannot be read, and such a list of values, SHALL count as a login when the module lists registry values.
+A file SHALL be written only when the catalogue of today says that it is no known login. An earlier name of a module SHALL count as the module that has its files today. The `secrets` of every other module SHALL count too, unless its module captures the place today. A file without a known place SHALL be written only when its module lists no login files.
 
 #### Scenario: A renamed module
 - **WHEN** a save names a module by its earlier name, and the module lists one of the files in `secrets.files` today
@@ -144,12 +144,23 @@ A file SHALL be written only when the catalogue of today says that it is no know
 - **WHEN** nothing says where a file was, no capture of today has its name, and its module lists login files
 - **THEN** the command does not write it, and names it
 
+#### Scenario: A login file that another module lists
+- **WHEN** the place of a file is in `secrets.files` of another module only, and its own module does not capture it
+- **THEN** the command does not write it, and names it
+
+#### Scenario: A file without a module
+- **WHEN** an entry without a module, or a file of Home Manager, has the place of a login file of any module, such as `~/.npmrc`
+- **THEN** the command does not write it, and names it
+
+### Requirement: A registry export is judged by its keys
+The keys and values in a registry export SHALL decide whether it is written, whatever the save says of its place. An export that cannot be read SHALL count as a login when the module has `secrets`, and a list of registry values that cannot be read when they have registry values.
+
 #### Scenario: An export without a place
 - **WHEN** no entry reads a registry export, and it has a value of `secrets.registryValues`
 - **THEN** the command does not write it, and names it
 
-#### Scenario: A file without a module
-- **WHEN** an entry without a module, or a file of Home Manager, has the place of a login file of any module
+#### Scenario: A list that nobody can read
+- **WHEN** the list of registry values of such a module is no valid JSON
 - **THEN** the command does not write it, and names it
 
 ### Requirement: The guide and the answer say what can hold a login
@@ -160,7 +171,7 @@ For each program, `login` SHALL be `login_found` when the search of a capture fi
 - **THEN** the program has `login_found`, and neither guide nor answer repeats the address
 
 ### Requirement: Known kinds of files do not start by a double click
-A registry export, and a file with an ending of one list in the engine, such as `.reg`, `.bat`, `.ps1`, `.sh` and `.desktop`, SHALL get `.txt` behind its name. The guide SHALL give the original name. It SHALL say that Endstate does not know every such kind, and ask to open the files from a text editor.
+A registry export, and a file with an ending of one list in the engine, such as `.reg`, `.bat`, `.ps1`, `.sh` and `.desktop`, SHALL get `.txt` behind its name. The guide SHALL give the original name, or one line with the original ending for all such files of one folder. It SHALL say that Endstate does not know every such kind, and ask to open the files from a text editor.
 
 #### Scenario: A script
 - **WHEN** the files of a program have `start.bat`
@@ -230,6 +241,7 @@ When the disk is full, a write fails or a signal such as Ctrl-C stops the run, t
 #### Scenario: The disk is full
 - **WHEN** the disk has no room for all files
 - **THEN** the command fails, and no file or folder that it made is left
+- **AND** an empty folder that was there before has the rights that it had
 
 #### Scenario: Ctrl-C
 - **WHEN** the person presses Ctrl-C before the guide is written

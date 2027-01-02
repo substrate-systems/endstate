@@ -32,6 +32,7 @@ type guideRow struct {
 	guideKey
 	count  int  // of files, or with values of single settings
 	values bool // in the file that Endstate made of them
+	alone  extractRow
 }
 
 func (c *guideChapter) add(file extractFile) {
@@ -42,7 +43,7 @@ func (c *guideChapter) add(file extractFile) {
 			if c.at == nil {
 				c.at = map[guideKey]int{}
 			}
-			at, c.rows = len(c.rows), append(c.rows, guideRow{guideKey: key, values: len(file.values) > 0})
+			at, c.rows = len(c.rows), append(c.rows, guideRow{guideKey: key, alone: file.alone, values: len(file.values) > 0})
 			c.at[key] = at
 		}
 		c.rows[at].count++
@@ -197,7 +198,7 @@ func (d *extractDecision) guideText(result *ExtractSettingsResult, chapters []gu
 		for _, left := range result.NotWritten {
 			say("- %s of %s. %s\n", quoted(left.Path), d.shown(left.ModuleID, left.DisplayName), left.Message)
 		}
-		say("\nTo get such a file, copy the save and change the ending of the copy to .zip. Open it as an archive and go to the place. A locked save has to be unlocked first. Delete the copy afterwards.\n\n")
+		say("\n%s\n\n", result.wayToTheRest())
 	}
 	if slices.ContainsFunc(result.Restorable, func(program ExtractCount) bool { return program.WaitsForProgram }) {
 		title("Waiting for their program", "-")
@@ -232,12 +233,18 @@ func (d *extractDecision) guideText(result *ExtractSettingsResult, chapters []gu
 }
 
 func (r guideRow) text() string {
+	if r.ended != "" && r.count == 1 {
+		r.extractRow = r.alone
+	}
 	text := quoted(r.name)
 	switch {
 	case r.values:
 		return text + ", with " + countOf(r.count, "single setting")
 	case strings.HasSuffix(r.name, "/"):
 		text += ", a folder with " + countOf(r.count, "file")
+		if r.ended != "" {
+			text += fmt.Sprintf(" whose original names end in %q and here in %q", r.ended, r.ended+extractTextEnding)
+		}
 	}
 	if r.before != "" {
 		text += ", original name " + quoted(r.before)

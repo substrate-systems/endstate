@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -87,6 +88,8 @@ type ExtractSettingsResult struct {
 	// MissingRecorded says that the save has a list of the programs without settings, as Missing gives it.
 	MissingRecorded bool             `json:"missingRecorded"`
 	Warnings        []CommandWarning `json:"warnings"`
+
+	unpacked string // the folder of the save, when it is one
 }
 
 // ExtractedProgram is a program with a folder of its own.
@@ -188,6 +191,9 @@ func (r *ExtractSettingsResult) String() string {
 		for _, left := range r.NotWritten {
 			p.put("  ", left.Path+": "+left.Message)
 		}
+		if r.Guide == "" { // which says it else
+			p.line(r.wayToTheRest())
+		}
 	}
 	if len(r.Missing) > 0 {
 		p.section(fmt.Sprintf("Not in the save (%d)", len(r.Missing)))
@@ -214,6 +220,14 @@ func (m ExtractMissing) sentence() string {
 		return m.DisplayName + ": the save has none of its settings, because the capture could not read them."
 	}
 	return m.DisplayName + ": the save has none of its settings."
+}
+
+// wayToTheRest says how a person gets a file that was not written.
+func (r *ExtractSettingsResult) wayToTheRest() string {
+	if r.unpacked != "" {
+		return "To get such a file, open the folder of the save, " + quoted(r.unpacked) + ", and go to the place."
+	}
+	return "To get such a file, copy the save and change the ending of the copy to .zip. Open it as an archive and go to the place. A locked save has to be unlocked first. Delete the copy afterwards."
 }
 
 // missingLimit says what the list of missing programs does not tell.
@@ -310,6 +324,9 @@ func extractSettings(flags ExtractSettingsFlags) (*ExtractSettingsResult, *envel
 	}
 	result.SourceOS, result.CapturedAt, result.Missing = decided.sourceOS, decided.capturedAt, append(result.Missing, decided.missing...)
 	result.MissingRecorded = decided.missingRecorded
+	if save.folder != "" {
+		result.unpacked = oldPlace(save.folder, runtime.GOOS) // without the name of the account, as the other places
+	}
 	if failure := refuseExtractTarget(out, save.folder, goos, decided.targets()); failure != nil {
 		return nil, failure
 	}
@@ -1027,12 +1044,14 @@ type extractFile struct {
 	reason, message string
 	to              string // below the folder of the program
 	row             extractRow
+	alone           extractRow     // its line when row would be one for this file only
 	values          []extractValue // in the file that Endstate makes of them
 }
 
 // extractRow is a line of the guide: a file, or a folder whose files have the same names in it as before.
 // before is the name of a file that got another ending.
-type extractRow struct{ name, before, place, kind string }
+// ended is for a folder of which this line has the files that had this ending and got another one.
+type extractRow struct{ name, before, place, kind, ended string }
 
 // extractValue is a single setting of the setup, which is in no file.
 type extractValue struct {
@@ -1072,10 +1091,10 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 		}
 		return some
 	}
-	secrets := map[string]*bundle.SaveSecrets{}
+	secrets, known := map[string]*bundle.SaveSecrets{}, bundle.SecretsOfCatalog(d.catalog)
 	secretsOf := func(id string) *bundle.SaveSecrets {
 		if secrets[id] == nil {
-			secrets[id] = bundle.SecretsOfASave(d.catalog, id)
+			secrets[id] = known.Of(id)
 		}
 		return secrets[id]
 	}
