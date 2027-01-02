@@ -298,11 +298,29 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `saves` | Endstate's own copies of the saves of this computer: `saves keep --from <file>` takes a file that `capture` made here (`--locked <file>` names the copy with a password that you have), `saves list` shows the last ones, `saves refresh --by-hand` puts new apps and versions into the save (`--local-only` does so without a package source), and `saves undo --id <newest> --to <id>` goes back to an earlier one (`--dry-run` shows what would change in the save). They change no app and no setting |
 | `lock` | Make a copy of a save that opens only with a password (`--from <file> --out <new file>`). See [A password on a save](#a-password-on-a-save) |
 | `unlock` | Make an ordinary save of a locked one (`--from <file> --out <new file>.endstate`) |
+| `extract-settings` | Write the settings that do not come to this computer into an ordinary folder (`--from <save> --out <new folder>`). See [Settings that do not come](#settings-that-do-not-come) |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `version` | Print the version, also as `endstate --version` |
 | `report` | Show history of previous runs and their outcomes |
 | `schedule` | Save what changed once a day (`schedule set --save-changes on`), configure drift checks, inspect registration and results, run checks, or discard an uncertain upload |
 | `profile inspect <path> --json` | Read the inventory of a save or a manifest without machine evaluation |
+
+### Settings that do not come
+
+Some settings of a save do not come to another computer, because the program or its place does not exist there. One command puts them into an ordinary folder:
+
+```bash
+endstate extract-settings --from my-computer.endstate --out my-old-settings
+```
+
+Each program has a folder with its original files. Single settings are in `settings.txt`. `READ ME.txt` says where each file was, what it is and why it did not come, so that you or an assistant can set it again by hand.
+
+- **Read the files before you give them to another person or to an online assistant.** They can hold names, addresses, passwords and keys. Endstate leaves out the files that it knows to hold logins, and names them. It does not know every one.
+- `--dry-run` shows what would be in the folder. `--also git,vscode` adds settings that do come to this computer or that your `--choices` file leaves out, and `--all` adds all of them.
+- Open the files in a text editor. A file that would start or change something on a double click has `.txt` behind its name.
+- It writes only into a new or empty folder that no other account can read, and not where programs read their settings. A stick or a network folder can be refused.
+- If you unlocked a save for this, delete the unlocked copy afterwards.
+- To undo it, delete the folder. A folder without `READ ME.txt` is from a run that was stopped: delete it too.
 
 ### A password on a save
 

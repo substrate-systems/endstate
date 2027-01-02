@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -546,7 +547,7 @@ func catalogUnavailableError(goos, repoRoot string) *envelope.Error {
 // replaces them with the apps the host acts on. A nil catalogue maps nothing,
 // so apps without a host ref are reported skipped rather than dropped.
 func placeOnHost(mf *manifest.Manifest, catalog map[string]*modules.Module, choices string, preview bool, skipScope *manifest.Manifest) (*hostPlacement, *envelope.Error) {
-	return placeOn(placementGOOS(), true, mf, catalog, choices, preview, skipScope)
+	return placeOn(placementGOOS(), true, mf, catalog, choices, preview, skipScope, false)
 }
 
 // hostPreferences reads the choices and what the catalogue says about apps, for
@@ -571,8 +572,9 @@ func hostPreferences(mf *manifest.Manifest, goos string, ask bool, catalog map[s
 }
 
 // placeOn is placeOnHost for the system goos. Without ask it queries nothing of
-// this computer: no app is there, and every native package needs its own step.
-func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*modules.Module, choices string, preview bool, skipScope *manifest.Manifest) (*hostPlacement, *envelope.Error) {
+// this computer: no app is there, and every native package needs its own step. noSkips passes over each
+// choice that leaves out an app.
+func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*modules.Module, choices string, preview bool, skipScope *manifest.Manifest, noSkips bool) (*hostPlacement, *envelope.Error) {
 	if goos == "" || (choices == "" && !needsHostResolution(mf, goos)) {
 		return nil, nil
 	}
@@ -588,6 +590,9 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 		return nil, err
 	}
 	prefs.SkipScope = skipScope
+	if noSkips {
+		maps.DeleteFunc(prefs.Choices, func(_ string, choice modules.Choice) bool { return choice.Skip })
+	}
 	if len(prefs.FactsProblems) > 0 {
 		placement.warnings = append(placement.warnings, CommandWarning{Code: WarningAppFactsUnreadable,
 			Message: "Endstate leaves out what it cannot read in catalog/app-facts.json. Because of that, an app that was installed by hand can wait for your choice, and nothing else installs: " + strings.Join(prefs.FactsProblems, "; ")})

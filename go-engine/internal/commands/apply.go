@@ -851,7 +851,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		if v.ConfigResultFields != nil {
 			sets = v.ConfigResolutions
 		}
-		v.Staying = chosenStaying(withoutPlaced(mf.Staying, placedByRun(sets)), flags.RestoreFilter, only)
+		v.Staying = withNames(chosenStaying(withoutPlaced(mf.Staying, placedByRun(sets)), flags.RestoreFilter, only), placementCatalog, beforeOnly.Apps)
 		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.EnableRestore, flags.DryRun, failed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {

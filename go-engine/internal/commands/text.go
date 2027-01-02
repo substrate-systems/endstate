@@ -48,7 +48,7 @@ func Text(result interface{}, failed bool) string {
 		}
 	}
 	switch r := result.(type) {
-	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData, *LockedSaveResult:
+	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData, *LockedSaveResult, *ExtractSettingsResult:
 		return fmt.Sprint(r)
 	}
 	return ""
@@ -60,6 +60,7 @@ type page struct {
 	out    strings.Builder
 	hidden bool         // FILE stands in a command
 	alone  RestoreFlags // restores the settings of one module of the setup, with its --restore-filter
+	stays  bool         // some settings of the save do not come to this computer
 }
 
 // textRow is the text about one thing: a line, and the lines below it.
@@ -431,11 +432,7 @@ func (r *PlanResult) String() string {
 	p.list("Could not be checked", unknown, &unknownShared)
 
 	var open byReason
-	arriving := map[string]bool{}
-	for _, a := range r.Actions {
-		arriving[a.ID] = arriving[a.ID] || a.PlannedAction == "install" && a.Driver != "manual"
-	}
-	set, late, _, preferences := p.preferences(r.Settings, "Preferences that apply sets with --enable-restore", true, preferenceWaits{arriving, r.afterSetup}, &open)
+	set, late, _, preferences := p.preferences(r.Settings, "Preferences that apply sets with --enable-restore", true, r.preferenceWaits(), &open)
 	writes := restoreWrites(r.RestoreEntries, &open)
 	p.names("Saved settings that apply can write with --enable-restore", writes)
 
@@ -461,8 +458,23 @@ func (r *PlanResult) String() string {
 	saved.add(len(open.names[openSaved]), "left out")
 	p.closing("Nothing was changed.", apps, preferences, saved)
 	r.next(&p, setup, set+late+len(writes) > 0)
+	if p.stays = p.stays || len(r.Staying)+len(r.held)+len(r.waits) > 0; r.Target == "" {
+		choices := ""
+		if r.flags != nil {
+			choices = r.flags.Choices
+		}
+		p.leftBehind(r.Manifest.Path, choices)
+	}
 	p.fileWord()
 	return p.String()
+}
+
+func (r *PlanResult) preferenceWaits() preferenceWaits {
+	arriving := map[string]bool{}
+	for _, a := range r.Actions {
+		arriving[a.ID] = arriving[a.ID] || a.PlannedAction == "install" && a.Driver != "manual"
+	}
+	return preferenceWaits{arriving, r.afterSetup}
 }
 
 // preferences lists what a run does with settings. It returns how many it sets, how many wait for
@@ -498,6 +510,7 @@ func (p *page) preferences(settings []portable.Result, title string, preview boo
 		default:
 			again = again || s.Status != "skipped" || s.Reason == runStopped
 			stay.add(because("", cmp.Or(s.Reason, s.Status)), name)
+			p.stays = p.stays || s.Reason != settingRestoreDisabled && s.Reason != runStopped
 		}
 	}
 	p.names(title, set)

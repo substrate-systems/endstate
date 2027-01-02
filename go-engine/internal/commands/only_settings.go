@@ -98,6 +98,25 @@ func (chosen *onlySettings) holdBack(waiting map[string]waitingFor, catalog map[
 	return chosen
 }
 
+// heldBack says of each module that holdBack left out why its settings do not come.
+func (chosen *onlySettings) heldBack() map[string]CommandWarning {
+	said := map[string]CommandWarning{}
+	if chosen == nil {
+		return said
+	}
+	for id, row := range chosen.held {
+		code, message := answerNeeded, fmt.Sprintf("These settings come only when somebody says which app takes the place of %s here.", row.app)
+		if !row.isAsked() {
+			code, message = row.reason, fmt.Sprintf("These settings do not come, because the choices leave out %s.", row.app)
+		}
+		said[id] = CommandWarning{Code: code, ModuleID: id, Message: message}
+	}
+	return said
+}
+
+// answerNeeded is the reason for the settings of an app that has a question.
+const answerNeeded = "answer_needed"
+
 // names gives the module that entry belongs to, and the one that an older save has for it.
 // It is empty for an entry of the setup's own part.
 func (chosen onlySettings) names(entry manifest.RestoreEntry) []string {

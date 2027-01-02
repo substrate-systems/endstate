@@ -133,6 +133,9 @@ func (r *ApplyResult) text(stopped bool) string {
 		}
 		p.command("To check the setup", f.check().command(goos))
 	}
+	if p.stays = p.stays || len(r.Staying) > 0; !stopped {
+		p.leftBehind(f.Manifest, f.Choices)
+	}
 	p.fileWord()
 	p.undo(r.StateRunID, left)
 	return p.String()
@@ -511,6 +514,7 @@ func (p *page) settings(items []restore.RestoreResult, fields *ConfigResultField
 		default:
 			out = append(out, about)
 			again = again || c.Status != planner.StatusSkipped
+			p.stays = p.stays || reason == string(planner.ReasonTargetNotDetected)
 		}
 	}
 	p.list(in("Settings put back", "Settings that would be put back"), done)
@@ -700,6 +704,10 @@ func (r *RebuildResult) text(stopped bool) string {
 	}
 	if left.versions && !r.DryRun {
 		p.command("To change the versions that differ", next.packages().converging().command(goos))
+	}
+	if applied, ok := r.Apply.(*ApplyResult); ok && applied != nil && !stopped {
+		p.stays = p.stays || len(applied.Staying) > 0
+		p.leftBehind(f.From, f.Choices)
 	}
 	p.fileWord()
 	p.undo(run, left)

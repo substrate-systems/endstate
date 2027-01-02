@@ -284,6 +284,8 @@ const (
 type Staying struct {
 	// ModuleID is the module that the save names, or empty for an entry without one.
 	ModuleID string `json:"moduleId,omitempty"`
+	// DisplayName is the name of its program for the person, and the module ID when nothing gives a name.
+	DisplayName string `json:"displayName,omitempty"`
 	// Path is its name in the save: the file or folder, or the registry value.
 	Path   string `json:"path"`
 	Reason string `json:"reason"`

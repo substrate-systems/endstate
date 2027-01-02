@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -46,6 +47,7 @@ Commands:
   saves           Endstate's own copies of the saves of this computer (keep, list, refresh, undo)
   lock            Make a copy of a save that opens only with a password
   unlock          Make an ordinary save of a locked one
+  extract-settings  Write the settings that do not come to this computer into an ordinary folder
   plan            Generate execution plan
   catalog-plan    Resolve one tracked catalog bundle
   native          Preview or approve a separate native package transaction
@@ -75,14 +77,16 @@ Per-command flags:
                        Alias: --profile <path> (apply, verify, plan)
   --target <system>    Answer for a new computer with windows, linux or darwin (plan)
   --bundle <path>      Tracked bundle path (catalog-plan)
-  --dry-run            Preview changes without applying them (apply, rebuild, restore, revert, rollback, native, export-config)
+  --dry-run            Preview changes without applying them (apply, rebuild, restore, revert, rollback, native, export-config, extract-settings)
   --expect-manifest-hash <hash>
                        Start only when the setup file has this manifest.hash, as plan gives it (apply)
   --install-added <l>  Install these extensions and command-line tools of the save, for example npm:example-tool, or all (apply, rebuild)
   --show-left-out      List also what --only and --restore-filter leave out (plan, apply --dry-run)
   --enable-restore     Enable restore operations during apply, and the undo of app preferences or of the
                        home-manager configuration during rollback (opt-in)
-  --out <path>         Output file path (capture, lock, unlock)
+  --out <path>         Output file path (capture, lock, unlock); a new folder (extract-settings)
+  --all                Write also the settings that come here or are left out (extract-settings)
+  --also <modules>     Write also the settings of these modules that come here or are left out (extract-settings)
   --name <name>        Manifest name (capture)
   --profile <name>     Profile name for output (capture)
   --portable           Capture apps and declared preferences without copying config files
@@ -104,6 +108,7 @@ Per-command flags:
   --restore-target <m> Map capture ID to target instance; repeatable (restore, apply, rebuild)
   --from <path>        Bundle (.endstate/.zip) or manifest (.jsonc) to rebuild from (rebuild); a file to keep (saves keep); the answer of updates (install-updates)
   --from <file>        The save to lock or to unlock (lock, unlock)
+  --from <save>        A save as a file or an unpacked folder (extract-settings)
   --from <source>      External package-list source to import (import; e.g. unigetui)
   --path <file>        Source bundle file to import (import)
   --no-restore         Install without restoring configuration (rebuild); verify skips settings and configuration that restore would have changed
@@ -224,6 +229,8 @@ type parsedArgs struct {
 	rollbackInvalid    bool
 	removeApps         string
 	only               string // apply --only: comma-separated app id subset to process
+	extractAll         bool   // --all of extract-settings
+	extractAlso        string // --also of it
 	onlyMissingValue   bool   // --only was present but had no value (next token was a flag or EOL)
 	onlyNamesNothing   bool   // the last --only had a value, and it names nothing
 	expectHash         string // apply --expect-manifest-hash: start only with this setup file
@@ -276,6 +283,10 @@ func parseArgs(args []string) parsedArgs {
 	}
 	if p.command == "lock" || p.command == "unlock" {
 		parseLockArgs(&p, args[i:])
+		return p
+	}
+	if p.command == "extract-settings" {
+		parseExtractArgs(&p, args[i:])
 		return p
 	}
 	for i < len(args) {
@@ -716,6 +727,39 @@ func parseLockArgs(p *parsedArgs, args []string) {
 	}
 }
 
+// parseExtractArgs takes the options of extract-settings. Every other one is refused by its name.
+func parseExtractArgs(p *parsedArgs, args []string) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if value, ok := strings.CutPrefix(arg, "--also="); ok {
+			arg, args = "--also", slices.Insert(slices.Clone(args), i+1, value)
+		}
+		value := map[string]*string{"--from": &p.from, "--out": &p.out, "--choices": &p.choices, "--also": &p.extractAlso}[arg]
+		switch {
+		case arg == "--json":
+			p.jsonMode = true
+		case arg == "--debug-cli":
+			p.debugCLI = true
+		case arg == "--help" || arg == "-h":
+			p.helpRequested = true
+		case arg == "--all":
+			p.extractAll = true
+		case arg == "--dry-run":
+			p.dryRun = true
+		case value == nil && strings.HasPrefix(arg, "-"):
+			name, _, _ := strings.Cut(arg, "=") // the value can be private
+			p.unknownFlag = cmp.Or(p.unknownFlag, name)
+		case value == nil:
+			p.positionalArgs = append(p.positionalArgs, arg)
+		case i+1 == len(args) || strings.HasPrefix(args[i+1], "--") || value == &p.extractAlso && namesNoID(args[i+1]) || args[i+1] == "":
+			p.missingValue = arg
+		default:
+			i++
+			*value = args[i]
+		}
+	}
+}
+
 // savePath gives the path of the save that a command reads, and "" for a command that reads none or
 // only carries it. lockedInputs in the tests has a row for each option of every command.
 func savePath(p parsedArgs) string {
@@ -729,7 +773,7 @@ func savePath(p parsedArgs) string {
 		if first("enable") {
 			return p.manifest
 		}
-	case "rebuild":
+	case "rebuild", "extract-settings":
 		return p.from
 	case "saves":
 		if first("keep") {
@@ -876,6 +920,8 @@ func commandUsage(cmd string) string {
 		return "Usage: endstate lock --from <file> --out <new file> [--json]\n\nMake a copy of a save that opens only with a password. The save itself stays as it is, and opens without one.\nEndstate asks for the password twice, or reads it as one line from standard input,\nfrom a file or a password manager. It has at least 12 characters.\nNobody can open the copy without the password. Endstate cannot reset it or look it up.\n\nOptions:\n  --from <file>      The save to lock\n  --out <new file>   The locked copy. Its name ends in .endstate, and no file has that name yet\n"
 	case "unlock":
 		return "Usage: endstate unlock --from <file> --out <new file>.endstate [--json]\n\nMake an ordinary save of a locked one. The locked file stays as it is.\nEndstate asks for the password, or reads it as one line from standard input, from a file or a password manager.\nThe new file opens without a password. Delete it when you no longer need it.\nIt has to come into a folder of your own on the disk of this computer, not on a stick or in a network folder.\n\nOptions:\n  --from <file>      The locked save\n  --out <new file>   The ordinary save. Its name ends in .endstate or .zip, and\n                     no file has it yet\n"
+	case "extract-settings":
+		return "Usage: endstate extract-settings --from <save> --out <new folder> [--choices <path>] [--also <modules>] [--all] [--dry-run] [--json]\n\nWrite the settings of a save that do not come to this computer into an ordinary folder: one folder for\neach program, with the original files, and a guide READ ME.txt. It says where each file was, what it is\nand why it did not come. A file that can hold a password is not written, and the guide names it.\nThe command changes nothing outside the new folder.\n\nOptions:\n  --from <save>      A save as a file or an unpacked folder. Unlock a save with a password first\n  --out <folder>     A new or empty folder of your own on a disk of this computer, and not one where\n                     programs read their settings\n  --choices <path>   The same file as with plan, so that the answer is for the same programs. What\n                     only your choice keeps back is named and not written\n  --also <modules>   Write also the settings of these modules that do come or that the\n                     choices leave out, separated by commas\n  --all              The same for every program\n  --dry-run          Say what would be in the folder, and write nothing\n"
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
@@ -914,7 +960,7 @@ var knownCommands = map[string]struct{}{
 	"capture": {}, "plan": {}, "report": {}, "generations": {}, "rollback": {},
 	"catalog-plan": {}, "native": {},
 	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {}, "scan": {}, "updates": {}, "install-updates": {}, "saves": {},
-	"lock": {}, "unlock": {},
+	"lock": {}, "unlock": {}, "extract-settings": {},
 	"validate-export": {}, "bootstrap": {}, "backup": {}, "account": {}, "schedule": {},
 	"version": {},
 }
@@ -1243,11 +1289,12 @@ var (
 	runInstallUpdatesFn = commands.RunInstallUpdates
 	runSavesFn          = commands.RunSaves
 
-	runApplyFn    = commands.RunApply
-	runVerifyFn   = commands.RunVerify
-	runRestoreFn  = commands.RunRestore
-	runRollbackFn = commands.RunRollback
-	runRevertFn   = commands.RunRevert
+	runApplyFn           = commands.RunApply
+	runVerifyFn          = commands.RunVerify
+	runRestoreFn         = commands.RunRestore
+	runRollbackFn        = commands.RunRollback
+	runRevertFn          = commands.RunRevert
+	runExtractSettingsFn = commands.RunExtractSettings
 )
 
 func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
@@ -1501,6 +1548,16 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 
 	case "unlock":
 		return commands.RunUnlock(p.from, p.out)
+
+	case "extract-settings":
+		if len(p.positionalArgs) > 0 {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, "extract-settings takes only options, and does not know: "+strings.Join(p.positionalArgs, " ")+".").
+				WithRemediation("Put a path with a space in quotation marks.")
+		}
+		if p.missingValue != "" {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
+		}
+		return runExtractSettingsFn(commands.ExtractSettingsFlags{From: p.from, Out: p.out, Choices: p.choices, All: p.extractAll, Also: p.extractAlso, DryRun: p.dryRun})
 
 	case "doctor":
 		return commands.RunDoctor(commands.DoctorFlags{

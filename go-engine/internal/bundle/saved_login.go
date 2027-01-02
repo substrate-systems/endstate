@@ -176,6 +176,12 @@ func holdsLogin(content []byte) bool {
 	return bytes.IndexByte(content, 0) < 0 && (addresses.SettingsHoldLogin(string(content)) || registryHoldsLogin(string(content)))
 }
 
+// MaxLoginSearch is the size of the largest file that is searched for an address with a login.
+const MaxLoginSearch = maxSearchedFile
+
+// HoldsLogin says whether the content of a file of a save has an address with a login, by the rule of a capture.
+func HoldsLogin(content []byte) bool { return holdsLogin(content) }
+
 // registryList is a text with variables or a list of texts, which a registry export writes as bytes.
 var registryList = regexp.MustCompile(`=hex\([27]\):((?:[0-9A-Fa-f, ]|\\\r?\n)*)`)
 

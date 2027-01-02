@@ -575,6 +575,31 @@ func appName(id string, module *modules.Module) string {
 	return strings.TrimPrefix(id, "apps.")
 }
 
+// appNameIn is appName, with the name that the save has for an app of a module that the catalogue lacks.
+func appNameIn(id string, catalog map[string]*modules.Module, apps []manifest.App) string {
+	if catalog[id] == nil {
+		for _, app := range apps {
+			if app.DisplayName != "" && (app.ID == id || app.ID == strings.TrimPrefix(id, "apps.")) {
+				return app.DisplayName
+			}
+		}
+	}
+	return appName(id, catalog[id])
+}
+
+// withNames gives each item of staying the name of its program.
+func withNames(staying []manifest.Staying, catalog map[string]*modules.Module, apps []manifest.App) []manifest.Staying {
+	for i := range staying {
+		if id := staying[i].ModuleID; id != "" {
+			if catalog == nil { // a setup of this system needed none until here
+				catalog = hostCatalog(nil, resolveRepoRootFn())
+			}
+			staying[i].DisplayName = appNameIn(id, catalog, apps)
+		}
+	}
+	return staying
+}
+
 // leaveOutWhatComes takes the items out of mf.Staying that an entry for this system writes. An old save can
 // have one file for a place on Windows and for one here. An entry that a person wrote stays, because they
 // can correct it.

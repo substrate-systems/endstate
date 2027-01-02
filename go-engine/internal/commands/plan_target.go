@@ -72,7 +72,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 		only = &chosen
 	}
 	missing := missingFromSave(&whole, mf, only, whole.HomeManager, catalog)
-	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true, chosen.choicesScope())
+	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true, chosen.choicesScope(), false)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			packages[a.Mapping.SourceID] = a.ID
 		}
 	}
-	result.Staying = chosenStaying(stayingOn(&whole, catalog, goos), "", only)
+	result.Staying = withNames(chosenStaying(stayingOn(&whole, catalog, goos), "", only), catalog, whole.Apps)
 	owned, rows := modulesOfRows(&whole, catalog, packages), planRowsOf(result.Actions, mf, runs)
 	for _, id := range savedModules {
 		if flags.Only != "" && !chosen.modules[id] {

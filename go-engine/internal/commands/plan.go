@@ -37,6 +37,8 @@ type PlanFlags struct {
 	ShowLeftOut bool
 	// leftOut is set for the look at what the lists leave out.
 	leftOut bool
+	// noSkips passes over each choice that leaves out an app.
+	noSkips bool
 	// sideLanes carries the Linux Flatpak lane and host-provided apps.
 	sideLanes sideLanes
 	// nixUnavailable is set when the pre-step found no working Nix.
@@ -77,6 +79,12 @@ type PlanResult struct {
 	selection  *restoreSelection
 	afterSetup map[string]bool // the preferences whose app comes after the setup, by settingName
 	flags      *PlanFlags      // as the person gave them, for the commands of the text
+	// held has why no settings of a module come, and waits why its files for another system do not.
+	held, waits map[string]CommandWarning
+	// leftOut has the modules of the apps that the choices leave out, and skips says that they leave out any app.
+	leftOut map[string]bool
+	skips   bool
+	apps    []manifest.App // those of this computer, as the catalogue placed them
 }
 
 // PlanModule is what happens to the saved files, registry values or desktop
@@ -206,13 +214,14 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		rows, warnings := restoreEntryRows(&listed, by, selection)
 		p.RestoreEntries, p.selection = rows, selection
 		appendCommandWarnings(p, warnings)
-		p.Staying = chosenStaying(withoutPlaced(stayingOn(whole, catalog, placementGOOS()), placedByPlan(whole, selection)), flags.RestoreFilter, only)
+		p.Staying = withNames(chosenStaying(withoutPlaced(stayingOn(whole, catalog, placementGOOS()), placedByPlan(whole, selection)), flags.RestoreFilter, only), wholeCatalog, beforeOnly.Apps)
 		if selection != nil {
 			appendCommandWarnings(p, selection.entries.leftOutWarnings(restoreOn(whole, owners, placementGOOS()), whole.ConfigCaptures))
 		}
 	}()
 	var crossing []configRestoreLegacyLane
 	var setup *restoreEntryOwners
+	var placement *hostPlacement
 	defer func() { // after the preferences below are in the result
 		p, ok := result.(*PlanResult)
 		if !ok {
@@ -226,7 +235,13 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 				wrote[lane.moduleID] = true
 			}
 		}
-		p.Warnings = append(p.Warnings, waitingFiles(crossing, catalog)...)
+		waiting := waitingFiles(crossing, catalog)
+		p.waits, p.held, p.apps = map[string]CommandWarning{}, only.heldBack(), mf.Apps
+		p.noteLeftOut(placement, crossing, catalog)
+		for _, warning := range waiting {
+			p.waits[warning.ModuleID] = warning
+		}
+		p.Warnings = append(p.Warnings, waiting...)
 		p.Warnings = append(p.Warnings, setup.looksBefore(restoreOn(whole, catalog, placementGOOS()), flags.RestoreFilter, only)...)
 		p.Warnings = append(p.Warnings, setup.foreignPlaces(crossing, programsThere(placementGOOS(), true, flags.sideLanes.nixSetupAvailable, actions, mf.Apps, catalog))...)
 		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrote, true)...)
@@ -260,10 +275,9 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	defer func() { appendCommandWarnings(result, missing) }()
 	notCarried := notCarriedOn(mf, catalog, placementGOOS())
 	defer func() { appendCommandWarnings(result, notCarried) }()
-	var placement *hostPlacement
 	if placed {
 		var choiceErr *envelope.Error
-		if placement, choiceErr = placeOnHost(mf, catalog, flags.Choices, true, only.choicesScope()); choiceErr != nil {
+		if placement, choiceErr = placeOn(placementGOOS(), true, mf, catalog, flags.Choices, true, only.choicesScope(), flags.noSkips); choiceErr != nil {
 			return nil, choiceErr
 		}
 		asked := 0

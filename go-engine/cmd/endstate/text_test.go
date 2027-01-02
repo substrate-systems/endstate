@@ -6,7 +6,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +35,8 @@ func TestResultsAreTextWithoutJSON(t *testing.T) {
 		"restore":   &commands.RestoreData{Warnings: warning},
 		"doctor":    &commands.DoctorResult{Checks: []commands.DoctorCheck{{Name: "example", Message: said}}},
 		"bootstrap": &commands.BootstrapData{InstallPath: said},
+
+		"extract-settings": &commands.ExtractSettingsResult{Warnings: warning},
 	} {
 		var text, answer, stderr bytes.Buffer
 		if code := renderCLIResult(parsedArgs{command: name}, data, nil, nil, &text, &stderr); code != 0 {
@@ -47,6 +53,58 @@ func TestResultsAreTextWithoutJSON(t *testing.T) {
 		if err := json.Unmarshal(answer.Bytes(), &envelope); err != nil || !bytes.Equal(envelope.Data, want) {
 			t.Errorf("%s --json has the data %s, want %s (%v)", name, envelope.Data, want, err)
 		}
+	}
+}
+
+// A result with a text of its own prints it: commands.Text has to know its type.
+func TestEachResultWithATextIsPrinted(t *testing.T) {
+	files, err := filepath.Glob("../../internal/commands/*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	method := regexp.MustCompile(`(?m)^func \(\w+ \*?([A-Z]\w*)\) String\(\) string`)
+	known := map[string]any{}
+	for _, result := range []any{
+		&commands.PlanResult{}, &commands.CaptureResult{}, &commands.VerifyResult{}, &commands.ApplyResult{}, &commands.RebuildResult{}, &commands.RestoreData{},
+		&commands.DoctorResult{}, &commands.BootstrapData{}, &commands.LockedSaveResult{}, &commands.ExtractSettingsResult{}, commands.VersionData{},
+	} {
+		known[strings.TrimPrefix(fmt.Sprintf("%T", result), "*commands.")] = result
+	}
+	known["VersionData"] = commands.VersionData{Version: "1"}
+	found := 0
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range method.FindAllStringSubmatch(string(source), -1) {
+			found++
+			if result := known[name[1]]; result == nil {
+				t.Errorf("%s has a text, and this test does not know it", name[1])
+			} else if commands.Text(result, false) == "" {
+				t.Errorf("%s has a text, and a command prints JSON instead", name[1])
+			}
+		}
+	}
+	if found < 11 {
+		t.Errorf("only %d results have a text", found)
+	}
+}
+
+// The command as a person types it. --json prints the data.
+func TestExtractSettingsPrintsText(t *testing.T) {
+	swap(t, &runExtractSettingsFn, func(f commands.ExtractSettingsFlags) (interface{}, *envelope.Error) {
+		return &commands.ExtractSettingsResult{Folder: f.Out, Guide: f.Out + "/READ ME.txt", Programs: []commands.ExtractedProgram{{DisplayName: "Example", Files: 2}}}, nil
+	})
+	var text, answer, stderr bytes.Buffer
+	if code := runCLI([]string{"extract-settings", "--from", "S", "--out", "O"}, &text, &stderr); code != 0 || strings.Contains(text.String(), "{") || !strings.Contains(text.String(), "Settings written to: O") || !strings.Contains(text.String(), "Example (2 files)") {
+		t.Errorf("exit code %d, it prints\n%s%s", code, text.String(), stderr.String())
+	}
+	if code := runCLI([]string{"extract-settings", "--from", "S", "--out", "O", "--json"}, &answer, &stderr); code != 0 || !strings.Contains(answer.String(), `"programs":[`) {
+		t.Errorf("exit code %d, --json prints\n%s", code, answer.String())
 	}
 }
 
