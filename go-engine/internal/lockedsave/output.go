@@ -195,7 +195,7 @@ func (o *output) Write(p []byte) (int, error) {
 // publish gives the complete file its name in one step. The name of another file is never taken
 // knowingly: see giveName for the disks that can only look at it before.
 func (o *output) publish() error {
-	if err := checkpoint.Flush(func() error { return syncFile(o.file) }); err != nil {
+	if err := checkpoint.Flush(o.path, func() error { return syncFile(o.file) }); err != nil {
 		return err
 	}
 	checkpoint.Reached("written", o.path)
@@ -244,7 +244,7 @@ func (o *output) copyToNamed() error {
 	if _, err := io.Copy(o.file, io.NewSectionReader(nameless, 0, math.MaxInt64)); err != nil {
 		return err
 	}
-	return checkpoint.Flush(func() error { return syncFile(o.file) })
+	return checkpoint.Flush(o.path, func() error { return syncFile(o.file) })
 }
 
 // stop is what a signal does: the file goes at once, and the run ends with ErrStopped at its next

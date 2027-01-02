@@ -338,7 +338,7 @@ func (o *output) giveName() error {
 			return &os.LinkError{Op: "link", Old: o.path, New: o.destination, Err: err}
 		}
 		o.names = []string{o.destination}
-		return checkpoint.Flush(func() error { return flushName(o.file, o.destination) })
+		return checkpoint.Flush(o.destination, func() error { return flushName(o.file, o.destination) })
 	}
 	folder, name := o.at()
 	err := renameNew(folder, name, target, last)
@@ -364,7 +364,7 @@ func (o *output) giveName() error {
 		return &os.LinkError{Op: "rename", Old: o.path, New: o.destination, Err: err}
 	}
 	o.names = []string{o.destination}
-	return checkpoint.Flush(func() error { return flushName(o.file, o.destination) })
+	return checkpoint.Flush(o.destination, func() error { return flushName(o.file, o.destination) })
 }
 
 // flushName brings the new name to the disk. Some disks do it with a flush of the file, others with

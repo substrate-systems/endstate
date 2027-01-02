@@ -33,6 +33,12 @@ const (
 	ErrTestModeInvalid            ErrorCode = "TESTMODE_INVALID"
 	ErrTestModeIsolationViolation ErrorCode = "TESTMODE_ISOLATION_VIOLATION"
 	ErrTestModeCommandForbidden   ErrorCode = "TESTMODE_COMMAND_FORBIDDEN"
+	// The commands for the files of a person.
+	ErrNotEnoughSpace  ErrorCode = "NOT_ENOUGH_SPACE"
+	ErrDiskUnavailable ErrorCode = "DISK_UNAVAILABLE"
+	ErrDiskChanged     ErrorCode = "DISK_CHANGED"   // another disk than the one of --disk-id
+	ErrCopyNotFound    ErrorCode = "COPY_NOT_FOUND" // the folder holds no copy that Endstate made
+	ErrCancelled       ErrorCode = "CANCELLED"
 
 	// ErrSaveNotNewest is returned when the save to undo is not the newest one, or cannot be undone.
 	// ErrSaveNotKept is returned when the list of saves does not offer to go back to a save.

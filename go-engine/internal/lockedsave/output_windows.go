@@ -149,7 +149,7 @@ func (o *output) giveName() error {
 		return &os.LinkError{Op: "rename", Old: o.path, New: o.destination, Err: err}
 	}
 	o.names = []string{o.destination}
-	return checkpoint.Flush(func() error { return syncFile(o.file) })
+	return checkpoint.Flush(o.path, func() error { return syncFile(o.file) })
 }
 
 // nameOf gives path, with a zero at the end, for a call of Windows, which takes a long path only in its
