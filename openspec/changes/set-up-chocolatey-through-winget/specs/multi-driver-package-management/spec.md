@@ -53,14 +53,18 @@ Without administrator rights, the engine SHALL let Windows ask the person before
 - **THEN** the engine does not start Chocolatey with it
 
 ### Requirement: An undo leaves Chocolatey on the computer
-Rollback SHALL remove the packages that the reverted run installed and SHALL NOT remove a Chocolatey that was there or that `--bootstrap-backends` set up. When a rollback has packages of Chocolatey, its `warning` SHALL say that Chocolatey stays. When the reverted run installed Chocolatey as an app of the save, rollback SHALL remove it like any other app, and the `warning` SHALL NOT say that it stays. When Windows did not get the permission for a removal, the text SHALL say so.
+An undo SHALL leave the packages of Chocolatey and name them. Only `rollback --remove-apps` SHALL remove the ones that it names. It SHALL NOT remove a Chocolatey that was there or that `--bootstrap-backends` set up, and its `warning` SHALL say that Chocolatey stays. When the run installed Chocolatey as an app of the save, the person SHALL be able to pick it too, and the `warning` SHALL NOT say then that it stays. When Windows did not get the permission for a removal, the text SHALL say so.
 
 #### Scenario: Undo of a run that set Chocolatey up
 - **WHEN** a person undoes a run that set Chocolatey up and installed two apps with it
-- **THEN** both apps are removed with one question of Windows
+- **THEN** both apps and Chocolatey stay, and a `package_left` warning names each app
+
+#### Scenario: The person picks both apps
+- **WHEN** the person then picks both apps with `--remove-apps`
+- **THEN** both are removed with one question of Windows
 - **AND** Chocolatey stays, and `warning` says so
 
-#### Scenario: The person says no to an undo
+#### Scenario: The person says no to a removal
 - **WHEN** the person does not give the permission for the removal
 - **THEN** the packages stay and are listed in `failedRefs`
 - **AND** the text says that Windows did not get an administrator's permission

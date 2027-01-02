@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -312,11 +313,16 @@ func (value *validationPackageDriver) Uninstall(ref string) (*driver.UninstallRe
 	return result, value.record(err)
 }
 
-func (value *validationPackageDriver) UninstallSource(ref, source string) (*driver.UninstallResult, error) {
+func (value *validationPackageDriver) UninstallSource(ref, source string, watch driver.UpdateWatch) (*driver.UninstallResult, error) {
 	if err := value.mutationAllowed(); err != nil {
 		return nil, err
 	}
-	result, err := value.driver.UninstallSource(ref, source)
+	result, err := value.driver.UninstallSource(ref, source, watch)
+	return result, value.record(err)
+}
+
+func (value *validationPackageDriver) Copies(ctx context.Context, ref, source string) ([]string, error) {
+	result, err := value.driver.Copies(ctx, ref, source)
 	return result, value.record(err)
 }
 

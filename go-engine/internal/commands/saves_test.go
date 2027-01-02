@@ -205,6 +205,33 @@ func TestKeepAFile(t *testing.T) {
 	}
 }
 
+// A person who took a password has the locked copy. The engine keeps the ordinary one, because the daily run reads it.
+func TestKeepASaveThatThePersonLocked(t *testing.T) {
+	c := newSavesComputer(t, "linux")
+	path := c.file("one", 0, saveContent{ReadSources: []string{"nix"}}, nil)
+	locked := filepath.Join(c.folder, "one (locked).endstate")
+	for _, wrong := range []string{locked, path} { // not there, and not locked
+		_, failure := RunSaves(SavesFlags{Subcommand: "keep", From: path, Locked: wrong})
+		if failure == nil || failure.Code != envelope.ErrManifestValidationError || len(c.list().History) != 0 {
+			t.Errorf("%s: %+v", wrong, failure)
+		}
+	}
+	if err := os.WriteFile(locked, []byte("age-encryption.org/v1\n-> scrypt invented 18\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, failure := RunSaves(SavesFlags{Subcommand: "keep", From: path, Locked: locked}); failure != nil {
+		t.Fatal(failure)
+	}
+	list := c.list()
+	if len(list.History) != 1 || list.History[0].Places[1].File != locked {
+		t.Fatalf("%+v", list.History)
+	}
+	ordinary, _ := os.ReadFile(path)
+	if kept, _ := os.ReadFile(list.Newest.File); string(kept) != string(ordinary) {
+		t.Error("the kept copy is not the ordinary save")
+	}
+}
+
 func TestOtherFoldersFindTheSameSaves(t *testing.T) {
 	c := newSavesComputer(t, "linux")
 	kept := c.keep(c.file("one", 0, saveContent{ReadSources: []string{"nix"}}, nil))

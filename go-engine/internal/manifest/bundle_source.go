@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -149,6 +150,9 @@ func LoadExtractedCapture(path, sourceOS string) (*Manifest, error) {
 	data, err := safepath.ReadOrdinaryFile(path, MaxManifestBytes)
 	if err != nil {
 		return nil, err
+	}
+	if IsLockedSave(path) {
+		return nil, lockedsave.ErrLocked
 	}
 	loaded, err := parseManifest(data, path, nil, 0, true, nil, false, &sourceOS)
 	if err == nil {

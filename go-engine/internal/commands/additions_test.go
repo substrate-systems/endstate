@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/additions"
@@ -39,6 +40,7 @@ type addedWorld struct {
 	// before runs before each command.
 	before func(name string)
 	log    []string
+	asked  sync.Mutex // the shop hears several questions at once
 }
 
 func newAddedWorld(t *testing.T) *addedWorld {
@@ -79,7 +81,9 @@ func (w *addedWorld) RoundTrip(r *http.Request) (*http.Response, error) {
 	if name, ok := strings.CutPrefix(r.URL.Path, "/pypi/"); ok && w.shop[strings.TrimSuffix(name, "/json")] {
 		code = http.StatusOK
 	}
+	w.asked.Lock()
 	w.log = append(w.log, "ask "+r.URL.Path)
+	w.asked.Unlock()
 	return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader("{}")), Header: http.Header{}, Request: r}, nil
 }
 

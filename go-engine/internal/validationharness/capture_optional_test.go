@@ -202,7 +202,7 @@ func captureContractOptionalFixture(t *testing.T, runtime *scenarioRuntime) ([]b
 	moduleName := strings.TrimPrefix(runtime.Module.ID, "apps.")
 	declared := data["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)
 	declared["entries"], declared["files"] = float64(0), []any{}
-	data["configsIncluded"], data["configsSkipped"] = []any{}, []any{moduleName}
+	data["configsIncluded"], data["configsSkipped"], data["privateContent"] = []any{}, []any{moduleName}, []any{}
 	data["outputPath"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"
 	data["manifest"].(map[string]any)["path"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"
 	events[5]["path"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"

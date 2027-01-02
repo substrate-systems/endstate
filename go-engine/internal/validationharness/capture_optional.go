@@ -30,7 +30,7 @@ func validateCaptureContractOptionalAbsentOutcome(raw []byte, events []map[strin
 	if rejectDuplicateJSONFields(raw) != nil || json.Unmarshal(raw, &data) != nil || !exactRawFields(data,
 		"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
 		"configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts",
-		"captureWarnings", "warnings", "configCapture", "manifest") {
+		"captureWarnings", "privateContent", "warnings", "configCapture", "manifest") {
 		return fail(CodeEnvelopeContract, "capture", "data", "optional-absence result has a malformed or foreign field shape")
 	}
 	if failure := validateCaptureContractWarnings(data["warnings"]); failure != nil {
@@ -53,6 +53,9 @@ func validateCaptureContractOptionalAbsentOutcome(raw []byte, events []map[strin
 	if !rawStringArrayEquals(data["configsIncluded"], []string{}) || !rawStringArrayEquals(data["configsSkipped"], []string{captureContractModuleName(runtime)}) ||
 		!rawStringArrayEquals(data["configsCaptureErrors"], []string{}) || !rawStringArrayEquals(data["captureWarnings"], captureContractOptionalWarnings(runtime)) {
 		return fail(CodeEnvelopeContract, "capture", "configsSkipped", "optional-absence module was not exactly skipped")
+	}
+	if !liveEmptyArray(data["privateContent"]) {
+		return fail(CodeEnvelopeContract, "capture", "privateContent", "optional absence names private content without a saved file")
 	}
 	var sanitized, isExample bool
 	if json.Unmarshal(data["sanitized"], &sanitized) != nil || sanitized || json.Unmarshal(data["isExample"], &isExample) != nil || isExample {

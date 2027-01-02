@@ -59,31 +59,38 @@ type Bundle struct {
 	*zip.Reader
 	// Objects is the number of files and folders that an extraction makes, without the looks.
 	Objects int
+	file    *os.File // nil in CheckBundle
 	reader  *directoryReader
 }
 
-func (b *Bundle) Close() error { return b.reader.file.Close() }
+func (b *Bundle) Close() error { return b.file.Close() }
 
-func (b *Bundle) path() string { return b.reader.file.Name() }
+func (b *Bundle) path() string {
+	if b.file == nil {
+		return "the content"
+	}
+	return b.file.Name()
+}
 
 // reopen lets the entries be read again after Close.
 func (b *Bundle) reopen() error {
 	file, err := os.Open(b.path())
 	if err == nil {
-		b.reader.file = file
+		b.file, b.reader.file = file, file
 	}
 	return err
 }
 
 // OpenBundle opens the archive of a bundle for reading. It refuses one over the limits, one with a
 // name that no extraction can use, and one in which two entries have one name or a file is where
-// another entry needs a folder.
+// another entry needs a folder. The error of a save that is locked with a password is
+// lockedsave.ErrLocked.
 func OpenBundle(path string) (*Bundle, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("manifest: cannot read bundle %q: %w", path, err)
 	}
-	bundle, err := readBundle(file)
+	bundle, err := readBundleFile(file)
 	if err != nil {
 		_ = file.Close()
 		return nil, fmt.Errorf("manifest: cannot read bundle %q: %w", path, asDamaged(err))
@@ -91,18 +98,14 @@ func OpenBundle(path string) (*Bundle, error) {
 	return bundle, nil
 }
 
-func readBundle(file *os.File) (*Bundle, error) {
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	limited := &directoryReader{file: file, left: maxDirectoryBytes}
-	archive, err := zip.NewReader(limited, info.Size())
+func readBundle(content io.ReaderAt, size int64) (*Bundle, error) {
+	limited := &directoryReader{file: content, left: maxDirectoryBytes}
+	archive, err := zip.NewReader(limited, size)
 	if err != nil {
 		return nil, err
 	}
 	limited.opened = true
-	objects, err := checkBundleEntries(archive.File, uint64(info.Size()))
+	objects, err := checkBundleEntries(archive.File, uint64(size))
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +114,7 @@ func readBundle(file *os.File) (*Bundle, error) {
 
 // directoryReader refuses to read more than left bytes until the archive is opened.
 type directoryReader struct {
-	file   *os.File
+	file   io.ReaderAt
 	left   int64
 	opened bool
 }

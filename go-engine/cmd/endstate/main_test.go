@@ -80,6 +80,9 @@ func TestAClosedOutputDoesNotEndTheProcess(t *testing.T) {
 // are, because some tests build the engine.
 func runWithOwnHome(m *testing.M) int {
 	for _, name := range []string{"GOCACHE", "GOMODCACHE"} {
+		if os.Getenv(name) != "" {
+			continue // also in a process that a test starts
+		}
 		value, err := exec.Command("go", "env", name).Output()
 		if err != nil {
 			panic(err)
@@ -200,7 +203,9 @@ func TestInvalidRollbackArgumentsCannotUndoLatest(t *testing.T) {
 	t.Setenv("ENDSTATE_STATE_ROOT", root)
 	t.Setenv("HOME", root)
 	t.Setenv("USERPROFILE", root)
-	for _, args := range [][]string{{"--run-id", ""}, {"--to", " "}, {"--run-id"}, {"--run-id="}, {"--run-id", "run", "--to", "1"}, {"--events", "--dry-run", "--confirm"}, {"--root", "--dry-run", "--confirm"}} {
+	for _, args := range [][]string{{"--run-id", ""}, {"--to", " "}, {"--run-id"}, {"--run-id="}, {"--run-id", "run", "--to", "1"}, {"--events", "--dry-run", "--confirm"}, {"--root", "--dry-run", "--confirm"},
+		{"--remove-apps"}, {"--remove-apps", ""}, {"--remove-apps", "--confirm"}, {"--remove-apps", "all", "--confirm"}, {"--remove-apps", "winget:A", "--remove-apps", "winget:B"},
+		{"--remove-apps", "winget:A", "--to", "1", "--confirm"}, {"--remove-apps", "winget:A", "--enable-restore", "--confirm"}} {
 		_, e := dispatch(parseArgs(append([]string{"rollback"}, args...)))
 		if e == nil || e.Code != envelope.ErrManifestValidationError {
 			t.Fatalf("selector %q: %+v", args, e)
@@ -1638,7 +1643,7 @@ func TestSavesReachesTheCommand(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	for _, args := range [][]string{
-		{"saves", "keep", "--from", "my.endstate", "--json", "--events", "jsonl"},
+		{"saves", "keep", "--from", "my.endstate", "--locked", "locked.endstate", "--json", "--events", "jsonl"},
 		{"saves", "list", "--json"},
 		{"saves", "refresh", "--by-hand", "--json"},
 		{"saves", "refresh", "--local-only", "--json"},
@@ -1648,7 +1653,7 @@ func TestSavesReachesTheCommand(t *testing.T) {
 			t.Fatalf("%q: exit code %d, stdout %q, stderr %q", args, code, stdout.String(), stderr.String())
 		}
 	}
-	want := []commands.SavesFlags{{Subcommand: "keep", From: "my.endstate", Events: "jsonl"}, {Subcommand: "list"}, {Subcommand: "refresh", ByHand: true}, {Subcommand: "refresh", LocalOnly: true}, {Subcommand: "undo", ID: "b", To: "a", DryRun: true}}
+	want := []commands.SavesFlags{{Subcommand: "keep", From: "my.endstate", Locked: "locked.endstate", Events: "jsonl"}, {Subcommand: "list"}, {Subcommand: "refresh", ByHand: true}, {Subcommand: "refresh", LocalOnly: true}, {Subcommand: "undo", ID: "b", To: "a", DryRun: true}}
 	if !slices.Equal(got, want) || !strings.Contains(stdout.String(), `"command":"saves"`) {
 		t.Errorf("flags = %+v, answer %s", got, stdout.String())
 	}

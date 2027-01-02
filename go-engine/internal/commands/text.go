@@ -7,12 +7,14 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
@@ -46,7 +48,7 @@ func Text(result interface{}, failed bool) string {
 		}
 	}
 	switch r := result.(type) {
-	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData:
+	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData, *LockedSaveResult:
 		return fmt.Sprint(r)
 	}
 	return ""
@@ -741,6 +743,23 @@ func (r *CaptureResult) String() string {
 	}
 	p.names("Notes about the settings", problems)
 	p.warnings(r.Warnings)
+	if len(r.PrivateContent) > 0 {
+		var private []string
+		for _, app := range r.PrivateContent {
+			name := app.DisplayName
+			if app.Reason == privateFound {
+				name += ": an address with a login is in it"
+			}
+			private = append(private, name)
+		}
+		p.names("Saved settings in which people can keep a login", private)
+	}
+	// A save without such an app gets the suggestion too: an empty list proves nothing. lock takes no plain list.
+	if manifest.IsBundlePath(r.OutputPath) {
+		p.line("This file opens without a password.")
+		p.command("Before you send it, or copy it to a stick or a cloud folder, lock a copy with", newCommand(runtime.GOOS, "lock").
+			with("--from", r.OutputPath).with("--out", strings.TrimSuffix(r.OutputPath, filepath.Ext(r.OutputPath))+"-locked.endstate"))
+	}
 
 	var kept, saved tally
 	kept.always(c.Included, "in the save")

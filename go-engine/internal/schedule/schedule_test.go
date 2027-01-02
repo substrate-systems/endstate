@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestWriteReadConfig_RoundTrip(t *testing.T) {
@@ -119,6 +120,31 @@ func TestWriteReadLastRun_RoundTrip(t *testing.T) {
 	}
 	if len(got.Verify.Drifted) != 2 {
 		t.Errorf("Drifted len = %d, want 2", len(got.Verify.Drifted))
+	}
+}
+
+// Windows lets nobody replace a file while another program reads it. An app that asks for the state at the
+// end of a good run must not turn that run into a failed one.
+func TestTheStateIsWrittenWhileSomebodyReadsIt(t *testing.T) {
+	dir := t.TempDir()
+	for path, write := range map[string]func(path string) error{
+		LastRunPath(dir): func(path string) error { return WriteLastRun(path, &LastRun{Status: "completed"}) },
+		ConfigPath(dir):  func(path string) error { return WriteConfig(path, &Config{Enabled: true}) },
+	} {
+		if err := write(path); err != nil {
+			t.Fatal(err)
+		}
+		reader, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		closed := time.AfterFunc(200*time.Millisecond, func() { _ = reader.Close() })
+		if err := write(path); err != nil {
+			t.Errorf("%s: %v", filepath.Base(path), err)
+		}
+		if closed.Stop() {
+			_ = reader.Close()
+		}
 	}
 }
 

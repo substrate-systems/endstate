@@ -54,6 +54,7 @@ func titleIn(answer, token string) string {
 	var found struct {
 		Casks []struct {
 			FullToken string `json:"full_token"`
+			Tap       string `json:"tap"`
 		} `json:"casks"`
 	}
 	list, err := caskmatch.ReadInstalled(strings.NewReader(answer))
@@ -64,6 +65,9 @@ func titleIn(answer, token string) string {
 	own := lastPart(whole)
 	if own != whole && !strings.EqualFold(whole, "homebrew/cask/"+own) {
 		return whole
+	}
+	if !strings.EqualFold(found.Casks[0].Tap, "homebrew/cask") { // Homebrew does not know where it is from
+		return own
 	}
 	return cmp.Or(list.Name(own), own)
 }

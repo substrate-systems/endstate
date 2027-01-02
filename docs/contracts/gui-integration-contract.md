@@ -244,7 +244,7 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 `features.additions` is the canonical gate for a screen with the extensions and tools that a person added. The GUI takes each row, its status and its texts from `additions[]` of [`plan` or `apply --dry-run`](cli-json-contract.md#what-a-person-added-to-an-app-additions), and gives the choice of the person to `--install-added` as `kind:name`.
 
-- Only a row with `can_install` has a tick. In a save of the person itself it is set, but not in a row with the reason `shop_not_asked`: the name of that tool goes to a public shop once `--install-added` has it, so the person sets that tick, and the GUI shows the `message`. For these rows together the GUI gives one choice that sets every tick, not set at first, and says beside it that their names go to a public shop and that one of them can be private. In a save from someone else none is set, because an extension or a tool is a program of its maker.
+- Only a row with `can_install` has a tick. It is set, but not in a row with the reason `shop_not_asked`: the name of that tool goes to a public shop once `--install-added` has it, so the person sets that tick, and the GUI shows the `message`. For these rows together the GUI gives one choice that sets every tick, not set at first, and says beside it that their names go to a public shop and that one of them can be private. The GUI cannot tell whose save it is, so it sets the same ticks in a save from someone else. Where a row can be installed, it says to take these rows only from a save that the person trusts, because an extension or a tool is a program of its maker.
 - The GUI gives `--install-added` only names that the person left or put a tick at, in a preview too.
 - The GUI shows a `command` as text and never runs it.
 - The GUI shows the warnings `additions_shop_asked` and `additions_are_programs` beside the rows.
@@ -293,7 +293,7 @@ When `commands.apply.flags` lists `--expect-manifest-hash`, the GUI passes the `
 - Tell the person what is missing from a save by `warnings[]` alone (`cli-json-contract.md`, *What failed*). `null` or `[]` means that nothing failed.
 - On Linux, name an entry of `discovery.unresolved[]` as seen and not placed only when it has no `package`. With `package`, `inSave` says whether the save holds it (`cli-json-contract.md`, *What an unresolved entry belongs to*).
 - For an older engine without `moduleIds`, use `packageModuleMap` (`driver:ref` keys, arrays of matching module IDs) for settings correlation; fall back to legacy Winget-only `configModuleMap`. Capture module metadata may add `chocolateyRefs` beside `wingetRefs`.
-- Parse additive warnings from capture, plan, apply, verify, restore, revert and rollback as `{code,message,driver?,source?,ref?,moduleId?}`. Show the message of `restore_stopped_early`: an earlier restore stopped before it finished, and the engine gives this warning only once in a live command. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
+- Parse additive warnings from capture, plan, apply, verify, restore, revert and rollback as `{code,message,driver?,source?,ref?,moduleId?}`. Show the message of `restore_stopped_early`: an earlier restore stopped before it finished, and the engine gives this warning only once in a live command. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. For `package_left` of the driver `winget` or `chocolatey`, say that the app stays, and offer its removal as a choice of its own with nothing picked. Do that only when `capabilities` names `--remove-apps` for `rollback`, and show the `warning` of its preview before the person agrees. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
 - `rebootRequired: true` on a successful apply item/item event is a restart-needed state, not a warning or failure.
 
 ### Capture Progress and Store Sources
@@ -376,6 +376,23 @@ After a capture, show each app with `icon`, `maker` and `version` from `data.app
 - `schedule disable` ends only the drift check and its upload.
 - Say that settings are saved only by hand (`settings`), and that "Undo" changes the save and not the app.
 
+### A password on a save
+
+Only `lock` and `unlock` of the engine work with the password (see *Command: `lock` and `unlock`* in [`cli-json-contract.md`](cli-json-contract.md)). A GUI:
+
+- MUST offer a password only when `capabilities` names both `lock` and `unlock`. Without them, say for a locked file that Endstate must be updated, and not that the file is damaged. Its first line is `age-encryption.org/v1`.
+- MUST write the password as one line to the standard input of the engine. It MUST NOT put it into an argument, an environment variable, a log or a file.
+- MUST say before the locking that nobody can open the file without the password, and that Endstate cannot reset it. A password is always the choice of the person.
+- MUST suggest a password for each save that goes to another place, also when `privateContent[]` is empty, and let the person go on without one. The list only adds the names of apps.
+- MUST say that a password on a save does not protect photos and documents beside it, when the GUI also copies photos or documents, or shows them beside the save.
+- MUST capture into its own folder, and never into the place that the person chose. Only `lock` writes there.
+- MUST remove the readable capture when the person leaves the save, when the app ends, and at the next start, after a good and after a failed `lock`. Until then it can serve another file or another try. The GUI MUST NOT remove it while `saves keep`, an upload or a `lock` still reads it.
+- MUST unlock into its own folder in the local data of the app.
+- MUST remove the opened copy when the person leaves the save, when the app ends, and at the next start. Only when a setup used it does it stay. The GUI then MUST show where it is, with a way to remove it.
+- MUST show each place of `detail.paths` of `SAVE_READABLE_COPY_LEFT`: a readable copy of the save can still be there.
+- MUST NOT take an end without an answer for a wrong password. Unless the app ended the run, say that it stopped before it was done and that too little free memory is often the reason. After it ended an `unlock`, it MUST look for the new file: when the file is there, it is complete, and it is a readable copy of the save.
+- MUST end a running `lock` or `unlock` with SIGTERM or a console event where the system has one, so that the engine can remove its unfinished file. After a kill, show the place that the engine said on stderr. Another `unlock` into the same folder removes that file.
+
 ### Backend Bootstrap Consent
 
 The GUI renders the existing combined consent event and, after affirmative consent, reruns apply or rebuild with `--bootstrap-backends`. Explicit opt-out uses `--no-bootstrap`; rebuild propagates either flag to apply. The GUI never installs Chocolatey or another package backend directly.
@@ -385,7 +402,7 @@ On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs 
 - `backend_setup_required`: the GUI can offer the setup. Consent is `--bootstrap-backends`, a decline is `--no-bootstrap`. When the setup gives the account a lasting right, `undoCommands` has the commands that take it back, for the GUI to show.
 - `backend_setup_manual`: the engine cannot run the setup from the GUI. Show the command from the message and offer to check again.
 
-The GUI starts the engine without a terminal as standard input, so that the system's authorization window asks for the password. The GUI never asks for, reads or forwards a password. While the setup runs, show that it is running: it can take minutes, and it has no progress events.
+The GUI starts the engine without a terminal as standard input, so that the system's authorization window asks for the password. The GUI never asks for, reads or forwards the password of an administrator. While the setup runs, show that it is running: it can take minutes, and it has no progress events.
 
 On Windows the same signals stand for Chocolatey, with `driver: "chocolatey"`. There `backend_setup_required` comes from the same commands, `backend_setup_blocked` can also come before a run and leaves nothing to agree to, and `backend_setup_manual` does not come. Windows asks for an administrator's yes, so a text about the setup must not promise a password. A yes counts for the run that it was given for, never for another setup file.
 
@@ -512,6 +529,7 @@ Standard error codes for programmatic handling:
 | `PERMISSION_DENIED` | Insufficient permissions |
 | `INTERNAL_ERROR` | Unexpected internal error |
 | `SCHEMA_INCOMPATIBLE` | Schema version mismatch |
+| `SAVE_LOCKED` and the other `SAVE_` codes | A save with a password, see [A password on a save](#a-password-on-a-save). Display the engine-authored message and remediation |
 
 ---
 

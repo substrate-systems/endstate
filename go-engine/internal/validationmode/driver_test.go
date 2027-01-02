@@ -75,11 +75,11 @@ func TestPackageDriverLifecycleAndPersistence(t *testing.T) {
 	if err != nil || detected["Notepad++.Notepad++"].Version != "8.9.0" {
 		t.Fatalf("persisted version = %#v, %v", detected, err)
 	}
-	uninstalled, err := reloaded.UninstallSource("Notepad++.Notepad++", "winget")
+	uninstalled, err := reloaded.UninstallSource("Notepad++.Notepad++", "winget", driver.UpdateWatch{})
 	if err != nil || uninstalled.Status != driver.StatusUninstalled {
 		t.Fatalf("UninstallSource = %#v, %v", uninstalled, err)
 	}
-	uninstalled, err = reloaded.UninstallSource("Notepad++.Notepad++", "winget")
+	uninstalled, err = reloaded.UninstallSource("Notepad++.Notepad++", "winget", driver.UpdateWatch{})
 	if err != nil || uninstalled.Status != driver.StatusAbsent {
 		t.Fatalf("repeat UninstallSource = %#v, %v", uninstalled, err)
 	}
@@ -161,7 +161,7 @@ func TestPackageDriverPersistenceFailureDoesNotCommitMemory(t *testing.T) {
 		restoreWriter := failPackageStateWrites(t, func() error { return errors.New("injected write failure") })
 		defer restoreWriter()
 
-		result, err := packageDriver.UninstallSource("Notepad++.Notepad++", "winget")
+		result, err := packageDriver.UninstallSource("Notepad++.Notepad++", "winget", driver.UpdateWatch{})
 		if result != nil || !errors.Is(err, ErrInvalidState) {
 			t.Fatalf("failed uninstall = %#v, %v; want nil, ErrInvalidState", result, err)
 		}

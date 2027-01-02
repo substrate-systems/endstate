@@ -211,7 +211,15 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"saves": {
 				Supported: true,
-				Flags:     []string{"--from", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
+				Flags:     []string{"--from", "--locked", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
+			},
+			"lock": {
+				Supported: true,
+				Flags:     []string{"--from", "--out", "--json"},
+			},
+			"unlock": {
+				Supported: true,
+				Flags:     []string{"--from", "--out", "--json"},
 			},
 			"profile": {
 				Supported: true,
@@ -245,7 +253,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Supported: true,
 				Flags:     []string{"--save-changes", "--if-due", "--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--state-root", "--json"},
 			},
-			"rollback": {Supported: true, Flags: []string{"--to", "--run-id", "--enable-restore", "--dry-run", "--confirm", "--events", "--json"}},
+			"rollback": {Supported: true, Flags: []string{"--to", "--run-id", "--remove-apps", "--enable-restore", "--dry-run", "--confirm", "--events", "--json"}},
 			"rebuild": {
 				Supported: true,
 				Flags:     []string{"--from", "--choices", "--dry-run", "--confirm", "--no-restore", "--restore-filter", "--restore-target", "--bootstrap-backends", "--no-bootstrap", "--json", "--events", "--only", "--install-added"},

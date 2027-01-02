@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"bufio"
 	"context"
 	"io"
 	"os"
@@ -42,17 +41,17 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 
 	phrase, newPass, err := recoveryReader(os.Stdin)
 	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup recover: read input: "+err.Error())
+		return nil, secretInputError(err, envelope.NewError(envelope.ErrInternalError, "backup recover: read input: "+err.Error()))
 	}
 	if strings.TrimSpace(phrase) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup recover: empty recovery key").
-			WithRemediation("Provide the 24-word BIP39 recovery phrase via stdin (line 1).")
+			WithRemediation(waysToGive("recovery phrase of 24 words"))
 	}
 	if strings.TrimSpace(newPass) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup recover: empty new passphrase").
-			WithRemediation("Provide the new passphrase on the second line of stdin (after the recovery phrase).")
+			WithRemediation("Type the new passphrase at a terminal, or give it as the second line on standard input, " + notTyped + ".")
 	}
 
 	rkBytes, perr := crypto.ParseRecoveryPhrase(phrase)
@@ -159,21 +158,12 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 }
 
 // readRecoveryFromStdin reads two lines: the first is the recovery
-// phrase (BIP39 24-word mnemonic), the second is the new passphrase. The
-// trailing newline on each is stripped.
+// phrase (BIP39 24-word mnemonic), the second is the new passphrase. At a
+// terminal it asks for each, and for the new passphrase twice.
 func readRecoveryFromStdin(r io.Reader) (string, string, error) {
-	br := bufio.NewReader(r)
-	phrase, err := br.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return "", "", err
-	}
-	pass, err := br.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return "", "", err
-	}
-	return strings.TrimRight(strings.TrimRight(phrase, "\n"), "\r"),
-		strings.TrimRight(strings.TrimRight(pass, "\n"), "\r"),
-		nil
+	return readTwoSecrets(r,
+		secret{question: "Recovery phrase of 24 words (it stays invisible): "},
+		askNewPassphrase)
 }
 
 // recoveryPhrase is a named string for clarity in the WithRecoveryReader

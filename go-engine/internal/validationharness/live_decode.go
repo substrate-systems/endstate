@@ -231,7 +231,7 @@ func validateLiveCapture(output liveCommandOutput, definition LiveDefinition, ex
 	if failure := decodeLiveEvents(output.Stderr, "capture", envelope.RunID); failure != nil {
 		return nil, failure
 	}
-	data, err := liveObjectAllowed(envelope.Data, []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "manifest"}, []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "warnings", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "bundleSchemaVersion", "manifestVersion", "captureWarnings", "configCapture", "manifest"})
+	data, err := liveObjectAllowed(envelope.Data, []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "privateContent", "manifest"}, []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "warnings", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "bundleSchemaVersion", "manifestVersion", "captureWarnings", "privateContent", "configCapture", "manifest"})
 	if err != nil {
 		return nil, liveDecodeFailure("capture", "data")
 	}
@@ -269,6 +269,9 @@ func validateLiveCapture(output liveCommandOutput, definition LiveDefinition, ex
 	var counts struct{ Included, Skipped, TotalFound int }
 	if json.Unmarshal(data["counts"], &counts) != nil || counts.Included != 1 || counts.Skipped != 0 || counts.TotalFound < 1 || !liveExactStrings(data["configsIncluded"], []string{liveAppID(definition.ModuleID)}) || !liveEmptyArray(data["configsSkipped"]) || !liveEmptyArray(data["configsCaptureErrors"]) {
 		return nil, liveDecodeFailure("capture", "counts")
+	}
+	if !privateContentOfOnly(data["privateContent"], definition.ModuleID) {
+		return nil, liveDecodeFailure("capture", "privateContent")
 	}
 	return capturedMappings, nil
 }

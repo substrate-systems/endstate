@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"bufio"
 	"context"
 	stdBase64Pkg "encoding/base64"
 	"io"
@@ -39,18 +38,18 @@ func runBackupLogin(flags BackupFlags) (interface{}, *envelope.Error) {
 	if strings.TrimSpace(flags.Email) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup login requires --email <address>").
-			WithRemediation("Pass --email <address>; the passphrase is read from stdin.")
+			WithRemediation("Pass --email <address>. Endstate asks for the passphrase at a terminal.")
 	}
 
 	passphrase, err := loginPassphraseReader(os.Stdin)
 	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup login: read passphrase: "+err.Error()).
-			WithRemediation("Pipe the passphrase to stdin or run from an interactive terminal.")
+		return nil, secretInputError(err, envelope.NewError(envelope.ErrInternalError, "backup login: read passphrase: "+err.Error()).
+			WithRemediation(waysToGive("passphrase")))
 	}
 	if passphrase == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup login: empty passphrase").
-			WithRemediation("Provide a non-empty passphrase via stdin.")
+			WithRemediation(waysToGive("passphrase"))
 	}
 
 	a := newBackupStack().Auth
@@ -115,14 +114,11 @@ func runBackupLogin(flags BackupFlags) (interface{}, *envelope.Error) {
 // fields on the wire (salt, wrappedDEK, etc.).
 var loginBase64 = stdBase64Pkg.StdEncoding
 
-// readPassphraseFromStdin reads a single line (terminated by \n) from r
-// and returns it with the trailing newline stripped. Suitable for both
-// interactive use (Enter terminates) and piped input.
+// readPassphraseFromStdin reads the passphrase as a single line of r, and asks for it at a terminal.
 func readPassphraseFromStdin(r io.Reader) (string, error) {
-	br := bufio.NewReader(r)
-	line, err := br.ReadString('\n')
-	if err != nil && err != io.EOF {
+	answers, err := readSecrets(r, secret{question: "Passphrase of your Endstate account (it stays invisible): "})
+	if err != nil {
 		return "", err
 	}
-	return strings.TrimRight(strings.TrimRight(line, "\n"), "\r"), nil
+	return answers[0], nil
 }

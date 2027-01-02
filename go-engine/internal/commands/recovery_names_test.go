@@ -672,7 +672,7 @@ type vanishingUninstaller struct{ *fakeUninstaller }
 
 func (f vanishingUninstaller) Uninstall(ref string) (*driver.UninstallResult, error) {
 	result, err := f.fakeUninstaller.Uninstall(ref)
-	f.uerr = errors.New("winget is not there")
+	f.uerr = errors.New("Homebrew is not there")
 	return result, err
 }
 
@@ -689,7 +689,7 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 		for _, pkg := range result.RemovedPackages {
 			listed = append(listed, pkg.Ref)
 		}
-		if result.Backend == "winget" {
+		if result.Backend == "brew" {
 			listed = result.RemovedRefs // the package driver path has no removedPackages
 		}
 		if !sameSet(result.RemovedRefs, removed) || !sameSet(listed, removed) || !sameSet(result.FailedRefs, failed) {
@@ -701,10 +701,11 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 	}
 	t.Run("every uninstall refused", func(t *testing.T) {
 		t.Setenv("ENDSTATE_ROOT", t.TempDir())
-		seedWingetGen(t, "A")
-		seedWingetGen(t, "B", "C")
+		seedBrewGen(t, "A")
+		seedBrewGen(t, "B", "C")
 		refused := &driver.UninstallResult{Status: driver.StatusFailed}
-		withDriverOnly(&fakeUninstaller{results: map[string]*driver.UninstallResult{"B": refused, "C": refused}}, func() {
+		apps := &fakeUninstaller{results: map[string]*driver.UninstallResult{"B": refused, "C": refused}}
+		withRollbackDrivers(t, apps, map[string]driver.Driver{"brew": apps}, func() {
 			raw, envErr := RunRollback(RollbackFlags{To: "1", Confirm: true})
 			if envErr == nil || envErr.Code != envelope.ErrRollbackFailed {
 				t.Fatalf("error = %+v", envErr)
@@ -712,17 +713,17 @@ func TestAFailedPackageRollbackListsWhatWent(t *testing.T) {
 			check(t, raw, nil, []string{"B", "C"})
 		})
 	})
-	t.Run("winget gone after the first package", func(t *testing.T) {
+	t.Run("Homebrew gone after the first package", func(t *testing.T) {
 		t.Setenv("ENDSTATE_ROOT", t.TempDir())
-		seedWingetGen(t, "A")
-		seedWingetGen(t, "B", "C")
-		winget := &fakeUninstaller{}
-		withDriverOnly(vanishingUninstaller{winget}, func() {
+		seedBrewGen(t, "A")
+		seedBrewGen(t, "B", "C")
+		homebrew := &fakeUninstaller{}
+		withRollbackDrivers(t, homebrew, map[string]driver.Driver{"brew": vanishingUninstaller{homebrew}}, func() {
 			raw, envErr := RunRollback(RollbackFlags{To: "1", Confirm: true})
-			if envErr != nil || len(winget.calls) != 2 {
-				t.Fatalf("error = %+v after %v", envErr, winget.calls)
+			if envErr != nil || len(homebrew.calls) != 2 {
+				t.Fatalf("error = %+v after %v", envErr, homebrew.calls)
 			}
-			check(t, raw, winget.calls[:1], winget.calls[1:])
+			check(t, raw, homebrew.calls[:1], homebrew.calls[1:])
 		})
 	})
 	homeFails := func(t *testing.T, body func(backend *fakeRealizer)) {

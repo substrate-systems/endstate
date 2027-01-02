@@ -85,7 +85,8 @@ func TestPrintedCommandsWorkWhenTyped(t *testing.T) {
 			[]string{"apply|--manifest|" + path}},
 		"plan with a setup": {&commands.PlanResult{Manifest: commands.PlanManifestRef{Path: path}, Warnings: needed},
 			[]string{"apply|--manifest|" + path + "|--bootstrap-backends"}},
-		"capture": {&commands.CaptureResult{OutputPath: path}, []string{"plan|--manifest|" + path}},
+		"capture": {&commands.CaptureResult{OutputPath: path}, []string{
+			"lock|--from|" + path + "|--out|" + strings.TrimSuffix(path, ".endstate") + "-locked.endstate", "plan|--manifest|" + path}},
 		"verify": {&commands.VerifyResult{Manifest: commands.VerifyManifestRef{Path: path}, Results: []commands.VerifyItem{{ID: "rg", Status: "fail", Reason: "missing"}}},
 			[]string{"plan|--manifest|" + path}},
 		"apply":            {&failed, []string{"apply|--manifest|" + path, "verify|--manifest|" + path + "|--no-restore"}},

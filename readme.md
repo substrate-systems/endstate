@@ -244,7 +244,7 @@ If a preference requires local hardware, choose a listed device on the destinati
 A rebuild that changed something ends with its run ID and the commands that undo it. If Endstate could not write its history, it says so and names what you would have to remove yourself. With `--json` the ID is `data.apply.stateRunId`. Check the item results for partial or skipped work.
 Use `endstate rollback --run-id <stateRunId> --enable-restore --dry-run` to preview undo for the latest outstanding run.
 Replace `--dry-run` with `--confirm` to undo that run.
-This undoes the preferences and the packages. If the rebuild also restored settings files or desktop settings, run `endstate revert` after it to undo those. To undo more than one run, start with the newest.
+This undoes the preferences and the packages. On Windows, the apps of Winget and Chocolatey stay, because only their uninstallers know what they delete. The answer names each app. `endstate rollback --remove-apps winget:Example.Notes --dry-run` says what the removal can delete, and `--confirm` in place of `--dry-run` removes the app. The removal says the same before it starts. If the rebuild also restored settings files or desktop settings, run `endstate revert` after it to undo those. To undo more than one run, start with the newest.
 
 ### Inspect a save
 
@@ -295,12 +295,39 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `scan` | List the installed apps as `capture` would find them, without saving. With `--manifest`, compare them with that save: gone, new, another version or the same. An app without a certain answer is `not_checked` with a reason. It changes nothing |
 | `updates` | List the updates that Winget, Chocolatey, Flatpak or Homebrew offer now, without installing anything. With `--events jsonl`, each package manager's updates come as soon as it answers. A package manager that gives no answer is named. Another command that needs the package managers, such as a save, stops it |
 | `install-updates` | Install the updates that you saw, for one app, several or all (`--from <answer of updates>`), with Winget, Chocolatey, Flatpak or Homebrew. `--dry-run` first says which apps get a new version, which stay and why, and how often Windows asks for permission. An app that you keep on its version, and on Windows and a Mac one that Endstate sees open, stays as it is. Endstate does not know the program of each app, so save your work first. `--stop-file <file>` ends the run after the app at work |
-| `saves` | Endstate's own copies of the saves of this computer: `saves keep --from <file>` takes a file that `capture` made here, `saves list` shows the last ones, `saves refresh --by-hand` puts new apps and versions into the save (`--local-only` does so without a package source), and `saves undo --id <newest> --to <id>` goes back to an earlier one (`--dry-run` shows what would change in the save). They change no app and no setting |
+| `saves` | Endstate's own copies of the saves of this computer: `saves keep --from <file>` takes a file that `capture` made here (`--locked <file>` names the copy with a password that you have), `saves list` shows the last ones, `saves refresh --by-hand` puts new apps and versions into the save (`--local-only` does so without a package source), and `saves undo --id <newest> --to <id>` goes back to an earlier one (`--dry-run` shows what would change in the save). They change no app and no setting |
+| `lock` | Make a copy of a save that opens only with a password (`--from <file> --out <new file>`). See [A password on a save](#a-password-on-a-save) |
+| `unlock` | Make an ordinary save of a locked one (`--from <file> --out <new file>.endstate`) |
 | `doctor` | Diagnose environment issues (missing drivers, permissions, etc.) |
 | `version` | Print the version, also as `endstate --version` |
 | `report` | Show history of previous runs and their outcomes |
 | `schedule` | Save what changed once a day (`schedule set --save-changes on`), configure drift checks, inspect registration and results, run checks, or discard an uncertain upload |
 | `profile inspect <path> --json` | Read the inventory of a save or a manifest without machine evaluation |
+
+### A password on a save
+
+A save opens without a password. You can lock a copy of it before it goes to a stick or into a cloud folder:
+
+```bash
+endstate lock --from my-computer.endstate --out my-computer-locked.endstate
+endstate unlock --from my-computer-locked.endstate --out my-computer.endstate
+```
+
+Endstate asks for the password and shows nothing while you type. Ctrl-Z does nothing at this question, and Ctrl-C ends it. It has at least 12 characters. Take four words that have nothing to do with each other.
+
+**Nobody can open the locked file without the password. Endstate cannot reset it or look it up.** Write it down. If you forget it and the old computer still works, make a new save there.
+
+- `lock` leaves your save as it is, and `unlock` the locked file. Delete the readable copy yourself when you no longer need it, and keep it out of cloud folders and off sticks: a deleted file can often be brought back from there. Neither command replaces a file that exists.
+- The password protects only the save. Photos and documents beside it on a disk stay readable for anybody who has the disk.
+- `plan`, `apply` and all other commands need the ordinary save, so unlock it first. For a locked one they say `SAVE_LOCKED` and change nothing. `backup push` uploads it as it is.
+- The other computer needs an Endstate that has `unlock`. An older one cannot read the file.
+- `unlock` writes only where this computer keeps the new file from other accounts: into a folder of yours on its own disk, and not on a stick with FAT or exFAT or in a network folder. On Linux and macOS, `sudo` makes your own folders count as those of somebody else, so leave it out.
+- Ctrl-C or a closed window removes the unfinished file, and Ctrl-C also ends a script around the command. When a run is killed or the power goes during `unlock`, a readable copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. `unlock` tells you the place before it writes, wherever that can happen. Delete that copy. Another `unlock` into the same folder also removes it.
+- A script gives the password as one line on standard input. There is no option and no environment variable for it. Do not type the password inside a command, as in `echo words | …`: the shell can keep it in its history, often in a file. Take it from your password manager, or from a file that only you can read: `endstate lock … < password.txt`, and in PowerShell `Get-Content password.txt | endstate lock …`. Every character of the line counts:
+  - In the Windows Command Prompt (`cmd`), `echo words | endstate lock …` adds a space to the password, and quotation marks count too.
+  - A pipe in Windows PowerShell 5.1 turns letters outside ASCII, such as `ä`, into `?`. Use PowerShell 7, or type the password.
+- The terminal of Git Bash cannot hide what you type, so Endstate asks for no password there. Use PowerShell or Windows Terminal, or write `winpty` before the command.
+- The locked file is an [`age`](https://age-encryption.org/v1) file, so other `age` programs open it with the password too.
 
 ### The daily run
 
@@ -463,13 +490,14 @@ can unlock the data. See contract §1 for the trust model.
 ### End-to-end workflow
 
 ```bash
-# 1. Create an account. Passphrase comes from stdin (line 1).
+# 1. Create an account. Endstate asks for a new passphrase, twice, and for a
+#    recovery phrase. Press only Enter there to get a new one.
 #    The 24-word BIP39 recovery mnemonic is generated client-side and
 #    written to --save-recovery-to before the network call. Save this
 #    file somewhere offline — it is the only second-factor recovery
 #    path if you forget your passphrase. If you lose both the
 #    passphrase and the recovery file, your data is unrecoverable.
-echo "<your-passphrase>" | endstate backup signup \
+endstate backup signup \
     --email you@example.com \
     --save-recovery-to ~/endstate-recovery.txt
 
@@ -480,12 +508,12 @@ endstate backup push --profile <path-to-profile> --name "primary"
 # 3. Pull on a different machine. After `backup login`, the engine
 #    caches the unwrapped DEK in the OS keychain so push/pull don't
 #    re-prompt.
-echo "<your-passphrase>" | endstate backup login --email you@example.com
+endstate backup login --email you@example.com
 endstate backup list --json
 endstate backup versions --backup-id <id> --json
 endstate backup pull --backup-id <id> --to ~/restored-profile
 
-# 4. Forgotten passphrase: stdin line 1 = recovery phrase, line 2 = new passphrase.
+# 4. Forgotten passphrase: Endstate asks for the recovery phrase, then for a new passphrase.
 endstate backup recover --email you@example.com
 
 # 5. Sign out — clears refresh token AND DEK from the keychain.
@@ -500,6 +528,15 @@ endstate account delete --confirm
 ```
 
 ### Commands
+
+At a terminal, `backup signup`, `login`, `claim` and `recover` ask for each
+passphrase or phrase and do not show it while you type. They ask for a new
+passphrase twice. From a pipe they read the lines of the last column, each once.
+In the terminal of Git Bash these four commands stop and read nothing, because it
+would show what you type. Use PowerShell or Windows Terminal, write `winpty` before
+the command, or give the lines on standard input, from a file or a password manager.
+Do not type a passphrase or phrase inside a command, as in `echo words | …`: the shell
+can keep it in its history, often in a file.
 
 | Command | Purpose | Stdin |
 |---|---|---|

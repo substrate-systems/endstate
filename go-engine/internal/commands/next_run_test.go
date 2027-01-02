@@ -18,7 +18,8 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
-// An error after the installs leaves their history and their result, so that they can be undone.
+// An error after the installs leaves their history and their result. An undo then
+// takes the packages of Nix back, and leaves the apps that Winget installed.
 func TestARefusalAfterTheInstallsKeepsTheirResultAndHistory(t *testing.T) {
 	keepBoxSeams(t)
 	for option, world := range map[string]string{"--prune": boxOwnNix, "--repin": boxLanes} {
@@ -35,13 +36,17 @@ func TestARefusalAfterTheInstallsKeepsTheirResultAndHistory(t *testing.T) {
 		if option == "--prune" && !strings.Contains(text, "To try again, which also removes extra: endstate apply ") {
 			t.Errorf("the text does not say that the next run removes an app:\n%s", text)
 		}
-		if !strings.Contains(text, "endstate rollback --run-id "+run.StateRunID) || !strings.Contains(text, option+" --confirm") {
+		undo, stay := "endstate rollback --run-id "+run.StateRunID, world == boxLanes
+		if stay {
+			undo = "An undo leaves the apps that the run added."
+		}
+		if !strings.Contains(text, undo) || !strings.Contains(text, option+" --confirm") {
 			t.Errorf("%s: the text has no undo or no next step:\n%s", option, text)
 		}
 		if b.apps["here"] != "1" || b.apps["extra"] == "" {
 			t.Errorf("%s changed the computer without --confirm: %v", option, b.apps)
 		}
-		if _, envErr, _ = typedRun("rollback", "--run-id", run.StateRunID, "--confirm"); envErr != nil || b.apps["tool"] != "" || b.apps["other"] != "" || b.apps["here"] == "" {
+		if _, envErr, _ = typedRun("rollback", "--run-id", run.StateRunID, "--confirm"); envErr != nil || (b.apps["tool"] != "") != stay || (b.apps["other"] != "") != stay || b.apps["here"] == "" {
 			t.Errorf("%s: after the rollback %v, %+v", option, b.apps, envErr)
 		}
 	}

@@ -29,7 +29,7 @@ Windows capture includes both built-in WinGet community and Microsoft Store sour
 | Configuration (apply) | ✅ config modules | ✅ home-manager (`settings`/`config`/`flake`) | ✅ home-manager (`settings`/`config`/`flake`) |
 | Capture | ✅ | Native inventory, Flatpak, Nix and supported settings | ✅ packages, home-manager config, brew formulae/casks |
 | Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (any version), also of apps installed without Homebrew |
-| Rollback | ✅ best-effort uninstall | Nix generations, recorded additions and declared preferences | ✅ native + config + best-effort brew |
+| Rollback | ✅ preferences, extensions and tools; an app goes only when the person picks it | Nix generations, recorded additions and declared preferences | ✅ native + config + best-effort brew |
 | Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew not held |
 | Secrets (boundary) | — | ✅ referenced, never embedded | ✅ referenced, never embedded |
 | Backend bootstrap | ✅ Winget ships with the OS; Chocolatey is consent-gated and comes through Winget | ✅ consent-gated Nix install | ✅ consent-gated Nix / Homebrew install |

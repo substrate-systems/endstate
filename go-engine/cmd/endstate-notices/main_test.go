@@ -86,7 +86,7 @@ func TestEveryCopyrightHolderIsNamed(t *testing.T) {
 		}
 	}
 	// Proof that the search sees the lines it is for.
-	for _, who := range []string{"go authors", "sun microsystems", "lucent technologies", "stephen l", "google inc", "fiat-crypto authors", "alessio treglia"} {
+	for _, who := range []string{"go authors", "sun microsystems", "lucent technologies", "stephen l", "google inc", "fiat-crypto authors", "alessio treglia", "takatoshi nakagawa"} {
 		if !seen[who] {
 			t.Errorf("no compiled file names %q among %d", who, files)
 		}

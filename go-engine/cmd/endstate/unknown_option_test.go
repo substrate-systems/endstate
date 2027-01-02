@@ -18,7 +18,7 @@ import (
 func TestEveryCommandButTheHandshakeRefusesAnUnknownOption(t *testing.T) {
 	keepRealRunsOut(t)
 	for command := range knownCommands {
-		if command == "rollback" || command == "native" { // these check their own form
+		if slices.Contains([]string{"rollback", "native", "lock", "unlock"}, command) { // these check their own form
 			continue
 		}
 		line := []string{command, "status", "--exampel=hidden-value"}

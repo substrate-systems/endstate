@@ -214,6 +214,7 @@ func WriteLastRun(path string, lr *LastRun) error {
 
 // writeAtomic marshals v as indented JSON and writes it to path via a
 // temp file + rename, matching the pattern in internal/state/state.go.
+// It tries again for a moment, because an app can read the file just then.
 func writeAtomic(path string, v interface{}) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -223,7 +224,7 @@ func writeAtomic(path string, v interface{}) error {
 	if err != nil {
 		return err
 	}
-	return safepath.AtomicWriteFile(path, data, 0644)
+	return safepath.Insist(func() error { return safepath.AtomicWriteFile(path, data, 0644) })
 }
 
 // NowUTC returns the current time in RFC3339 UTC format.

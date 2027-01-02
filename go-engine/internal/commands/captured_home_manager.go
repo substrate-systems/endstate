@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -28,7 +29,8 @@ import (
 )
 
 func prepareApplyHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realizer, session *configRestoreExecutionSession) (*preparedHomeManager, *envelope.Error) {
-	home, envErr := prepareHomeManager(flags, mf, r)
+	mf, unread := withoutUncheckedHomeSources(flags, mf)
+	home, envErr := prepareHomeManager(flags, mf, r, unread)
 	if envErr != nil || !flags.EnableRestore || session == nil {
 		return home, envErr
 	}
@@ -82,11 +84,28 @@ func homeFilesExpectations(files []configrestore.HomeFile) (*provision.HomeFileE
 	return result, nil
 }
 
+// previewLeaves says that a preview does not look at path, because it leads to a network share
+// or nobody can tell.
+func previewLeaves(path string, preview bool) bool {
+	if !preview {
+		return false
+	}
+	share, err := safepath.LeadsToShare("", path)
+	return err != nil || share != ""
+}
+
 // homeTargetClaims returns the file claims of one concrete target, with the
-// aliases of its live ancestors.
-func homeTargetClaims(target string) []string {
+// aliases of its live ancestors. A target that a preview leaves has only its text.
+func homeTargetClaims(target string, preview bool) []string {
 	if target == "" {
 		return nil
+	}
+	if previewLeaves(target, preview) {
+		text := strings.TrimSuffix(filepath.ToSlash(safepath.PlainPath(target)), "/")
+		if runtime.GOOS == "windows" {
+			text = strings.ToLower(text)
+		}
+		return []string{"file\x00" + text}
 	}
 	identities, err := restore.FilesystemTargetIdentities(target)
 	if err != nil {
@@ -102,9 +121,9 @@ func homeTargetClaims(target string) []string {
 	return claims
 }
 
-func homeTargetsOverlap(left, right string) bool {
-	rightClaims := homeTargetClaims(right)
-	for _, claim := range homeTargetClaims(left) {
+func homeTargetsOverlap(left, right string, preview bool) bool {
+	rightClaims := homeTargetClaims(right, preview)
+	for _, claim := range homeTargetClaims(left, preview) {
 		if anyClaimOverlaps(rightClaims, claim) {
 			return true
 		}
@@ -200,7 +219,7 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	if composes {
 		if flags.DryRun || home.resolution == nil {
 			for _, explicit := range home.flatTargets {
-				explicitClaims = append(explicitClaims, homeTargetClaims(explicit)...)
+				explicitClaims = append(explicitClaims, homeTargetClaims(explicit, flags.DryRun)...)
 			}
 		} else {
 			// Home Manager's overlap rule can drop a placement inside an explicit
@@ -226,11 +245,11 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	collision := false
 	for left := range targets {
 		for right := left + 1; right < len(targets); right++ {
-			if homeTargetsOverlap(targets[left], targets[right]) {
+			if homeTargetsOverlap(targets[left], targets[right], flags.DryRun) {
 				collision = true
 			}
 		}
-		for _, claim := range homeTargetClaims(targets[left]) {
+		for _, claim := range homeTargetClaims(targets[left], flags.DryRun) {
 			if anyClaimOverlaps(explicitClaims, claim) {
 				collision = true
 			}
@@ -269,6 +288,9 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	}
 	flags.previewHomes.add(source)
 	ref := source.Ref()
+	if home.unread != nil {
+		source = nix.GeneratedHome{} // nobody is to import one without all its files
+	}
 	if advanced || home.ownershipAction != nil {
 		if flags.DryRun {
 			for _, index := range indices {
@@ -432,7 +454,11 @@ func (home *preparedHomeManager) settleCapturedImport(set *planner.PlanSet, sour
 		markConfigRestoreFailure(set, planner.ReasonAlreadyUpToDate, planner.StatusSkipped)
 		return false
 	}
-	markCapturedImportRequired(set, source.Module())
+	if source == (nix.GeneratedHome{}) {
+		markConfigRestoreFailure(set, planner.ReasonHomeManagerImportRequired, planner.StatusSkipped)
+	} else {
+		markCapturedImportRequired(set, source.Module())
+	}
 	return true
 }
 

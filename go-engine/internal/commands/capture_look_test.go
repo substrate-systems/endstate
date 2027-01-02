@@ -23,6 +23,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/appicon"
@@ -884,36 +885,39 @@ func TestTheSettingsAreSavedWhileTheIconsAreRead(t *testing.T) {
 	}
 }
 
-// What still runs after a failed save can write into the next one.
+// What still runs after a failed save can write into the next one. In the bubble a sleep ends only when
+// everything else waits, so the first icon is there only after the save has come to its end.
 func TestAFailedSaveReadsNoMoreIcons(t *testing.T) {
-	lookLinux(t)
-	var asked atomic.Int32
-	reads, failed := make(chan struct{}), make(chan struct{})
-	first := sync.OnceFunc(func() { close(reads) })
-	withIcons(t, func(name string) ([]byte, error) {
-		asked.Add(1)
-		first()
-		waitFor(t, "the error", failed)
-		time.Sleep(100 * time.Millisecond)
-		return textIcon(name)
-	})
-	besideTheSettings(t, func(*bundle.CaptureBundleRequest) error {
-		waitFor(t, "an icon", reads)
-		close(failed)
-		return errors.New("the disk is full")
-	})
-	out := filepath.Join(t.TempDir(), "saved.jsonc")
-	emptyCatalog(func() {
-		if _, failure := RunCapture(CaptureFlags{Out: out}); failure == nil {
-			t.Error("the capture did not fail")
+	synctest.Test(t, func(t *testing.T) {
+		lookLinux(t)
+		var asked atomic.Int32
+		reads, failed := make(chan struct{}), make(chan struct{})
+		first := sync.OnceFunc(func() { close(reads) })
+		withIcons(t, func(name string) ([]byte, error) {
+			asked.Add(1)
+			first()
+			waitFor(t, "the error", failed)
+			time.Sleep(100 * time.Millisecond)
+			return textIcon(name)
+		})
+		besideTheSettings(t, func(*bundle.CaptureBundleRequest) error {
+			waitFor(t, "an icon", reads)
+			close(failed)
+			return errors.New("the disk is full")
+		})
+		out := filepath.Join(t.TempDir(), "saved.jsonc")
+		emptyCatalog(func() {
+			if _, failure := RunCapture(CaptureFlags{Out: out}); failure == nil {
+				t.Error("the capture did not fail")
+			}
+		})
+		atEnd := asked.Load()
+		time.Sleep(300 * time.Millisecond)
+		if got := asked.Load(); atEnd != 1 || got != 1 {
+			t.Errorf("%d icons were read until the error and %d in all, want the one that it was reading", atEnd, got)
+		}
+		if left, _ := os.ReadDir(filepath.Dir(out)); len(left) != 0 {
+			t.Errorf("the failed save left %v", left)
 		}
 	})
-	atEnd := asked.Load()
-	time.Sleep(300 * time.Millisecond)
-	if got := asked.Load(); got != atEnd || got == 3 {
-		t.Errorf("%d icons were read until the error and %d in all", atEnd, got)
-	}
-	if left, _ := os.ReadDir(filepath.Dir(out)); len(left) != 0 {
-		t.Errorf("the failed save left %v", left)
-	}
 }

@@ -119,15 +119,26 @@ func TestWingetSetsChocolateyUp(t *testing.T) {
 	type undone struct {
 		RemovedRefs, FailedRefs []string
 		Warning                 string
+		Warnings                []struct{ Code, Driver, Ref string }
+	}
+	for _, option := range []string{"--dry-run", "--confirm"} {
+		result := good[undone](t, engine, "rollback", option)
+		named := slices.ContainsFunc(result.Warnings, func(w struct{ Code, Driver, Ref string }) bool {
+			return w.Code == "package_left" && w.Driver == "chocolatey" && w.Ref == chocolateyApp
+		})
+		if len(result.RemovedRefs)+len(result.FailedRefs) > 0 || !named || !isThere(program) {
+			t.Errorf("rollback %s, and the app is here %t: %+v", option, isThere(program), result)
+		}
 	}
 	const stays = "Chocolatey itself stays on this computer."
 	for _, option := range []string{"--dry-run", "--confirm"} {
-		result := good[undone](t, engine, "rollback", option)
-		if !slices.Equal(result.RemovedRefs, []string{chocolateyApp}) || len(result.FailedRefs) > 0 || !strings.HasSuffix(result.Warning, stays) {
-			t.Errorf("rollback %s: %+v", option, result)
+		result := good[undone](t, engine, "rollback", "--remove-apps", "chocolatey:"+chocolateyApp, option)
+		said := option == "--confirm" || strings.Contains(result.Warning, stays)
+		if !slices.Equal(result.RemovedRefs, []string{chocolateyApp}) || len(result.FailedRefs) > 0 || !said {
+			t.Errorf("the removal with %s: %+v", option, result)
 		}
 		if isThere(program) != (option == "--dry-run") {
-			t.Errorf("after rollback %s the app is here: %t", option, isThere(program))
+			t.Errorf("after the removal with %s the app is here: %t", option, isThere(program))
 		}
 	}
 	tool(t, choco, "--version")

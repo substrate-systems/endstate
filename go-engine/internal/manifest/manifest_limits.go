@@ -15,6 +15,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
@@ -46,6 +47,9 @@ const (
 // readManifestFile reads a file that the person named, which can be a pipe. A file that a setup or a save
 // names goes through ReadOrdinaryFile.
 func readManifestFile(path string) ([]byte, error) {
+	if IsLockedSave(path) {
+		return nil, lockedsave.ErrLocked
+	}
 	return safepath.ReadAtMost(path, MaxManifestBytes)
 }
 

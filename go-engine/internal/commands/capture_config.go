@@ -231,6 +231,7 @@ type captureConfigFinalization struct {
 	ConfigsSkipped       []string
 	ConfigsCaptureErrors []string
 	CaptureWarnings      []string
+	PrivateContent       []PrivateContent
 	// Warnings are structured module warnings the caller appends to
 	// data.warnings.
 	Warnings          []CommandWarning
@@ -768,6 +769,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		ConfigsSkipped:       skipped,
 		ConfigsCaptureErrors: captureErrors,
 		CaptureWarnings:      nonNilCommandStrings(captureWarnings),
+		PrivateContent:       privateContent(moduleResults, bundleResult, prepared.Everything),
 		Warnings:             slices.Concat(prepared.Warnings, captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning), earlierSettingsWarnings(bundleResult.Earlier, prepared.Everything, request.Flags.Update), homeNotHeldWarning(bundleResult.HomeNotHeld), loginWarnings),
 		ConfigCapture:        configSummary,
 		SensitiveExcluded:    sensitiveExcluded,
@@ -858,6 +860,7 @@ func emptyCaptureConfigFinalization(manifestPath string) *captureConfigFinalizat
 		ConfigsSkipped:       []string{},
 		ConfigsCaptureErrors: []string{},
 		CaptureWarnings:      []string{},
+		PrivateContent:       []PrivateContent{},
 		ConfigCapture: CaptureConfigSummary{
 			Modules: []CaptureConfigModule{}, ConfigSets: []CaptureConfigSetResult{}, Diagnostics: []bundle.CaptureBundleDiagnostic{},
 		},

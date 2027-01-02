@@ -74,7 +74,7 @@ When `success` is `false`, the `error` field contains:
 
 ### Options that a command does not have
 
-A command refuses an option that the engine does not know, such as a misspelt `--dry-run`, because without it the run could do more than the person asked for, or answer another question. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. `rollback` and `native` refuse every argument that they do not have. Two commands go on without an unknown option:
+A command refuses an option that the engine does not know, such as a misspelt `--dry-run`, because without it the run could do more than the person asked for, or answer another question. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. `rollback` and `native` refuse every argument that they do not have. [`lock` and `unlock`](#command-lock-and-unlock) do too, and their message names nothing of it. Two commands go on without an unknown option:
 
 - `capabilities`, because a client asks it before it knows the options of this engine.
 - `schedule run`, because a saved task starts it and nobody reads its error. It writes one warning line to stderr that names the option without its value. The other subcommands of `schedule` refuse.
@@ -109,6 +109,17 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `MANIFEST_CHANGED` | `apply --expect-manifest-hash` got another hash than that of the setup file, or the file changed while a command read it. Nothing was installed or restored. With another hash, nothing was looked up either. `detail` has `path`, `expected` and `actual`. Additive in schema 1.x. See *Manifest hash*. |
 | `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty. For [`saves`](#command-saves), a kept save could not be written |
 | `SAVE_NOT_NEWEST`, `SAVE_NOT_KEPT` | [`saves undo`](#command-saves) cannot take back or go back to this save |
+| `SAVE_LOCKED` | The save is locked. Only its first line was read, so the answer does not say whether the file is whole. `endstate unlock` checks that and makes an ordinary save of it. `detail` has `path`. This and the other `SAVE_` codes are additive in schema 1.x. |
+| `SAVE_NOT_LOCKED` | `unlock` got a file that is not locked. It asked for no password. An empty or cut file is `MANIFEST_PARSE_ERROR`. |
+| `SAVE_PASSWORD_WRONG` | The password does not open the locked save, or the key part of the file is damaged: the two look the same. Nothing was written, and another try can follow at once. |
+| `SAVE_PASSWORD_MISSING` | Standard input ended without a password, or its line was empty. Nothing was written. |
+| `SAVE_PASSWORD_TOO_SHORT` | `lock` got a password with fewer than 12 characters. Nothing was written. |
+| `SAVE_PASSWORD_NOT_TEXT` | The password is not UTF-8 text, has more than 4,095 bytes, or, for `lock`, holds a control character or U+FEFF. Nothing was written. |
+| `SAVE_PASSWORD_NOT_HIDDEN` | Standard input is a terminal that would show the password. The engine asked for none, and nothing was written. `remediation` names another way. `backup signup`, `login`, `claim` and `recover` give it for a passphrase too. |
+| `SAVE_OUTPUT_EXISTS` | `--out` of `lock` or `unlock` names a file that exists. It was not changed. |
+| `SAVE_COST_TOO_HIGH` | The locked file asks for more than 1 GiB of memory to try a password. It was refused before the work. |
+| `SAVE_STOPPED` | `lock` or `unlock` was stopped, for example with Ctrl-C or by closing the window, before the new file was complete. There is none, and no readable part of one stays. |
+| `SAVE_READABLE_COPY_LEFT` | `unlock` failed or was stopped after it began to write, and its file could not be removed. `detail.paths` names each place where a readable copy of the save, or a part of one, can still be. `detail.reason` is the error that ended the run. |
 | `PLAN_NOT_FOUND` | Plan file does not exist |
 | `PLAN_PARSE_ERROR` | Plan file is invalid |
 | `CATALOG_PLAN_INVALID` | A tracked catalog bundle or its production module/validation catalog cannot be resolved; safe failure details identify affected module IDs and stable reasons without filesystem paths |
@@ -132,11 +143,11 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `GENERATION_NOT_FOUND` | The `rollback --to <n>` target generation does not exist, or records no backend-native rollback anchor. Additive in schema 1.x. |
 | `ROLLBACK_FAILED` | The backend rollback failed (non-systemic). Raw backend text is confined to `error.detail`. Additive in schema 1.x. |
 | `CONVERGENCE_UNSUPPORTED` | `apply --prune` was requested on package-driver lanes that cannot safely remove installed-but-undeclared packages, or on a host with no realizer. Nothing is removed. Additive in schema 1.x. |
-| `CONFIRMATION_REQUIRED` | `rebuild` was invoked for a live run (restore on, not `--dry-run`) without `--confirm`. Raised before any mutation, so the refusal has no side effects. Additive in schema 1.x. |
+| `CONFIRMATION_REQUIRED` | `rollback --remove-apps` ran without `--confirm` and without `--dry-run`, or `rebuild` was invoked for a live run (restore on, not `--dry-run`) without `--confirm`. Raised before any mutation, so the refusal has no side effects. Additive in schema 1.x. |
 | `NOT_SUPPORTED` | The requested operation is not supported on the current platform (e.g. schedule registration without a usable native backend), or the input mode is unsupported (e.g. `rebuild --from <URL>`, or `import --from <source>` for an unrecognised source). Additive in schema 1.x. |
 | `TASK_REGISTRATION_FAILED` | Native schedule registration or cleanup failed; detail identifies the stable phase and reason. Additive in schema 1.x. |
 | `PACKAGE_MANAGER_BUSY` | `schedule run` waited one hour for another run of Endstate that uses the package managers, or its drift check ended without a result. Additive in schema 1.x. |
-| `INSTALLER_RUNNING` | An installer that `install-updates` started, or the permission window that it opened, is there for ten minutes or longer. The command waits no longer and started nothing. `detail` has `source`, `ref`, `since` (ISO 8601, UTC) and, when it is known, `name`. See [An installer that does not end](#an-installer-that-does-not-end). Additive in schema 1.x. |
+| `INSTALLER_RUNNING` | An installer that `install-updates` started, an uninstaller that `rollback --remove-apps` started, or the permission window that one of them opened, is there for ten minutes or longer. The command waits no longer and started nothing. `detail` has `source`, `ref`, `since` (ISO 8601, UTC) and, when it is known, `name`. See [An installer that does not end](#an-installer-that-does-not-end). Additive in schema 1.x. |
 | `BACKUP_SETUP_REQUIRED` | Scheduled backup needs an existing Cloud backup row; save the first version manually before automatic delivery can start. Additive in schema 1.x. |
 | `ARTIFACT_VERSION_MISMATCH` | Unix bootstrap detected an incomplete or mismatched release. Extract the matching executable and catalogue together. |
 | `BACKUP_UPLOAD_UNCERTAIN` | A legacy scheduled create may have reached Cloud but lacks a safe replay key; automatic retry is suppressed. Check Cloud versions, then run `endstate schedule discard-upload --artifact-sha256 <sha> --confirm` to remove that uncertain retry record while retaining its local capture. Additive in schema 1.x. |
@@ -154,7 +165,7 @@ Only one run of a user uses the package managers at a time. `capture`, `apply`, 
 
 #### An installer that does not end
 
-An installer can run for long, wait for an answer that nobody gives, or go on when somebody ends the run that started it. The free lock then does not say that nothing works. So `install-updates` names its installer in `installer-running.json` beside the lock, from directly before its start, or from the permission window that Endstate opens itself, to its end.
+An installer can run for long, wait for an answer that nobody gives, or go on when somebody ends the run that started it. The free lock then does not say that nothing works. So `install-updates` names its installer in `installer-running.json` beside the lock, from directly before its start, or from the permission window that Endstate opens itself, to its end. `rollback --remove-apps` names its uninstaller there in the same way, with `action` `remove`, and everything in this section holds for it too. An update that was cut off before that removal stays in the same file as `earlier`. When it ends its wait, the file stays. `apply` names none of its installers there.
 
 - While the installer runs, every command of the list above waits, also when the lock is free. Its `waiting` event names the app and `since`.
 - When the installer is ten minutes old, the command fails with `INSTALLER_RUNNING` and has started nothing. A command that starts later fails at once, and so does `install-updates --dry-run`.
@@ -263,7 +274,7 @@ The defined warning codes are:
 - `settings_files_in_part` (`capture` on Linux; `plan`, also with `--target`, `apply`, `restore` and `rebuild` of a save from Linux, also as a dry run; for `rebuild` in `data.apply.warnings`): the save has no settings of some apps, or only a part. One warning for all apps, without a `moduleId`. `capture` names those whose other settings Endstate cannot save on Linux. The other commands name each app that the capture named as without its settings, for whatever reason, from `missingSettings` in the save. The message names them, says that the list can lack an app, and asks the person to copy these settings. With `--only` it names only what this option takes. It does not change the outcome. Additive in schema `1.0`; see **Settings files of another system**.
 - `pin_not_supported` (`capture`; Linux, macOS): `--pin` was given, but Nix, Homebrew and Flatpak cannot install an exact version, so the save holds no `version`. Additive in schema `1.0`; see **Version capture and pinning**.
 - `home_manager_collision_check_incomplete` (`apply --dry-run`): the configuration that the engine renders has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. For an input with no parent configuration metadata, neither preview nor apply sees its `dconf.settings` keys. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
-- `home_manager_not_evaluated` (`apply --dry-run`; for `rebuild --dry-run` in `data.apply.warnings`): the setup brings its own Home Manager configuration (`homeManager.flake` or `homeManager.config`), and the dry run did not evaluate it. So neither the configuration nor the captured settings that go into the same activation were checked against each other or against other owners. Exactly one warning per run, in place of `home_manager_collision_check_incomplete`. It does not come when a filter leaves the configuration out or when the person has a Home Manager configuration of their own. Additive in schema `1.0`.
+- `home_manager_not_evaluated` (`apply --dry-run`; for `rebuild --dry-run` in `data.apply.warnings`): the setup brings its own Home Manager configuration (`homeManager.flake` or `homeManager.config`), or `homeManager.settings.files` names a file on a network share, and the dry run did not evaluate it. So neither the configuration nor the captured settings that go into the same activation were checked against each other or against other owners. Exactly one warning per run, in place of `home_manager_collision_check_incomplete`. It does not come when a filter leaves the configuration out or when the person has a Home Manager configuration of their own. Additive in schema `1.0`.
 - `include_outside_setup` (`plan`, also with `--target`; `apply`, `restore`, `rebuild`, `verify`; for `rebuild` in `data.apply.warnings`): an `includes` entry brought at least one file from outside the folder of the setup. The message names each of these files by its full path, also a file that another include names and one that a link in the folder leads to. The files are loaded and count as a part of the setup. Exactly one warning per run. A client that shows a setup before it runs shows this message. Additive in schema `1.0`.
 - `profile_path_pending` (`apply --dry-run`, for `rebuild --dry-run` in `data.apply.warnings`; Linux, macOS): the links to the managed commands in `~/.local/bin` are out of date, and the live run updates them. Nothing is wrong.
 - `backend_setup_required` (`plan`, `apply`, `verify`; Linux, Windows): programs need a backend that does not work on this computer. `driver` names it: `nix` on Linux, `chocolatey` on Windows. An apply with `--bootstrap-backends` can set it up. When the setup gives the account a lasting right, `undoCommands` is a list of the commands that take it back, one line for a terminal each; this holds for `backend_setup_manual` too, and the field is absent otherwise. `apply` reports it when neither `--bootstrap-backends` nor `--no-bootstrap` is given. Additive in schema `1.0`; see **One-Time Backend Setup on Linux** and **One-Time Setup of Chocolatey on Windows**.
@@ -277,7 +288,11 @@ The defined warning codes are:
 - `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs outside a graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY` is set), as over ssh or from a TTY, so it holds no desktop settings. A capture from any graphical session, also one of another desktop, does not give it. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
 - `setting_conflict` (`apply`, `restore`, `rollback`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. A dry run gives the same warning when a live run would keep the setting. A command that is refused or fails after this recovery names the setting in `error.message` too. On its own it is advisory. The command does not write that setting itself, see "Interrupted restore"; for an inline `restore` entry that would write it, a second warning with this code says that its target is not restored, and holds the cause and the next step. Additive in schema `1.0`.
 - `setting_write_failed` (`rollback`): app preferences could not be written back. One warning per app, file and cause; `moduleId` names the app, and the message holds the preferences, the file or registry key, the cause and the next step. When the value changed in the meantime, the code is `setting_conflict`. Additive in schema `1.0`.
-- `package_left` (`rollback`; Linux, macOS): the undo leaves a package because nothing shows that the setup installed it. With `driver` `flatpak` it is a Flatpak app whose installed copy could not be attributed to the setup, and preview gives the same warning. With `driver` `brew` it is a Homebrew package that is from another tap than the one of the run, or whose tap Homebrew does not name although it answers. When Homebrew does not answer, the package is in `failedRefs` instead. `message` gives the reason. Preview does not ask Homebrew, so it does not have this one. `ref` names the package. Additive in schema `1.0`.
+- `app_running` (`rollback --remove-apps --dry-run`): a picked app is open, or Endstate cannot tell, and `message` says which. It refuses nothing. `driver` and `ref` name the app. Additive in schema `1.0`.
+- `removal_unknown` (`rollback --remove-apps`): an app is still in the list of its package manager, or the list gave no answer, and its uninstaller may still be open. `driver` and `ref` name the app, which is in `failedRefs` too. `message` also names the apps whose removal did not begin. Additive in schema `1.0`.
+- `removal_failed` (`rollback --remove-apps`): an app was not removed, or only one of its copies, and `message` gives the reason as far as Endstate knows it. `driver` and `ref` name the app. Additive in schema `1.0`.
+- `uninstaller_open` (`rollback --remove-apps`): an app is gone, but its uninstaller did not end within the time limit and is still open. `driver` and `ref` name the app, which is in `removedRefs`. Until the uninstaller ends, other commands that need the package managers start nothing. Additive in schema `1.0`.
+- `package_left` (`rollback`): an app or a package stays. With `driver` `winget` or `chocolatey` it is an app that the run added: an undo leaves every one of these, and `terminalHint` has the command that shows what its removal can delete. With `--remove-apps all` it is an app that a later setup added again. On Linux and macOS, the undo leaves a package because nothing shows that the setup installed it. With `driver` `flatpak` it is a Flatpak app whose installed copy could not be attributed to the setup, and preview gives the same warning. With `driver` `brew` it is a Homebrew package that is from another tap than the one of the run, or whose tap Homebrew does not name although it answers. When Homebrew does not answer, the package is in `failedRefs` instead. `message` gives the reason. Preview does not ask Homebrew, so it does not have this one. `ref` names the package. Additive in schema `1.0`.
 - `interrupted_restore_undone` (`apply`, `restore`, `rollback`; for `rebuild` in `data.apply.warnings`): the command first undid what it could of an interrupted restore, and its own results do not list what that changed back. One warning names every file, registry value and desktop setting that has its earlier state again. In a dry run it names the ones that a live run would change back, and says that the preview shows them as they are now. A command that is refused or fails after this recovery says it in `error.message` too, also when the recovery itself stopped part way. It is advisory. Additive in schema `1.0`.
 - `additions_unread`, `additions_gone`, `additions_not_carried`, `additions_refused`, `additions_limit`, `additions_shop_asked` and `additions_are_programs` (`capture`, `plan`, `apply`; for `rebuild` in `data.apply.warnings`): see [the extensions and tools of a person](#what-a-person-added-to-an-app-additions). Additive in schema 1.x.
 - `skip_package_shared`, `skip_replacement_conflict` and `skip_name_unused` (`plan`, `apply`, `verify`; for `rebuild` in `data.apply.warnings`): what a skip of the [choices file](#cross-os-bundles) did beside leaving out its app. Another app still installs the package, a chosen replacement is the package of an app that is left out, or the skip reached no app.
@@ -674,6 +689,7 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
       "winget:Microsoft.VisualStudioCode": ["apps.vscode"],
       "chocolatey:git.install": ["apps.git"]
     },
+    "privateContent": [{ "moduleId": "apps.example-notes", "displayName": "Example Notes", "reason": "can_hold_login" }],
     "captureWarnings": [],
     "warnings": [],
     "configCapture": {
@@ -728,6 +744,7 @@ A save also has the fields `leftOut`, `readSources`, `unreadSources`, `unreadApp
 | `configsCaptureErrors` | array | No | Config capture error descriptions |
 | `configModuleMap` | object | Yes | Maps winget package refs to config module IDs (empty `{}` when no mappings) |
 | `packageModuleMap` | object | Yes | Maps namespaced `driver:ref` package identities to arrays of config module IDs (empty `{}` when no mappings) |
+| `privateContent` | array | No | The apps whose saved settings can hold a login or other private text, so that a client can suggest [a password](#command-lock-and-unlock) for the file. Each row has `displayName`, `reason` and, unless the files belong to no module, `moduleId`. `login_found`: an address with a login is in a saved file. `can_hold_login`: the files are of a kind in which people keep one. Those with `login_found` come first. An empty list does not say that the save holds no login, so a client suggests a password for a file that goes to another place in every case. Additive in schema 1.x |
 | `captureWarnings` | array | No | General capture warnings, and the sentences about [a login in saved settings](#a-login-in-saved-settings) and about an address that [a save for others](#redaction) leaves out |
 | `warnings` | array | No | Structured `CommandWarning` entries. `null` or `[]` on a success means that nothing failed: see [What failed](#what-failed-capture) |
 | `configCapture.modules` | array | No | The modules that this run read, each with `id`, `displayName`, `entries` and `files`. `files` holds the `dest` of each capture file of the module that is in the save, and `entries` is the number of its restore entries that have their file there or need none. What this computer does not have, and what gave way to another module, does not count |
@@ -1040,7 +1057,7 @@ For one file and the same options, `plan` and `apply --dry-run` give the same ro
 
 ### Paths on a network share
 
-`plan`, `apply --dry-run` and a restore preview open nothing that lies on another computer, because a lookup contacts the server. It does not matter how the setup writes the place: as a network path, with `..`, as an absolute path, or through a link on the way, for which a junction of Windows counts too. The engine reads only the text of a link. It does not recognise a mapped drive letter of Windows or a network folder that is mounted on Linux or macOS: such a place is read like a local one. These commands answer with the reason `network_path_not_checked`. They also run no code that the setup brings: a dry run does not evaluate `homeManager.flake` or `homeManager.config`, which can fetch from any address (see *Dry run of a configuration of the setup*). `plan --target` looks up no path at all, so it does not use this reason:
+`plan`, `apply --dry-run` and a restore preview open nothing that lies on another computer, because a lookup contacts the server. It does not matter how the setup writes the place: as a network path, with `..`, as an absolute path, or through a link on the way, for which a junction of Windows counts too. The engine reads only the text of a link. A path below `/net`, `/afs` or `/cifs` counts as one on a network share on every system, also in the form that macOS has for it below `/System/Volumes/Data` or `/.nofollow`, because Linux and macOS can connect each computer that is named there at the first look. A wildcard in the name of the computer changes nothing. Only the computer that holds the home folder of the person does not count. For a person who uses such a folder on purpose, every command refuses an include there unless the setup lies on the same computer, and a capture leaves out a settings folder that is there behind a link. A run that writes uses the other paths there as it did. The engine does not recognise a mapped drive letter of Windows or a network folder that is mounted on Linux or macOS: such a place is read like a local one. These commands answer with the reason `network_path_not_checked`, and for a file of `homeManager` with `home_manager_not_evaluated`. They also run no code that the setup brings: a dry run does not evaluate `homeManager.flake` or `homeManager.config`, which can fetch from any address (see *Dry run of a configuration of the setup*). `plan --target` looks up no path at all, so it does not use this reason:
 
 - A manual app whose `manual.verifyPath` leads to a share is skipped, in `plan` and in `apply --dry-run`. The `message` names the path. As for any other skipped item, `apply --dry-run` then reports the outcome `partial`.
 - A restore entry whose `source` leads to a share, or whose `target` names one, has the status `restored` in `restoreItems[]` and in the `results[]` of `restore`. Its `reason` says that the preview did not compare the files. When the target is on the share, `targetExistedBefore` is `false`, because the preview did not look. A `target` behind a link is refused, as in the run.
@@ -1055,7 +1072,7 @@ A preview does not find out everything. When the source of a `copy` or `registry
 
 An include on a network share is refused in every command with `MANIFEST_VALIDATION_ERROR`, unless the including manifest lies on that share. An include that leads there through a link is refused in the same way, before the engine opens it. `profile inspect` leaves a `metadata.json` that leads to a share unread and warns with `PROFILE_INSPECT_METADATA`; `profile list` shows no name from a `.meta.json` that leads to one.
 
-A `verify` entry whose `path` or `command` leads to a share belongs to no module. `plan` names each such path in the warning `network_path_not_checked` and in `networkPaths`, whatever `--only` and `--restore-filter` select. `apply --dry-run` gives the same warning and the same `networkPaths`, and `rebuild --dry-run` has both in its `apply` result. A run that changes something has neither. An entry on a share is part of [the setup's own part](#the-setups-own-part), so with one of these options `verify` and `rebuild` look at the path only when the filter contains `_manifest`, and otherwise do not list the entry. With `--no-restore` they do not look at it either, and the item has the status `skipped` and the reason `network_path_not_checked`. In every other case they check it. An entry on the share that the manifest itself lies on is no exception.
+A `verify` entry whose `path` or `command` leads to a share, or behind a link that cannot be followed, belongs to no module. `plan` names each such path in the warning `network_path_not_checked` and in `networkPaths`, whatever `--only` and `--restore-filter` select. `apply --dry-run` gives the same warning and the same `networkPaths`, and `rebuild --dry-run` has both in its `apply` result. A run that changes something has neither. An entry on a share is part of [the setup's own part](#the-setups-own-part), so with one of these options `verify` and `rebuild` look at the path only when the filter contains `_manifest`, and otherwise do not list the entry. With `--no-restore` they do not look at it either, and the item has the status `skipped` and the reason `network_path_not_checked`. In every other case they check it. An entry on the share that the manifest itself lies on is no exception.
 
 A run without `--dry-run` and `verify` use every other path, a `manual.verifyPath` included. The reason, the warning and `networkPaths` are additive in schema `1.0`.
 
@@ -1457,7 +1474,7 @@ Winget checks the installer against the hash in its own catalogue, and the insta
 
 A process without administrator rights asks Windows for them when it installs or removes a Chocolatey package. One question covers all packages of a run that have no `version` in the setup, and each package with a `version` needs one more. In a run with very many packages, Windows can ask again. When the person says no, each of these apps is `failed` with the reason `cancelled_by_user`, also the ones that were not started, and the run asks for no further Chocolatey package. A rule of the organisation gives `install_failed`. A process that has the rights asks nothing.
 
-`rollback` removes the packages that Endstate installed, and never a Chocolatey that was there or that `--bootstrap-backends` set up. Its `warning` says that. A save can also have Chocolatey as an app of its own (`Chocolatey.Chocolatey`). `rollback` removes that one like any other app.
+An undo leaves the packages of Chocolatey, and `rollback --remove-apps` removes the ones that the person picks. It never removes a Chocolatey that was there or that `--bootstrap-backends` set up. When a package of Chocolatey stays or is removed, the `warning` says that Chocolatey itself stays, for an undo and for a removal, in the preview and in the answer. A save can also have Chocolatey as an app of its own (`Chocolatey.Chocolatey`). An undo then names it with `package_left` like the other apps that stay, and the person can pick it for a removal. The `warning` of that removal says that it can also delete apps that came through it.
 
 Winget is operating-system provided and is never bootstrapped. A Chocolatey reboot-success remains a successful action with `rebootRequired: true`; the field is omitted when false and is not mirrored into `warnings`. When one question covered several packages, each installed one of them has the field.
 
@@ -2568,14 +2585,14 @@ A setting with a pending change that was left alone because restore is off (`res
 `verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules, and the Home Manager check runs only when the filter contains `_manifest`. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--restore-filter` and `--only` limit the entries of the manifest's `verify` too: those of a module come with the module, and every other one only when the filter contains `_manifest` (see [The setup's own part](#the-setups-own-part)). `--no-restore` limits only the checks that the engine derives from a restore. An entry of `verify` for a file that a restore writes is still checked, because the engine cannot tell which entries depend on the restore. The only exception is an entry whose path leads to a network share (see *Paths on a network share* under `plan`).
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
-Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
+Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes. The apps of Winget and Chocolatey stay; see [Apps of Winget and Chocolatey](#apps-of-winget-and-chocolatey).
 This undoes the run's app preferences and packages only. Whole files, registry values of a config set and desktop settings are undone by `revert`, which needs no run ID: it undoes the newest restore. After a run that did both, use both commands. Undo the newest run first, and within one run use `rollback` before `revert`, because a preference can be in a file that the run also restored.
 Undo keeps a preference that changed after apply, and reports it as `kept` with reason `setting_conflict`.
 A changed value, a settings file replaced by a link, a non-regular or oversized file, and a removed catalogue entry or target count as changes.
-It then keeps the run's installed apps, reports the `packages_kept` warning, reverts the run's other preferences and closes the run.
+It then keeps the run's installed apps, reports the `packages_kept` warning for those that an undo would remove, reverts the run's other preferences and closes the run.
 On the Nix lane the kept apps stay in the current profile generation; a later `rollback --to` an older generation removes them.
 Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or is empty; the same undo works once the catalogue loads. A preference that cannot be read, or that an interrupted restore holds, does not refuse it: that preference waits, as described above, and the run stays open.
-Driver rollback may leave dependencies installed.
+Homebrew can leave dependencies installed.
 
 #### What a person gets for an app (`mapping.outcome`, `mapping.facts`)
 
@@ -2877,7 +2894,11 @@ the configuration before it writes settings.
 What the engine renders from `homeManager.settings`, or for captured sets alone, uses only
 the pinned inputs of the engine and the files that `homeManager.settings.files` names. In a save
 these are files of the save and no others; a setup that a person wrote can also name files of
-the computer. A dry run reads these files and evaluates the result.
+the computer. A dry run reads these files and evaluates the result. When one of them, or the
+file of `homeManager.config`, leads to a network share or behind a link that cannot be
+followed, the dry run reads none of them and answers with `home_manager_not_evaluated` as
+above. When the person has a Home Manager configuration of their own, `modulePath` is then
+empty, because only `apply` makes the whole module.
 
 #### Generated flake (the `homeManager.config` wrapper)
 
@@ -3305,7 +3326,7 @@ for the programs of the uninstall list. They are no part of the answer. An insta
 | `systemPackages` | number | No | Linux: the packages of the distribution that a person chose and that are no app of Endstate. They have no row. Absent when they cannot be counted; it is never 0 for that reason |
 | `restartDue[]` | array | No | The apps that `install-updates` updated since the computer last started and whose new version works only after a restart: `source`, `ref`, `name` when it is known, and `since`, when the update ended. Empty when no restart is due. Absent when the engine cannot read its own record; then nobody knows. It says nothing about a restart that Windows or another program wants |
 | `restartDue[].reason` | string | No | `start_time_unknown`: the start time of the computer cannot be read, so the restart can have happened already |
-| `interrupted` | object | No | An update that was cut off, because the computer or the run ended: `source`, `ref`, `name` when it is known, and `since`, when it started. Nobody saw how it ended, so the person checks the app and looks for updates again. Absent while its installer still runs, and from the start of the next update on |
+| `interrupted` | object | No | An update that was cut off, because the computer or the run ended: `source`, `ref`, `name` when it is known, and `since`, when it started. Nobody saw how it ended, so the person checks the app and looks for updates again. Absent while its installer still runs, and from the start of the next update on. An uninstaller of `rollback --remove-apps` is no update and never comes here. A removal of another app in between keeps this update |
 
 `change` is one of these:
 
@@ -3492,7 +3513,7 @@ of the pipe, it finishes its app and starts no other one. Without `--events json
 example because the client was closed while the run waited for another one, the run fails with
 `INTERNAL_ERROR` and has changed nothing. After its first change a run goes on to its end, and
 [its history](#command-generations) names everything that it installed. `rollback --confirm` looks in the
-same way, but only when it waited, directly after the wait: a rollback that did not wait sends no events.
+same way, but only when it waited, directly after the wait: a rollback that did not wait sends no events before its first uninstaller.
 
 **The save gets the new versions.** After its last app, a run reads the installed apps once and writes the
 versions of now into the saves that Endstate keeps: into `newest` and into the one of `compareWith`. That
@@ -3632,7 +3653,7 @@ writes them, so a save stays when the person changes or deletes their file. The 
 copies only. They change no app, no setting and no file of the person.
 
 ```
-endstate saves keep --from <file> [--json] [--events jsonl]
+endstate saves keep --from <file> [--locked <file>] [--json] [--events jsonl]
 endstate saves list [--json]
 endstate saves refresh [--local-only] [--by-hand] [--json] [--events jsonl]
 endstate saves undo --id <id> [--to <id>] [--dry-run] [--json] [--events jsonl]
@@ -3656,6 +3677,10 @@ came later stays open. An app that comes from the save before brings its name in
 when the file has this list. It refuses a file that holds an address with a password or a token, because no kept
 save may have one. It also refuses a file that `restore` and `apply` would refuse as a whole, because
 such a save brings nothing back; `message` gives the reason.
+
+When the person took a password, `--locked` names their [locked copy](#command-lock-and-unlock), and `--from` the ordinary
+file that it was made of. The history then gives the locked copy as the place of the file. The command does
+not open it. A file that is not locked fails with `MANIFEST_VALIDATION_ERROR`. Additive in schema 1.x.
 
 ```json
 {
@@ -3912,6 +3937,93 @@ Consumers MUST accept an unknown `kind`, `change`, `reason`, `status`, `place` a
 `commands.saves` in `capabilities` to see whether the command is there. `--by-hand` in its flags says that
 `saves refresh` is there, and `--local-only` that it has this look.
 
+## Command: `lock` and `unlock`
+
+`lock` makes a copy of a save that opens only with a password. `unlock` makes an ordinary save of it. All other commands use the ordinary one. A client offers a password only when `capabilities` names both commands. Additive in schema 1.x.
+
+```powershell
+endstate lock --from my-computer.endstate --out my-computer-locked.endstate --json
+endstate unlock --from my-computer-locked.endstate --out my-computer.endstate --json
+```
+
+| Argument | Meaning |
+|----------|---------|
+| `--from <file>` | The file to read. It stays as it is |
+| `--out <new file>` | The new file. No file has that name yet. For `lock` it ends in `.endstate`, for `unlock` in `.endstate` or `.zip`. Another ending fails with `MANIFEST_VALIDATION_ERROR` |
+
+**The password** comes only through standard input, as one line of UTF-8 without its line ending. Close standard input or keep it open: nothing after the line is read. When standard input is a terminal, the engine asks on stderr without showing what the person types, and `lock` asks twice. Otherwise it says on stderr, as one line of text, that it reads the password from standard input. Before either, `lock` says on stderr that nobody can open the file without the password. The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine and would show the password, so the commands refuse it with `SAVE_PASSWORD_NOT_HIDDEN` and an advice. The password is never in an argument, an environment variable, an output, an event, an error, a log or a file.
+
+- `lock` takes at least 12 characters and no control character. Spaces count, also at both ends. In the Windows Command Prompt, `echo words | endstate lock` adds a space to the password, and `echo words| endstate lock` does not.
+- A shell can keep a password that is typed inside a command in its history, which is often a file. Answer the question of Endstate, or give a file or the output of a password manager.
+- A pipe in Windows PowerShell 5.1 sends `?` for each letter outside ASCII. The engine cannot notice this, and a file that is locked so opens only with the `?`.
+- On Linux and macOS, Ctrl-Z does nothing at the question: a pause would let the shell show what is typed. The command says so and asks again.
+- An accented letter counts as the same letter in each of its two Unicode forms.
+- The two commands take only the options above, `--json`, `--help` and `--debug-cli`. For anything else, also a further word, they fail with `MANIFEST_VALIDATION_ERROR` before they read a file. The message does not repeat it, because it can be a password.
+
+```json
+{
+  "lockedSave": "C:\\Saves\\my-computer-locked.endstate",
+  "readableCopy": "C:\\Saves\\my-computer.endstate",
+  "note": "Nobody can open the locked save without the password. ..."
+}
+```
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `lockedSave` | string | The whole path of the locked file: the output of `lock`, the source of `unlock` |
+| `readableCopy` | string | The whole path of the ordinary save, which opens without a password. The commands never remove it after a success |
+| `note` | string | What the person has to know now. Text for a person, not for a decision of a client |
+
+**The locked file** is a binary `age-encryption.org/v1` file with one scrypt recipient, and its content is the unchanged save. Its first line tells that it is locked, whatever its name. The file name, the date and the size stay readable from outside.
+
+**What the commands guarantee**
+
+- The new file gets its name in one step, when it is complete. An existing file is never replaced, also not the source.
+- `lock` opens its result again and checks the content before it reports success.
+- `unlock` reads and checks the whole file first, and checks that the content is a save within the limits for received saves. No part of the save goes to a disk before that.
+- Only this person can read the new file, and on Windows also the system and its administrators. `unlock` makes sure of that on the open file, and not by its path: the file belongs to this account, it is closed to others, and its disk keeps both and is a disk of this computer. So it refuses a stick with FAT or exFAT, a Mac disk or disk image that ignores owners, a network folder, a disk of Windows below Linux and each FUSE disk on Linux, also when a link leads there. FAT or exFAT that Linux mounted for this person alone passes. On macOS it also refuses a disk that another account connected. On Linux and macOS it refuses a folder that belongs to another account, unless that is root.
+- Two limits stay. On Windows `unlock` accepts a folder that another account owns. That account cannot read the file, but it can delete it and put another save there, so a client opens a save into a folder of its own. On macOS a FUSE disk passes when the person connected it and it calls itself local and keeps owners, although its files can lie on another computer.
+- Such a place gives `MANIFEST_WRITE_FAILED` before the question for the password, and nothing stays there. The `remediation` names a folder of one's own on the disk of this computer as the way on. A folder into which the person may not write gives `PERMISSION_DENIED`. One thing stays unknown: for whom a service of a Linux desktop connected a disk.
+- When the path of `--out` leads to another folder before the file has its name, `unlock` fails and leaves no file, neither there nor in the first folder.
+- For a run as root on Linux and macOS, the folders of each other account are such places, also those of the person who used `sudo`. The `remediation` then also says to leave `sudo` out. A file that root unlocks belongs to root, so the person cannot read it without root.
+- A run that is stopped leaves nothing of the new file: with Ctrl-C, by closing the window, by a logoff or by SIGINT, SIGTERM, SIGHUP, SIGQUIT or SIGABRT. It fails with `SAVE_STOPPED`. A complete file stays: a signal in the last moment, while the answer is on its way, ends the run without an answer, and the new file is there under its name.
+- After its answer, a stopped run ends as a program that does not notice the signal, so Ctrl-C also ends a shell script or loop around it. On Linux and macOS the shell sees a program that died of SIGINT, SIGTERM or SIGHUP, normally shown as 130, 143 or 129. After SIGQUIT and SIGABRT the exit code is 131 and 134, without a trace of the program or a dump of its memory. On Windows the exit code is 0xC000013A, as after Ctrl-C in other console programs.
+- A further signal waits until the new file is removed. After that it ends the run at once, so the answer can be missing.
+- When the reader of the output is gone, as in a pipe after Ctrl-C, a run still completes its work or its clean-up. The answer is lost then.
+- A signal before the new file is begun, also at the question for the password, ends the run at once and without an answer. There is nothing to remove then, and Ctrl-C ends a script around it too.
+- A killed run or a power cut gives the engine no time. On Linux, on a disk that knows files without a name, nothing stays. On Windows, nothing stays after a killed run when the disk can remove a file at its last close. In all other cases a readable copy can stay in the folder of the new file, below a name `.endstate-unlock-<32 hexadecimal digits>.tmp`. `unlock` then says the place on stderr before the first byte, as one line of text. `unlock` writes nothing when that line cannot be written. The next `unlock` into the same folder removes the copy.
+- The work on the password takes 256 MiB of memory for a file of `lock`, and at most 1 GiB for one of another program. Without enough memory the engine can end without an answer. Then no file was written.
+
+**Errors:** `SAVE_LOCKED` (`lock` of a locked file), `SAVE_NOT_LOCKED`, `SAVE_PASSWORD_WRONG`, `SAVE_PASSWORD_MISSING`, `SAVE_PASSWORD_TOO_SHORT`, `SAVE_PASSWORD_NOT_TEXT`, `SAVE_PASSWORD_NOT_HIDDEN`, `SAVE_OUTPUT_EXISTS`, `SAVE_COST_TOO_HIGH`, `SAVE_STOPPED` and `SAVE_READABLE_COPY_LEFT`, as the table of codes says. `MANIFEST_NOT_FOUND` stands for a missing source, `MANIFEST_PARSE_ERROR` with `detail.reason` for a damaged file (`damaged`, for `unlock` also an empty file and one that ends inside the first line of the format), a file that is locked for a key (`locked_with_key`) and a content that is no save (`not_a_save`), `MANIFEST_WRITE_FAILED` for an output that cannot be written, and `PERMISSION_DENIED` for a file or folder that the person may not use. The commands look at the folder of `--out` before they ask for the password, and `unlock` makes an empty file there and removes it. `message` and `remediation` are plain text for a person, and `detail.error` holds the technical reason.
+
+### A locked save in other commands
+
+Every command that reads the content of a save fails with `SAVE_LOCKED` for a locked one, before it changes anything. None of them asks for a password.
+
+| Command | The save |
+|---------|----------|
+| `plan`, `apply`, `verify` | `--manifest`, also as `--profile` |
+| `restore`, `scan`, `capture`, `export-config`, `validate-export`, `schedule enable` | `--manifest` |
+| `rebuild`, `saves keep` | `--from` |
+| `profile validate`, `profile inspect` | The path |
+
+`schedule run` gives the same code when its save has become a locked one. `backup push`, `backup estimate` and `backup pull` carry a locked file unchanged.
+
+## Secrets of `backup signup`, `login`, `claim` and `recover`
+
+These commands read every passphrase and recovery phrase from standard input, one line for each, and never from an option.
+
+| Command | Line 1 | Line 2 |
+|---------|--------|--------|
+| `backup login` | The passphrase | |
+| `backup signup`, `backup claim` | The new passphrase | The recovery phrase. When it is empty or missing, the engine makes a new one and needs `--save-recovery-to` |
+| `backup recover` | The recovery phrase | The new passphrase |
+
+- **At a terminal**, the engine asks for each on stderr and does not show what the person types. It asks for a new passphrase twice. When the two are not the same, it says so and asks for both again, until they are the same or the person ends the command with Ctrl-C. It asks once for a passphrase or a recovery phrase that exists already.
+- **From a pipe or a file**, the engine reads the lines as they are, asks nothing and wants no line twice. This is the way for the desktop app and for scripts.
+- The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine and would show what the person types. There the commands read nothing and fail with `SAVE_PASSWORD_NOT_HIDDEN`, and `remediation` names another way: PowerShell or Windows Terminal, `winpty` before the command, or standard input from a file or a password manager.
+- A shell can keep a passphrase or a recovery phrase that is typed inside a command in its history, which is often a file. Answer the question of Endstate, or give a file or the output of a password manager.
+
 ## Command: `report`
 
 Retrieves run history.
@@ -4088,7 +4200,9 @@ Package scripts, configuration and history can leave effects outside the package
 Reverts the installed package set to a prior Provisioning Generation. Two strategies, both keyed off the recorded generations and identified by **engine generation number** (as listed by `generations`): callers never reference a backend-native version directly. Additive in schema 1.x.
 
 - **Native** (the Nix realizer on Linux/macOS): an atomic rollback to the backend-native anchor (`native`) recorded in the target generation.
-- **Best-effort** (Winget, Chocolatey, and Brew drivers): there is no native rollback, so the engine uninstalls later `addedRefs` through the backend recorded on each generation. Per-package and non-atomic — it tolerates per-package failure (reporting `partial`), treats an already-absent package as removed, and **does not track package-manager-pulled transitive dependencies/co-installs** (which may remain — surfaced as a `warning`). Chocolatey itself always stays, and the `warning` says so when the rollback has packages of it.
+- **Best-effort** (Homebrew and Flatpak): there is no native rollback, so the engine uninstalls later `addedRefs` through the backend recorded on each generation. Per-package and non-atomic — it tolerates per-package failure (reporting `partial`), treats an already-absent package as removed, and **does not track package-manager-pulled transitive dependencies/co-installs** (which may remain — surfaced as a `warning`).
+
+The apps of Winget and Chocolatey stay, whatever the rollback goes back to. See [Apps of Winget and Chocolatey](#apps-of-winget-and-chocolatey).
 
 A backend that cannot roll back or uninstall returns `ROLLBACK_UNSUPPORTED`.
 A successful best-effort rollback with nothing to remove says so in `warning`.
@@ -4102,7 +4216,8 @@ The separate `revert` command undoes what a restore wrote: whole files, registry
 | Flag | Meaning |
 |------|---------|
 | `--to <n>` | Return to this engine generation. Undo newer portable preferences by run first. |
-| `--run-id <id>` | Undo only if this is the newest outstanding apply run. Omit `--to`. |
+| `--run-id <id>` | Undo only if this is the newest outstanding apply run. Omit `--to`. With `--remove-apps`: take the apps of this run only, which can be any run. |
+| `--remove-apps <source:ref[,...]>` | Remove only these apps of Winget and Chocolatey, and undo nothing else. `all` means the apps of the run that `--run-id` names. Not with `--to` or `--enable-restore`. |
 | `--enable-restore` | Restore the saved preferences of the selected run. With `--to`, reactivate the recorded Home Manager configuration, unless it writes over an interrupted restore; see "Desktop settings in a revert". |
 | `--confirm` | Required to execute (rollback changes the installed set). Without it the command refuses. |
 | `--dry-run` | Resolve and report the target without changing state; does not require `--confirm`. |
@@ -4130,7 +4245,7 @@ The separate `revert` command undoes what a restore wrote: whole files, registry
 
 `targetGeneration` is the engine generation resolved from `--to` (omitted/0 when rolling back to the previous version). `fromNative`/`toNative` are the backend-native versions before and after (on `--dry-run`, `toNative` is the resolved target, or `"previous"`). `newGeneration` is the number of the new rollback-marked Provisioning Generation appended on success (omitted on `--dry-run`). On failure, raw backend text appears only in `error.detail`.
 
-### Response (best-effort / winget)
+### Response (best-effort)
 
 ```json
 {
@@ -4142,18 +4257,18 @@ The separate `revert` command undoes what a restore wrote: whole files, registry
   "success": true,
   "data": {
     "dryRun": false,
-    "backend": "winget",
+    "backend": "brew",
     "targetGeneration": 1,
-    "removedRefs": ["Some.AppC", "Some.AppD"],
-    "failedRefs": ["Some.AppB"],
+    "removedRefs": ["example-c", "example-d"],
+    "failedRefs": ["example-b"],
     "partial": true,
     "newGeneration": 4,
-    "warning": "What a package manager added along with an app can stay installed. Endstate keeps no list of it. The uninstaller of an app can delete what the app kept on this computer, such as chats, sign-ins and files in its folder, also from before the setup."
+    "warning": "What a package manager added along with an app can stay installed. Endstate keeps no list of it."
   }
 }
 ```
 
-For the best-effort path, `removedRefs` lists the refs uninstalled (on `--dry-run`, the refs that *would* be uninstalled — an already-absent package counts as removed). Rollback generations also record additive `removedPackages` `{ref,source}` entries. Source-aware history is preferred; legacy WinGet `addedRefs` infer Store-format IDs as `msstore` and other refs as `winget`. `failedRefs` lists refs whose uninstall failed; `partial` is `true` when any failed. `newGeneration` is omitted on dry-run and when nothing was removed, except when an undo of a run only left Homebrew packages that are not of this run (`package_left`). The generation then notes that the run is undone. `warning` is the untracked-dependency caveat. With Winget and Chocolatey it also says, on `--dry-run` too, that the uninstaller of an app can delete what the app kept on the computer. Endstate does not know before what an uninstaller deletes and keeps no copy of it, so a client shows this text before the person agrees. When **every** targeted uninstall fails the command returns `ROLLBACK_FAILED` with `partial` and `failedRefs`; a missing winget binary returns `WINGET_NOT_AVAILABLE`, but when it goes missing after a first removal the result is `partial`, with the packages that are left in `failedRefs`; an unknown `--to` returns `GENERATION_NOT_FOUND`. No new error codes are introduced.
+For the best-effort path, `removedRefs` lists the refs uninstalled (on `--dry-run`, the refs that *would* be uninstalled — an already-absent package counts as removed). Rollback generations also record additive `removedPackages` `{ref,source}` entries. Source-aware history is preferred; legacy WinGet `addedRefs` infer Store-format IDs as `msstore` and other refs as `winget`. `failedRefs` lists refs whose uninstall failed; `partial` is `true` when any failed. `newGeneration` is omitted on dry-run and when nothing was removed, except when an undo of a run only left packages (`package_left`). The generation then notes that the run is undone. `warning` is the untracked-dependency caveat. When the undo removes a cask, it also says that Homebrew can start the uninstaller of an app, which can delete what the app kept. The undo says this before the first one starts too, in the way that [a removal](#apps-of-winget-and-chocolatey) does. When **every** targeted uninstall fails the command returns `ROLLBACK_FAILED` with `partial` and `failedRefs`; an unknown `--to` returns `GENERATION_NOT_FOUND`. No new error codes are introduced.
 
 The native path names what the undo removes, on `--dry-run` and after a live rollback alike. `removedRefs` lists each package ref that the selected generations installed, followed by the refs of any side lane (Brew, Flatpak) that the undo removed. `removedPackages` pairs every listed ref with the app that installed it: `[{ "id": "search", "ref": "nixpkgs#ripgrep" }]`. `id` is omitted for a ref that an older generation record recorded without its app. A package that the run found already present stays installed and is not listed. A side-lane ref that fails to uninstall appears in `failedRefs`, not in `removedRefs`. `toNative` names the native generation that the undo switches to. After a live rollback, `warnings` carries the state of the managed command links; it does not carry the apply's `user_bin_not_on_path` note, because the undo may have removed the commands that the note advises about.
 
@@ -4163,7 +4278,27 @@ On Linux, package and preference undo remove a Flatpak app only when one branch 
 
 A live rollback that fails or stops part way lists only what it did. `removedRefs`, and `removedPackages` where the path has it, hold the packages that are gone, `failedRefs` the ones whose removal failed, and `settings[]` has status `reverted` only for a preference that has its earlier value again. `toNative` is there only when the package profile went back. A rollback that is refused before its first change has no `data`. One whose Home Manager step fails after the package step lists the packages that it removed, and `error.message` says that it switched the package profile when Endstate could read the profile before and after. When a package cannot be removed, `error.message` or `error.remediation` gives the next step. A preference that cannot be written back has status `failed` with reason `setting_write_failed`, or `setting_conflict` when its value changed in the meantime; a warning with that code names the preference, its app, its file or registry key and the next step. The rollback goes on with the other preferences, then removes no package and returns `ROLLBACK_FAILED`. The run stays open, so the same undo finishes later.
 
-With no `--to`, rollback finds the newest non-rollback generation and selects every generation sharing that generation's `runId`; this makes all backend generations written by one mixed-driver apply a single rollback unit. Backend groups run newest-generation first, with deterministic ref order inside each group. Each ref is sent only to the uninstaller named by its recorded `backend`; an unknown or unavailable recorded backend fails only that backend's refs, contributes to `partial`, and is never substituted with the platform default. Chocolatey rollback never requests recursive dependency removal. A result spanning more than one backend reports `backend: "mixed"`; `newGeneration` is the newest backend-scoped rollback generation written by that operation.
+With no `--to`, rollback finds the newest non-rollback generation and selects every generation sharing that generation's `runId`; this makes all backend generations written by one mixed-driver apply a single rollback unit. Backend groups run newest-generation first, with deterministic ref order inside each group. Each ref is sent only to the uninstaller named by its recorded `backend`; an unknown or unavailable recorded backend fails only that backend's refs, contributes to `partial`, and is never substituted with the platform default. A removal with Chocolatey never requests recursive dependency removal. A result spanning more than one backend reports `backend: "mixed"`; `newGeneration` is the newest backend-scoped rollback generation written by that operation.
+
+### Apps of Winget and Chocolatey
+
+Their uninstallers come from the makers of the apps. Such a program decides alone what it deletes, and Endstate can neither read that before nor take it back. So an undo leaves these apps, and only the person picks one to remove.
+
+**Change of behaviour.** Before, `rollback` removed these apps. A client that waits for them in `removedRefs` now finds them in `warnings`. An engine that has this form names `--remove-apps` in the flags that `capabilities` gives for `rollback`.
+
+**The undo.** For each app of the run that is not recorded as removed, the preview and the rollback have a `package_left` warning with `driver`, `ref`, `message` and `terminalHint`. The app is in neither `removedRefs` nor `failedRefs`. Endstate asks Winget and Chocolatey nothing, so the warning does not say whether the app is still there. The run counts as undone also when every app stays, so the next rollback goes on with the run before it. With `--to`, each run that lies completely after the target counts as undone. A run that has a generation at or before the target stays open.
+
+**The removal.** `rollback --remove-apps winget:Example.Notes,chocolatey:example-tool` takes apps that a recorded run added and that no later rollback removed, also when the run is undone. A name that is not among them refuses the whole command with `MANIFEST_VALIDATION_ERROR`, before any change. `all` leaves an app that a later run added again and that was not undone, and names it with `package_left`. A client gets the list for a choice from `--run-id <id> --remove-apps all --dry-run` and picks nothing for the person.
+
+- The preview has the picked apps in `removedRefs`, an `app_running` warning for each one that is open, and in `warning` what an uninstaller can delete. Show this text before the person agrees. The preview does not look whether the apps are still there.
+- Nobody has to ask for a preview, so the removal says it too: before the first uninstaller starts, on `stderr`, and then in `warning`, also when it fails. With `--events jsonl`, an [`item` event](event-contract.md#2-item-event) with status `removing` comes before each uninstaller and has the text in `message`. Without `--confirm`, the error `CONFIRMATION_REQUIRED` has it.
+- An open app refuses nothing. Its uninstaller can close it, or wait for the person.
+- When `all` finds no app to remove, the command succeeds, also with `--dry-run`. `warning` says so, `removedRefs` is absent, and nothing starts and nothing is recorded.
+- Before each removal, Endstate looks whether the app is there. If it is gone, Endstate records that and starts nothing.
+- Each call of a package manager has ten minutes from the start of its program. Endstate stops nothing then. It ends its own wait, starts no further uninstaller and answers. `installer-running.json` keeps the name of the uninstaller, or of the program that waits for it, so [no other command starts one beside it](#an-installer-that-does-not-end).
+- After a call, Endstate looks again for up to one minute. Only an app that its package manager no longer lists is in `removedRefs` and in the history. Every other one is in `failedRefs`, with a `removal_unknown` or `removal_failed` warning. An app whose removal did not begin is there too, and the `message` of a warning names it.
+- `partial` is `true` when `failedRefs` has an app. An app that is gone while its uninstaller is still open after the ten minutes is in `removedRefs`, with the warning `uninstaller_open`. When no app was removed, the command also returns `ROLLBACK_FAILED` with the sentence of the first warning. Without Winget, a removal of Winget apps alone returns `WINGET_NOT_AVAILABLE`.
+- Without administrator rights, Chocolatey removes its picked apps in one call, and Windows asks once.
 
 ### What an undo does with the additions
 
@@ -4599,7 +4734,7 @@ Nobody sees the daily run, so its drift check has an end of its own. It ends aft
 | `SCHEDULE_DISABLED` | `schedule run` was invoked while both "Save what changed" and the drift check are off |
 | `MANIFEST_VALIDATION_ERROR` | `schedule set` without `on` or `off` |
 | `PACKAGE_MANAGER_BUSY` | `schedule run` waited one hour for another run that uses the package managers, and the last result stays. Or the drift check ended without a result, see above. Then this error is in `last-run.json` |
-| `INSTALLER_RUNNING` | An installer of `install-updates` does not end. The last result stays |
+| `INSTALLER_RUNNING` | An installer of `install-updates` or an uninstaller of `rollback --remove-apps` does not end. The last result stays |
 | `MANIFEST_NOT_FOUND` | `--manifest` missing or path does not exist |
 
 ### State files

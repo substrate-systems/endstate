@@ -56,11 +56,19 @@ func TestRollback_Realizer_BrewLane_UninstallsAfterTarget(t *testing.T) {
 	fb := &fakeBrewDriver{installed: map[string]bool{"hello": true, "cask:firefox": true}}
 	var result *RollbackResult
 	withRealizerAndBrew(fr, func() (driver.Driver, error) { return fb, nil }, func() {
-		raw, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
+		preview, env := RunRollback(RollbackFlags{To: "1", DryRun: true})
+		if env != nil || !strings.Contains(preview.(*RollbackResult).Warning, caskDataWarning) {
+			t.Errorf("the preview: %+v, %+v", preview, env)
+		}
+		var raw any
+		said := captureStderr(t, func() { raw, env = RunRollback(RollbackFlags{To: "1", Confirm: true}) })
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
 		}
 		result = raw.(*RollbackResult)
+		if strings.Count(said, caskDataWarning) != 1 || !strings.Contains(result.Warning, caskDataWarning) {
+			t.Errorf("it says %q, and the answer %q", said, result.Warning)
+		}
 	})
 
 	if fr.rollbackCalls != 1 || fr.lastRollbackArg != 4 {

@@ -85,7 +85,7 @@ Missing or inaccessible config files are reported in `captureWarnings` and `meta
 A zip with only `manifest.jsonc` + `metadata.json` (no configs) is a valid profile. No warnings, no errors.
 
 ### INV-BUNDLE-5: Zip is inspectable
-Users can unzip and review/edit contents. Unzipped folder is itself a valid loose-folder profile.
+Users can unzip and review/edit contents. Unzipped folder is itself a valid loose-folder profile. A capture always writes such a zip. A locked copy, which only `endstate lock` makes at the wish of a person, opens with its password, and `endstate unlock` gives the unchanged zip back.
 
 ### INV-BUNDLE-6: Generation-aware payloads are structurally isolated
 A v2 config capture exists only in `configCaptures[]` and has no flat restore entry. An engine that does not understand `configCaptures[]` may still process apps and explicit schema-v1 lanes, but cannot execute generation-aware bytes through the legacy path.
@@ -183,7 +183,8 @@ The embedded manifest version `2` (not `metadata.json`) owns the compatibility-r
 ## Non-Goals
 
 - No `--zip` / `--no-zip` flags
-- No encryption or signing
+- No encryption of a save by capture. A person can lock a copy with `endstate lock`
+- No signing
 - No remote transfer protocol
 - No bundle signing or authenticity claim; SHA-256 fields are integrity checks
 - No executable/shell/PowerShell migration code in modules or bundles

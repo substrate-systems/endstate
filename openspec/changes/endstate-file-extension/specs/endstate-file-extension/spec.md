@@ -6,9 +6,10 @@ A capture bundle SHALL be recognised by the extension `.endstate` as well as the
 Extension matching SHALL be case-insensitive.
 
 `.endstate` SHALL name the same zip container the engine has always written: `manifest.jsonc` at
-the archive root, plus `configs/`, `metadata.json`, and `provenance/`. The engine SHALL NOT
-encrypt, obfuscate, or otherwise alter the container, so a bundle renamed to `.zip` SHALL remain
-openable by any ordinary archiver.
+the archive root, plus `configs/`, `metadata.json`, and `provenance/`. A command that writes a
+bundle SHALL NOT encrypt, obfuscate, or otherwise alter the container, so a bundle renamed to `.zip`
+SHALL remain openable by any ordinary archiver. Only `lock` SHALL write a locked copy, when a person
+asks for it, and `unlock` SHALL give the unchanged container back.
 
 The engine SHALL derive the bundle extension set from a single definition, so a new extension can
 never be accepted in one command and rejected in another.

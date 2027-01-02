@@ -48,7 +48,7 @@ func guardHomeRollback(notes *commandNotes, homeRef *provision.HomeGenRef, dryRu
 	if len(aside)+len(kept) == 0 {
 		return release, nil
 	}
-	writes := homeGenerationWrites(homeRef.ActivationOutput)
+	writes := homeGenerationWrites(homeRef.ActivationOutput, dryRun)
 	var block configRestoreBlock
 	var over string
 	if index := slices.IndexFunc(aside, func(held *configrestore.PendingRevert) bool {
@@ -68,7 +68,7 @@ func guardHomeRollback(notes *commandNotes, homeRef *provision.HomeGenRef, dryRu
 // homeGenerationWrites answers whether a built activation can write what a restore
 // wrote. A build that is gone, or that calls dconf with keys that no record names,
 // leaves that unknown, and unknown counts as yes.
-func homeGenerationWrites(output string) func(configrestore.Action) bool {
+func homeGenerationWrites(output string, preview bool) func(configrestore.Action) bool {
 	leaves, err := readHomeLeaves(output)
 	if err != nil {
 		return func(configrestore.Action) bool { return true }
@@ -80,6 +80,6 @@ func homeGenerationWrites(output string) func(configrestore.Action) bool {
 		if action.DesktopTarget != nil && action.DesktopTarget.File == "" && callsDconf {
 			return true
 		}
-		return slices.ContainsFunc(heldActionClaims(action), func(held heldClaim) bool { return held.meets(claims) })
+		return slices.ContainsFunc(heldActionClaims(action, preview), func(held heldClaim) bool { return held.meets(claims) })
 	}
 }

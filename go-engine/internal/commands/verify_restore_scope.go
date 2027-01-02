@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -21,7 +22,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
-	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // verifyReasonNotRestored marks a verify assertion about a captured value that
@@ -53,8 +53,8 @@ func restoredRegistryValues(items []restore.RestoreResult) []registryValueIdenti
 }
 
 // verifySharePath returns the path of a verify entry that leads to a network share, in the
-// form in which the check opens it, or "". Behind a link that cannot be followed the check
-// itself finds nothing.
+// form in which the check opens it, or "". A path behind a link that cannot be followed counts
+// too. In a folder that the person may not open the check itself finds nothing.
 func verifySharePath(entry manifest.VerifyEntry) string {
 	path, endings := config.ExpandPath(entry.Path), "" // as the check does
 	switch entry.Type {
@@ -68,7 +68,8 @@ func verifySharePath(entry manifest.VerifyEntry) string {
 		return ""
 	}
 	for _, ending := range strings.Split(";"+endings, ";") {
-		if share, err := safepath.LeadsToShare("", modules.WithoutWildcards(path+ending)); err == nil && share != "" {
+		share, err := modules.LeadsToShare(path + ending)
+		if share != "" || err != nil && (runtime.GOOS == "windows" || !errors.Is(err, fs.ErrPermission)) {
 			return path
 		}
 	}

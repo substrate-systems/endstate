@@ -23,7 +23,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
-	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/state"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -64,7 +63,7 @@ func lookForManualApp(app manifest.App, preview bool, mac macLook) (expanded str
 	verifyPath := app.Manual.VerifyPath
 	if preview && currentValidationMode == nil {
 		expanded = planner.ExpandVerifyPath(verifyPath)
-		if share, err := safepath.LeadsToShare("", modules.WithoutWildcards(expanded)); err != nil || share != "" {
+		if share, err := modules.LeadsToShare(expanded); err != nil || share != "" {
 			return expanded, false, err == nil, nil
 		}
 	}

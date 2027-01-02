@@ -338,6 +338,7 @@ type CaptureResult struct {
 	BundleSchemaVersion  string                `json:"bundleSchemaVersion,omitempty"`
 	ManifestVersion      int                   `json:"manifestVersion,omitempty"`
 	CaptureWarnings      []string              `json:"captureWarnings"`
+	PrivateContent       []PrivateContent      `json:"privateContent"`
 	ConfigCapture        *CaptureConfigSummary `json:"configCapture,omitempty"`
 	Discovery            *discovery.Result     `json:"discovery,omitempty"`
 	// Additions is what the save names of the extensions of editors and of the tools of npm and its like.
@@ -1299,6 +1300,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
 		Additions:            outManifest.Additions,
 		ConfigModules:        finalization.ConfigModules,
+		PrivateContent:       withHome(finalization.PrivateContent, outManifest.HomeManager),
 		ConfigModuleMap:      finalization.ConfigModuleMap,
 		PackageModuleMap:     finalization.PackageModuleMap,
 		Warnings:             warnings,

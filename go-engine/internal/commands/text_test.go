@@ -157,6 +157,9 @@ func TestCaptureIsReadable(t *testing.T) {
 	result := &CaptureResult{
 		namesLeftOut: true,
 		OutputPath:   "setup.endstate",
+		PrivateContent: []PrivateContent{
+			{"apps.example-notes", "Example Notes", privateFound}, {"", homeManagerName, privatePossible},
+		},
 		AppsIncluded: []CaptureApp{
 			{ID: "Example.Notes", Name: "Example Notes", ManifestID: "example-notes", Source: "winget", SettingIDs: []string{"theme"}},
 			{ID: "ripgrep", ManifestID: "ripgrep", Source: "nix"},
@@ -254,9 +257,32 @@ Notes about the settings (4):
 Warnings (1):
   One source did not answer.
 
+Saved settings in which people can keep a login (2):
+  Example Notes: an address with a login is in it
+  Home Manager
+This file opens without a password.
+Before you send it, or copy it to a stick or a cloud folder, lock a copy with: endstate lock --from setup.endstate --out setup-locked.endstate
+
 Apps: 2 in the save.
 Saved settings: 3 in the save, 1 of them in part or with a note, 3 not in the save.
 To see what it sets up on a computer: endstate plan --manifest setup.endstate`)
+}
+
+// The engine knows no login in most saves, and that is no proof. So the file gets the suggestion all the same.
+func TestEveryCapturedSaveSuggestsAPassword(t *testing.T) {
+	got := (&CaptureResult{OutputPath: "setup.endstate", PrivateContent: []PrivateContent{}}).String()
+	for _, line := range []string{"\nThis file opens without a password.\n", "endstate lock --from setup.endstate --out setup-locked.endstate\n"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("no %q in\n%s", line, got)
+		}
+	}
+	if strings.Contains(got, "can keep a login") {
+		t.Errorf("a heading without an app in\n%s", got)
+	}
+	// lock takes no plain list.
+	if got := (&CaptureResult{OutputPath: "setup.jsonc"}).String(); strings.Contains(got, "endstate lock") {
+		t.Errorf("lock for a plain list in\n%s", got)
+	}
 }
 
 func TestVerifyIsReadable(t *testing.T) {

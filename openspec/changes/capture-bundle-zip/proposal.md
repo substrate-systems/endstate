@@ -40,7 +40,8 @@ Three formats recognized (resolution order: zip → folder → bare manifest):
 ## Non-Goals
 
 - No `--zip` / `--no-zip` flags
-- No encryption or signing
+- No encryption of a save by capture. The change `lock-a-save` lets a person lock a copy
+- No signing
 - No remote transfer protocol
 - No GUI changes in this PR
 - No changes to `restore` or `revert` commands

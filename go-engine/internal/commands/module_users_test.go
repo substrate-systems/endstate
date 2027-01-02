@@ -22,6 +22,10 @@ func TestThePackageElseTheNameFindsTheSettings(t *testing.T) {
 		"apps.example-padpp":    {ID: "apps.example-padpp", DisplayName: "Example Pad++", Matches: modules.MatchCriteria{Winget: []string{"Example.Pad"}, Chocolatey: []string{"examplepad"}}},
 		"apps.example-pad-sync": {ID: "apps.example-pad-sync", DisplayName: "Example Pad Sync", Matches: modules.MatchCriteria{Winget: []string{"Example.Pad"}}},
 		"desktop.example-clock": {ID: "desktop.example-clock", DisplayName: "Example Clock"},
+		// No package manager has the app under this name any more: its maker renamed it.
+		"apps.example-surf": {ID: "apps.example-surf", DisplayName: "Example Surf", Matches: modules.MatchCriteria{Winget: []string{"Old.Surf"}, UninstallDisplayName: []string{"^Example Surf"}},
+			Platforms: map[string]modules.PlatformVariant{"windows": {Class: modules.ClassUnsupported}}},
+		"apps.example-desktop": {ID: "apps.example-desktop", DisplayName: "Example Desktop", Matches: modules.MatchCriteria{Winget: []string{"New.Desktop"}}},
 	}
 	users := newModuleUsers(catalog, []manifest.PortableSetting{{AppID: "my-writer", ModuleID: "apps.example-notes"}})
 	for _, test := range []struct{ why, id, driver, ref, name, want string }{
@@ -39,6 +43,9 @@ func TestThePackageElseTheNameFindsTheSettings(t *testing.T) {
 		{"more words than the name has", "a", "", "", "Writing Desk Viewer", ""},
 		{"the name of a desktop setting", "example-clock", "", "", "Example Clock", ""},
 		{"a saved preference", "my-writer", "", "Example.Pad", "Abc", "apps.example-notes apps.example-pad-sync apps.example-padpp"},
+		{"the old name under the new package", "a", "", "New.Desktop", "Example Surf", "apps.example-desktop apps.example-surf"},
+		{"the new name under the new package", "a", "", "New.Desktop", "Example Desktop", "apps.example-desktop"},
+		{"only the start of the old name", "a", "", "New.Desktop", "Example Surf Viewer", "apps.example-desktop"},
 		{"nothing", "", "", "", "", ""},
 	} {
 		app := manifest.App{ID: test.id, Driver: test.driver, DisplayName: test.name}

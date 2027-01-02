@@ -126,18 +126,20 @@ func TestTheWindowNamesTheSourceOfAStrangeCask(t *testing.T) {
 
 func TestATitleComesOnlyFromHomebrewsOwnList(t *testing.T) {
 	cask := func(token, whole string) string {
-		return `{"token": "` + token + `", "full_token": "` + whole + `", "name": ["Zoom Workplace"]}`
+		return `{"token": "` + token + `", "full_token": "` + whole + `", "tap": "homebrew/cask", "name": ["Zoom Workplace"]}`
 	}
 	for answer, want := range map[string]string{
-		`{"casks": [` + cask("zoom", "zoom") + `]}`:                                      "Zoom Workplace",
-		`{"casks": [` + cask("zoom", "homebrew/cask/zoom") + `]}`:                        "Zoom Workplace",
-		`{"casks": [` + cask("new-zoom", "new-zoom") + `]}`:                              "Zoom Workplace", // its new token
-		`{"casks": [` + cask("zoom", "example/tools/zoom") + `]}`:                        "example/tools/zoom",
-		`{"casks": [` + cask("zoom", "homebrew/cask-fonts/zoom") + `]}`:                  "homebrew/cask-fonts/zoom",
-		`{"casks": [` + cask("zoom", "") + `]}`:                                          "zoom",
-		`{"casks": [{"token": "zoom", "name": ["Zoom Workplace"]}]}`:                     "zoom",
-		`{"casks": [` + cask("zoom", "zoom") + `, ` + cask("zoom", "example/a/b") + `]}`: "zoom",
-		`{"casks": [{"token": "zoom", "full_token": "zoom", "name": []}]}`:               "zoom",
+		`{"casks": [` + cask("zoom", "zoom") + `]}`:                                                     "Zoom Workplace",
+		`{"casks": [` + cask("zoom", "homebrew/cask/zoom") + `]}`:                                       "Zoom Workplace",
+		`{"casks": [` + cask("new-zoom", "new-zoom") + `]}`:                                             "Zoom Workplace", // its new token
+		`{"casks": [` + cask("zoom", "example/tools/zoom") + `]}`:                                       "example/tools/zoom",
+		`{"casks": [` + cask("zoom", "homebrew/cask-fonts/zoom") + `]}`:                                 "homebrew/cask-fonts/zoom",
+		`{"casks": [` + cask("zoom", "") + `]}`:                                                         "zoom",
+		`{"casks": [{"token": "zoom", "name": ["Zoom Workplace"]}]}`:                                    "zoom",
+		`{"casks": [` + cask("zoom", "zoom") + `, ` + cask("zoom", "example/a/b") + `]}`:                "zoom",
+		`{"casks": [{"token": "zoom", "full_token": "zoom", "tap": "homebrew/cask", "name": []}]}`:      "zoom",
+		`{"casks": [{"token": "zoom", "full_token": "zoom", "name": ["Zoom Workplace"]}]}`:              "zoom", // from a file
+		`{"casks": [{"token": "zoom", "full_token": "zoom", "tap": null, "name": ["Zoom Workplace"]}]}`: "zoom",
 		`{"casks": []}`: "zoom",
 		`{`:             "zoom",
 		``:              "zoom",
@@ -148,12 +150,13 @@ func TestATitleComesOnlyFromHomebrewsOwnList(t *testing.T) {
 	}
 }
 
-// An installer package stops Homebrew for certain. Another line of its output does not hide that.
+// An installer package stops Homebrew, and another line of its output does not hide that. But a cask can name a package
+// that this Mac does not have, and then the other line is what stopped it: the row asks the person to look.
 func TestAMissingPasswordComesBeforeAnotherCause(t *testing.T) {
 	has := &fakebrew.Homebrew{Has: []fakebrew.Package{{Name: "zoom", Version: "1", Newer: "2", Cask: true, Installer: "us.zoom.pkg.videomeeting"}}}
 	for _, other := range []string{"Could not resolve host: example.org", noAppPermission} {
 		for script, want := range map[string]driver.UpdateResult{
-			`: > "${SUDO_ASKPASS%/*}/no"; echo "sudo: a password is required" >&2; echo "` + other + `" >&2; exit 1`: {Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: "1"},
+			`: > "${SUDO_ASKPASS%/*}/no"; echo "sudo: a password is required" >&2; echo "` + other + `" >&2; exit 1`: {Status: driver.StatusSkipped, Reason: driver.ReasonCancelledByUser, Version: "1", Begun: true},
 			`echo "sudo: 3 incorrect password attempts" >&2; echo "` + other + `" >&2; exit 1`:                       {Status: driver.StatusFailed, Reason: driver.ReasonNeedsAdministrator, Version: "1", Begun: true},
 		} {
 			b, _ := aMacThatAsks(t, has, script, yes)

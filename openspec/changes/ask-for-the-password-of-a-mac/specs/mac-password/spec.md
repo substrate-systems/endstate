@@ -49,17 +49,12 @@ When the person agreed to the setup of Homebrew, and the run has no terminal, th
 
 ### Requirement: A no leaves one app
 
-When the person goes on without the password, or does not answer the first question within ten minutes, no further window SHALL come in that run of Homebrew. When Homebrew then fails, the row SHALL have the reason `cancelled_by_user`, unless Homebrew says another known cause, such as a full disk. The run SHALL go on with the next app. The list of installed packages SHALL decide whether an app is updated or removed.
+When the person goes on without the password, or does not answer the first question within ten minutes, no further window SHALL come in that run of Homebrew. When Homebrew then fails, the row SHALL have the reason `cancelled_by_user`. The run SHALL go on with the next app. The list of installed packages SHALL decide whether an app is updated or removed.
 
 #### Scenario: The second of three apps is skipped
 
 - **WHEN** the person presses `Skip this app` for the second of three apps
 - **THEN** the other two are installed, and the second can be tried again
-
-#### Scenario: A no that did not stop the update
-
-- **WHEN** only a service of the app needs the password, the person gives none in an update, and Homebrew goes on and finds the disk full
-- **THEN** the row has the reason `disk_full` and `checkApp`, and tells the person to check that the app opens
 
 #### Scenario: A cask that calls itself like another app
 
@@ -75,6 +70,15 @@ When the person goes on without the password, or does not answer the first quest
 
 - **WHEN** only a service of the app needs the password, the person gives none in an undo, and Homebrew removes the app
 - **THEN** the undo says that the app is gone and that parts of it can still be there
+
+### Requirement: A no does not hide another cause
+
+When Homebrew fails after a no and also says another known cause, such as a full disk, the row SHALL have `checkApp`. When only a service needs the password, the row SHALL have that cause as its reason instead of `cancelled_by_user`.
+
+#### Scenario: A no that did not stop the update
+
+- **WHEN** only a service of the app needs the password, the person gives none in an update, and Homebrew goes on and finds the disk full
+- **THEN** the row has the reason `disk_full` and `checkApp`, and tells the person to check that the app opens
 
 ### Requirement: A no never takes an app away
 

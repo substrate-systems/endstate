@@ -98,7 +98,7 @@ The run waits: for another run of Endstate, for the person, or for an installer.
 - A run that waits sends this event directly after its first `phase` event, and once more for each app that it then learns of. A run that does not wait does not send it. Only [`installed-app`](#installed-app-event) events can come between.
 - There is no time limit, except beside an installer that does not end, and no event for the end of the wait. The next event of the run that is no `installed-app` shows that the wait is over. In `apply`, `rebuild`, `restore` and `rollback --confirm` this can be the `phase` event from before the wait once more: the run looks whether somebody still reads its events before it changes something.
 - Until then the run changed nothing, so a client can end its process.
-- `rollback`, `scan` (except its `installed-app` events), `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan` or `saves`, and then this event. `updates` sends its [`updates` events](#updates-event) after the wait. After the wait, only `rollback --confirm` sends its `phase` event once more. No summary follows.
+- `rollback` (except before [an uninstaller](#2-item-event)), `scan` (except its `installed-app` events), `saves keep`, `saves refresh` and `saves undo` send no other events. When one waits, it sends `phase` with `restore`, `scan` or `saves`, and then this event. `updates` sends its [`updates` events](#updates-event) after the wait. After the wait, only `rollback --confirm` sends its `phase` event once more. No summary follows.
 
 `install-updates` sends the event with two more meanings, while it changes the computer:
 
@@ -267,6 +267,7 @@ Tracks progress of individual items (apps, configs, etc.).
   - `"to_update"` - Preview (`install-updates --dry-run`): will be updated
   - `"updating"` - `install-updates`: in progress
   - `"updated"` - `install-updates`: has its new version
+  - `"removing"` - `rollback`: the uninstaller of an app's maker starts next. `message` says what it can delete. It comes before each such app of Winget, Chocolatey or a Homebrew cask, and a `phase` event with `restore` comes before the first one. When Chocolatey removes several apps in one call, the event of the first one comes before that call. The outcome is only in the answer
   - `"not_started"` - `install-updates`: the run was stopped before this app
   - `"would_revert"` - Preview (`revert --dry-run`): the item would be undone
   - `"installing"` - In progress
@@ -694,7 +695,7 @@ Reports engine-owned progress for staging, each ordered migration edge, validati
 ### Ordering
 
 1. **First event:** Phase event
-2. **Last event:** Summary event (for final phase). A `scan` and an `updates` never send one. A `rollback` that waits sends none, and neither does a run that waits and then ends with an error
+2. **Last event:** Summary event (for final phase). A `scan` and an `updates` never send one. A `rollback` sends none, and neither does a run that waits and then ends with an error
 3. **Authoritative order:** NDJSON line order (timestamps are informational only)
 4. **Phase boundaries:** Summary event closes each phase
 5. **RunId consistency:** All events in a single file share the same `runId`

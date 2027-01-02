@@ -147,8 +147,14 @@ type Uninstaller interface {
 	Uninstall(ref string) (*UninstallResult, error)
 }
 
+// SourceUninstaller is an optional interface of a driver that starts the uninstallers of the makers. Such an
+// uninstaller can wait for the person, or go on after its package manager. So the caller follows it with watch,
+// and asks Copies whether the app is gone.
 type SourceUninstaller interface {
-	UninstallSource(ref, source string) (*UninstallResult, error)
+	UninstallSource(ref, source string, watch UpdateWatch) (*UninstallResult, error)
+	// Copies reads the version of each installed copy of one app. It gives none, and no error, only for an app
+	// that is not installed.
+	Copies(ctx context.Context, ref, source string) ([]string, error)
 }
 
 // VersionedInstaller is an optional interface that drivers can implement to
