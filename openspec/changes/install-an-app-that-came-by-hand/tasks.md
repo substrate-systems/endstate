@@ -32,6 +32,7 @@
 - [x] 2.19 Hold the settings of a doubtful entry back until the answer, and say so on the row and with `--only`
 - [x] 2.20 Know the app again by the saved key and its name, on this computer, in `scan` and in `capture --update`
 - [x] 2.21 Answer on Linux for every module of the catalogue, with a test that finds one without
+- [x] 2.22 Name the Windows package of 69 more common programs, with true names, other editions and other makers in the tests, and the reason for each common program that stays outside
 
 ## 3. Real Windows
 

@@ -539,7 +539,6 @@ var modulesByHand = map[string]struct {
 	own, other string
 }{
 	"apps.7zip":                   {"winget:7zip.7zip", false, "7-Zip", "7-Zip Beta, 7-Zip Theme Manager"},
-	"apps.aimp":                   {"winget:AIMP.AIMP", true, "AIMP", "AIMP Portable, AIMP Skin Pack"},
 	"apps.alacritty":              {"winget:Alacritty.Alacritty", true, "Alacritty", "Alacritty Nightly, Alacritty Theme Pack"},
 	"apps.anki":                   {"winget:Anki.Anki", false, "Anki, Anki Launcher", "Anki Beta, Anki Add-on Manager"},
 	"apps.antidupl":               {"chocolatey:antidupl", true, "AntiDupl.NET, AntiDupl", "AntiDupl.NET Portable, AntiDupl.NET Plugins"},

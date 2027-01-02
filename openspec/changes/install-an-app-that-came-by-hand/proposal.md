@@ -76,7 +76,97 @@ The rule reaches each module that names one Windows package itself (`platforms.w
 | `syncthing` | Winget `Syncthing.Syncthing` | Syncthing | nothing |
 | `zotero` | Winget `DigitalScholar.Zotero` | Zotero | offer |
 
-On Linux these 21 give:
+These 71 programs are ones that many people download from the page of the maker. Each comes from Winget:
+
+| Module | Package | Names that install it | Settings alone |
+|---|---|---|---|
+| `7zip` | `7zip.7zip` | 7-Zip | nothing |
+| `alacritty` | `Alacritty.Alacritty` | Alacritty | offer |
+| `anki` | `Anki.Anki` | Anki, Anki Launcher | nothing |
+| `anydesk` | `AnyDesk.AnyDesk` | AnyDesk | nothing |
+| `audacity` | `Audacity.Audacity` | Audacity | offer |
+| `brave` | `Brave.Brave` | Brave | nothing |
+| `calibre` | `calibre.calibre` | calibre | offer |
+| `claude-code` | `Anthropic.ClaudeCode` | Claude Code | offer |
+| `claude-desktop` | `Anthropic.Claude` | Claude | nothing |
+| `cursor` | `Anysphere.Cursor` | Cursor, Cursor (User) | offer |
+| `darktable` | `darktable.darktable` | darktable | offer |
+| `digikam` | `KDE.digiKam` | digiKam | nothing |
+| `discord` | `Discord.Discord` | Discord | nothing |
+| `faststone-image-viewer` | `FastStone.Viewer` | FastStone Image Viewer | nothing |
+| `firefox` | `Mozilla.Firefox` | Mozilla Firefox | nothing |
+| `foobar2000` | `PeterPawlowski.foobar2000` | foobar2000 | offer |
+| `github-cli` | `GitHub.cli` | GitHub CLI | offer |
+| `google-chrome` | `Google.Chrome` | Google Chrome | nothing |
+| `heroic` | `HeroicGamesLauncher.HeroicGamesLauncher` | Heroic, Heroic Games Launcher | nothing |
+| `inkscape` | `Inkscape.Inkscape` | Inkscape | offer |
+| `irfanview` | `IrfanSkiljan.IrfanView` | IrfanView | nothing |
+| `itunes` | `Apple.iTunes` | iTunes | nothing |
+| `kdenlive` | `KDE.Kdenlive` | Kdenlive | offer |
+| `keepassxc` | `KeePassXCTeam.KeePassXC` | KeePassXC | nothing |
+| `kodi` | `XBMCFoundation.Kodi` | Kodi | offer |
+| `krita` | `KDE.Krita` | Krita | offer |
+| `libreoffice` | `TheDocumentFoundation.LibreOffice` | LibreOffice | offer |
+| `mailbird` | `Mailbird.Mailbird` | Mailbird | nothing |
+| `mailspring` | `Foundry376.Mailspring` | Mailspring | offer |
+| `makemkv` | `GuinpinSoft.MakeMKV` | MakeMKV | nothing |
+| `mediainfo` | `MediaArea.MediaInfo.GUI` | MediaInfo | offer |
+| `mkvtoolnix` | `MoritzBunkus.MKVToolNix` | MKVToolNix | offer |
+| `mp3tag` | `FlorianHeidenreich.Mp3tag` | Mp3tag | offer |
+| `mpc-be` | `MPC-BE.MPC-BE` | MPC-BE | nothing |
+| `mpc-hc` | `clsid2.mpc-hc` | MPC-HC | nothing |
+| `msi-afterburner` | `Guru3D.Afterburner` | MSI Afterburner | offer |
+| `mullvad-browser` | `MullvadVPN.MullvadBrowser` | Mullvad Browser | offer |
+| `musescore` | `Musescore.Musescore` | MuseScore Studio, MuseScore | nothing |
+| `nextcloud` | `Nextcloud.NextcloudDesktop` | Nextcloud | offer |
+| `notepad-plus-plus` | `Notepad++.Notepad++` | Notepad++ | offer |
+| `obsidian` | `Obsidian.Obsidian` | Obsidian | offer |
+| `onlyoffice-desktop` | `ONLYOFFICE.DesktopEditors` | ONLYOFFICE, ONLYOFFICE Desktop Editors | nothing |
+| `openshot` | `OpenShot.OpenShot` | OpenShot Video Editor, OpenShot | offer |
+| `paint-net` | `dotPDN.PaintDotNet` | paint.net | offer |
+| `pdf-xchange-editor` | `TrackerSoftware.PDF-XChangeEditor` | PDF-XChange Editor | nothing |
+| `peazip` | `Giorgiotani.Peazip` | PeaZip | nothing |
+| `pidgin` | `Pidgin.Pidgin` | Pidgin | offer |
+| `playnite` | `Playnite.Playnite` | Playnite | offer |
+| `potplayer` | `Daum.PotPlayer` | PotPlayer | nothing |
+| `prism-launcher` | `PrismLauncher.PrismLauncher` | Prism Launcher, PrismLauncher | nothing |
+| `putty` | `PuTTY.PuTTY` | PuTTY, PuTTY release | nothing |
+| `revo-uninstaller` | `RevoUninstaller.RevoUninstaller` | Revo Uninstaller | nothing |
+| `shotcut` | `Meltytech.Shotcut` | Shotcut | offer |
+| `signal` | `OpenWhisperSystems.Signal` | Signal | nothing |
+| `slack` | `SlackTechnologies.Slack` | Slack | nothing |
+| `smplayer` | `SMPlayer.SMPlayer` | SMPlayer | offer |
+| `spotify` | `Spotify.Spotify` | Spotify | nothing |
+| `starship` | `Starship.Starship` | Starship, starship | offer |
+| `steam` | `Valve.Steam` | Steam | nothing |
+| `sumatra-pdf` | `SumatraPDF.SumatraPDF` | SumatraPDF | nothing |
+| `tabby` | `Eugeny.Tabby` | Tabby | offer |
+| `treesize-free` | `JAMSoftware.TreeSize.Free` | TreeSize Free | nothing |
+| `vscode` | `Microsoft.VisualStudioCode` | Microsoft Visual Studio Code, Microsoft Visual Studio Code (User) | offer |
+| `vscodium` | `VSCodium.VSCodium` | VSCodium, VSCodium (User) | offer |
+| `warp-terminal` | `Warp.Warp` | Warp | nothing |
+| `winamp` | `Winamp.Winamp` | Winamp | offer |
+| `winrar` | `RARLab.WinRAR` | WinRAR | offer |
+| `wiztree` | `AntibodySoftware.WizTree` | WizTree | nothing |
+| `xnviewmp` | `XnSoft.XnViewMP` | XnView MP, XnViewMP | offer |
+| `zed` | `ZedIndustries.Zed` | Zed | offer |
+| `zoom` | `Zoom.Zoom` | Zoom Workplace, Zoom | nothing |
+
+Each module of this table names exactly one Winget package, the package is in the Winget repository, and the catalogue knows the publisher. Visual Studio Code, VSCodium, Cursor, PuTTY, OpenShot and ONLYOFFICE also have a pattern for the whole name that their installer writes, such as "Microsoft Visual Studio Code (User)".
+
+A module of a common program stays outside when its uninstall entry does not say which program it is. Its entry then gives a row by hand, as before:
+
+- **Another channel or edition writes the same name and publisher, or no source shows that it does not**: VLC, qBittorrent, Thunderbird, Blender, Everything, OBS Studio, Telegram, ShareX, Bitwarden, WinSCP, Neovim, Joplin, WezTerm, Greenshot, Ferdium, RawTherapee, Godot, Android Studio, Arduino IDE, FreeCAD, Node.js, CCleaner, Acrobat Reader, KeePass, GIMP, WPS Office, Sublime Text, MediaMonkey, Python, Scribus and Betterbird. Firefox Beta has the name of Firefox too. Its entry brings the release.
+- **Another program of the same maker has the name of the module**: Plex, the player, is not Plex Media Server.
+- **Two modules fit the entry**: Git and Git Bash.
+- **The name has more in it than the program**: ConEmu and Transmission write a build into it.
+- **The package is another kind of program now**: eM Client, ImageGlass and Logseq.
+- **No package or no known publisher**: MusicBee and HandBrake. LosslessCut has only a portable package.
+- **A licence agreement to accept first**: Typora.
+- **The download of the package is gone**: the address in the Winget package of AIMP gave no file when this list was made.
+- **Drivers and tools for the hardware**: they stay outside. MSI Afterburner is the only exception.
+
+On Linux the 21 modules of the first table give:
 
 | On Linux | Modules |
 |---|---|
@@ -155,7 +245,7 @@ The page about 3ds Max is about its versions up to 2024, because the newer one c
 - **A left-out Chocolatey variant**: when a save leaves out `mpv.install`, an uninstall entry of mpv still brings mpv from Winget.
 - **A file that includes a save**: `leftOut` of the included save does not count in it. When such a file has `captureOS` `windows` itself, it installs a left-out app that still has its uninstall entry.
 - **A package of another system**: a save can have the Linux package of an app and leave out its Windows package. On Windows that row still installs the app, as before this change.
-- **Names of installers**: only FileZilla, PowerToys and Ableton Live have a pattern for the name that their installer writes. An installer of another module that writes an unknown name brings nothing.
+- **Names of installers**: only some modules, such as FileZilla, PowerToys, Ableton Live, PuTTY and Visual Studio Code, have a pattern for the whole name that their installer writes. An installer of another module that writes an unknown name brings nothing.
 - **An add-on beside settings**: most modules take an entry that begins with the name of their app as their own, as before. When a save has the settings of the app and only such an entry, the settings belong to that entry and give no offer.
 - **A copy without an uninstall entry**: a program that somebody only unpacked here, such as Ghidra, is not seen. The offer would install a second copy.
 - **The desktop app**: a person can allow Chocolatey there, and an offer of the same app has the right title, from the app release that takes this engine. An earlier app release has an earlier engine, without this change.
