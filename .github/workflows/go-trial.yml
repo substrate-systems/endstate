@@ -1,0 +1,40 @@
+name: go-trial
+
+# The Go tests of one branch on all three systems, before its pull request.
+on:
+  push:
+    branches: ['try/files-**']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults: {run: {shell: bash, working-directory: go-engine}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - run: go vet ./...
+      - run: |
+          go test -count=1 -v -timeout 80m $(go list ./... | grep -v internal/validationharness) > "$RUNNER_TEMP/tests.log" 2>&1 || failed=1
+          grep -aE '^ *--- FAIL|^panic|_test.go:[0-9]+.*' "$RUNNER_TEMP/tests.log" | grep -avE 'cut at .*, step|: PROOF ' | cut -c1-1500 | tail -150 || true
+          grep -aE '^(ok|FAIL)[[:space:]]' "$RUNNER_TEMP/tests.log"
+          grep -aE '^ *--- SKIP' "$RUNNER_TEMP/tests.log" | head -80 || true
+          exit "${failed:-0}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tests-${{ matrix.os }}
+          path: ${{ runner.temp }}/tests.log
+          retention-days: 3

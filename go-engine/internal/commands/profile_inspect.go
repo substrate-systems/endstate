@@ -32,6 +32,8 @@ type ProfileInspectResult struct {
 	// SourceInventory is that of the setup: the package names by the manager that has them.
 	SourceInventory map[string][]string   `json:"sourceInventory,omitempty"`
 	Summary         ProfileInspectSummary `json:"summary"`
+	// PersonalFiles names the disk with the files that were chosen together with this setup.
+	PersonalFiles *bundle.PersonalFiles `json:"personalFiles,omitempty"`
 }
 
 type ProfileInspectProfile struct {
@@ -297,6 +299,7 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 			ManifestPath:    path,
 		},
 		Apps: apps, SettingsApps: settings, Warnings: warnings, SourceInventory: mf.SourceInventory,
+		PersonalFiles: metadata.PersonalFiles,
 	}
 	result.Summary.AppCount = len(result.Apps)
 	result.Summary.SettingsRowCount = len(result.SettingsApps)

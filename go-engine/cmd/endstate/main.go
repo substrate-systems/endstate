@@ -61,6 +61,7 @@ Commands:
   bootstrap       Bootstrap Endstate installation
   backup          Endstate Cloud commands (login, logout, status, ...)
   account         Endstate Cloud account management (delete)
+  files           Take documents and photos along on a disk (places, scan, copy, restore, undo)
   schedule        Scheduled drift-check commands (set, enable, disable, status, run, discard-upload)
 
 Global flags:
@@ -238,6 +239,8 @@ type parsedArgs struct {
 	saveRecoveryTo     string
 	overwrite          bool
 	ifChanged          bool
+	files              commands.FilesFlags
+	filesInvalid       *envelope.Error
 
 	// Schedule flags
 	scheduleInterval string // --interval daily|weekly
@@ -271,6 +274,10 @@ func parseArgs(args []string) parsedArgs {
 		i = 1
 	}
 
+	if p.command == "files" {
+		parseFiles(&p, args[i:])
+		return p
+	}
 	if p.command != "rollback" && p.command != "native" { // these two check their own form
 		args = splitOptionValues(args)
 	}
@@ -876,6 +883,8 @@ func commandUsage(cmd string) string {
 		return "Usage: endstate lock --from <file> --out <new file> [--json]\n\nMake a copy of a save that opens only with a password. The save itself stays as it is, and opens without one.\nEndstate asks for the password twice, or reads it as one line from standard input,\nfrom a file or a password manager. It has at least 12 characters.\nNobody can open the copy without the password. Endstate cannot reset it or look it up.\n\nOptions:\n  --from <file>      The save to lock\n  --out <new file>   The locked copy. Its name ends in .endstate, and no file has that name yet\n"
 	case "unlock":
 		return "Usage: endstate unlock --from <file> --out <new file>.endstate [--json]\n\nMake an ordinary save of a locked one. The locked file stays as it is.\nEndstate asks for the password, or reads it as one line from standard input, from a file or a password manager.\nThe new file opens without a password. Delete it when you no longer need it.\nIt has to come into a folder of your own on the disk of this computer, not on a stick or in a network folder.\n\nOptions:\n  --from <file>      The locked save\n  --out <new file>   The ordinary save. Its name ends in .endstate or .zip, and\n                     no file has it yet\n"
+	case "files":
+		return filesUsage
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
@@ -917,6 +926,7 @@ var knownCommands = map[string]struct{}{
 	"lock": {}, "unlock": {},
 	"validate-export": {}, "bootstrap": {}, "backup": {}, "account": {}, "schedule": {},
 	"version": {},
+	"files":   {},
 }
 
 // runCLI is the process entrypoint without os.Exit. Keeping cleanup visible
@@ -1254,6 +1264,9 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 	if p.rollbackInvalid {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Invalid rollback arguments. Use at most one nonempty selector, name each app of --remove-apps, and specify jsonl with --events.")
 	}
+	if p.filesInvalid != nil {
+		return nil, p.filesInvalid
+	}
 	if p.nativeInvalid {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Use native with --ref or --run-id and either --dry-run or --approve <digest>.")
 	}
@@ -1289,6 +1302,10 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 
 	case "version":
 		return commands.RunVersion()
+	case "files":
+		flags := p.files
+		flags.Events, flags.EnvelopeID = p.events, p.envelopeRunID
+		return runFilesFn(flags)
 
 	case "apply":
 		if p.onlyMissingValue {

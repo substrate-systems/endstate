@@ -102,7 +102,7 @@ func (w *JournalWriter) PersistIntent(ctx context.Context, request JournalIntent
 	if _, err := temporary.Write(encoded); err != nil {
 		return nil, journalIntentError(temporaryPath, err)
 	}
-	if err := checkpoint.Flush(temporary.Sync); err != nil {
+	if err := checkpoint.Flush(temporary.Name(), temporary.Sync); err != nil {
 		return nil, journalIntentError(temporaryPath, err)
 	}
 	if err := temporary.Close(); err != nil {

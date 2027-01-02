@@ -5,7 +5,7 @@ on:
       run:
         description: What to try
         type: choice
-        options: [transfer, settings-from-linux, windows-updates, jetbrains-first-start, added-tools, locked-save, windows-undo]
+        options: [transfer, settings-from-linux, windows-updates, jetbrains-first-start, added-tools, locked-save, windows-undo, pulled-disks, carry-files]
         default: transfer
   schedule:
     - cron: '17 5 * * 0'
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   source:
-    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools' && inputs.run != 'locked-save' && inputs.run != 'windows-undo'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools' && inputs.run != 'locked-save' && inputs.run != 'windows-undo' && inputs.run != 'pulled-disks' && inputs.run != 'carry-files'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
-    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools' && inputs.run != 'locked-save' && inputs.run != 'windows-undo'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools' && inputs.run != 'locked-save' && inputs.run != 'windows-undo' && inputs.run != 'pulled-disks' && inputs.run != 'carry-files'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -441,3 +441,145 @@ jobs:
         run: |
           python "$env:GITHUB_WORKSPACE/scripts/smoke/windows-undo.py" ${{ matrix.scenario }} "$env:LOCALAPPDATA/Endstate/bin/lib/endstate.exe"
           exit $LASTEXITCODE
+
+  # Only by hand, and no required check. See docs/testing/pulled-disks.md.
+  pulled-disks:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'pulled-disks'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout
+      - *setup
+      - &file-systems
+        name: Install the file systems
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ntfs-3g exfatprogs dosfstools btrfs-progs xfsprogs f2fs-tools
+          # Some kernels of the runner have these drivers in a package of their own.
+          extra="linux-modules-extra-$(uname -r)"
+          if apt-cache show "$extra" >/dev/null 2>&1; then sudo apt-get install -y --no-install-recommends "$extra"; fi
+          for driver in exfat vfat ntfs3 ext4 btrfs xfs f2fs fuse; do
+            if sudo modprobe "$driver"; then echo "The kernel has $driver"; else echo "::warning::The kernel has no $driver"; fi
+          done
+          # Without a driver of the kernel, a mount of exFAT goes through FUSE. A test of a format
+          # that nothing can mount fails.
+          if ! grep -qw exfat /proc/filesystems; then sudo apt-get install -y --no-install-recommends exfat-fuse; fi
+          cat /proc/filesystems
+      - name: Pull disks out in the middle of a run and right after it
+        working-directory: go-engine
+        env:
+          TESTS: ^(TestWhatBringsANameToTheDisk|TestADiskThatIsPulled.*|TestAPersonWithoutRights)$
+        run: |
+          set -o pipefail
+          go test -c -tags pulleddisk -o "$RUNNER_TEMP/pulleddisk.exe" ./internal/personalfiles
+          run=("$RUNNER_TEMP/pulleddisk.exe" -test.v -test.timeout 50m -test.run "$TESTS")
+          if [ "$RUNNER_OS" = Linux ]; then
+            run=(sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" "${run[@]}")
+          fi
+          "${run[@]}" 2>&1 | tee "$RUNNER_TEMP/pulleddisk.log"
+      - name: Show the results on the page of the run
+        if: always()
+        run: |
+          {
+            echo '```'
+            grep -oE 'PROOF .*|--- (PASS|FAIL): .*' "$RUNNER_TEMP/pulleddisk.log" || echo 'NOT proven: the tests did not run'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The ordinary tests of the same code, on each system, with the time of each.
+  personal-files:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'pulled-disks'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: go-engine
+    steps:
+      - *checkout
+      - *setup
+      - name: Vet
+        run: go vet ./... && go vet -tags pulleddisk ./internal/personalfiles
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          go test -count=1 -v -timeout 40m ./internal/personalfiles ./internal/durable ./internal/checkpoint ./internal/bundle > "$RUNNER_TEMP/tests.log" 2>&1 || failed=1
+          go test -count=1 -v -timeout 20m ./internal/commands -run Files >> "$RUNNER_TEMP/tests.log" 2>&1 || failed=1
+          grep -aE '^ *--- FAIL|^panic|_test.go:[0-9]+' "$RUNNER_TEMP/tests.log" | grep -avE 'cut at .*, step|: PROOF ' | cut -c1-3000 | head -300 || true
+          grep -aE '^(ok|FAIL)[[:space:]]' "$RUNNER_TEMP/tests.log" || true
+          grep -aE '^--- (PASS|FAIL)' "$RUNNER_TEMP/tests.log" | sed -E 's/^--- (.*) \((.*)s\)$/\2 s \1/' | sort -rn | head -20
+          exit "${failed:-0}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tests-${{ matrix.os }}
+          path: ${{ runner.temp }}/tests.log
+          retention-days: 3
+
+  # Only by hand, and no required check. See docs/testing/carry-files.md. Invented files on each system, disks that are
+  # files, and the copy of each system brought to all three.
+  carry-files-old:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'carry-files'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows, ubuntu, macos]
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout
+      - *setup
+      - *file-systems
+      - name: Fill the disks, pull one and make the copy
+        run: |
+          go build -C go-engine -o "$RUNNER_TEMP/endstate.exe" ./cmd/endstate
+          python3 scripts/smoke/carry-files.py old "$RUNNER_TEMP/endstate.exe" "$RUNNER_TEMP/carry"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: carry-from-${{ matrix.os }}
+          path: ${{ runner.temp }}/carry
+          retention-days: 1
+          if-no-files-found: error
+
+  carry-files-new:
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run == 'carry-files' }}
+    needs: carry-files-old
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [windows, ubuntu, macos]
+        os: [windows, ubuntu, macos]
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout
+      - *setup
+      - *file-systems
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: carry-from-${{ matrix.from }}
+          path: ${{ runner.temp }}/carry
+      - name: Bring the copy, stop it twice, and take it back
+        run: |
+          go build -C go-engine -o "$RUNNER_TEMP/endstate.exe" ./cmd/endstate
+          python3 scripts/smoke/carry-files.py new "$RUNNER_TEMP/endstate.exe" "$RUNNER_TEMP/carry"

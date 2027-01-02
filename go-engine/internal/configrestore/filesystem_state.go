@@ -380,7 +380,7 @@ func copySnapshotFile(ctx context.Context, source, destination string, mode os.F
 		current.Mode().Perm() != openedInfo.Mode().Perm() || current.Size() != openedInfo.Size() {
 		return fmt.Errorf("snapshot source %q changed during copy", source)
 	}
-	if err := checkpoint.Flush(output.Sync); err != nil {
+	if err := checkpoint.Flush(output.Name(), output.Sync); err != nil {
 		return err
 	}
 	if err := output.Close(); err != nil {

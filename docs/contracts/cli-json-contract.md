@@ -151,6 +151,12 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `BACKUP_SETUP_REQUIRED` | Scheduled backup needs an existing Cloud backup row; save the first version manually before automatic delivery can start. Additive in schema 1.x. |
 | `ARTIFACT_VERSION_MISMATCH` | Unix bootstrap detected an incomplete or mismatched release. Extract the matching executable and catalogue together. |
 | `BACKUP_UPLOAD_UNCERTAIN` | A legacy scheduled create may have reached Cloud but lacks a safe replay key; automatic retry is suppressed. Check Cloud versions, then run `endstate schedule discard-upload --artifact-sha256 <sha> --confirm` to remove that uncertain retry record while retaining its local capture. Additive in schema 1.x. |
+| `NOT_ENOUGH_SPACE` | A `files` run found too little free space before it copied a file, or the disk, or the disk of this computer, became full during the run. `data.stopped` tells the first case from the others (`not_enough_space`, `disk_full`), and `data.space` gives the missing bytes. Additive in schema 1.x. |
+| `DISK_UNAVAILABLE` | `files copy` did not find the disk of `--disk`, or the disk cannot take a copy, or a disk could not be used any more during a `files` run. Additive in schema 1.x. |
+| `DISK_CHANGED` | `files copy` or `files restore` found another disk than the one of `--disk-id`. `data` is empty. The run wrote nothing to that disk and brought no file. The person connects the chosen disk, or chooses again. Additive in schema 1.x. |
+| `COPY_NOT_FOUND` | The folder of `files restore --from` is no copy that Endstate can read. Additive in schema 1.x. |
+| `NOT_FOUND` | `files undo` found nothing to take back: this computer has no restore, it does not know the ID of `--run-id`, or the files of that run were taken back before. `error.message` tells the last case from the others. The hosted commands give the same code; see below. |
+| `CANCELLED` | A person or a program stopped a `files` run. `data` says how far it came, and the same command goes on from there; an `undo` goes on with `--run-id` and the `runId` in `data`. Additive in schema 1.x. |
 
 ### One run of the package managers at a time
 
@@ -307,7 +313,7 @@ Warnings follow manifest order. Each later colliding entry produces at most one 
 
 #### Hosted Backup error codes
 
-These codes are produced exclusively by `endstate backup *` and `endstate account *` commands. Their precise HTTP-status mapping is locked in `hosted-backup-contract.md` §7, §11.
+These codes are produced exclusively by `endstate backup *` and `endstate account *` commands. Only `NOT_FOUND` also comes from `files undo`, with the meaning above. Their precise HTTP-status mapping is locked in `hosted-backup-contract.md` §7, §11.
 
 | Code | Description |
 |------|-------------|
@@ -472,6 +478,11 @@ has `networkPaths`, as `plan` has, and with `--show-left-out` it has the warning
 `home_manager_secrets_not_placed` whatever the options select. A client that shows a setup for this
 computer then needs no `plan` beside the preview. An absent value means `false`.
 
+`features.personalFiles` is an additive object. When `supported` is true, the engine has
+the `files` commands (see *Command: `files`*). `commands` lists the subcommands and
+`places` the words that `--only` takes. Consumers MUST treat an absent object as an engine
+without these commands.
+
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
 for every other effective issuer. Consumers MUST fail closed for managed-only
@@ -560,6 +571,234 @@ Apps/settings rows sort by case-folded display name then row ID; package/module/
 `sourceInventory` is the one of the setup: an object with a list of package names for each package manager. It is absent when the setup has none.
 
 The command accepts the path of a save (`.endstate` or `.zip`) or of a manifest, and installs and restores nothing. For a save that it can read, it gives the same as for the manifest among the unpacked files, except for `profile.manifestPath`. It unpacks a save below the state folder of Endstate and removes the unpacked files before it answers. The includes of a manifest must be relative `.json`, `.jsonc`, or `.json5` files within the root manifest directory; absolute, extensionless/profile-name, directory, bundle, and escaping includes fail with `MANIFEST_VALIDATION_ERROR` and are never extracted. A missing path is a structured usage failure, never a panic or human-only stdout result. Missing, malformed, and invalid manifests use the existing `MANIFEST_NOT_FOUND`, `MANIFEST_PARSE_ERROR`, and `MANIFEST_VALIDATION_ERROR` errors, respectively. For a save the command has the errors of `plan`, and those of the unpacking: `INTERNAL_ERROR` with `detail.reason` `not_enough_space` or `name_too_long`, `MANIFEST_PARSE_ERROR` with the message "Endstate could not unpack this save.", and `MANIFEST_CHANGED` when the file changed while the command read it.
+
+`data.personalFiles` is present when the setup was saved together with files on a disk. It holds `disk` and `folder` (names, no paths), `runId`, `files`, `bytes` and `date`. It says what was chosen on the old computer. It does not say that the files arrived on the disk or on this computer. The copy that has this `runId` in its `runIds` in `files places` is the one that the setup speaks of. That copy can have gone on since then, so its numbers and its date come from `files places` and not from the setup. `disk` and `folder` are for a person to read: another disk can have both names.
+
+---
+
+## Command: `files`
+
+Takes the files of a person along on a disk. The commands never change, move or delete an original on the old computer, and never replace a file on the new one.
+
+```bash
+endstate files places [--path <folder>] [--quick] --json
+endstate files scan [--only documents,pictures] [--add <folder>]... --json
+endstate files copy --disk <disk> [--disk-id <id>] [--only <places>] [--add <folder>]... [--setup <file.endstate> | --setup-record <file.endstate>] [--dry-run] --json
+endstate files restore --from <copy> [--disk-id <id>] [--to same-folders|own-folder] [--only <places>] [--dry-run] --json
+endstate files undo [--run-id <id>] [--dry-run] --json
+```
+
+The places are `desktop`, `documents`, `pictures`, `music`, `videos`, `downloads` and `added`. `added` stands for the folders of `--add`. An `--add` that names one of the usual folders selects that place. Without `--only`, `scan` and `copy` take all but `downloads`, and `restore` takes all that the copy holds. An option that a subcommand does not have, an unknown place and an empty value give `MANIFEST_VALIDATION_ERROR` before anything happens.
+
+`--disk-id` is the `id` that `files places` gives the disk. For `restore` it is the disk whose `path` holds the folder of `--from`. The engine compares it when the run starts and right before the run writes: before its first note on this computer, and for `copy` once more before the first new file on the disk. When another disk is there, or one without an `id`, the command ends with `DISK_CHANGED`: that disk is as it was, and no file came to this computer. `--dry-run` compares it too. Without `--disk-id` the engine takes the disk that it finds at the path. A consumer leaves the option out when `id` is empty, because an empty value is refused.
+
+### Rules for all of them
+
+- `success: true` says that the run went to its end. Only `state: "complete"` says that every chosen file was compared with its original, or on the new computer with the list. The meaning and the limits of `complete` are below. A consumer MUST NOT say that the files are on the disk, or on the computer, for another state.
+- `state` is `planned` (`--dry-run`), `complete`, `incomplete` (the lists name what is missing) or `stopped`. A stopped run gives `success: false` with an error **and** `data`; `stopped` is then `cancelled`, `disk_full`, `disk_not_usable`, `computer_not_usable` or `not_enough_space`. `computer_not_usable` says that the engine could not write its own notes or the files on this computer, for example because its disk is full or read-only.
+- `complete` of `copy` says that everything that was ever chosen for this copy, and that the engine cannot name as missing, was read back from the disk in this run and is equal. It speaks for all runs, not only for the newest one. It has two limits. A small file, which NTFS, btrfs and f2fs keep in their own records, can come from the memory of the system. And after `disk_not_flushed` it proves nothing until the disk was connected again and the command ran once more.
+- `complete` of `restore` says less, for the places that `--only` selects: the content of each file was equal when it was read, and every flush said yes. A new file is read back past the memory of the system where the system allows it, which macOS never does. A file that was already there is compared through that memory. After `disk_not_flushed`, `complete` of `restore` and `undo` proves nothing until the computer was restarted and the command ran once more.
+- `stillOpen` names places that keep the state at `incomplete`, as `[{ "id": "documents", "folder": "Documents", "reason": "run_not_finished", "files": 3 }]`. `reason` is a word of the next table or of *Reasons* below. `id` is empty when nobody can say which place it was, and `files` is absent when nobody can say how many files. For an added folder, `id` is `added`, and `path` is the folder that `--add` needs to cover it again. Only `copy` gives `path`.
+- Only the old computer can close an entry of `stillOpen`, with a run that covers the place. On the new computer the entry stays until then. `restore` leaves out the reasons `not_checked`, `check_failed` and `missing_on_disk`: it compares each file itself and names each one in `notBrought`.
+
+  | `reason` of `stillOpen` | What happened | What closes it |
+  |---|---|---|
+  | `place_missing` | The folder of a chosen place is not there: it was deleted or moved, or its drive is off. | A run while the folder is there. |
+  | `run_not_finished` | A run stopped before its end. | A run that covers the place. |
+  | `not_checked` | A run ended without a check of the files. | A run that could read all files back from the disk. |
+  | `list_damaged` | The list of a run cannot be read, so nobody knows what it had. | A run that covers the place. |
+  | `list_missing` | The list of a run is gone. With an empty `id`, nobody knows its places. | A run that covers the place. With an empty `id`: one that covers all usual places but `downloads`. |
+- The same command goes on after a stop; an `undo` goes on with the `--run-id` of its restore. A program can stop a run with an interrupt, or by ending the process: no cut-off file ever has the name of a finished one.
+- `copy`, `restore` and `undo` take the lock of the state folder, except with `--dry-run`. While one of them runs, a second one, a live `apply` and a live `rollback` are refused, and the other way round.
+- A number of files has the shape `{ "files": 2, "bytes": 2048 }`. A list of what is missing has the shape `[{ "reason": "cloud_only", "files": 3, "bytes": 900, "examples": ["Documents/plan.txt"] }]`. The examples are at most 20. `namesFile` is a local file with one line of JSON for each file.
+
+### Response of `files places`
+
+```json
+{
+  "disks": [
+    {
+      "id": "1A2B-3C4D", "name": "Backup", "path": "/media/Backup", "connection": "external", "fileSystem": "exfat",
+      "freeBytes": 800000000, "totalBytes": 1000000000, "writable": true,
+      "readableBy": ["windows", "linux", "darwin"], "system": false, "withSystem": "no",
+      "earlierCopy": true, "roomBytes": 810000000, "copiesState": "ok",
+      "copies": [
+        {
+          "path": "/media/Backup/Endstate/Old laptop", "folder": "Old laptop", "computer": "Old laptop",
+          "account": "Anna", "system": "windows", "date": "2026-03-04T10:00:00Z",
+          "runId": "0123456789abcdef0123456789abcdef", "runs": 2,
+          "runIds": ["0123456789abcdef0123456789abcdef", "89abcdef0123456789abcdef01234567"], "runIdsWhole": true,
+          "chosen": { "files": 4812, "bytes": 700000 }, "offered": { "files": 4900, "bytes": 710000 },
+          "check": "passed", "setup": "/media/Backup/Endstate/Old laptop/setup-0002.endstate",
+          "thisComputer": true, "readable": true
+        }
+      ]
+    }
+  ],
+  "notOpen": [
+    { "id": "01D9ABCDEF012345", "name": "Data", "fileSystem": "ntfs", "connection": "internal", "totalBytes": 2000000000 }
+  ],
+  "proposed": "/media/Backup",
+  "chosen": [],
+  "computerStart": "6f1c0a9e-0000-4000-8000-000000000001"
+}
+```
+
+- `id` is a number that the file system of the volume holds. It stays when the disk comes back with another letter or at another place, and it is `""` when the system gives none. Two images of one disk share it, and another system can give another number for the same disk. So a consumer that looks for a disk again compares `path` and `id` together, then `id` alone, and MUST NOT take two disks for one because of their name and size.
+- `computerStart` changes only when this computer starts, and is `""` when the system does not say it. A sleep leaves it as it is, and so does "Shut down" on Windows with fast startup. `restore` and `undo` give it too. After `disk_not_flushed` of `restore` or `undo`, a consumer keeps the value and offers no further run until it is another one.
+- `connection` is `external`, `internal`, `network`, `cloud` or `unknown`. `proposed` is the path of the disk for a new copy, or `""`. It is never an internal disk. `files copy --disk` takes an `internal` or `unknown` one that the person names, and refuses a `system`, `network` or `cloud` one and one that is not `writable`.
+- `system` says that the system or the home folder is on this volume. `withSystem` is `yes`, `no` or `unknown`: whether the volume is a part of the same disk as one of those. After `yes`, a failure of that disk takes the original and the copy, so a copy there is no backup. It is `unknown` when several disks can stand behind a volume, or when the system does not say it. An older engine sends neither field, and a consumer then offers no internal disk.
+- `problem` is absent, or `ntfs_read_only`: Linux opened a volume with NTFS only for reading. Mostly Windows left it in use, with Fast Startup or hibernation. `files copy` to it ends with `DISK_UNAVAILABLE` and says so. `files restore` from it works, because it only reads the disk.
+- `notOpen` names the volumes with NTFS that Linux found and that are not mounted. The engine cannot see whether a copy is on them. On Windows and macOS the list is empty. `name` is `""` when the volume has none. Endstate mounts and repairs nothing.
+- A copy is one folder of one computer on one disk, and each `files copy` to that disk is a new run in the same folder. `runId`, `date`, `chosen` and `check` are those of the newest run. `runIds` names the runs of the copy, the newest first and at most 100. `runIdsWhole` is false when the copy can have had more: a list of a run is gone or damaged, nobody can look into the folder, or there were more than 100. An ID that is not in `runIds` is then not known, and not absent.
+- Two copies can have the same runs, when a person copied the folder by hand or made a second disk the same as the first. The newest run is then the same too, until the old computer goes on in one of them.
+- `roomBytes` is the free space together with what stopped runs of this computer left on the disk. The next run removes those leftovers first. To count them, the engine goes through every folder of each copy that this computer made. With `--quick` it does not, and `roomBytes` is the free space alone; the rest of the answer is the same. A consumer that asks again and again uses `--quick`, because a long look keeps the disk busy and the system can refuse to remove it.
+- `chosen` holds the copies in the folder of `--path`.
+- `chosen` of a copy is what its newest run was asked to copy. `offered` is what all its runs hold together. It comes from the last line of the newest list, so it is absent when that run did not finish. `check` is `passed`, `failed` or `not_run`. `date` comes from the clock of the old computer.
+- `copiesState` is `ok`, `none` or `not_readable`. `thisComputer` says that a new run continues in that folder. `readable: false` says that the first line of the newest list cannot be read.
+- The names and texts come from the disk. A consumer MUST show them as text only.
+
+### Response of `files scan`
+
+`scan` opens no file, so it downloads nothing from a cloud service.
+
+```json
+{
+  "places": [
+    {
+      "id": "documents", "name": "Documents", "path": "/home/example/Documents", "selected": true,
+      "state": "ok", "away": false, "files": 120, "bytes": 90000,
+      "leftOut": [{ "reason": "cloud_only", "files": 3, "bytes": 900, "examples": ["/home/example/Documents/plan.txt"] }],
+      "notes": [], "cloudService": "OneDrive"
+    }
+  ],
+  "selected": { "files": 120, "bytes": 90000 },
+  "notIncluded": [
+    { "kind": "home_folder", "name": "Projects", "path": "/home/example/Projects", "size": { "files": 9, "bytes": 100 }, "complete": true },
+    { "kind": "mail", "name": "Thunderbird", "path": "/home/example/.thunderbird", "size": { "files": 40, "bytes": 5000 }, "complete": true, "step": "thunderbird_export" }
+  ],
+  "namesFile": "/home/example/.local/state/endstate/files/scan.jsonl"
+}
+```
+
+- `state` of a place is `ok`, `missing`, or `incomplete` when a part of the folder cannot be read.
+- `away` is true for a `missing` place whose `path` leads out of the home folder, or to a drive that this Linux system knows from `/etc/fstab` and that is not mounted. The drive can be off, or only the folder is gone: the engine does not say which. `empty: true` says of such a place that the folder is there without a file. On Linux, a folder on which a drive is mounted stays there when the drive is off. So a usual folder without a file is `missing` when its drive is known and not mounted, or when it lies out of the home folder and on no mounted drive. A consumer MUST name such a place before the copy. It passes the place on with `--only`, or it says beside the result that the files of this place are not on the disk.
+- `notes` holds `photo_library` when the folder has a photo library that can keep originals only in the cloud.
+- `kind` is `disk`, `network_drive`, `cloud_drive`, `home_folder`, `home_file`, `system_disk_folder`, `shared_folder`, `mail` or `hidden`. `size` is absent when the engine did not look inside; it is unknown then, not 0. `complete: false` says that a part cannot be read.
+- `step` is `thunderbird_export`, `evolution_backup`, `kmail_export`, `apple_mail_export`, `outlook_export` or `windows_mail_export`.
+
+### Response of `files copy`
+
+```json
+{
+  "state": "complete", "disk": "Backup", "diskId": "1A2B-3C4D", "folder": "Old laptop",
+  "path": "/media/Backup/Endstate/Old laptop", "runId": "0123456789abcdef0123456789abcdef",
+  "number": 2, "continued": true,
+  "chosen": { "files": 120, "bytes": 90000 }, "copied": { "files": 20, "bytes": 10000 },
+  "kept": { "files": 100, "bytes": 80000 }, "checked": { "files": 120, "bytes": 90000 },
+  "check": "passed", "reconnect": false, "notCopied": [],
+  "leftOut": [{ "reason": "cloud_only", "files": 3, "bytes": 900, "examples": ["/home/example/Documents/plan.txt"] }],
+  "placesMissing": [{ "id": "music", "folder": "Music", "path": "/home/example/Music" }],
+  "notOnDisk": [], "stillOpen": [],
+  "onlyEarlier": { "files": 5, "bytes": 500 },
+  "changedNames": { "files": 1, "examples": [{ "path": "Documents/a:b.txt", "name": "a_b.txt" }] },
+  "space": { "needBytes": 10000, "freeBytes": 800000000, "missingBytes": 0, "fits": true },
+  "namesFile": "/home/example/.local/state/endstate/files/copy.jsonl",
+  "setup": { "state": "saved", "path": "/media/Backup/Endstate/Old laptop/setup-0002.endstate" },
+  "warnings": []
+}
+```
+
+- `disk` and `diskId` name the disk that the run wrote to. A consumer takes the disk from here, because another disk can have the path of the chosen one by now.
+- `kept` are files that the disk already had with the same content. `checked` are files that were read back from the disk and are equal to their originals.
+- `notCopied` are chosen files that did not arrive or did not pass the check. Each one makes the state `incomplete`.
+- `leftOut` are files that cannot come along, such as `cloud_only` ones. They are not in `chosen`. The reasons `not_readable` and `not_selected` make the state `incomplete`, the others do not. So `complete` can come with files in `leftOut`, and a consumer MUST name them in the same place where it says that the files are on the disk.
+- `placesMissing` are the chosen places whose folder is not there. A usual place in the home folder that no run ever had is only named here, because many computers have no such folder. A place that `--only` names, that an earlier run had, or whose `path` leads out of the home folder, or whose drive is known and off, is also in `stillOpen` with `place_missing` and makes the state `incomplete`. `empty: true` means the same as in `files scan`. The last cases are a folder on another drive or on a share. The drive can be off, or the drive is on and only the folder is gone: the engine does not say which. A folder of `--add` that is not there gives an error before anything happens.
+- `onlyEarlier` are files on the disk that this run did not find or was not asked for. They stay. The run reads them back too and compares them with the lists, because the disk can hold the only copy. With many such files, a run over one small place takes as long as the whole copy needs to be read; the phase `files-check-earlier` shows it. A dry run looks only whether they are there with their size.
+- `notOnDisk` are files of earlier runs that this run does not bring and that the disk does not hold any more: `missing_on_disk`, or `check_failed` when the content is not the one of the list. Each one makes the state `incomplete`. A later run closes it when the original is still on this computer. When the file is gone from both, nothing closes it, and the copy stays `incomplete` with the name of the file.
+- When nobody can say whether the bytes came from the disk, the run still reads and compares every file, and repairs or names each one that differs. Then `check` is `not_run`, the state is `incomplete`, and one of two warnings says what can be done:
+  - `check_needs_reconnect`, with `reconnect: true`: the person takes the disk out as usual, connects it again and starts the same command again. A file that was written before the disk was connected can then be checked.
+  - `check_not_possible`: connecting again does not help. This is so on macOS, for network drives, and where the engine cannot tell one connection of a disk from the next. `restore` on the new computer still compares each file.
+- The warning `disk_not_flushed` says that the system refuses to write something to this disk at once, or gave an error when it did. A disk that is pulled out can lose the newest files. In a run that came to its end, every file was read back and compared, and `check` is `not_run`. A run that stopped can have the warning too. Before the same command goes on, the person takes the disk out with "Safely remove" and connects it again. Otherwise the next run can find in the memory of the system what the disk does not have, and says `complete`. The person must not erase the old computer before that. When the system has no such flush for this disk, every run ends with the warning, and another disk is needed for `complete`.
+- `terminalHint` says the same for a person at a terminal. `copy` and `restore` have it only with `disk_not_flushed`. An app does not show it.
+- The warning `earlier_copy_not_readable` says that the disk holds a folder with the name of this computer without a readable list, or without any list. The run left that folder alone and made a new one.
+- `--setup` puts a record of the run into the setup file and the file on the disk. `setup.state` is `saved`, `planned` or `failed`; `failed` comes with the warning `setup_not_saved` and does not change the state of the files.
+- `--setup-record` is for a setup that gets a password. It only puts the record into the setup file, before the first file is copied. Nothing of the setup comes to the disk, also when the run is killed. `setup.state` is then `recorded`, without a `path`, or `planned` or `failed` as above. `lock` the file after the run, also to the same disk. Additive in schema 1.x: an engine that has it lists it in `commands.files.flags`.
+  - A file on the disk of `--disk`, or in a folder that the run copies, gives `MANIFEST_VALIDATION_ERROR`, because it would be readable on the disk.
+  - A killed run can leave an unfinished readable copy beside the setup file, with a name that starts with `.endstate-write-`. So a client gives the file a folder of its own on the computer and removes that folder after `lock`.
+  - Setup files that earlier runs with `--setup` put on the disk stay there and stay readable.
+- `--setup` and `--setup-record` exclude each other. A locked file gives `SAVE_LOCKED` for both. These refusals come before the run writes anything, and with `--dry-run` too. `data` is then empty.
+
+### Response of `files restore`
+
+```json
+{
+  "state": "incomplete", "runId": "fedcba9876543210fedcba9876543210",
+  "from": "/media/Backup/Endstate/Old laptop", "computer": "Old laptop", "account": "Anna",
+  "date": "2026-03-04T10:00:00Z", "check": "passed",
+  "chosen": { "files": 120, "bytes": 90000 }, "offered": { "files": 125, "bytes": 90500 },
+  "brought": { "files": 110, "bytes": 80000 }, "alreadyHere": { "files": 14, "bytes": 10400 },
+  "bothKept": { "files": 1, "examples": [{ "path": "Pictures/b.jpg", "name": "b (old computer).jpg" }] },
+  "changedNames": { "files": 0 }, "olderVersions": { "files": 0 },
+  "onlyEarlier": { "files": 5, "bytes": 500 },
+  "notBrought": [{ "reason": "check_failed", "files": 1, "bytes": 100, "examples": ["Documents/c.txt"] }],
+  "notFinished": 0, "notCopied": [], "notInCopy": ["downloads"], "stillOpen": [], "withoutEntry": 0, "withoutEntryFolders": [],
+  "destinations": [
+    { "id": "documents", "path": "/home/example/From Old laptop/Documents", "cloudService": "OneDrive", "systemFolder": "/home/example/OneDrive/Documents", "files": 60, "bytes": 50000 }
+  ],
+  "space": [{ "path": "/home/example", "needBytes": 80000, "freeBytes": 900000000, "missingBytes": 0, "fits": true }],
+  "warnings": [], "computerStart": "6f1c0a9e-0000-4000-8000-000000000001"
+}
+```
+
+- Without `--to`, each place goes into the same folder of this system, except when a cloud service manages that folder: then it goes into `From <computer>` in the home folder, and `systemFolder` is the folder that the service manages. `cloudService` names the service of `systemFolder`, or of `path` when there is no `systemFolder`. `--to same-folders` and `--to own-folder` decide it for all places. Added folders always go into `From <computer>/Other folders`.
+- `bothKept` are files whose name existed with other content. Both stay.
+- `olderVersions` are files of which only an earlier content could be brought. `notFinished` and `notCopied` say what the newest run on the old computer did not finish or did not copy. Each of them, and `notBrought`, makes the state `incomplete`.
+- `withoutEntry` are files in the copy that no list names. They stay on the disk. `withoutEntryFolders` says in which folders of the copy they are, as `[{ "folder": "Pictures/2019", "files": 12 }]`, for at most 1,000 folders. An empty `folder` is the top of the copy.
+- `problem` of a destination is a reason of the table below.
+- `notInCopy` are the usual places that no run on the old computer had. They are only named. A place that `--only` names and that is not in the copy is also in `stillOpen` with `place_missing`, and makes the state `incomplete`.
+- The warnings are `too_many_files_on_disk`, `disk_not_fully_readable`, `files_without_entry` and `disk_not_flushed`. The last one says that this computer can lose new files when its power goes away now. The state is then `incomplete` or `stopped`, and the next `restore` goes on with the same run. The person must restart the computer before it, and keep the disk with the copy until then. Without the restart, the next run can say `complete` although the disk of this computer does not have the files. On Windows it must be "Restart", because "Shut down" can keep the memory of the system.
+
+### Response of `files undo`
+
+```json
+{
+  "state": "complete", "runId": "fedcba9876543210fedcba9876543210", "date": "2026-03-05T10:00:00Z",
+  "brought": { "files": 110, "bytes": 80000 }, "taken": { "files": 109, "bytes": 79000 },
+  "folders": ["/home/example/Endstate taken back 2026-03-06"],
+  "kept": 1, "keptFiles": [{ "path": "/home/example/Documents/d.txt", "reason": "changed" }], "keptMore": false,
+  "warnings": [], "computerStart": "6f1c0a9e-0000-4000-8000-000000000001"
+}
+```
+
+`undo` moves the files of the newest `restore`, or of `--run-id`, into one folder for each volume, and deletes nothing. A file that the person changed, moved or deleted stays as it is: `reason` is `changed`, `missing`, `place_missing`, `cloud_only`, `in_use`, `not_readable` or `other_problem`. `place_missing` says that the whole folder is not there: its drive is off, or only the folder is gone. The disk with the copy is not needed. The only warning is `disk_not_flushed`, as for `restore`, and it needs a restart of the computer too. After that, or after a stop, repeat `undo` with `--run-id` and the `runId` of the answer. Without the ID, the next `undo` can take back an older restore. When the repeated one gives `NOT_FOUND`, nothing of that run is left to take back. Each such answer has a `runId`. It also has a `terminalHint` that ends with the whole command, for a person at a terminal; an app does not show it. Only a run that stops before it has chosen a restore has neither, and it changed nothing. The hint of a plan (`--dry-run`) names the command for a plan.
+
+The `undo` of one run can be repeated with `--run-id` until nothing is left that it could still take, for example after a program let go of a file or a drive is on again. `taken` then counts the earlier attempts too. When nothing is left, the answer has no `terminalHint`, and another `undo` of that run gives `NOT_FOUND`. Without `--run-id`, a restore that was tried, and of which nothing can be taken now, lets an older one go first.
+
+### Reasons
+
+| Reason | Meaning |
+|---|---|
+| `cloud_only` | The content is only in the cloud. The engine does not download it. |
+| `link`, `through_link` | A link, which is not followed, or a path that leads through one. |
+| `other_volume` | Another disk that is mounted below the folder. |
+| `not_selected` | A folder such as Pictures inside a folder of `--add`, which this run did not choose. |
+| `not_readable`, `in_use`, `not_a_file`, `gone` | The system refuses the read, another program holds the file, it is no ordinary file, or it was deleted before its turn. |
+| `system_file`, `endstate_temporary` | A file that the system made for itself, such as `desktop.ini`, or a leftover of Endstate. Not a loss. |
+| `changed_while_copying` | The original changed during the copy or after it. |
+| `too_large_for_disk`, `name_too_long`, `too_many_same_names` | The disk or the folder cannot hold it. |
+| `not_reached` | The run stopped before it. |
+| `place_missing` | The folder of a place is not there. |
+| `check_failed`, `missing_on_disk` | The disk holds other content under the name of the file, or no such file. |
+| `refused` | An entry on the disk with a path that leads out of its folder. |
+| `not_compared` | A file of that name is on this computer, but only in the cloud. |
+| `starts_by_itself` | A program of the system would run the file without a click of the person. |
+| `destination_unsafe`, `destination_not_usable` | The folder on this computer cannot take a file without the risk to replace one, or cannot be used. It counts for that folder only; the others of the place arrive. |
+| `other_problem` | Something else. A consumer MUST treat a word that it does not know in the same way. |
+
+### What does not come along
+
+The files on the disk are not locked: anybody who has the disk can read them. A consumer MUST say so before the first copy. No run removes a finished file, so a copied file stays there after it was deleted on the old computer. Before the disk goes to somebody else, the person must erase the whole disk. To delete the folder `Endstate`, or a quick format, is not enough, because the files can be recovered. Owner, access rights and the tags of a Mac do not come along. The date of a file does. So does the mark of a file that was downloaded from the internet, when the new computer runs Windows or macOS.
 
 ---
 

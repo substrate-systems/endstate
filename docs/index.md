@@ -26,6 +26,7 @@ Navigation index for Endstate engine documentation.
 - [Compatibility](COMPATIBILITY.md) — Platform support matrix (Windows / Linux / macOS) and version compatibility
 - [Updates on a real Windows](testing/windows-updates.md) — Tests on a runner and a check list for a person
 - [First start of a JetBrains IDE](testing/jetbrains-first-start.md) — A test on a runner with a folder that is already there
+- [Disks that are pulled out](testing/pulled-disks.md) — Tests of `endstate files` with real file systems on a runner
 - [Warp](warp.md) — Quick reference and architecture overview
 - [Catalog Layout](catalog-layout.md) — Module catalog structure
 - [Config Portability Model](config-portability-model-b.md) — Portability design model
