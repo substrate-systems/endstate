@@ -818,6 +818,11 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 		}
 		return rollbackPackages(notes, flags)
 	}
+	// The apps of Winget and Chocolatey stay, so nothing below is about them.
+	selected, staying := splitStayingApps(selected)
+	if len(staying) > 0 {
+		flags.selection = &rollbackSelection{pending: selected, checkpoint: flags.selection.checkpoint}
+	}
 	if !flags.EnableRestore {
 		return nil, envelope.NewError(envelope.ErrConfirmationRequired, "This run includes preferences. Use --enable-restore to undo the run together.")
 	}
@@ -944,6 +949,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 			res = raw.(*RollbackResult)
 		}
 	}
+	res.Warnings = append(res.Warnings, appsStay(staying)...)
 	for _, id := range slices.Sorted(maps.Keys(retired)) {
 		name := id
 		if m := catalog[id]; m != nil {

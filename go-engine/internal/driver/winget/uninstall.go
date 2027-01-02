@@ -4,82 +4,64 @@
 package winget
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os/exec"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 )
 
-// compile-time assertion: the winget driver implements driver.Uninstaller, so
-// the rollback command can discover best-effort rollback by type-assertion.
-var _ driver.Uninstaller = (*WingetDriver)(nil)
+var (
+	_ driver.Uninstaller       = (*WingetDriver)(nil)
+	_ driver.SourceUninstaller = (*WingetDriver)(nil)
+)
 
-// Uninstall removes the package identified by ref via winget, satisfying
-// driver.Uninstaller. It is the engine's only uninstall path and is used by the
-// best-effort rollback (Phase 4).
+// Uninstall is UninstallSource for a ref whose source follows from its form, without a watch.
+func (w *WingetDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
+	return w.UninstallSource(ref, "", driver.UpdateWatch{})
+}
+
+// UninstallSource removes the package ref with
 //
-// The command spawned is:
-//
-//	winget uninstall --id <ref> -e --silent --accept-source-agreements
+//	winget uninstall --id <ref> --source <source> -e --silent --accept-source-agreements
 //
 // Exit/output semantics:
-//   - 0                 → StatusUninstalled
+//   - 0                 → StatusUninstalled. The uninstaller can go on after Winget, so the app can still be there
 //   - 0x8A150014        → StatusAbsent (no-op) when Winget searched the source and the package is missing
 //   - any other outcome → StatusFailed
 //
-// If the winget binary is not found, Uninstall returns (nil, ErrWingetNotAvailable).
-func (w *WingetDriver) Uninstall(ref string) (*driver.UninstallResult, error) {
-	return w.UninstallSource(ref, packagesource.ResolveWinget(ref, ""))
+// If the winget binary is not found, it returns (nil, ErrWingetNotAvailable).
+func (w *WingetDriver) UninstallSource(ref, source string, watch driver.UpdateWatch) (*driver.UninstallResult, error) {
+	source = packagesource.ResolveWinget(ref, source)
+	out, code, err := query.Change(watch, w.ExecCommand("winget", "uninstall", "--id", ref, "--source", source, "-e", "--silent", "--accept-source-agreements"))
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil, ErrWingetNotAvailable
+	}
+	if err != nil {
+		return &driver.UninstallResult{Status: driver.StatusFailed, Message: fmt.Sprintf("winget did not exit normally: %v", err)}, nil
+	}
+	return uninstallOutcome(code, out, source, func() error { return w.isMissing(ref, source) }), nil
 }
 
-func (w *WingetDriver) UninstallSource(ref, source string) (*driver.UninstallResult, error) {
+// Copies implements driver.SourceUninstaller.
+func (w *WingetDriver) Copies(ctx context.Context, ref, source string) ([]string, error) {
 	source = packagesource.ResolveWinget(ref, source)
-	cmd := w.ExecCommand(
-		"winget",
-		"uninstall",
-		"--id", ref,
-		"--source", source,
-		"-e",
-		"--silent",
-		"--accept-source-agreements",
-	)
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	runErr := driver.RunToEnd(cmd)
-
-	// Detect missing binary before inspecting exit code.
-	if runErr != nil {
-		var execErr *exec.Error
-		if errors.As(runErr, &execErr) && execErr.Err == exec.ErrNotFound {
-			return nil, ErrWingetNotAvailable
-		}
+	if source == packagesource.Winget {
+		return w.Installed(ctx, ref)
 	}
-
-	combined := stdout.String() + stderr.String()
-
-	exitCode := 0
-	if runErr != nil {
-		var exitErr *exec.ExitError
-		if errors.As(runErr, &exitErr) {
-			exitCode = exitErr.ExitCode()
-		} else {
-			// Process did not exit normally (e.g. killed); treat as failure.
-			return &driver.UninstallResult{
-				Status:  driver.StatusFailed,
-				Message: fmt.Sprintf("winget did not exit normally: %v", runErr),
-			}, nil
-		}
+	winget := w.run(ctx)
+	found := lookFor(ctx, []string{ref}, source, func(string) ([]snapshot.SnapshotApp, error) {
+		return askApp(winget, ref, source)
+	}, func() ([]snapshot.SnapshotApp, error) { return takeSnapshotSourceFn(source) })[ref]
+	var versions []string
+	for _, app := range found.apps {
+		versions = append(versions, certain(app.Version))
 	}
-
-	return uninstallOutcome(exitCode, combined, source, func() error { return w.isMissing(ref, source) }), nil
+	return versions, found.err
 }
 
 // isMissing gives an error unless ref is missing for certain, after `winget uninstall` did not find it.

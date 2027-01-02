@@ -216,6 +216,7 @@ type parsedArgs struct {
 	approval           string
 	nativeInvalid      bool
 	rollbackInvalid    bool
+	removeApps         string
 	only               string // apply --only: comma-separated app id subset to process
 	onlyMissingValue   bool   // --only was present but had no value (next token was a flag or EOL)
 	onlyNamesNothing   bool   // the last --only had a value, and it names nothing
@@ -273,6 +274,15 @@ func parseArgs(args []string) parsedArgs {
 				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") || strings.TrimSpace(args[i+1]) == "" || p.to != "" || p.runID != "" {
 					p.rollbackInvalid = true
 				}
+			case "--remove-apps":
+				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") || strings.TrimSpace(args[i+1]) == "" || p.removeApps != "" {
+					p.rollbackInvalid = true
+				} else {
+					i++
+					p.removeApps = args[i]
+				}
+				i++
+				continue
 			case "--events":
 				if i+1 == len(args) || args[i+1] != "jsonl" {
 					p.rollbackInvalid = true
@@ -772,7 +782,7 @@ func commandUsage(cmd string) string {
 	case "restore":
 		return "Usage: endstate restore [--manifest <path>] [--enable-restore] [--dry-run] [--export <path>] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--json] [--events jsonl]\n\nRestore configuration files. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence.\n"
 	case "revert":
-		return "Usage: endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]\n\nRevert last restore operation using journal. With --dry-run, list what the revert would undo without changing anything. A desktop setting that cannot be undone now stays pending; with --skip-pending, revert goes on to the restore before it. Packages and app preferences of a run are undone by 'endstate rollback --run-id <id> --enable-restore'.\n"
+		return "Usage: endstate revert [--dry-run] [--skip-pending] [--json] [--events jsonl]\n\nRevert last restore operation using journal. With --dry-run, list what the revert would undo without changing anything. A desktop setting that cannot be undone now stays pending; with --skip-pending, revert goes on to the restore before it. What else a run changed is undone by 'endstate rollback --run-id <id> --enable-restore'.\n"
 	case "export-config":
 		return "Usage: endstate export-config [--manifest <path>] [--export <path>] [--dry-run] [--json] [--events jsonl]\n\nExport configuration files from system to portable directory.\n"
 	case "validate-export":
@@ -780,7 +790,7 @@ func commandUsage(cmd string) string {
 	case "report":
 		return "Usage: endstate report [--latest] [--last <n>] [--run-id <id>] [--json]\n\nRetrieve run history.\n"
 	case "rollback":
-		return "Usage: endstate rollback [--to <generation> | --run-id <id>] [--enable-restore] [--confirm] [--dry-run] [--json] [--events jsonl]\n\nRoll back selected provisioning generations using each recorded backend: native generation rollback for Nix and best-effort uninstall for Winget, Chocolatey, and Homebrew. With --to, targets that engine generation number (see 'endstate generations'); without it, rolls back the newest non-rollback run group. With --enable-restore, ALSO undoes the app preferences of the selected run or, with --to, reverts the home-manager configuration recorded in that generation (symmetric with 'apply --enable-restore'). Whole files and desktop settings are undone by 'endstate revert'. Extensions and command-line tools that the run added go before the packages. Requires --confirm; use --dry-run to preview without changing anything.\n"
+		return "Usage: endstate rollback [--to <generation> | --run-id <id>] [--enable-restore] [--confirm] [--dry-run] [--json] [--events jsonl]\n       endstate rollback --remove-apps <source:ref[,...]> [--run-id <id>] [--confirm] [--dry-run] [--json] [--events jsonl]\n       endstate rollback --run-id <id> --remove-apps all [--confirm] [--dry-run] [--json] [--events jsonl]\n\nRoll back selected provisioning generations using each recorded backend: native generation rollback for Nix and best-effort uninstall for Homebrew and Flatpak. The apps of Winget and Chocolatey stay, and the answer names each one. With --to, targets that engine generation number (see 'endstate generations'); without it, rolls back the newest non-rollback run group. With --enable-restore, ALSO undoes the app preferences of the selected run or, with --to, reverts the home-manager configuration recorded in that generation (symmetric with 'apply --enable-restore'). Whole files and desktop settings are undone by 'endstate revert'. Extensions and command-line tools that the run added go before the packages.\n\nWith --remove-apps, only removes the apps that you name, and undoes no run. Endstate must have added them. With all, it takes the apps of the run without those that a later setup added again. The uninstaller of an app can delete what the app kept on this computer, so read the answer of --dry-run first. Undo the run before you remove its apps.\n\nRequires --confirm; use --dry-run to preview without changing anything.\n"
 	case "doctor":
 		return "Usage: endstate doctor [--json]\n\nRun system diagnostics.\n"
 	case "scan":
@@ -1169,7 +1179,7 @@ var (
 
 func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 	if p.rollbackInvalid {
-		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Invalid rollback arguments. Use at most one nonempty selector and specify jsonl with --events.")
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Invalid rollback arguments. Use at most one nonempty selector, name each app of --remove-apps, and specify jsonl with --events.")
 	}
 	if p.nativeInvalid {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Use native with --ref or --run-id and either --dry-run or --approve <digest>.")
@@ -1377,6 +1387,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			Confirm:       p.confirm,
 			DryRun:        p.dryRun,
 			EnableRestore: p.enableRestore,
+			RemoveApps:    p.removeApps,
 			Events:        p.events,
 		})
 

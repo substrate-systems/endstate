@@ -72,7 +72,7 @@ func sayThatItWaits(emitter *events.Emitter, phase string) func(*installerFile) 
 		if installer == nil {
 			fmt.Fprintln(os.Stderr, "Another run of Endstate uses the package managers. Waiting for it to end. Press Ctrl+C to stop.")
 		} else {
-			fmt.Fprintf(os.Stderr, "%s is still being updated, since %s. Waiting for it to end. Press Ctrl+C to stop.\n", terminal.Line(installer.title()), installer.Since.Local().Format("15:04"))
+			fmt.Fprintf(os.Stderr, "%s is still being %s, since %s. Waiting for it to end. Press Ctrl+C to stop.\n", terminal.Line(installer.title()), installer.doing(), installer.Since.Local().Format("15:04"))
 		}
 	}
 }

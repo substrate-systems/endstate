@@ -203,6 +203,10 @@ func rollbackCommand(goos, run string) *nextCommand {
 	return newCommand(goos, "rollback").with("--run-id", run).on("--enable-restore", true).on("--confirm", true)
 }
 
+func removalPreviewCommand(goos, app string) *nextCommand {
+	return newCommand(goos, "rollback").with("--remove-apps", app).on("--dry-run", true)
+}
+
 func revertCommand(goos string) *nextCommand { return newCommand(goos, "revert") }
 
 func nativePreviewCommand(goos, ref string) *nextCommand {

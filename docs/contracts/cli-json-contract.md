@@ -136,7 +136,7 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `NOT_SUPPORTED` | The requested operation is not supported on the current platform (e.g. schedule registration without a usable native backend), or the input mode is unsupported (e.g. `rebuild --from <URL>`, or `import --from <source>` for an unrecognised source). Additive in schema 1.x. |
 | `TASK_REGISTRATION_FAILED` | Native schedule registration or cleanup failed; detail identifies the stable phase and reason. Additive in schema 1.x. |
 | `PACKAGE_MANAGER_BUSY` | `schedule run` waited one hour for another run of Endstate that uses the package managers, or its drift check ended without a result. Additive in schema 1.x. |
-| `INSTALLER_RUNNING` | An installer that `install-updates` started, or the permission window that it opened, is there for ten minutes or longer. The command waits no longer and started nothing. `detail` has `source`, `ref`, `since` (ISO 8601, UTC) and, when it is known, `name`. See [An installer that does not end](#an-installer-that-does-not-end). Additive in schema 1.x. |
+| `INSTALLER_RUNNING` | An installer that `install-updates` started, an uninstaller that `rollback --remove-apps` started, or the permission window that one of them opened, is there for ten minutes or longer. The command waits no longer and started nothing. `detail` has `source`, `ref`, `since` (ISO 8601, UTC) and, when it is known, `name`. See [An installer that does not end](#an-installer-that-does-not-end). Additive in schema 1.x. |
 | `BACKUP_SETUP_REQUIRED` | Scheduled backup needs an existing Cloud backup row; save the first version manually before automatic delivery can start. Additive in schema 1.x. |
 | `ARTIFACT_VERSION_MISMATCH` | Unix bootstrap detected an incomplete or mismatched release. Extract the matching executable and catalogue together. |
 | `BACKUP_UPLOAD_UNCERTAIN` | A legacy scheduled create may have reached Cloud but lacks a safe replay key; automatic retry is suppressed. Check Cloud versions, then run `endstate schedule discard-upload --artifact-sha256 <sha> --confirm` to remove that uncertain retry record while retaining its local capture. Additive in schema 1.x. |
@@ -154,7 +154,7 @@ Only one run of a user uses the package managers at a time. `capture`, `apply`, 
 
 #### An installer that does not end
 
-An installer can run for long, wait for an answer that nobody gives, or go on when somebody ends the run that started it. The free lock then does not say that nothing works. So `install-updates` names its installer in `installer-running.json` beside the lock, from directly before its start, or from the permission window that Endstate opens itself, to its end.
+An installer can run for long, wait for an answer that nobody gives, or go on when somebody ends the run that started it. The free lock then does not say that nothing works. So `install-updates` names its installer in `installer-running.json` beside the lock, from directly before its start, or from the permission window that Endstate opens itself, to its end. `rollback --remove-apps` names its uninstaller there in the same way, with `action` `remove`, and everything in this section holds for it too. When it ends its wait, the file stays. `apply` names none of its installers there.
 
 - While the installer runs, every command of the list above waits, also when the lock is free. Its `waiting` event names the app and `since`.
 - When the installer is ten minutes old, the command fails with `INSTALLER_RUNNING` and has started nothing. A command that starts later fails at once, and so does `install-updates --dry-run`.
@@ -277,7 +277,10 @@ The defined warning codes are:
 - `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs outside a graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY` is set), as over ssh or from a TTY, so it holds no desktop settings. A capture from any graphical session, also one of another desktop, does not give it. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
 - `setting_conflict` (`apply`, `restore`, `rollback`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. A dry run gives the same warning when a live run would keep the setting. A command that is refused or fails after this recovery names the setting in `error.message` too. On its own it is advisory. The command does not write that setting itself, see "Interrupted restore"; for an inline `restore` entry that would write it, a second warning with this code says that its target is not restored, and holds the cause and the next step. Additive in schema `1.0`.
 - `setting_write_failed` (`rollback`): app preferences could not be written back. One warning per app, file and cause; `moduleId` names the app, and the message holds the preferences, the file or registry key, the cause and the next step. When the value changed in the meantime, the code is `setting_conflict`. Additive in schema `1.0`.
-- `package_left` (`rollback`; Linux, macOS): the undo leaves a package because nothing shows that the setup installed it. With `driver` `flatpak` it is a Flatpak app whose installed copy could not be attributed to the setup, and preview gives the same warning. With `driver` `brew` it is a Homebrew package that is from another tap than the one of the run, or whose tap Homebrew does not name although it answers. When Homebrew does not answer, the package is in `failedRefs` instead. `message` gives the reason. Preview does not ask Homebrew, so it does not have this one. `ref` names the package. Additive in schema `1.0`.
+- `app_running` (`rollback --remove-apps --dry-run`): a picked app is open, or Endstate cannot tell, and `message` says which. It refuses nothing. `driver` and `ref` name the app. Additive in schema `1.0`.
+- `removal_unknown` (`rollback --remove-apps`): an app is still in the list of its package manager, or the list gave no answer, and its uninstaller may still be open. `driver` and `ref` name the app, which is in `failedRefs` too. `message` also names the apps whose removal did not begin. Additive in schema `1.0`.
+- `removal_failed` (`rollback --remove-apps`): an app was not removed, or only one of its copies, and `message` gives the reason as far as Endstate knows it. `driver` and `ref` name the app. Additive in schema `1.0`.
+- `package_left` (`rollback`): an app or a package stays. With `driver` `winget` or `chocolatey` it is an app that the run added: an undo leaves every one of these, and `terminalHint` has the command that shows what its removal can delete. With `--remove-apps all` it is an app that a later setup added again. On Linux and macOS, the undo leaves a package because nothing shows that the setup installed it. With `driver` `flatpak` it is a Flatpak app whose installed copy could not be attributed to the setup, and preview gives the same warning. With `driver` `brew` it is a Homebrew package that is from another tap than the one of the run, or whose tap Homebrew does not name although it answers. When Homebrew does not answer, the package is in `failedRefs` instead. `message` gives the reason. Preview does not ask Homebrew, so it does not have this one. `ref` names the package. Additive in schema `1.0`.
 - `interrupted_restore_undone` (`apply`, `restore`, `rollback`; for `rebuild` in `data.apply.warnings`): the command first undid what it could of an interrupted restore, and its own results do not list what that changed back. One warning names every file, registry value and desktop setting that has its earlier state again. In a dry run it names the ones that a live run would change back, and says that the preview shows them as they are now. A command that is refused or fails after this recovery says it in `error.message` too, also when the recovery itself stopped part way. It is advisory. Additive in schema `1.0`.
 - `additions_unread`, `additions_gone`, `additions_not_carried`, `additions_refused`, `additions_limit`, `additions_shop_asked` and `additions_are_programs` (`capture`, `plan`, `apply`; for `rebuild` in `data.apply.warnings`): see [the extensions and tools of a person](#what-a-person-added-to-an-app-additions). Additive in schema 1.x.
 - `skip_package_shared`, `skip_replacement_conflict` and `skip_name_unused` (`plan`, `apply`, `verify`; for `rebuild` in `data.apply.warnings`): what a skip of the [choices file](#cross-os-bundles) did beside leaving out its app. Another app still installs the package, a chosen replacement is the package of an app that is left out, or the skip reached no app.
@@ -1457,7 +1460,7 @@ Winget checks the installer against the hash in its own catalogue, and the insta
 
 A process without administrator rights asks Windows for them when it installs or removes a Chocolatey package. One question covers all packages of a run that have no `version` in the setup, and each package with a `version` needs one more. In a run with very many packages, Windows can ask again. When the person says no, each of these apps is `failed` with the reason `cancelled_by_user`, also the ones that were not started, and the run asks for no further Chocolatey package. A rule of the organisation gives `install_failed`. A process that has the rights asks nothing.
 
-`rollback` removes the packages that Endstate installed, and never a Chocolatey that was there or that `--bootstrap-backends` set up. Its `warning` says that. A save can also have Chocolatey as an app of its own (`Chocolatey.Chocolatey`). `rollback` removes that one like any other app.
+An undo leaves the packages of Chocolatey, and `rollback --remove-apps` removes the ones that the person picks. It never removes a Chocolatey that was there or that `--bootstrap-backends` set up, and the `warning` of its preview says that. A save can also have Chocolatey as an app of its own (`Chocolatey.Chocolatey`). The person can pick that one like any other app. The `warning` then says that its removal can also delete apps that came through it.
 
 Winget is operating-system provided and is never bootstrapped. A Chocolatey reboot-success remains a successful action with `rebootRequired: true`; the field is omitted when false and is not mirrored into `warnings`. When one question covered several packages, each installed one of them has the field.
 
@@ -2568,14 +2571,14 @@ A setting with a pending change that was left alone because restore is off (`res
 `verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules, and the Home Manager check runs only when the filter contains `_manifest`. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--restore-filter` and `--only` limit the entries of the manifest's `verify` too: those of a module come with the module, and every other one only when the filter contains `_manifest` (see [The setup's own part](#the-setups-own-part)). `--no-restore` limits only the checks that the engine derives from a restore. An entry of `verify` for a file that a restore writes is still checked, because the engine cannot tell which entries depend on the restore. The only exception is an entry whose path leads to a network share (see *Paths on a network share* under `plan`).
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
-Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes.
+Use `--confirm` in place of `--dry-run` to restore previous values and undo recorded package changes. The apps of Winget and Chocolatey stay; see [Apps of Winget and Chocolatey](#apps-of-winget-and-chocolatey).
 This undoes the run's app preferences and packages only. Whole files, registry values of a config set and desktop settings are undone by `revert`, which needs no run ID: it undoes the newest restore. After a run that did both, use both commands. Undo the newest run first, and within one run use `rollback` before `revert`, because a preference can be in a file that the run also restored.
 Undo keeps a preference that changed after apply, and reports it as `kept` with reason `setting_conflict`.
 A changed value, a settings file replaced by a link, a non-regular or oversized file, and a removed catalogue entry or target count as changes.
-It then keeps the run's installed apps, reports the `packages_kept` warning, reverts the run's other preferences and closes the run.
+It then keeps the run's installed apps, reports the `packages_kept` warning for those that an undo would remove, reverts the run's other preferences and closes the run.
 On the Nix lane the kept apps stay in the current profile generation; a later `rollback --to` an older generation removes them.
 Undo refuses with `ROLLBACK_FAILED` and changes nothing when the app catalogue does not load or is empty; the same undo works once the catalogue loads. A preference that cannot be read, or that an interrupted restore holds, does not refuse it: that preference waits, as described above, and the run stays open.
-Driver rollback may leave dependencies installed.
+Homebrew can leave dependencies installed.
 
 #### What a person gets for an app (`mapping.outcome`, `mapping.facts`)
 
@@ -4086,7 +4089,9 @@ Package scripts, configuration and history can leave effects outside the package
 Reverts the installed package set to a prior Provisioning Generation. Two strategies, both keyed off the recorded generations and identified by **engine generation number** (as listed by `generations`): callers never reference a backend-native version directly. Additive in schema 1.x.
 
 - **Native** (the Nix realizer on Linux/macOS): an atomic rollback to the backend-native anchor (`native`) recorded in the target generation.
-- **Best-effort** (Winget, Chocolatey, and Brew drivers): there is no native rollback, so the engine uninstalls later `addedRefs` through the backend recorded on each generation. Per-package and non-atomic — it tolerates per-package failure (reporting `partial`), treats an already-absent package as removed, and **does not track package-manager-pulled transitive dependencies/co-installs** (which may remain — surfaced as a `warning`). Chocolatey itself always stays, and the `warning` says so when the rollback has packages of it.
+- **Best-effort** (Homebrew and Flatpak): there is no native rollback, so the engine uninstalls later `addedRefs` through the backend recorded on each generation. Per-package and non-atomic — it tolerates per-package failure (reporting `partial`), treats an already-absent package as removed, and **does not track package-manager-pulled transitive dependencies/co-installs** (which may remain — surfaced as a `warning`).
+
+The apps of Winget and Chocolatey stay, whatever the rollback goes back to. See [Apps of Winget and Chocolatey](#apps-of-winget-and-chocolatey).
 
 A backend that cannot roll back or uninstall returns `ROLLBACK_UNSUPPORTED`.
 A successful best-effort rollback with nothing to remove says so in `warning`.
@@ -4100,7 +4105,8 @@ The separate `revert` command undoes what a restore wrote: whole files, registry
 | Flag | Meaning |
 |------|---------|
 | `--to <n>` | Return to this engine generation. Undo newer portable preferences by run first. |
-| `--run-id <id>` | Undo only if this is the newest outstanding apply run. Omit `--to`. |
+| `--run-id <id>` | Undo only if this is the newest outstanding apply run. Omit `--to`. With `--remove-apps`: take the apps of this run only, which can be any run. |
+| `--remove-apps <source:ref[,...]>` | Remove only these apps of Winget and Chocolatey, and undo nothing else. `all` means the apps of the run that `--run-id` names. Not with `--to` or `--enable-restore`. |
 | `--enable-restore` | Restore the saved preferences of the selected run. With `--to`, reactivate the recorded Home Manager configuration, unless it writes over an interrupted restore; see "Desktop settings in a revert". |
 | `--confirm` | Required to execute (rollback changes the installed set). Without it the command refuses. |
 | `--dry-run` | Resolve and report the target without changing state; does not require `--confirm`. |
@@ -4128,7 +4134,7 @@ The separate `revert` command undoes what a restore wrote: whole files, registry
 
 `targetGeneration` is the engine generation resolved from `--to` (omitted/0 when rolling back to the previous version). `fromNative`/`toNative` are the backend-native versions before and after (on `--dry-run`, `toNative` is the resolved target, or `"previous"`). `newGeneration` is the number of the new rollback-marked Provisioning Generation appended on success (omitted on `--dry-run`). On failure, raw backend text appears only in `error.detail`.
 
-### Response (best-effort / winget)
+### Response (best-effort)
 
 ```json
 {
@@ -4140,18 +4146,18 @@ The separate `revert` command undoes what a restore wrote: whole files, registry
   "success": true,
   "data": {
     "dryRun": false,
-    "backend": "winget",
+    "backend": "brew",
     "targetGeneration": 1,
-    "removedRefs": ["Some.AppC", "Some.AppD"],
-    "failedRefs": ["Some.AppB"],
+    "removedRefs": ["example-c", "example-d"],
+    "failedRefs": ["example-b"],
     "partial": true,
     "newGeneration": 4,
-    "warning": "What a package manager added along with an app can stay installed. Endstate keeps no list of it. The uninstaller of an app can delete what the app kept on this computer, such as chats, sign-ins and files in its folder, also from before the setup."
+    "warning": "What a package manager added along with an app can stay installed. Endstate keeps no list of it."
   }
 }
 ```
 
-For the best-effort path, `removedRefs` lists the refs uninstalled (on `--dry-run`, the refs that *would* be uninstalled — an already-absent package counts as removed). Rollback generations also record additive `removedPackages` `{ref,source}` entries. Source-aware history is preferred; legacy WinGet `addedRefs` infer Store-format IDs as `msstore` and other refs as `winget`. `failedRefs` lists refs whose uninstall failed; `partial` is `true` when any failed. `newGeneration` is omitted on dry-run and when nothing was removed, except when an undo of a run only left Homebrew packages that are not of this run (`package_left`). The generation then notes that the run is undone. `warning` is the untracked-dependency caveat. With Winget and Chocolatey it also says, on `--dry-run` too, that the uninstaller of an app can delete what the app kept on the computer. Endstate does not know before what an uninstaller deletes and keeps no copy of it, so a client shows this text before the person agrees. When **every** targeted uninstall fails the command returns `ROLLBACK_FAILED` with `partial` and `failedRefs`; a missing winget binary returns `WINGET_NOT_AVAILABLE`, but when it goes missing after a first removal the result is `partial`, with the packages that are left in `failedRefs`; an unknown `--to` returns `GENERATION_NOT_FOUND`. No new error codes are introduced.
+For the best-effort path, `removedRefs` lists the refs uninstalled (on `--dry-run`, the refs that *would* be uninstalled — an already-absent package counts as removed). Rollback generations also record additive `removedPackages` `{ref,source}` entries. Source-aware history is preferred; legacy WinGet `addedRefs` infer Store-format IDs as `msstore` and other refs as `winget`. `failedRefs` lists refs whose uninstall failed; `partial` is `true` when any failed. `newGeneration` is omitted on dry-run and when nothing was removed, except when an undo of a run only left packages (`package_left`). The generation then notes that the run is undone. `warning` is the untracked-dependency caveat. When **every** targeted uninstall fails the command returns `ROLLBACK_FAILED` with `partial` and `failedRefs`; an unknown `--to` returns `GENERATION_NOT_FOUND`. No new error codes are introduced.
 
 The native path names what the undo removes, on `--dry-run` and after a live rollback alike. `removedRefs` lists each package ref that the selected generations installed, followed by the refs of any side lane (Brew, Flatpak) that the undo removed. `removedPackages` pairs every listed ref with the app that installed it: `[{ "id": "search", "ref": "nixpkgs#ripgrep" }]`. `id` is omitted for a ref that an older generation record recorded without its app. A package that the run found already present stays installed and is not listed. A side-lane ref that fails to uninstall appears in `failedRefs`, not in `removedRefs`. `toNative` names the native generation that the undo switches to. After a live rollback, `warnings` carries the state of the managed command links; it does not carry the apply's `user_bin_not_on_path` note, because the undo may have removed the commands that the note advises about.
 
@@ -4161,7 +4167,25 @@ On Linux, package and preference undo remove a Flatpak app only when one branch 
 
 A live rollback that fails or stops part way lists only what it did. `removedRefs`, and `removedPackages` where the path has it, hold the packages that are gone, `failedRefs` the ones whose removal failed, and `settings[]` has status `reverted` only for a preference that has its earlier value again. `toNative` is there only when the package profile went back. A rollback that is refused before its first change has no `data`. One whose Home Manager step fails after the package step lists the packages that it removed, and `error.message` says that it switched the package profile when Endstate could read the profile before and after. When a package cannot be removed, `error.message` or `error.remediation` gives the next step. A preference that cannot be written back has status `failed` with reason `setting_write_failed`, or `setting_conflict` when its value changed in the meantime; a warning with that code names the preference, its app, its file or registry key and the next step. The rollback goes on with the other preferences, then removes no package and returns `ROLLBACK_FAILED`. The run stays open, so the same undo finishes later.
 
-With no `--to`, rollback finds the newest non-rollback generation and selects every generation sharing that generation's `runId`; this makes all backend generations written by one mixed-driver apply a single rollback unit. Backend groups run newest-generation first, with deterministic ref order inside each group. Each ref is sent only to the uninstaller named by its recorded `backend`; an unknown or unavailable recorded backend fails only that backend's refs, contributes to `partial`, and is never substituted with the platform default. Chocolatey rollback never requests recursive dependency removal. A result spanning more than one backend reports `backend: "mixed"`; `newGeneration` is the newest backend-scoped rollback generation written by that operation.
+With no `--to`, rollback finds the newest non-rollback generation and selects every generation sharing that generation's `runId`; this makes all backend generations written by one mixed-driver apply a single rollback unit. Backend groups run newest-generation first, with deterministic ref order inside each group. Each ref is sent only to the uninstaller named by its recorded `backend`; an unknown or unavailable recorded backend fails only that backend's refs, contributes to `partial`, and is never substituted with the platform default. A removal with Chocolatey never requests recursive dependency removal. A result spanning more than one backend reports `backend: "mixed"`; `newGeneration` is the newest backend-scoped rollback generation written by that operation.
+
+### Apps of Winget and Chocolatey
+
+Their uninstallers come from the makers of the apps. Such a program decides alone what it deletes, and Endstate can neither read that before nor take it back. So an undo leaves these apps, and only the person picks one to remove.
+
+**Change of behaviour.** Before, `rollback` removed these apps. A client that waits for them in `removedRefs` now finds them in `warnings`. An engine that has this form names `--remove-apps` in the flags that `capabilities` gives for `rollback`.
+
+**The undo.** For each app of the run that is not recorded as removed, the preview and the rollback have a `package_left` warning with `driver`, `ref`, `message` and `terminalHint`. The app is in neither `removedRefs` nor `failedRefs`. Endstate asks Winget and Chocolatey nothing, so the warning does not say whether the app is still there. The run counts as undone also when every app stays, so the next rollback goes on with the run before it. With `--to`, each run that lies completely after the target counts as undone. A run that has a generation at or before the target stays open.
+
+**The removal.** `rollback --remove-apps winget:Example.Notes,chocolatey:example-tool` takes apps that a recorded run added and that no later rollback removed, also when the run is undone. A name that is not among them refuses the whole command with `MANIFEST_VALIDATION_ERROR`, before any change. `all` leaves an app that a later run added again and that was not undone, and names it with `package_left`. A client gets the list for a choice from `--run-id <id> --remove-apps all --dry-run` and picks nothing for the person.
+
+- The preview has the picked apps in `removedRefs`, an `app_running` warning for each one that is open, and in `warning` what an uninstaller can delete. Show this text before the person agrees. The preview does not look whether the apps are still there.
+- An open app refuses nothing. Its uninstaller can close it, or wait for the person.
+- Before each removal, Endstate looks whether the app is there. If it is gone, Endstate records that and starts nothing.
+- Each call of a package manager has ten minutes from the start of its program. Endstate stops nothing then. It ends its own wait, starts no further uninstaller and answers. `installer-running.json` keeps the name of the uninstaller, or of the program that waits for it, so [no other command starts one beside it](#an-installer-that-does-not-end).
+- After a call, Endstate looks again for up to one minute. Only an app that its package manager no longer lists is in `removedRefs` and in the history. Every other one is in `failedRefs`, with a `removal_unknown` or `removal_failed` warning. An app whose removal did not begin is there too, and the `message` of a warning names it.
+- `partial` is `true` when `failedRefs` has an app. When no app was removed, the command also returns `ROLLBACK_FAILED` with the sentence of the first warning. Without Winget, a removal of Winget apps alone returns `WINGET_NOT_AVAILABLE`.
+- Without administrator rights, Chocolatey removes its picked apps in one call, and Windows asks once.
 
 ### What an undo does with the additions
 
@@ -4597,7 +4621,7 @@ Nobody sees the daily run, so its drift check has an end of its own. It ends aft
 | `SCHEDULE_DISABLED` | `schedule run` was invoked while both "Save what changed" and the drift check are off |
 | `MANIFEST_VALIDATION_ERROR` | `schedule set` without `on` or `off` |
 | `PACKAGE_MANAGER_BUSY` | `schedule run` waited one hour for another run that uses the package managers, and the last result stays. Or the drift check ended without a result, see above. Then this error is in `last-run.json` |
-| `INSTALLER_RUNNING` | An installer of `install-updates` does not end. The last result stays |
+| `INSTALLER_RUNNING` | An installer of `install-updates` or an uninstaller of `rollback --remove-apps` does not end. The last result stays |
 | `MANIFEST_NOT_FOUND` | `--manifest` missing or path does not exist |
 
 ### State files

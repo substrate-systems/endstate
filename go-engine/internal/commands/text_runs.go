@@ -168,7 +168,7 @@ func (p *page) undo(run string, left leftToDo) {
 	if left.run && run != "" {
 		p.line("The ID of this run: " + run)
 		if left.apps {
-			p.command("To undo its apps and preferences", rollbackCommand(runtime.GOOS, run))
+			p.command(undoTitle(runtime.GOOS), rollbackCommand(runtime.GOOS, run))
 		}
 	}
 	if left.files {
@@ -712,4 +712,12 @@ func (r *BootstrapData) String() string {
 		p.line("Its folder is new on your PATH. Open a new terminal to use it.")
 	}
 	return p.String()
+}
+
+// undoTitle says what an undo takes back. The apps of Windows have uninstallers that it does not start.
+func undoTitle(goos string) string {
+	if goos == "windows" {
+		return "To undo its preferences, extensions and tools. Its apps stay, and the answer says how to remove one"
+	}
+	return "To undo its apps and preferences"
 }

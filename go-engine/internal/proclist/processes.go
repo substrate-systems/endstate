@@ -13,4 +13,6 @@ type Process struct {
 	// had the same ID after each other. It is 0 when the system does not say it.
 	Born uint64
 	Name string // of its file, without a folder
+	// Service says that it runs in the session of the Windows services. Nobody sees or closes such a program.
+	Service bool
 }
