@@ -7,11 +7,15 @@
 - [x] 1.5 Name the programs and single settings that only a choice keeps back, with a plan without that choice.
 - [x] 1.6 Prove with a test that builds many saves: every file and every single setting is restored here, in the folder, or named.
 
+- [x] 1.7 Hold back what the catalogue cannot tell from a login: earlier names of modules, files without a module or a place, exports and lists that cannot be read. Test it with the whole table of names and with the captures of the released versions.
+
 ## 2. Write
 
 - [x] 2.1 Write the folder: names, clashes, endings that start something, refused targets, the disk rule of `unlock`, room on the disk, and nothing left after a failure.
 - [x] 2.2 Write the guide as plain text, with old places in the form with a variable, the three states of a login, and what is missing.
 - [x] 2.3 Give the same answer with `--dry-run` and write nothing.
+
+- [x] 2.4 Keep the folder as `unlock` keeps its file: access lists, the owner, and nothing left after Ctrl-C.
 
 ## 3. Command and texts
 

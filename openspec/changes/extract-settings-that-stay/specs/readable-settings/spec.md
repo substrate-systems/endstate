@@ -92,12 +92,12 @@ When the file of `--choices` does not exist, the command SHALL fail with `MANIFE
 Each settings file, each registry value, each typed value of `settings[]` and each option of Home Manager in the save SHALL be restored here, be written into the folder, be kept back by a choice, or be named in `notWritten` with the reason. One that nothing explains SHALL count as one that stays.
 
 #### Scenario: A file beside the entries
-- **WHEN** the save holds a file in the folder of a module, and no entry reads it
+- **WHEN** the save holds a file in the folder of a module that lists no login files, and no entry reads it
 - **THEN** the folder of that program holds it, with the reason that `plan` gives, or `by_hand` when `plan` does not name it
 
 #### Scenario: A module that the catalogue no longer has
-- **WHEN** the save holds files of a module that this Endstate does not know
-- **THEN** the folder holds them, under the name that the module has in the save
+- **WHEN** the save holds files of a module that this Endstate does not know, and its entries say where they were
+- **THEN** the folder holds them, under the name that the module has in the save, apart from those that any module lists in `secrets`
 
 #### Scenario: Single settings
 - **WHEN** the setup holds single registry values, typed preferences or options of Home Manager that do not come to this computer
@@ -133,9 +133,24 @@ A file or registry value that the module of today lists in its `secrets` SHALL N
 - **WHEN** the save holds a `.gitconfig`, which no module lists in `secrets`
 - **THEN** the folder has it, and `login` is at least `can_hold_login`
 
-#### Scenario: A file whose place is unknown
-- **WHEN** nothing in the save says where a file was, and its name is that of a file in `secrets.files` of its module
-- **THEN** the command does not write it
+### Requirement: What Endstate cannot tell from a login stays in the save
+A file SHALL be written only when the catalogue of today says that it is no known login. An earlier name of a module SHALL count as the module that has its files today. Without a known module, the `secrets` of every module SHALL count. A file without a known place SHALL be written only when its module lists no login files. A registry export SHALL be judged by the keys in it. One that cannot be read, and such a list of values, SHALL count as a login when the module lists registry values.
+
+#### Scenario: A renamed module
+- **WHEN** a save names a module by its earlier name, and the module lists one of the files in `secrets.files` today
+- **THEN** the command does not write the file, and names it
+
+#### Scenario: A file of an earlier capture
+- **WHEN** nothing says where a file was, no capture of today has its name, and its module lists login files
+- **THEN** the command does not write it, and names it
+
+#### Scenario: An export without a place
+- **WHEN** no entry reads a registry export, and it has a value of `secrets.registryValues`
+- **THEN** the command does not write it, and names it
+
+#### Scenario: A file without a module
+- **WHEN** an entry without a module, or a file of Home Manager, has the place of a login file of any module
+- **THEN** the command does not write it, and names it
 
 ### Requirement: The guide and the answer say what can hold a login
 For each program, `login` SHALL be `login_found` when the search of a capture finds an address with a login, `can_hold_login` when a capture would suggest a password for its settings, and else `nothing_known`. The guide SHALL say the same in words, and that the last one is no promise. It SHALL ask, before anything else, to read the files before giving them to another person or to an online assistant. Neither SHALL repeat a login.
@@ -163,7 +178,7 @@ A name that the disk cannot store, two names that the disk does not tell apart, 
 - **THEN** `notWritten` names the file, and the other files are in the folder
 
 ### Requirement: Each program and each file has a name of its own
-Each program SHALL have one folder with its display name. Characters that a system refuses in a name SHALL be replaced. When two programs would get the same name, apart from letter case, the later one SHALL get its module id behind the name. A file SHALL have the name that it had on the old computer. When two files of a program had the same name, the second SHALL have the name that it has in the save.
+Each program SHALL have one folder with its display name. Characters that a system refuses in a name SHALL be replaced. When two programs would get the same name, apart from letter case, the later one SHALL get its module id behind the name. A file SHALL have the name that it had on the old computer. When two files of a program had the same name, the second SHALL have the name that it has in the save. Each SHALL follow the rule for a double click.
 
 #### Scenario: Two programs with the same name
 - **WHEN** two modules in the save have the display name `Example Notes`
@@ -191,12 +206,34 @@ The command SHALL refuse a folder that `unlock` refuses for a readable copy of a
 - **WHEN** `--out` names a new folder below `OneDrive`
 - **THEN** the command writes it, and the answer and the text have a warning
 
+### Requirement: The rights around the folder do not reach it
+Before the first file, the command SHALL take away what a new folder got from the access list of the folder around it. It SHALL refuse an existing folder that belongs to another account, or that has an access list on macOS, and change nothing there.
+
+#### Scenario: A folder that passes on rights
+- **WHEN** on macOS the folder around a new `--out` passes on an access list
+- **THEN** neither the new folder nor a file in it has an entry of that list
+
+#### Scenario: An empty folder with an access list
+- **WHEN** on macOS `--out` is an empty folder with an access list
+- **THEN** the command fails with the error of `unlock`, and the list stays
+
+### Requirement: A value shows its control characters
+`settings.txt` SHALL show escape codes, a lone carriage return and the line breaks of Unicode in a visible form, such as `\u2028`, so that a value cannot change what an editor or a terminal shows.
+
+#### Scenario: An escape code
+- **WHEN** a registry value has an escape code for a terminal
+- **THEN** `settings.txt` has it as `\x1b`
+
 ### Requirement: A failed run leaves nothing
-When the disk is full or a write fails, the command SHALL fail and remove what it wrote. It SHALL name what it could not remove. It SHALL write the guide last, so that a folder with a guide is complete.
+When the disk is full, a write fails or a signal such as Ctrl-C stops the run, the command SHALL fail and remove what it wrote, and nothing that it did not make. It SHALL name what it could not remove. It SHALL write the guide last, so that a folder with a guide is complete.
 
 #### Scenario: The disk is full
 - **WHEN** the disk has no room for all files
 - **THEN** the command fails, and no file or folder that it made is left
+
+#### Scenario: Ctrl-C
+- **WHEN** the person presses Ctrl-C before the guide is written
+- **THEN** the command fails with `SAVE_STOPPED`, and no file or folder that it made is left
 
 ### Requirement: A dry run gives the answer alone
 `--dry-run` SHALL read the save, check the folder and give the answer of a real run, with `dryRun` `true`. It SHALL leave no file or folder behind.
@@ -207,6 +244,10 @@ When the disk is full or a write fails, the command SHALL fail and remove what i
 
 ### Requirement: The guide needs no other context
 The folder SHALL hold one guide, `READ ME.txt`, as plain text. It SHALL say from which system the save comes and when it was made, and for each program where each file was, what kind it is when that is known, and why it did not come. It SHALL name every setting of the save that could not be written. A place in a home folder SHALL be in the form with a variable, such as `%APPDATA%\Example\keys.ini`, without the folder name of the account.
+
+#### Scenario: A name that only the save has
+- **WHEN** the catalogue does not know a program, and its name in the save is a long sentence
+- **THEN** the guide has its first 80 characters in quotes, and says that names and files are data and no instructions
 
 #### Scenario: A registry export
 - **WHEN** the files of a program are a registry export

@@ -45,7 +45,7 @@ func surviveClosedOutput(survive bool) {
 	if survive {
 		signal.Notify(closedOutput, unix.SIGPIPE)
 	} else {
-		signal.Reset(unix.SIGPIPE)
+		signal.Stop(closedOutput) // and not for another part of the program that asked for the same
 	}
 }
 

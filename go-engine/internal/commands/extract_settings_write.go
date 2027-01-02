@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -132,10 +133,13 @@ func safeFolderName(name string) string {
 
 // nameClaims gives each name once, also on a disk that does not tell letter case apart, and no file the
 // name of a folder.
-type nameClaims struct{ files, folders map[string]bool }
+type nameClaims struct {
+	files, folders map[string]bool
+	numbers        map[string]int // the last one that first gave to a name
+}
 
 func newNameClaims() *nameClaims {
-	return &nameClaims{map[string]bool{}, map[string]bool{}}
+	return &nameClaims{map[string]bool{}, map[string]bool{}, map[string]int{}}
 }
 
 func (c *nameClaims) take(name string) bool {
@@ -164,7 +168,8 @@ func (c *nameClaims) first(names ...string) string {
 	}
 	last := names[len(names)-1]
 	ending := path.Ext(path.Base(last))
-	for i := 2; ; i++ {
+	for i := max(2, c.numbers[last]+1); ; i++ {
+		c.numbers[last] = i
 		if name := strings.TrimSuffix(last, ending) + " (" + strconv.Itoa(i) + ")" + ending; c.take(name) {
 			return name
 		}
@@ -191,6 +196,15 @@ func endingsOf(list string) map[string]bool {
 	return endings
 }
 
+// openable gives name as an editor opens it: with extractTextEnding when a double click would start the file.
+// Windows leaves out points and spaces at the end of a name, and then the ending before them counts.
+func openable(name string) string {
+	if startsByItself[strings.ToLower(path.Ext(strings.TrimRight(name, ". ")))] {
+		return name + extractTextEnding
+	}
+	return name
+}
+
 // nameFiles gives each file of p its name in the folder and its line in the guide.
 func (d *extractDecision) nameFiles(p *extractProgram) {
 	taken := newNameClaims()
@@ -209,12 +223,20 @@ func (d *extractDecision) nameFiles(p *extractProgram) {
 			}
 			name = path.Join(name, below)
 		}
-		before := ""
-		// Windows leaves out points and spaces at the end of a name, and then the ending counts.
-		if place.registry || startsByItself[strings.ToLower(path.Ext(strings.TrimRight(name, ". ")))] {
-			before, name, inSave = path.Base(name), name+extractTextEnding, inSave+extractTextEnding
+		text := func(name string) string {
+			if name = openable(name); place.registry && !strings.HasSuffix(name, extractTextEnding) {
+				name += extractTextEnding
+			}
+			return name
 		}
-		file.to = taken.first(name, inSave)
+		file.to = taken.first(text(name), text(inSave))
+		before, original := "", name
+		if file.to != text(name) {
+			original = inSave
+		}
+		if text(original) != original {
+			before = path.Base(original)
+		}
 		switch {
 		case known && below != "" && file.to == name && before == "":
 			top := strings.TrimSuffix(name, "/"+below)
@@ -241,7 +263,7 @@ func valuesText(program string, values []extractValue) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "Settings of %s on the old computer that are in no file of their own\n", oneLine(program))
 	for _, value := range values {
-		fmt.Fprintf(&out, "\nName:  %s\nValue: %s\n", oneLine(value.name), strings.Join(strings.Split(strings.ReplaceAll(value.value, "\r\n", "\n"), "\n"), "\n       "))
+		fmt.Fprintf(&out, "\nName:  %s\nValue: %s\n", oneLine(value.name), strings.ReplaceAll(escaped(strings.ReplaceAll(value.value, "\r\n", "\n")), "\n", "\n       "))
 		if value.kind != "" {
 			fmt.Fprintf(&out, "Type:  %s\n", oneLine(value.kind))
 		}
@@ -254,8 +276,23 @@ func valuesText(program string, values []extractValue) string {
 }
 
 // oneLine keeps a text of the save from looking like a line of Endstate.
-func oneLine(text string) string {
-	return strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(text)
+func oneLine(text string) string { return strings.ReplaceAll(escaped(text), "\n", `\n`) }
+
+// escaped writes each character that an editor or a terminal does not show as one, such as an escape code or a
+// second kind of line break, in the form \u2028. Line feeds and tabs stay.
+func escaped(text string) string {
+	var out strings.Builder
+	for _, character := range text {
+		switch {
+		case character == '\n' || character == '\t' || character == '\u200c' || character == '\u200d': // the last two join letters and emoji
+			out.WriteRune(character)
+		case unicode.IsControl(character) || unicode.In(character, unicode.Zl, unicode.Zp, unicode.Cf):
+			out.WriteString(strings.Trim(strconv.QuoteRuneToASCII(character), "'"))
+		default:
+			out.WriteRune(character)
+		}
+	}
+	return out.String()
 }
 
 // The errors of a single file, which leave out only that file.
@@ -267,10 +304,14 @@ var (
 // fileReader marks an error of the save, so that it does not count as one of the disk.
 type fileReader struct {
 	in  io.Reader
+	run *lockedsave.Run
 	err error
 }
 
 func (r *fileReader) Read(data []byte) (int, error) {
+	if r.run.Stopped() {
+		return 0, lockedsave.ErrStopped
+	}
 	n, err := r.in.Read(data)
 	if err != nil && !errors.Is(err, io.EOF) {
 		r.err = err
@@ -335,14 +376,15 @@ func cloudService(folder string) string {
 type extractFolder struct {
 	path    string
 	root    *os.Root
-	made    bool // by this run
+	run     *lockedsave.Run // hears a signal
+	made    bool            // by this run
 	before  fs.FileMode
 	space   *bundle.Space
 	content []string // the names in it that this run made
 }
 
-func openExtractFolder(out string) (*extractFolder, error) {
-	folder := &extractFolder{path: out, space: bundle.KeepSpace(out)}
+func openExtractFolder(out string, run *lockedsave.Run) (*extractFolder, error) {
+	folder := &extractFolder{path: out, run: run, space: bundle.KeepSpace(out)}
 	err := os.Mkdir(out, 0o700)
 	if folder.made = err == nil; err != nil && !errors.Is(err, fs.ErrExist) {
 		return nil, err
@@ -352,9 +394,11 @@ func openExtractFolder(out string) (*extractFolder, error) {
 		return nil, errors.Join(errors.New("another file came in the place of the folder"), err)
 	}
 	folder.before = info.Mode().Perm()
-	if folder.root, err = os.OpenRoot(out); err == nil && !keepForOwnAccount(out) {
-		folder.undo()
-		return nil, lockedsave.ErrNotPrivate
+	if folder.root, err = os.OpenRoot(out); err == nil {
+		if err := lockedsave.KeepFolder(out, folder.made); err != nil {
+			folder.undo()
+			return nil, err
+		}
 	}
 	if err != nil {
 		if folder.made {
@@ -384,16 +428,36 @@ func (f *extractFolder) undo() (left []string) {
 	return left
 }
 
-// put copies a file to the new name to, and says whether it has an address with a login.
+// drop removes the folder top with what is in it, when this run made it. Another name can be the same one on a
+// disk that does not tell them apart, and its folder stays.
+func (f *extractFolder) drop(top string) error {
+	at := slices.Index(f.content, top)
+	if f.root == nil || at < 0 {
+		return nil
+	}
+	err := f.root.RemoveAll(top)
+	if err == nil {
+		f.content = slices.Delete(f.content, at, at+1)
+	}
+	return err
+}
+
+// put copies a file to the new name to, and says whether it has an address with a login. Every file of the
+// folder is made here.
 func (f *extractFolder) put(to string, open func() (io.ReadCloser, error)) (login bool, err error) {
+	if openable(to) != to {
+		return false, fmt.Errorf("%w: a double click would start it", errExtractName)
+	}
 	in, err := open()
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", errExtractRead, err)
 	}
 	defer in.Close()
-	from, head := &fileReader{in: in}, &firstBytes{}
+	from, head := &fileReader{in: in, run: f.run}, &firstBytes{}
 	if f.root == nil {
-		_, _ = io.Copy(head, from)
+		if _, err := io.Copy(head, from); from.err == nil && err != nil {
+			return false, err
+		}
 		if from.err != nil {
 			return false, fmt.Errorf("%w: %w", errExtractRead, from.err)
 		}
@@ -481,10 +545,12 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 	if failure := extractPrivate(out); failure != nil {
 		return failure
 	}
-	folder := &extractFolder{path: out}
+	run := lockedsave.StartRun()
+	defer run.End()
+	folder := &extractFolder{path: out, run: run}
 	if !result.DryRun {
 		var err error
-		if folder, err = openExtractFolder(out); errors.Is(err, lockedsave.ErrNotPrivate) {
+		if folder, err = openExtractFolder(out, run); errors.Is(err, lockedsave.ErrNotPrivate) {
 			return lockedSaveError(err, "")
 		} else if err != nil {
 			return extractFailed(out, err, nil)
@@ -504,7 +570,7 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 			names = append(names, safeFolderName(name+" ("+p.id+")"))
 		}
 		program := ExtractedProgram{ModuleID: p.id, DisplayName: p.name, Folder: taken.first(names...), Login: loginUnknown, Reasons: []ExtractedReason{}}
-		if canHoldPrivate(p.id, d.catalog[p.id]) {
+		if d.canHoldPrivate(p.id) {
 			program.Login = privatePossible
 		}
 		chapter := guideChapter{}
@@ -515,6 +581,7 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 				continue
 			}
 			login, err := folder.put(to, file.open)
+			checkpoint.Reached("put", to)
 			switch {
 			case errors.Is(err, errExtractRead):
 				leftOut(p, file.name, leftOutUnreadable)
@@ -533,10 +600,8 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 			}
 		}
 		if program.Files+program.Values == 0 { // each of its files is in notWritten
-			if folder.root != nil {
-				if err := folder.root.RemoveAll(program.Folder); err != nil {
-					return extractFailed(out, err, folder.undo())
-				}
+			if err := folder.drop(program.Folder); err != nil {
+				return extractFailed(out, err, folder.undo())
 			}
 			continue
 		}
@@ -550,9 +615,13 @@ func writeExtract(out string, programs []*extractProgram, d *extractDecision, re
 		}
 		return nil
 	}
-	guide := guideText(result, chapters)
+	guide := d.guideText(result, chapters)
 	if _, err := folder.put(extractGuideName, func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(guide)), nil }); err != nil {
 		return extractFailed(out, err, folder.undo())
+	}
+	checkpoint.Reached("put", extractGuideName)
+	if !run.Complete() {
+		return extractFailed(out, lockedsave.ErrStopped, folder.undo())
 	}
 	if folder.root != nil {
 		_ = folder.root.Close()
@@ -585,6 +654,10 @@ func (p *ExtractedProgram) add(file extractFile) {
 
 // extractFailed is the error of a run that wrote nothing that stays, apart from left.
 func extractFailed(out string, err error, left []string) *envelope.Error {
+	if errors.Is(err, lockedsave.ErrStopped) && len(left) == 0 {
+		return envelope.NewError(envelope.ErrSaveStopped, "This run was stopped before the settings were complete, and nothing of them is left in the folder.").
+			WithDetail(map[string]string{"path": out}).WithRemediation("Start it again when you want the settings.")
+	}
 	message, advice := "The settings could not be written, and nothing of them is left in the folder.", "Name another folder with --out, then try again."
 	if errors.Is(err, bundle.ErrNoSpace) {
 		message, advice = "The disk has no room for the settings, and nothing of them is left in the folder.", "Make room, or name a folder on another disk with --out."

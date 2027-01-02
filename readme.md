@@ -315,12 +315,12 @@ endstate extract-settings --from my-computer.endstate --out my-old-settings
 
 Each program has a folder with its original files. Single settings are in `settings.txt`. `READ ME.txt` says where each file was, what it is and why it did not come, so that you or an assistant can set it again by hand.
 
-- **Read the files before you give them to another person or to an online assistant.** They can hold names, addresses, passwords and keys. Endstate leaves out the files that it knows to hold logins, and names them. It does not know every one.
+- **Read the files before you give them to another person or to an online assistant.** They can hold names, addresses, passwords and keys. Endstate leaves out the files that it knows to hold logins, and those that it cannot tell from them, and names them. It does not know every one.
 - `--dry-run` shows what would be in the folder. `--also git,vscode` adds settings that do come to this computer or that your `--choices` file leaves out, and `--all` adds all of them.
 - Open the files in a text editor. A file that would start or change something on a double click has `.txt` behind its name.
 - It writes only into a new or empty folder that no other account can read, and not where programs read their settings. A stick or a network folder can be refused.
 - If you unlocked a save for this, delete the unlocked copy afterwards.
-- To undo it, delete the folder. A folder without `READ ME.txt` is from a run that was stopped: delete it too.
+- To undo it, delete the folder. Ctrl-C removes what the run wrote. A folder without `READ ME.txt` is from a run that was killed: delete it too.
 
 ### A password on a save
 

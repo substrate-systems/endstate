@@ -533,6 +533,7 @@ type placeBefore struct {
 	root     string // in the save
 	target   string
 	registry bool
+	guessed  bool // only the capture of today gives the place
 }
 
 // extractDecision knows what becomes of each file of a save on goos.
@@ -562,7 +563,27 @@ type extractDecision struct {
 }
 
 // name gives the name of the program of the module id.
-func (d *extractDecision) name(id string) string { return appNameIn(id, d.catalog, d.apps) }
+func (d *extractDecision) name(id string) string {
+	if module := d.module(id); module != nil {
+		id = module.ID
+	}
+	return appNameIn(id, d.catalog, d.apps)
+}
+
+// module gives the module of the catalogue that the module id of the save is today. It is the one way from a
+// name of a save to the catalogue, because an earlier version can have given the name.
+func (d *extractDecision) module(id string) *modules.Module {
+	if holders := modules.HoldersOf(d.catalog, id); len(holders) > 0 {
+		return holders[0]
+	}
+	return nil
+}
+
+// canHoldPrivate says whether the settings of the module id can hold private text, by each module that has them today.
+func (d *extractDecision) canHoldPrivate(id string) bool {
+	holders := modules.HoldersOf(d.catalog, id)
+	return len(holders) == 0 || slices.ContainsFunc(holders, func(module *modules.Module) bool { return canHoldPrivate(module.ID, module) })
+}
 
 // at is the spelling of a name of the save in the lists of d.
 func (d *extractDecision) at(name string) string { return d.fold(bundle.PortableSource(name)) }
@@ -640,7 +661,7 @@ func decideExtract(save *saveToExtract, goos string, plan *PlanResult) (*extract
 		d.staying[at] = append(d.staying[at], item)
 	}
 	for _, set := range mf.ConfigCaptures {
-		if set.Crossed != nil || !declaresSet(d.catalog[set.ModuleID], set.ConfigSetID) {
+		if set.Crossed != nil || !declaresSet(d.module(set.ModuleID), set.ConfigSetID) {
 			continue
 		}
 		at := d.at(set.PayloadRoot)
@@ -760,7 +781,13 @@ func (d *extractDecision) learnOwners(ids []string) {
 		own(bundle.SavedFolder(&manifest.SavedElsewhere{}, id), id)
 	}
 	known := make([]string, 0, len(d.catalog))
-	for id := range d.catalog {
+	for id, module := range d.catalog {
+		known = append(known, id)
+		for _, former := range module.Former {
+			known = append(known, former.Module)
+		}
+	}
+	for id := range modules.Renamed() {
 		known = append(known, id)
 	}
 	slices.Sort(known)
@@ -787,12 +814,13 @@ func (d *extractDecision) ownerOf(name string) (id, folder, display string) {
 
 // learnPlaces notes where the old computer had each file and folder.
 func (d *extractDecision) learnPlaces(home *manifest.HomeManagerConfig) {
-	put := func(root, target string, registry bool) {
+	add := func(root, target string, registry, guessed bool) {
 		root = bundle.PortableSource(root)
 		if _, known := d.places[d.fold(root)]; !known && root != "." && target != "" {
-			d.places[d.fold(root)] = placeBefore{root, target, registry}
+			d.places[d.fold(root)] = placeBefore{root, target, registry, guessed}
 		}
 	}
+	put := func(root, target string, registry bool) { add(root, target, registry, false) }
 	for _, entry := range d.saved.Restore {
 		if entry.Source != "" {
 			put(entry.Source, entry.Target, entry.Type == "registry-import")
@@ -808,7 +836,7 @@ func (d *extractDecision) learnPlaces(home *manifest.HomeManagerConfig) {
 	}
 	for _, set := range d.saved.ConfigCaptures {
 		instance := "${instance.root}"
-		for _, config := range configsOf(d.catalog[set.ModuleID], d.sourceOS) {
+		for _, config := range configsOf(d.module(set.ModuleID), d.sourceOS) {
 			for _, detector := range config.InstanceDetectors {
 				if detector.ID == set.SourceInstance.DetectorID && detector.Glob != "" {
 					instance = detector.Glob
@@ -831,7 +859,7 @@ func (d *extractDecision) learnPlaces(home *manifest.HomeManagerConfig) {
 	}
 	// A file that no entry restores has only the place where a capture reads it.
 	for folder, id := range d.owners {
-		module := d.catalog[id]
+		module := d.module(id)
 		if module == nil || path.Dir(folder) != "configs" {
 			continue
 		}
@@ -843,22 +871,26 @@ func (d *extractDecision) learnPlaces(home *manifest.HomeManagerConfig) {
 			continue
 		}
 		for _, file := range capture.Files {
-			put(path.Join(folder, path.Base(bundle.PortableSource(file.Dest))), file.Source, false)
+			add(path.Join(folder, path.Base(bundle.PortableSource(file.Dest))), file.Source, false, true)
 		}
 		for _, key := range capture.RegistryKeys {
-			put(path.Join(folder, path.Base(bundle.PortableSource(key.Dest))), key.Key, true)
+			add(path.Join(folder, path.Base(bundle.PortableSource(key.Dest))), key.Key, true, true)
 		}
 	}
 }
 
-// placeOf gives the place of a file of the save and its name below it, "" for the place itself.
+// placeOf gives the place of a file of the save and its name below it, "" for the place itself. What the save
+// says of a folder comes before a guess about a file in it.
 func (d *extractDecision) placeOf(name string) (place placeBefore, below string, known bool) {
-	for at := name; at != "."; at = path.Dir(at) {
-		if place, known = d.places[d.fold(at)]; known {
-			return place, strings.TrimPrefix(name[len(at):], "/"), true
+	for at := name; at != "." && at != "/"; at = path.Dir(at) {
+		if found, is := d.places[d.fold(at)]; is && (!known || !found.guessed) {
+			place, below, known = found, strings.TrimPrefix(name[len(at):], "/"), true
+			if !found.guessed {
+				break
+			}
 		}
 	}
-	return placeBefore{}, "", false
+	return place, below, known
 }
 
 // targets gives every place where a program of the save or of the catalogue reads its settings.
@@ -881,7 +913,7 @@ func (d *extractDecision) targets() (targets []string) {
 
 // keptOnly gives the sentence of the rule by which the save only keeps a file.
 func (d *extractDecision) keptOnly(name, id string) (string, bool) {
-	module := d.catalog[id]
+	module := d.module(id)
 	if module == nil {
 		return "", false
 	}
@@ -897,7 +929,7 @@ func (d *extractDecision) keptOnly(name, id string) (string, bool) {
 
 // comes reports whether the save restores the file name here.
 func (d *extractDecision) comes(name string) bool {
-	if path.Base(name) == registryValuesSaved && path.Dir(path.Dir(name)) == "configs" {
+	if isValueList(name) {
 		values, err := d.values(name)
 		if err == nil && len(values) > 0 {
 			return saysAll(values, nil, d.runningValues)
@@ -1043,7 +1075,7 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 	secrets := map[string]*bundle.SaveSecrets{}
 	secretsOf := func(id string) *bundle.SaveSecrets {
 		if secrets[id] == nil {
-			secrets[id] = bundle.SecretsOfASave(d.catalog[id])
+			secrets[id] = bundle.SecretsOfASave(d.catalog, id)
 		}
 		return secrets[id]
 	}
@@ -1065,7 +1097,7 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 			p.left = append(p.left, file)
 		case comes && !out && !add:
 			p.restored.Files++
-		case d.holdsSecret(file, folder, secretsOf(id)):
+		case d.holdsSecret(file, secretsOf(id)):
 			file.why = leftOutSecret
 			p.left = append(p.left, file)
 		case comes && out && !add:
@@ -1227,7 +1259,7 @@ func (r *PlanResult) absentPrograms(catalog map[string]*modules.Module) map[stri
 const maxSecretFile = 64 << 20
 
 // holdsSecret reports whether a capture of today leaves out file because it can hold a password.
-func (d *extractDecision) holdsSecret(file extractSource, folder string, secrets *bundle.SaveSecrets) bool {
+func (d *extractDecision) holdsSecret(file extractSource, secrets *bundle.SaveSecrets) bool {
 	read := func() ([]byte, error) {
 		in, err := file.open()
 		if err != nil {
@@ -1240,18 +1272,32 @@ func (d *extractDecision) holdsSecret(file extractSource, folder string, secrets
 		}
 		return content, err
 	}
-	if path.Base(file.name) == registryValuesSaved {
-		values, _ := d.values(file.name)
-		return slices.ContainsFunc(values, func(value bundle.CapturedRegistryValue) bool { return secrets.HoldsValue(value.Key, value.ValueName) })
+	if isValueList(file.name) {
+		values, err := d.values(file.name)
+		return err != nil && secrets.HoldsRegistry() || slices.ContainsFunc(values, func(value bundle.CapturedRegistryValue) bool { return secrets.HoldsValue(value.Key, value.ValueName) })
 	}
 	place, below, known := d.placeOf(file.name)
+	if export := strings.EqualFold(path.Ext(file.name), ".reg"); place.registry || export {
+		if secrets.HoldsExport(read) {
+			return true
+		}
+		if place.registry || !known {
+			return false
+		}
+	}
+	at := oldPlace(strings.TrimSuffix(place.target+"/"+below, "/"), d.sourceOS)
 	switch {
 	case !known:
-		return secrets.HoldsName(strings.TrimPrefix(strings.TrimPrefix(file.name, folder), "/"), read)
-	case place.registry:
-		return secrets.HoldsKey(place.target, read)
+		return secrets.HoldsUnplaced()
+	case place.guessed:
+		return secrets.HoldsGuess(at, read)
 	}
-	return secrets.HoldsFile(oldPlace(strings.TrimSuffix(place.target+"/"+below, "/"), d.sourceOS), read)
+	return secrets.HoldsFile(at, read)
+}
+
+// isValueList reports whether the file name is the list of registry values of a module.
+func isValueList(name string) bool {
+	return path.Base(name) == registryValuesSaved && path.Dir(path.Dir(name)) == "configs"
 }
 
 // stayingPreferences gives, by settingName, why a plan does not set a preference, and "" for one that it sets.

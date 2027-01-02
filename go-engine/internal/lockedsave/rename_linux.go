@@ -49,6 +49,9 @@ func refuseMemoryCopies() { _ = unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0) }
 // dropAccessList has nothing to do: the mode of a new file limits what its folder passes on.
 func dropAccessList(*os.File, string) error { return nil }
 
+// hasAccessList needs no look here either, for the same reason.
+func hasAccessList(*os.File) (bool, error) { return false, nil }
+
 // zfs has no name in package unix.
 const zfs = 0x2fc12fc1
 

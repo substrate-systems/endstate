@@ -69,3 +69,50 @@ func holding(onEnd func(os.Signal)) (released func()) {
 	set(onEnd)
 	return func() { set(nil) }
 }
+
+// Run hears the signals for a command that writes files of its own. The first one stops it: it then removes
+// what it made and answers, and EndAsStopped ends the program. The second one ends a run that hangs.
+type Run struct {
+	lock     sync.Mutex
+	stopped  bool
+	complete bool
+	release  func()
+}
+
+// StartRun starts to hear them, until End.
+func StartRun() *Run {
+	r := &Run{}
+	r.release = holding(r.stop)
+	return r
+}
+
+func (r *Run) stop(by os.Signal) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	switch {
+	case r.complete: // the answer comes now
+	case r.stopped:
+		endBy(by)
+	default:
+		r.stopped = true
+		stoppedBy.Store(&by)
+	}
+}
+
+// Stopped reports whether a signal came before the files were complete.
+func (r *Run) Stopped() bool {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	return r.stopped
+}
+
+// Complete says that the files are complete, so that they stay. It reports false when a signal came first.
+func (r *Run) Complete() bool {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	r.complete = !r.stopped
+	return r.complete
+}
+
+// End lets a signal end the program again.
+func (r *Run) End() { r.release() }
