@@ -155,6 +155,10 @@ func (b *Bundle) checkReads(m *Manifest) error {
 func checkReadsIn(dir string, m *Manifest) error {
 	return checkReads(m, func(source string) (savedFile, bool) {
 		file := filepath.Join(dir, filepath.FromSlash(source))
+		// A name that leads to another computer is no file of the save.
+		if share, err := safepath.LeadsToShare(dir, file); err != nil || share != "" {
+			return savedFile{}, false
+		}
 		info, err := os.Stat(file)
 		if err != nil || !info.Mode().IsRegular() {
 			return savedFile{}, false

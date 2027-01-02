@@ -437,8 +437,7 @@ var lookAt = func(path string) error { _, err := os.Stat(path); return err }
 // placesThere gives the question whether Endstate finds something at a path on this computer. What it cannot
 // look at, and a path of which nobody knows the start, it does not find. Neither does it find a path that
 // names a network share or leads to one through a link: a settings file chose the path, and a look at it would
-// contact that computer. The same holds for what lies below /net. After one path that does not answer it asks no
-// other one on the same drive.
+// contact that computer. After one path that does not answer it asks no other one on the same drive.
 func placesThere() func(path string) bool {
 	known, silent := map[string]bool{}, map[string]bool{}
 	return func(at string) bool {
@@ -452,10 +451,6 @@ func placesThere() func(path string) bool {
 		}
 		answer := make(chan error, 1)
 		go func() {
-			if belowNet(at) {
-				answer <- restore.ErrOnNetworkShare
-				return
-			}
 			share, err := safepath.LeadsToShare("", at)
 			switch {
 			case err != nil:
@@ -474,44 +469,6 @@ func placesThere() func(path string) bool {
 		}
 		return known[at]
 	}
-}
-
-// maxLinksOfPlace is how many links one path may go through.
-const maxLinksOfPlace = 40
-
-// belowNet says that a path with / at its start is below /net, or leads there through a link. Where a system
-// connects folders on demand, each name in /net is another computer, and a look at it contacts that one. It reads
-// the links on the way one by one and nothing below /net.
-func belowNet(at string) bool {
-	if !strings.HasPrefix(at, "/") {
-		return false
-	}
-	place, left := "/", strings.Split(at, "/")
-	for links := 0; len(left) > 0; {
-		name := left[0]
-		left = left[1:]
-		if name == "" || name == "." {
-			continue
-		}
-		next := path.Join(place, name)
-		if name != ".." && (strings.EqualFold(place, "/net") || strings.EqualFold(place, "/System/Volumes/Data/net")) {
-			return true
-		}
-		target, err := os.Readlink(next)
-		if err != nil || strings.EqualFold(next, "/net") { // macOS has a link there
-			place = next
-			continue
-		}
-		if links++; links > maxLinksOfPlace {
-			return true // it ends nowhere
-		}
-		target = filepath.ToSlash(target)
-		if strings.HasPrefix(target, "/") {
-			place = "/"
-		}
-		left = append(strings.Split(target, "/"), left...)
-	}
-	return false
 }
 
 // programsThere gives what the search knows of the computer goos after a run: its programs and its places. here

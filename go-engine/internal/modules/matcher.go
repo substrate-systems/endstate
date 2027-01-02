@@ -5,6 +5,8 @@ package modules
 
 import (
 	"cmp"
+	"errors"
+	"io/fs"
 	"os"
 	slashpath "path"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // MatchModulesForApps matches captured apps against the config module catalog.
@@ -211,6 +214,53 @@ func FindOnHost(path string) (found string, exists bool) {
 
 var wildcard = regexp.MustCompile(`[*?]|\[0-9\]`)
 
+// LeadsToShare is safepath.LeadsToShare for a path that FindOnHost takes: it also follows each name that
+// a wildcard stands for, and lists no folder on a share.
+func LeadsToShare(path string) (string, error) {
+	volume := filepath.VolumeName(path)
+	return shareBelow(volume, path[len(volume):])
+}
+
+func shareBelow(start, rest string) (string, error) {
+	name, end, found := wildcardName(rest)
+	if !found {
+		return safepath.LeadsToShare("", start+rest)
+	}
+	folder := start + rest[:name]
+	if share, err := safepath.LeadsToShare("", cmp.Or(folder, ".")); err != nil || share != "" {
+		return share, err
+	}
+	entries, _ := os.ReadDir(cmp.Or(folder, "."))
+	for _, entry := range entries {
+		if isNamed(entry.Name(), rest[name:end], runtime.GOOS == "windows") {
+			share, err := shareBelow(folder+entry.Name(), rest[end:])
+			if errors.Is(err, fs.ErrPermission) {
+				continue // the search stops at the same folder, and another name can still be the one
+			}
+			if err != nil || share != "" {
+				return share, err
+			}
+		}
+	}
+	return "", nil
+}
+
+// wildcardName gives where the first name of rest with a wildcard starts and ends.
+func wildcardName(rest string) (name, end int, found bool) {
+	first := wildcard.FindStringIndex(rest)
+	if first == nil {
+		return 0, 0, false
+	}
+	name, end = first[0], first[1]
+	for name > 0 && !os.IsPathSeparator(rest[name-1]) {
+		name--
+	}
+	for end < len(rest) && !os.IsPathSeparator(rest[end]) {
+		end++
+	}
+	return name, end, true
+}
+
 // WithoutWildcards gives the folder of path above the first name with a wildcard, which the system could
 // not follow. It gives the whole path when no name has one.
 func WithoutWildcards(path string) string {
@@ -222,17 +272,10 @@ func WithoutWildcards(path string) string {
 
 // findBelow gives the first thing whose path is start and then rest, which can have wildcards.
 func findBelow(start, rest string) (found string, exists bool) {
-	first := wildcard.FindStringIndex(rest)
-	if first == nil {
+	name, end, wild := wildcardName(rest)
+	if !wild {
 		_, err := os.Stat(start + rest)
 		return start + rest, err == nil
-	}
-	name, end := first[0], first[1]
-	for name > 0 && !os.IsPathSeparator(rest[name-1]) {
-		name--
-	}
-	for end < len(rest) && !os.IsPathSeparator(rest[end]) {
-		end++
 	}
 	folder := start + rest[:name]
 	entries, _ := os.ReadDir(cmp.Or(folder, "."))

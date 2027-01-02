@@ -23,8 +23,9 @@ var settingHeld = planner.ReasonRecoveryRequired.String()
 // interruptedRestores keeps the preferences of a run off the targets of the interrupted
 // restores that cannot be undone yet, as the collision check does for the config sets.
 type interruptedRestores struct {
-	aside []*configrestore.PendingRevert
-	held  []heldPreferences
+	aside   []*configrestore.PendingRevert
+	held    []heldPreferences
+	preview bool
 }
 
 // heldPreferences is the preferences of one app that one interrupted restore holds.
@@ -47,7 +48,7 @@ func guardPreferences(notes *commandNotes, dryRun bool, runID string) (*interrup
 		}
 		aside = append(aside, &configrestore.PendingRevert{Unknown: true, Cause: err})
 	}
-	return &interruptedRestores{aside: aside}, release
+	return &interruptedRestores{aside: aside, preview: dryRun}, release
 }
 
 // free marks a preference as skipped when an interrupted restore holds what c writes.
@@ -59,10 +60,10 @@ func (restores *interruptedRestores) free(catalog portable.Catalog, home string,
 	if err != nil {
 		return true // nothing writes a preference without a place
 	}
-	writes := destinationClaims(at)
+	writes := destinationClaims(at, restores.preview)
 	index := slices.IndexFunc(restores.aside, func(held *configrestore.PendingRevert) bool {
 		return held.Unknown || slices.ContainsFunc(held.Actions(), func(action configrestore.Action) bool {
-			return slices.ContainsFunc(heldActionClaims(action), func(claim heldClaim) bool { return claim.meets(writes) })
+			return slices.ContainsFunc(heldActionClaims(action, restores.preview), func(claim heldClaim) bool { return claim.meets(writes) })
 		})
 	})
 	if index < 0 {
@@ -81,9 +82,9 @@ func (restores *interruptedRestores) free(catalog portable.Catalog, home string,
 }
 
 // destinationClaims names what a preference writes, in the form of the collision check.
-func destinationClaims(at portable.Destination) []string {
+func destinationClaims(at portable.Destination, preview bool) []string {
 	if at.RegistryKey == "" {
-		return homeTargetClaims(at.File)
+		return fileClaims(at.File, preview)
 	}
 	value := &configrestore.RegistryValue{Key: at.RegistryKey, ValueName: at.RegistryValue}
 	return []string{concreteConfigRestoreClaim(configrestore.Action{Kind: configrestore.ActionRegistrySet, RegistryValue: value})}

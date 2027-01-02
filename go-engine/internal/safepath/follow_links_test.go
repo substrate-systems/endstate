@@ -96,6 +96,15 @@ func TestLeadsToShareByTheText(t *testing.T) {
 		{"same share", `\\files.example\setups\team`, `\\files.example\setups\base.jsonc`, false},
 		{"same share in another spelling", `\\files.example\setups\team`, `//?/UNC/FILES.example/Setups/base.jsonc`, false},
 		{"another share of the server", `\\files.example\setups\team`, `\\files.example\other\base.jsonc`, true},
+		{"below /net", `/srv/setups`, `/net/files.example/setups/base.jsonc`, true},
+		{"below /net on macOS", ``, `/System/Volumes/Data/net/files.example/base.jsonc`, true},
+		{"a computer in /net", ``, `/NET/files.example`, true},
+		{"/net after a way back", `/srv/setups`, `/srv/../net//files.example/a`, true},
+		{"a way back out of /net", `/srv/setups`, `/net/files.example/../../srv/a`, true},
+		{"/net itself", `/srv/setups`, `/net`, false},
+		{"a name like /net", `/srv/setups`, `/network/files.example/a`, false},
+		{"a folder net that is not at the top", `/srv/setups`, `/srv/net/files.example/a`, false},
+		{"a folder net of a drive", `C:\setups`, `C:\net\files.example\a`, false},
 		{"another server", `\\files.example\setups\team`, `\\other.example\setups\base.jsonc`, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -132,6 +141,10 @@ func TestLeadsToShareThroughLinks(t *testing.T) {
 				if got, err := LeadsToShare(dir, spelled); err != nil || got != want {
 					t.Errorf("%q from %s leads to %q, %v; want %q", spelled, dir, got, err, want)
 				}
+			}
+			if path == "share/../own/a" {
+				// Without a folder the path can be opened as it is written, and that looks behind the link.
+				want = "/" + base + "/own/a"
 			}
 			if got, err := LeadsToShare("", dir+"/"+path); err != nil || got != want {
 				t.Errorf("%q leads to %q, %v; want %q", dir+"/"+path, got, err, want)

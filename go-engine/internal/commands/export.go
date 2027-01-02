@@ -89,7 +89,16 @@ func RunExport(flags ExportFlags) (interface{}, *envelope.Error) {
 			continue
 		}
 
-		if share, err := safepath.LeadsToShare("", target); flags.DryRun && err == nil && share != "" {
+		share, err := "", error(nil)
+		if flags.DryRun {
+			share, err = safepath.LeadsToShare("", target)
+		}
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("Cannot export %s: %v", target, err))
+			skipCount++
+			continue
+		}
+		if share != "" {
 			emitter.EmitItem(entry.Source, "export", "would_export", restore.ReasonNetworkPathNotChecked, share+" is on a network share, so a preview does not look there", "")
 			exportCount++
 			continue

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -23,7 +24,25 @@ const maxLinks = 255 // as filepath.EvalSymlinks
 // Everything that looks behind a path of a setup without being asked to asks this first.
 func LeadsToShare(dir, path string) (string, error) {
 	place, own, err := FollowLinks(dir, path)
-	if share := NetworkShare(place); err != nil || share == "" || share == own {
+	if err != nil {
+		return "", err
+	}
+	if share := NetworkShare(place); share != "" && share != own {
+		return place, nil
+	}
+	if dir != "" || runtime.GOOS == "windows" || !slices.Contains(pathNames(path), "..") {
+		return "", nil
+	}
+	// The path above is the clean one. Without a folder the caller can open path as it is written,
+	// and then the system follows a link before it takes the ".." behind it.
+	if !filepath.IsAbs(path) {
+		folder, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		path = folder + "/" + path
+	}
+	if place, err = follow("/", pathNames(path), ""); err != nil || NetworkShare(place) == "" {
 		return "", err
 	}
 	return place, nil
@@ -97,6 +116,9 @@ func follow(place string, rest []string, own string) (string, error) {
 			continue
 		}
 		next := filepath.Join(place, name)
+		if share := NetworkShare(next); share != "" && share != own {
+			return withNames(next, rest), nil
+		}
 		info, err := os.Lstat(literalPath(next))
 		if errors.Is(err, fs.ErrNotExist) {
 			return withNames(next, rest), nil

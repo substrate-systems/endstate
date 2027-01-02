@@ -21,7 +21,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
-	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // verifyReasonNotRestored marks a verify assertion about a captured value that
@@ -68,7 +67,7 @@ func verifySharePath(entry manifest.VerifyEntry) string {
 		return ""
 	}
 	for _, ending := range strings.Split(";"+endings, ";") {
-		if share, err := safepath.LeadsToShare("", modules.WithoutWildcards(path+ending)); err == nil && share != "" {
+		if share, err := modules.LeadsToShare(path + ending); err == nil && share != "" {
 			return path
 		}
 	}
