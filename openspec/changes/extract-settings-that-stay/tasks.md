@@ -4,7 +4,8 @@
 - [x] 1.2 Decide for each file and each single setting whether it comes, with the projection of a setup and the plan for this computer. Give each other one the reason of these, or `by_hand`.
 - [x] 1.3 Keep back what the module of today lists in `secrets`, with one reading of all its lists and a test over the whole catalogue.
 - [x] 1.4 Name the programs that wait for their installation, and what the save says it lacks or could not read.
-- [x] 1.5 Prove with a test that builds many saves: every file and every single setting is restored here, in the folder, or named.
+- [x] 1.5 Name the programs and single settings that the choices leave out, by the rule of a setup.
+- [x] 1.6 Prove with a test that builds many saves: every file and every single setting is restored here, in the folder, or named.
 
 ## 2. Write
 
@@ -21,6 +22,6 @@
 
 ## 4. Proof
 
-- [x] 4.1 Test Windows to Linux, Linux to Windows, the same system, a program that is not here, an install that failed, a registry export, a module that exists only on Windows, a folder and a file, two programs with one name, a name that Windows cannot store, a link, a target with content, a folder that others can read, a full disk, a failed write and a locked save.
+- [x] 4.1 Test Windows to Linux, Linux to Windows, the same system, a program that is not here, an install that failed, each kind of choice, a registry export, a module that exists only on Windows, a folder and a file, two programs with one name, a name that Windows cannot store, a link, a target with content, a folder that others can read, a full disk, a failed write and a locked save.
 - [ ] 4.2 Run all packages on Linux, macOS and Windows, and the quality gate.
 - [ ] 4.3 Mirror the contract in the app repository. This comes with the button of the app.

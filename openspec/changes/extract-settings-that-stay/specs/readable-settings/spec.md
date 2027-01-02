@@ -54,8 +54,23 @@ When the setup has a program and this computer does not, and its settings would 
 - **WHEN** `--also` names this module, with `--dry-run` and then without it
 - **THEN** both answers have the same programs and numbers, and the folder holds the files
 
+### Requirement: A program that the choices leave out is named as left out
+When the choices leave out a program, or the app of a single setting, its settings SHALL NOT be written, and `restorable[]` SHALL have them with `leftOut` `true`. The text and the guide SHALL NOT say that they are restored. `--also` and `--all` SHALL write them with the reason `excluded_by_profile`. A `--choices` file that does not exist SHALL be refused, and the message SHALL say that.
+
+#### Scenario: A program left out
+- **WHEN** the choices have `"skip": true` for a program of the save
+- **THEN** the answer names it with `leftOut` `true`, and the text has it under "Left out by your choices"
+
+#### Scenario: The person wants the settings all the same
+- **WHEN** `--also` names this module
+- **THEN** the folder holds its settings, with the reason `excluded_by_profile`
+
+#### Scenario: Another program takes its place
+- **WHEN** the choices have an `alternative` for a program
+- **THEN** the folder holds the files of the replaced program, because they do not come, and `leftOut` is not `true`
+
 ### Requirement: No setting goes missing without a word
-Each settings file, each registry value, each typed value of `settings[]` and each option of Home Manager in the save SHALL be restored here, be written into the folder, or be named in `notWritten` with the reason. One that nothing explains SHALL count as one that stays.
+Each settings file, each registry value, each typed value of `settings[]` and each option of Home Manager in the save SHALL be restored here, be written into the folder, be left out by the choices, or be named in `notWritten` with the reason. One that nothing explains SHALL count as one that stays.
 
 #### Scenario: A file beside the entries
 - **WHEN** the save holds a file in the folder of a module, and no entry reads it

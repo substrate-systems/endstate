@@ -79,7 +79,9 @@ type PlanResult struct {
 	flags      *PlanFlags      // as the person gave them, for the commands of the text
 	// held has why no settings of a module come, and waits why its files for another system do not.
 	held, waits map[string]CommandWarning
-	apps        []manifest.App // those of this computer, as the catalogue placed them
+	// heldSettings has, by settingName, why a single preference does not come when its app is left out.
+	heldSettings map[string]CommandWarning
+	apps         []manifest.App // those of this computer, as the catalogue placed them
 }
 
 // PlanModule is what happens to the saved files, registry values or desktop
@@ -216,6 +218,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	}()
 	var crossing []configRestoreLegacyLane
 	var setup *restoreEntryOwners
+	var placement *hostPlacement
 	defer func() { // after the preferences below are in the result
 		p, ok := result.(*PlanResult)
 		if !ok {
@@ -231,6 +234,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		}
 		waiting := waitingFiles(crossing, catalog)
 		p.waits, p.held, p.apps = map[string]CommandWarning{}, only.heldBack(), mf.Apps
+		p.noteLeftOut(placement, crossing, beforeOnly.Settings, catalog)
 		for _, warning := range waiting {
 			p.waits[warning.ModuleID] = warning
 		}
@@ -268,7 +272,6 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	defer func() { appendCommandWarnings(result, missing) }()
 	notCarried := notCarriedOn(mf, catalog, placementGOOS())
 	defer func() { appendCommandWarnings(result, notCarried) }()
-	var placement *hostPlacement
 	if placed {
 		var choiceErr *envelope.Error
 		if placement, choiceErr = placeOnHost(mf, catalog, flags.Choices, true, only.choicesScope()); choiceErr != nil {

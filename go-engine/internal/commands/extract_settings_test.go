@@ -205,7 +205,7 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 			if result.System != "linux" || result.SourceOS != "windows" || result.CapturedAt != "2026-01-02T03:04:05Z" || len(result.NotWritten) != 0 {
 				t.Errorf("the answer is %+v", result)
 			}
-			if want := []ExtractCount{{"apps.paint", "Paint", 1, 0, false}, {"apps.viewer", "Viewer", 1, 0, false}}; !slices.Equal(result.Restorable, want) {
+			if want := []ExtractCount{{"apps.paint", "Paint", 1, 0, false, false}, {"apps.viewer", "Viewer", 1, 0, false, false}}; !slices.Equal(result.Restorable, want) {
 				t.Errorf("restorable are %+v, want %+v", result.Restorable, want)
 			}
 			reasons := map[string]string{}
@@ -704,7 +704,7 @@ func TestExtractNamesSingleSettingsAndWhatIsMissing(t *testing.T) {
 	if want := []ExtractMissing{{"apps.viewer", "Viewer", false, false}, {"apps.relic", "Relic: Pro", true, false}}; !slices.Equal(result.Missing, want) || !result.MissingRecorded || strings.Contains(tree[extractGuideName], "does not record") || !strings.Contains(tree[extractGuideName], "Viewer: the save has none of its settings.") {
 		t.Errorf("missing are %+v", result.Missing)
 	}
-	if want := []ExtractCount{{"apps.paint", "Paint", 0, 1, false}}; !slices.Equal(result.Restorable, want) || result.Programs[1].Values != 1 || result.Programs[1].Reasons[0].Reason != "handler_unavailable" || result.Programs[1].Files != 0 {
+	if want := []ExtractCount{{"apps.paint", "Paint", 0, 1, false, false}}; !slices.Equal(result.Restorable, want) || result.Programs[1].Values != 1 || result.Programs[1].Reasons[0].Reason != "handler_unavailable" || result.Programs[1].Files != 0 {
 		t.Errorf("the answer is %+v", result)
 	}
 }
@@ -770,6 +770,116 @@ func TestExtractNamesWhatWaitsForAnInstall(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Each file of choices has the form that the app writes.
+func TestExtractFollowsEachChoice(t *testing.T) {
+	choices := func(apps string) string { return `{"version":1,"target":"linux","apps":{` + apps + `}}` }
+	viewer, paint := ExtractCount{"apps.viewer", "Viewer", 1, 0, false, false}, ExtractCount{"apps.paint", "Paint", 2, 1, false, false}
+	paintOut, viewerOut := paint, viewer
+	paintOut.LeftOut, viewerOut.LeftOut = true, true
+	const skipPaint, skipViewer = `"winget:Example.Paint":{"skip":true}`, `"winget:Example.Viewer":{"skip":true}`
+	for name, tc := range map[string]struct {
+		choices, applied string
+		restorable       []ExtractCount
+		firstLine        string
+	}{
+		"no app":            {"", "", []ExtractCount{paint, viewer}, "Nothing was written: no settings stay behind"},
+		"one left out":      {skipPaint, "restore_filtered", []ExtractCount{paintOut, viewer}, "Nothing was written. The settings below come later or are left out."},
+		"both left out":     {skipPaint + "," + skipViewer, "restore_filtered", []ExtractCount{paintOut, viewerOut}, "Nothing was written. The settings below come later or are left out."},
+		"a replacement":     {`"winget:Example.Paint":{"alternative":"sketch"}`, "target_not_detected", []ExtractCount{viewer}, ""},
+		"only permissions":  {`"winget:Example.Paint":{"allowLossy":true,"allowUnfree":true}`, "", []ExtractCount{paint, viewer}, "Nothing was written: no settings stay behind"},
+		"a playback device": {`"winget:Example.Paint":{"playbackDevice":"invented"}`, "", []ExtractCount{paint, viewer}, "Nothing was written: no settings stay behind"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			linuxHost{catalog: inventedCatalog(t), flatpak: true, nix: true}.use(t)
+			from := saveFromWindows(t, paintApp+","+viewerApp, savedKeys+","+savedBrushes+","+savedViewer, savedSmooth, "")
+			file := writeTempManifest(t, choices(tc.choices))
+			result, _ := extractAt(t, ExtractSettingsFlags{From: from, Choices: file})
+			if !slices.Equal(result.Restorable, tc.restorable) {
+				t.Fatalf("restorable are %+v and programs %+v", result.Restorable, result.Programs)
+			}
+			out := slices.ContainsFunc(tc.restorable, func(program ExtractCount) bool { return program.LeftOut })
+			text := result.String()
+			if !strings.Contains(text, tc.firstLine) || strings.Contains(text, "Left out by your choices (") != out {
+				t.Errorf("the text is\n%s", text)
+			}
+			if tc.applied != "" {
+				answer, failure := RunApply(ApplyFlags{Manifest: from, Choices: file, EnableRestore: true})
+				if failure != nil {
+					t.Fatal(failure)
+				}
+				if reason := resolutionOf(answer.(*ApplyResult), "apps.paint"); reason != tc.applied {
+					t.Errorf("apply says %s", reason)
+				}
+			}
+			if !out {
+				return
+			}
+			for _, flags := range []ExtractSettingsFlags{{Also: "apps.paint"}, {All: true}} {
+				flags.From, flags.Choices = from, file
+				wrote, tree := extractAt(t, flags)
+				at := slices.IndexFunc(wrote.Programs, func(p ExtractedProgram) bool { return p.ModuleID == "apps.paint" })
+				if at < 0 || wrote.Programs[at].Files != 2 || wrote.Programs[at].Values != 1 || len(wrote.Programs[at].Reasons) != 1 || wrote.Programs[at].Reasons[0].Reason != modules.ReasonExcluded {
+					t.Fatalf("%+v gives %+v", flags, wrote.Programs)
+				}
+				if others := slices.ContainsFunc(wrote.Restorable, func(program ExtractCount) bool { return program.LeftOut }); strings.Contains(tree[extractGuideName], "Left out by your choices") != others {
+					t.Errorf("left out are %+v, and the guide is\n%s", wrote.Restorable, tree[extractGuideName])
+				}
+				flags.Out, flags.DryRun = filepath.Join(t.TempDir(), "settings"), true
+				answer, failure := RunExtractSettings(flags)
+				if failure != nil {
+					t.Fatal(failure)
+				}
+				if dry := answer.(*ExtractSettingsResult); !reflect.DeepEqual(dry.Programs, wrote.Programs) || !reflect.DeepEqual(dry.Restorable, wrote.Restorable) {
+					t.Errorf("%+v gives %+v before the click and %+v after it", flags, dry, wrote)
+				}
+			}
+		})
+	}
+}
+
+// A module can have the settings of two apps, and the choices leave out one of them.
+func TestExtractLeavesOutASingleSetting(t *testing.T) {
+	linuxHost{catalog: inventedCatalog(t), flatpak: true, nix: true}.use(t)
+	from := saveFromWindows(t, paintApp, savedKeys, savedSmooth, "")
+	real := extractPlanFn
+	t.Cleanup(func() { extractPlanFn = real })
+	extractPlanFn = func(file, choices string) (*PlanResult, *envelope.Error) {
+		plan, failure := real(file, choices)
+		if failure == nil {
+			plan.Settings = nil
+			out := &hostPlacement{excluded: []manifest.App{{ID: "paint", DisplayName: "Paint Beta"}}}
+			plan.noteLeftOut(out, nil, []manifest.PortableSetting{{AppID: "paint", ModuleID: "apps.paint", SourceOS: "windows", ID: "smooth"}}, nil)
+		}
+		return plan, failure
+	}
+	result, _ := extractAt(t, ExtractSettingsFlags{From: from})
+	if want := []ExtractCount{{"apps.paint", "Paint", 1, 0, false, false}, {"apps.paint", "Paint", 0, 1, false, true}}; !slices.Equal(result.Restorable, want) {
+		t.Errorf("restorable are %+v", result.Restorable)
+	}
+}
+
+// On Windows no lane asks for the app, so only the choices themselves say that it is left out.
+func TestExtractLeavesOutAProgramOnWindows(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "windows")
+	plan := &PlanResult{held: map[string]CommandWarning{}}
+	plan.noteLeftOut(&hostPlacement{leftOut: map[string]bool{"apps.viewer": true}}, nil, nil, nil)
+	planSays(t, plan, nil)
+	result, tree := extractAt(t, ExtractSettingsFlags{From: programsSave().at(t)})
+	out := 0
+	for _, program := range result.Restorable {
+		if program.LeftOut {
+			out++
+		}
+		if program.LeftOut != (program.ModuleID == "apps.viewer") {
+			t.Errorf("%+v", program)
+		}
+	}
+	if out != 1 || len(tree) > 0 && !strings.Contains(tree[extractGuideName], "Left out by your choices") {
+		t.Errorf("restorable are %+v, and the guide is\n%s", result.Restorable, tree[extractGuideName])
 	}
 }
 
@@ -840,6 +950,11 @@ func TestExtractTakesTheChoices(t *testing.T) {
 	good := writeTempManifest(t, `{"version":1,"target":"linux","apps":{}}`)
 	if result, _ := extractAt(t, ExtractSettingsFlags{From: from, Choices: good}); given != good || len(result.Warnings) != 1 {
 		t.Errorf("plan got %q, and the warnings are %+v", given, result.Warnings)
+	}
+	gone := filepath.Join(t.TempDir(), "gone.json")
+	_, failure := RunExtractSettings(ExtractSettingsFlags{From: from, Out: filepath.Join(t.TempDir(), "settings"), Choices: gone})
+	if failure == nil || failure.Code != envelope.ErrManifestValidationError || !strings.Contains(failure.Message, "does not exist") {
+		t.Errorf("a file of choices that is not there gives %+v", failure)
 	}
 	bad := writeTempManifest(t, `{"version":1,"target":"linux","apps":`)
 	refusedExtract(t, ExtractSettingsFlags{From: from, Out: filepath.Join(t.TempDir(), "settings"), Choices: bad}, envelope.ErrManifestValidationError)

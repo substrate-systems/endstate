@@ -181,6 +181,16 @@ func guideText(result *ExtractSettingsResult, chapters []guideChapter) string {
 		}
 		say("\n")
 	}
+	if slices.ContainsFunc(result.Restorable, func(program ExtractCount) bool { return program.LeftOut }) {
+		title("Left out by your choices", "-")
+		say("The choices for this computer leave these out, so their settings are not in this folder. They are still in the save:\n\n")
+		for _, program := range result.Restorable {
+			if program.LeftOut {
+				say("- %s, %s\n", terminal.Line(program.DisplayName), amounts(program.Files, program.Values))
+			}
+		}
+		say("\n")
+	}
 	title("Not in the save", "-")
 	for _, missing := range result.Missing {
 		say("- %s\n", terminal.Line(missing.sentence()))
