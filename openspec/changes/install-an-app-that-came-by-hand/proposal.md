@@ -105,7 +105,7 @@ These 70 programs are ones that many people download from the page of the maker.
 | `kdenlive` | `KDE.Kdenlive` | Kdenlive | nothing |
 | `keepassxc` | `KeePassXCTeam.KeePassXC` | KeePassXC | nothing |
 | `kodi` | `XBMCFoundation.Kodi` | Kodi | nothing |
-| `krita` | `KDE.Krita` | Krita | nothing |
+| `krita` | `KDE.Krita` | Krita, also with the commit of its build | nothing |
 | `libreoffice` | `TheDocumentFoundation.LibreOffice` | LibreOffice | nothing |
 | `mailbird` | `Mailbird.Mailbird` | Mailbird | nothing |
 | `mailspring` | `Foundry376.Mailspring` | Mailspring | nothing |
@@ -151,7 +151,7 @@ These 70 programs are ones that many people download from the page of the maker.
 | `zed` | `ZedIndustries.Zed` | Zed | nothing |
 | `zoom` | `Zoom.Zoom` | Zoom Workplace, Zoom | nothing |
 
-Each module of this table names exactly one Winget package, the package is in the Winget repository, and the catalogue knows the publisher. Visual Studio Code, VSCodium, Cursor, PuTTY, OpenShot and ONLYOFFICE also have a pattern for the whole name that their installer writes, such as "Microsoft Visual Studio Code (User)".
+Each module of this table names exactly one Winget package, the package is in the Winget repository, and the catalogue knows the publisher. Visual Studio Code, VSCodium, Cursor, PuTTY, OpenShot, ONLYOFFICE and Krita also have a pattern for the whole name that their installer writes, such as "Microsoft Visual Studio Code (User)".
 
 A module of a common program stays outside when its uninstall entry does not say which program it is. Its entry then gives a row by hand, as before:
 

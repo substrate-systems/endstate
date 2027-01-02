@@ -574,7 +574,7 @@ var modulesByHand = map[string]struct {
 	"apps.keypirinha":             {"chocolatey:keypirinha", true, "Keypirinha", "Keypirinha Portable, Keypirinha Package Control"},
 	"apps.kodi":                   {"winget:XBMCFoundation.Kodi", false, "Kodi", "Kodi Nightly, Kodi Remote Control"},
 	"apps.kopia":                  {"winget:Kopia.KopiaUI", false, "KopiaUI, Kopia", "KopiaUI Portable, Kopia Server Monitor"},
-	"apps.krita":                  {"winget:KDE.Krita", false, "Krita", "Krita Plus, Krita Shell Extension"},
+	"apps.krita":                  {"winget:KDE.Krita", false, "Krita, Krita (git 1706bc8)", "Krita Plus, Krita Shell Extension"},
 	"apps.libreoffice":            {"winget:TheDocumentFoundation.LibreOffice", false, "LibreOffice", "LibreOfficeDev, LibreOffice 26.8 Help Pack (German), LibreOffice SDK"},
 	"apps.mailbird":               {"winget:Mailbird.Mailbird", false, "Mailbird", "Mailbird Beta, Mailbird Backup Tool"},
 	"apps.mailspring":             {"winget:Foundry376.Mailspring", false, "Mailspring", "Mailspring Beta, Mailspring Theme Pack"},
