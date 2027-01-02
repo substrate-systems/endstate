@@ -281,6 +281,13 @@ func TestAnAppComesInItsLanguage(t *testing.T) {
 			if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save)}), "british"); row.Status != driver.StatusSkipped || !strings.Contains(row.Mapping.Note, "leaves out ") || !strings.Contains(row.Mapping.Note, ref) {
 				t.Errorf("%s is left out: %+v %+v", ref, row, row.Mapping)
 			}
+			save.LeftOut = nil
+			for _, name := range []string{"Mozilla.Firefox", "Mozilla.Firefox.en-GB"} {
+				choices := pc.write("choices.json", map[string]any{"version": 1, "target": "windows", "apps": map[string]any{"winget:" + name: map[string]any{"skip": true}}})
+				if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Choices: choices}), "british"); row.Status != driver.StatusSkipped {
+					t.Errorf("the choice to skip %s: %+v", name, row)
+				}
+			}
 		})
 	}
 }
