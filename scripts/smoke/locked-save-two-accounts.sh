@@ -6,7 +6,8 @@
 #   - it takes each temporary folder for itself as soon as it is there, in a folder that lets it
 #   - it waits for an entry of the access list that new files take from their folder
 # It must never read a byte. Each attack also runs against an engine without the check that stops it, and has to
-# succeed there. Else this test would show nothing. At the end the places of ordinary people have to work.
+# succeed there. Else this test would show nothing. At the end a disk that ignores owners has to be refused, also
+# behind a link of the second account, and the places of ordinary people have to work.
 #
 # It makes an account, so it runs on a hosted Mac alone.
 #
@@ -50,10 +51,10 @@ works() { # works OUT
   unlock "$ENGINE" "$1" || { cat "$WORK/answer.json"; fail "no opened save at $1"; }
   cmp "$SAVE" "$1" || fail "$1 is another file"
 }
-refused() { # refused OUT WHY
-  if unlock "$ENGINE" "$1"; then fail "the save was opened at $1"; fi
-  grep -q MANIFEST_WRITE_FAILED "$WORK/answer.json" && grep -q -F "$2" "$WORK/answer.json" || { cat "$WORK/answer.json"; fail "another refusal than: $2"; }
-  [ -z "$(find "$(dirname "$1")" -name '*endstate*' -mindepth 1)" ] || fail "something was written before the refusal"
+refused() { # refused OUT WHY: no password comes in, so another refusal shows that the run asked for it first
+  if "$ENGINE" unlock --from "$LOCKED" --out "$1" --json < /dev/null > "$WORK/answer.json" 2> /dev/null; then fail "the save was opened at $1"; fi
+  grep -q MANIFEST_WRITE_FAILED "$WORK/answer.json" && grep -q -E "$2" "$WORK/answer.json" || { cat "$WORK/answer.json"; fail "another refusal than: $2"; }
+  [ -z "$(find "$(dirname "$1")/" -name '*endstate*' -mindepth 1)" ] || fail "the refusal left something"
 }
 
 # without NAME FILE FUNCTION RESULT...: an engine in which each FUNCTION in FILE only returns RESULT
@@ -80,8 +81,8 @@ as_other() { sudo launchctl asuser "$OTHER_ID" sudo -H -u "$OTHER" "$@"; }
 cd / # the second account does not get into the folder of this run
 [ "$(as_other id -u)" = "$OTHER_ID" ] || fail "nothing runs as the second account"
 as_other mkdir -m 755 "$THEIRS"
-without no-look-at-the-place output_unix.go mustBeOurs nil
-without no-look-at-the-owner output_unix.go mustOwn nil rename_darwin.go givesNoModes true
+without no-look-at-the-disk rename_darwin.go keepsRights nil
+without no-look-at-the-owner output_unix.go mustBePrivate nil
 
 cat > "$WORK/attack.c" <<'C'
 // attack FOLDER STOP: takes each temporary folder in FOLDER, and reads each file that it can open there.
@@ -229,24 +230,33 @@ as_other hdiutil detach -force "$THEIRS/disk"
 as_other cat "$THEIRS/disk.dmg" > "$WORK/disk.dmg"
 if grep -a -q -F "$SECRET" "$WORK/disk.dmg"; then fail "the image holds the save"; fi
 over_the_folder disk
-unlock "$WORK/no-look-at-the-place/endstate" "$THEIRS/disk/out.endstate" || { cat "$WORK/answer.json"; fail "without the check the save is not opened either, so this shows nothing"; }
+unlock "$WORK/no-look-at-the-disk/endstate" "$THEIRS/disk/out.endstate" || { cat "$WORK/answer.json"; fail "without the check the save is not opened either, so this shows nothing"; }
 as_other cat "$THEIRS/disk/out.endstate" > "$WORK/read.zip" || true
 cmp "$SAVE" "$WORK/read.zip" || fail "the second account cannot read it without the check either, so this shows nothing"
 echo "Without the check the second account reads the whole save."
 as_other hdiutil detach -force "$THEIRS/disk"
 
-phase "the places of ordinary people"
-for folder in "$HOME" /Users/Shared /tmp; do
-  works "$folder/endstate-of-the-first.endstate"
-  if as_other cat "$folder/endstate-of-the-first.endstate" > /dev/null 2>&1; then fail "the second account reads it in $folder"; fi
-  rm "$folder/endstate-of-the-first.endstate"
-done
-for kind in MS-DOS ExFAT HFS+; do
+phase "disk images of the first account"
+# This system ignores the owners on a disk image, and on a stick, unless somebody asks for them.
+as_other ln -s /Volumes/FIRST "$THEIRS/link"
+for kind in MS-DOS ExFAT HFS+ APFS; do
   hdiutil create -size 40m -fs "$kind" -volname FIRST "$WORK/$kind.dmg"
   hdiutil attach -nobrowse "$WORK/$kind.dmg"
   mount | grep -F " on /Volumes/FIRST " || fail "$kind: the disk is not there"
-  works /Volumes/FIRST/out.endstate
+  for folder in /Volumes/FIRST "$THEIRS/link"; do refused "$folder/out.endstate" "its disk keeps no rights|is open to others"; done
   hdiutil detach -force /Volumes/FIRST
+done
+sudo hdiutil attach -nobrowse -owners on "$WORK/APFS.dmg"
+if mount | grep -F " on /Volumes/FIRST " | tee /dev/stderr | grep -q noowners; then fail "the disk ignores owners"; fi
+sudo chown "$(id -u)" /Volumes/FIRST
+works /Volumes/FIRST/out.endstate
+sudo hdiutil detach -force /Volumes/FIRST
+
+phase "the places of ordinary people"
+for folder in "$HOME" "$HOME/Documents" /Users/Shared /tmp; do
+  works "$folder/endstate-of-the-first.endstate"
+  if as_other cat "$folder/endstate-of-the-first.endstate" > /dev/null 2>&1; then fail "the second account reads it in $folder"; fi
+  rm "$folder/endstate-of-the-first.endstate"
 done
 
 echo "OK: the second account read nothing of the opened save"

@@ -1,7 +1,8 @@
 # Lock a save on Windows and on Linux, and open both on Windows, Linux and macOS, also with another age program.
 #   save: install an editor, change its settings, save and lock. Leaves from-<system>.endstate in RUNNER_TEMP.
 #   open: refuse both locked saves without the password and with a wrong one. Then open them, and set them up
-#         where this test has the editor, which is not on macOS.
+#         where this test has the editor, which is not on macOS. On Windows and Linux also try the places for
+#         an opened save. locked-save-two-accounts.sh does that on macOS.
 #   log:  look for the password in the output of all the other jobs of this run.
 # Run each leg on a fresh machine. Only the locked saves go from one to the next.
 param([Parameter(Mandatory)][ValidateSet('save', 'open', 'log')][string]$Leg)
@@ -167,6 +168,60 @@ function Assert-Unreadable($locked, $ordinary) {
     }
 }
 
+# No password comes in, so another refusal shows that the engine asked for it first.
+function Assert-NoPlace($locked, $folder) {
+    Write-Host "An opened save in $folder"
+    Assert-Refused (Get-Answer $null 'unlock', '--from', $locked, '--out', (Join-Path $folder 'opened.endstate')) 'MANIFEST_WRITE_FAILED' $folder
+    if (Get-ChildItem -LiteralPath $folder -Force -Filter '*endstate*') { throw "The refusal left something in $folder." }
+}
+
+# A disk that knows no rights, directly and behind a link, is refused. So is a network folder. The folders of an
+# ordinary person work.
+function Test-Places($locked) {
+    $link = Join-Path $env:RUNNER_TEMP 'link'
+    if ($IsWindows) {
+        $target = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'shared')).FullName
+        $share = "\\localhost\$($target.Replace(':', '$'))"
+        foreach ($kind in 'exfat', 'fat32') {
+            $steps = Join-Path $env:RUNNER_TEMP 'diskpart.txt'
+            $image = Join-Path $env:RUNNER_TEMP "$kind.vhd"
+            Set-Content -LiteralPath $steps -Value "create vdisk file=`"$image`" maximum=128", 'attach vdisk', 'create partition primary', "format fs=$kind quick", 'assign letter=S'
+            diskpart /s $steps | Out-Host
+            if ($LASTEXITCODE -or (Get-Volume -DriveLetter S).FileSystem -ne $kind) { throw "There is no disk with $kind." }
+            New-Item -ItemType Junction -Path $link -Target 'S:\' | Out-Null
+            Assert-NoPlace $locked 'S:\'
+            Assert-NoPlace $locked $link
+            [IO.Directory]::Delete($link)
+            Set-Content -LiteralPath $steps -Value "select vdisk file=`"$image`"", 'detach vdisk'
+            diskpart /s $steps | Out-Host
+            if ($LASTEXITCODE) { throw "The disk with $kind stays." }
+        }
+        New-Item -ItemType SymbolicLink -Path $link -Target $share | Out-Null
+        Assert-NoPlace $locked $share
+        Assert-NoPlace $locked $link
+        $works = $HOME, $env:TEMP, [Environment]::GetFolderPath('MyDocuments'), $env:LOCALAPPDATA
+    } else {
+        $disk = Join-Path $env:RUNNER_TEMP 'disk'
+        New-Item -ItemType Directory -Path $disk | Out-Null
+        New-Item -ItemType SymbolicLink -Path $link -Target $disk | Out-Null
+        truncate -s 64M "$disk.img" && mkfs.vfat "$disk.img" && sudo mount -o "loop,uid=$(id -u)" "$disk.img" $disk | Out-Host
+        if ($LASTEXITCODE) { throw 'There is no disk with FAT.' }
+        Assert-NoPlace $locked $disk
+        Assert-NoPlace $locked $link
+        # Here only this person gets in, whatever the disk knows.
+        sudo umount $disk && sudo mount -o "loop,uid=$(id -u),umask=077" "$disk.img" $disk
+        if ($LASTEXITCODE) { throw 'The disk with FAT is not closed to others.' }
+        $works = $HOME, '/tmp', '/dev/shm', $disk
+    }
+    foreach ($folder in $works) {
+        Write-Host "An opened save in $folder"
+        $opened = Join-Path $folder 'opened.endstate'
+        $answer = Get-Answer $password 'unlock', '--from', $locked, '--out', $opened
+        if (!$answer.success) { throw "unlock failed: $($answer.error.code)" }
+        Remove-Item -LiteralPath $opened
+    }
+}
+
 $env:ENDSTATE_ROOT = $null
 $env:ENDSTATE_STATE_ROOT = $null
 Set-Location $env:RUNNER_TEMP
@@ -239,4 +294,5 @@ foreach ($system in $settings.Keys) {
         Stop-Editor
     }
 }
+if (!$IsMacOS) { Test-Places $locked }
 Write-Host $finished
