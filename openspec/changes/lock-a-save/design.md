@@ -4,12 +4,16 @@
 
 Only `unlock` decrypts. After it, `plan`, `apply` and all others work on an ordinary save. **Best alternative:** every command takes the password. No readable copy, but a password path in some ten commands and the app's reader. We limit the copy instead:
 
-- **Saving in the app:** it captures into its own folder and locks straight to the chosen place. No ordinary save is ever written there. The readable capture goes when the person leaves the save, at the end of the app, or after a crash at the next start, but not while a run still reads it. Until then it can serve another file or another try, because the page after a save leads back to it. For a disk with documents, it locks in its own folder, and `files copy` carries the locked file.
+- **Saving in the app:** it captures into its own folder and locks straight to the chosen place. No ordinary save is ever written there. The readable capture goes when the person leaves the save, at the end of the app, or after a crash at the next start, but not while a run still reads it. Until then it can serve another file or another try, because the page after a save leads back to it. For a disk with documents, `files copy --setup-record` first writes the record of the disk into the capture, and then the app locks it to the chosen place. That command is not there yet: the change `carry-files` brings it.
 - **Opening in the app:** each opened save gets a folder with its logs below `opened-saves` in the app's local data, which the usual sync services leave out. A backup of the whole computer copies it. The unlocked ZIP goes after unpacking. When no setup was started, the folder goes too: when the person leaves the save, at the end of the app, or after a crash at the next start.
-- **After a setup was started,** a readable copy stays, as with every ordinary save. A run, "Try again" or, on Linux, a later save can still need it. The result screen says where it is and has a button that removes it. After a crash during a setup, nothing reminds the person of it.
+- **After a setup was started,** a readable copy stays, as with every ordinary save. A run, "Try again" or, on Linux, a later save can still need it. The result screen says where it is and has a button that removes it. The settings of the app list each such copy with the same button, also after a crash during a setup.
 - **At a terminal:** `unlock` names the readable copy and leaves it.
 
 The password is one line of UTF-8 on standard input. At a terminal the engine asks without showing it, and `lock` asks twice. The terminal of Git Bash is a pipe for a Windows program. The engine knows it by the name of the pipe and refuses it, because it would show the password. For every other pipe it says one line, so that nobody waits in front of a silent program. `lock` gives the warning about a forgotten password there too, because a person can have written the command with the pipe. No option or environment variable accepts it, and no output, event, error or log holds it. `lock` wants at least 12 characters, the rule of the Endstate account. It refuses control characters and U+FEFF: with a line ending or a mark that came along from a file, the typed password would not open the save. Spaces count, also at both ends, and the screens say so. The hint is: "Take four words that have nothing to do with each other."
+
+The passphrases of `backup signup`, `login`, `claim` and `recover` come in through the same question, and Git Bash gets the same refusal there.
+
+**Not the dialog of macOS:** `ask-for-the-password-of-a-mac` lets macOS ask for the password of a Mac account. That answer goes straight to `sudo`, and Endstate never has it. A save has a password of its own, which Endstate needs for its work. So the app asks in its own window, and the engine at the terminal.
 
 ## 2. The format: `age`, not our own
 
@@ -21,12 +25,12 @@ The password is one line of UTF-8 on standard input. At a terminal the engine as
 
 `internal/backup/crypto` stays unchanged and in use for the Cloud.
 
-**Cost of one password try (scrypt):** we write 2^18, the library's default, which takes 256 MiB of memory. We accept up to 2^20 (1 GiB), because other `age` programs can choose more than we do, and so that a later Endstate can raise its own cost. Anything higher is refused before the work. Without enough memory the engine can end without an answer. `lock` works on the password twice, and `unlock` once, all before a file is written. The app then says: "There is not enough free memory. Close other programs and try again."
+**Cost of one password try (scrypt):** we write 2^18, the library's default, which takes 256 MiB of memory. We accept up to 2^20 (1 GiB), because other `age` programs can choose more than we do, and so that a later Endstate can raise its own cost. Anything higher is refused before the work. Without enough memory the engine can end without an answer. `lock` works on the password twice, and `unlock` once, all before a file is written. The app then says that the work stopped before it was done and that too little free memory is often the reason, and offers another try.
 
 ## 3. What a person sees
 
 - **Before locking:** "Nobody can open this file without the password. Endstate cannot reset it or look it up. Write it down." The button is always on. Who presses it too early gets the focus in the field that needs something, and the reason below it.
-- **After locking:** "The other computer needs Endstate X or newer. Update it first. An older one cannot read the file." The result of `lock` says the same.
+- **After locking:** the app says that the file opens with the password and names the oldest Endstate that can do it. The result of `lock` says that the other computer needs an Endstate with `unlock`, that it has to be updated first, and that an older one cannot read the file.
 - **Wrong password:** "This password does not open the save. Check capital letters and the keyboard language. If you are sure, copy the file again: it may be damaged." A changed key part looks the same. No limit on attempts.
 - **No password:** an empty line or an empty standard input is no wrong password: "No password came in."
 - **Forgotten:** "Without the password this file cannot be opened. If the old computer still works, make a new save there, or use one that Endstate kept there. If you use Endstate Cloud, open the save from there."
@@ -44,7 +48,7 @@ The password is one line of UTF-8 on standard input. At a terminal the engine as
 
 **Best alternative:** a mark in each module. It would change the revision of some seventy modules, and a save records that revision.
 
-The app says: "Settings of 3 programs can hold private text. We suggest a password." "Go on without one" stands beside it. An empty list never means "safe". **Best alternative:** search the files for secrets. It misses many, and silence would look like a promise.
+**Every save that goes to another place gets the suggestion,** also with an empty list. The app asks before it writes such a file, and the person can go on without a password. A no counts only for files that stay on this computer. At a terminal nobody can tell where a file goes, so `capture` says after each save that it opens without a password, and how to lock a copy. The list only adds names, and a `login_found` adds urgency: the app then asks again after a no. An empty list never means "safe". **Best alternative:** search the files for secrets. It misses many, and silence would look like a promise.
 
 ## 5. Every place that takes a save
 
@@ -52,10 +56,10 @@ The app says: "Settings of 3 programs can hold private text. We suggest a passwo
 |---|---|
 | `plan`, `apply`, `restore`, `rebuild`, `verify`, `scan` (compare), `capture --update`, `export-config`, `validate-export`, `profile validate`, `profile inspect`, icons, and the extensions and tools that a save names | `SAVE_LOCKED`, nothing changes. |
 | `schedule enable`, `schedule run` | `SAVE_LOCKED`. `enable` only looks whether the file exists today, so it gets its own check. The app never makes a locked file the baseline, and says after saving: "The scheduled checks do not use this file." |
-| `saves keep` | `SAVE_LOCKED`. The app keeps the ordinary capture and names the locked file as the person's file. |
+| `saves keep` | `SAVE_LOCKED` for `--from`. The app keeps the ordinary capture and names the locked file with `--locked`, so the history shows that one as the person's file. |
 | Kept saves, daily save | Stay unlocked on the old computer: they run without a person. |
 | `backup push`, `backup estimate` | Work as today: they carry any file unchanged. After a download it still needs its password. The app uploads the ordinary capture. |
-| `files copy --setup`, `files` | Copy the locked file as it is and show "locked". The list on the disk still names the documents. |
+| `files copy` with `--setup` or `--setup-record` (not there yet, comes with `carry-files`) | `SAVE_LOCKED` before the first file: the record of the disk cannot go into it. The app writes the record before it locks. |
 | App: open, double click, drag and drop | Asks for the password, then section 1. |
 
 ## 6. Photos and documents stay as they are
@@ -82,7 +86,7 @@ An app that also copies photos or documents, or shows them beside the save, says
 - **macOS and other disks:** an ordinary file, below a folder of its own that only the person can enter. **Best alternative:** a second program that watches the first and cleans up after a kill. It does not help after a power cut, and it can be killed too.
 - **A place in another folder:** `unlock` removes a leftover only in the folder of its new file. To find others it would need a record of where each run wrote, and such a record says where readable copies are. The texts name the place instead.
 
-**What a script sees:** after the clean-up and the answer, the program ends by the same signal. A shell stops a script or loop only when it sees that, and the next line can be the one that deletes the readable save. SIGQUIT and SIGABRT are the exception. For them Go prints a long trace of the program, and only with `GOTRACEBACK=crash` the system also writes the memory to the disk, with the password in it. Both are watched from before the question on, and end with the code that a shell shows for them, without a trace. For every other crash the engine sets the size of such a copy to zero. On Linux it also forbids the copy, because a system that hands it to another program ignores the size. **Best alternative:** exit code 130 for Ctrl-C. A shell takes it for an ordinary failure and goes on.
+**What a script sees:** after the clean-up and the answer, the program ends by the same signal. A shell stops a script or loop only when it sees that, and the next line can be the one that deletes the readable save. SIGQUIT and SIGABRT are the exception. For them Go prints a long trace of the program, and only with `GOTRACEBACK=crash` the system also writes the memory to the disk, with the password in it. Both are watched from before the question on, and end with the code that a shell shows for them, without a trace. For every other crash on Linux and macOS, the engine sets the size of such a copy to zero. On Linux it also forbids the copy, because a system that hands it to another program ignores the size. Windows writes such a copy only when somebody has set that up, and the engine does not stop it there. **Best alternative:** exit code 130 for Ctrl-C. A shell takes it for an ordinary failure and goes on.
 
 ### What a signal does at each step
 
@@ -150,6 +154,11 @@ Neither command replaces an existing file. The disk itself refuses a taken name,
 
 This refuses sticks with FAT or exFAT, network folders, disks of Windows below Linux, and the disk images and external disks for which a Mac ignores owners, as it does for most. With FUSE a program of some account says who gets in, and Linux does not say whether the files are on another computer. So encrypted folders such as those of gocryptfs, and NTFS through `ntfs-3g`, are refused too. FAT and exFAT on Linux pass when they are mounted so that only this person gets in. `lock` has none of these rules: a locked file goes anywhere.
 
+**What can still go wrong in a place that passes:**
+
+- **The folder of another account on Windows.** That account cannot read the file, but it can delete it and put another save there. So the app opens a save only into its own folder.
+- **A FUSE disk on macOS that this person connected.** When it calls itself local and keeps owners, it passes, although its files can lie on another computer. macOS does not tell.
+
 **Best alternative:** allow such places and tell the person. There each way to the place needs a rule of its own, and the one that is missing shows the save to somebody else. The person can still copy the finished file wherever they want.
 
 **The folder around it, on Linux and macOS:** the owner of the target folder can take away what comes into it, and put something else there. So `unlock` opens that folder first and refuses one that belongs neither to this account nor to root. Every later step starts at the open folder. What remains for each way to get at the file:
@@ -179,6 +188,8 @@ Not protected:
 - an ordinary copy that still exists: kept saves, a file sent earlier, the source of `lock` at a terminal, the opened copy after a setup
 - the folder `endstate-apply-…` in the system's place for temporary files: a run that reads a save unpacks it there and removes it at its end. After a power cut the settings stay there until the system clears that place.
 - a password that is easy to guess, or that travels with the file
+- a password that somebody typed inside a command, as in `echo … | endstate lock`: the shell can keep the command in its history, which is often a file
+- the memory of the running program, which holds the password and parts of the save. The system can write it to the disk: for swap, for hibernation, and on Windows for a crash when somebody has set that up.
 - a computer that somebody else controls
 - the origin: a stranger cannot change the file unseen, but can send another one with a password of their own. An unlocked save is checked like any received file.
 - deletion or exchange of the file for an older one.

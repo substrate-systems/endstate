@@ -44,6 +44,7 @@ Each tool keeps its own list, in a form of its own. The names are portable and t
 
 ## Risks
 
+- A save from somebody else has the same ticks as an own one: its extensions are ticked at first. The app cannot tell whose save it is, so it says beside the tick to take them only from a save that the person trusts.
 - A variable that is set only in a terminal is invisible to a daily save and to one that the app started. A tool that came from the index in such a variable counts as `unknown`, so its name goes to the public shop when the person takes it, and with `all` without a look at the name. The same is true for settings of a project or of a folder in which the person once stood, and for settings that are gone since.
 - `npm install -g --registry …` leaves no trace: neither the list nor a setting names that registry. Such a tool counts as `unknown`, and its name goes to the public shop when the person takes it.
 - A record of an interrupted installation by pipx or uv has no version and no folder. When the person installed the same tool again later, the undo cannot tell the two apart and removes it.
