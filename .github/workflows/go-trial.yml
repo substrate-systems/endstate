@@ -1,0 +1,54 @@
+name: go-trial
+
+# The Go tests of one branch on Windows, before its pull request.
+on:
+  push:
+    branches: ['try/go-**']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - name: Build and check for arm64
+        run: GOARCH=arm64 go build ./... && GOARCH=arm64 go vet ./...
+        shell: bash
+        working-directory: go-engine
+      - name: Each spelling of a protected place
+        if: always()
+        run: go test -count=1 -v -timeout 15m -run 'WayBackToThisComputer|TargetAboveAnApp|EachSpellingOfAnApp|ARunWritesNoOther' ./internal/commands
+        shell: bash
+        working-directory: go-engine
+      - name: All other packages
+        if: always()
+        run: go test -count=1 -timeout 30m $(go list ./... | grep -v -e '/internal/validationharness$' -e '/internal/commands$')
+        shell: bash
+        working-directory: go-engine
+      - name: All of commands
+        if: always()
+        run: go test -count=1 -timeout 80m ./internal/commands
+        shell: bash
+        working-directory: go-engine
+      - if: always()
+        run: go test -count=1 -timeout 5m ./internal/validationharness -skip '^TestRunFreshBuiltEngine'
+        shell: bash
+        working-directory: go-engine
+      - if: always()
+        run: go test -count=1 -timeout 20m ./internal/validationharness -run '^TestRunFreshBuiltEngine'
+        shell: bash
+        working-directory: go-engine
+      - name: Apps from links on this Windows
+        if: always()
+        run: ./scripts/smoke/links-on-windows.ps1
+        shell: pwsh
