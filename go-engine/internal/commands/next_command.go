@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -217,7 +218,18 @@ func (p *page) leftBehind(save, choices string) {
 		return
 	}
 	p.command("To get the settings that do not come, as ordinary files", newCommand(runtime.GOOS, "extract-settings").
-		with("--from", save).with("--choices", choices).with("--out", filepath.Join(home, "Settings that stayed")))
+		with("--from", save).with("--choices", choices).with("--out", freeFolder(filepath.Join(home, "Settings that stayed"))))
+}
+
+// freeFolder gives path, or path with the first number that nothing has yet.
+func freeFolder(path string) string {
+	free := path
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(free); err != nil {
+			return free
+		}
+		free = fmt.Sprintf("%s (%d)", path, i)
+	}
 }
 
 func revertCommand(goos string) *nextCommand { return newCommand(goos, "revert") }

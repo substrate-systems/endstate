@@ -57,58 +57,84 @@ func keepsRights(file windows.Handle) error {
 var errOtherOwner = fmt.Errorf("%w: the folder belongs to another account", ErrNotPrivate)
 
 // KeepFolder closes the empty folder at path, and what comes into it later, to all but this person, the system
-// and the administrators, for a command that writes more than one file. The owner of a folder can always change
-// its rights. So one that this run did not make is refused when it belongs to somebody else.
-func KeepFolder(path string, made bool) error {
-	refuse := func(why error) error {
+// and the administrators, for a command that writes more than one file. undo gives a folder the rights back that
+// it had. The owner of a folder can always change its rights. So one that this run did not make is refused when
+// it belongs to somebody else.
+func KeepFolder(path string, made bool) (undo func(), err error) {
+	refuse := func(why error) (func(), error) {
 		if !errors.Is(why, ErrNotPrivate) {
 			why = fmt.Errorf("%w: %w", ErrNotPrivate, why)
 		}
-		return &os.PathError{Op: "protect", Path: path, Err: why}
-	}
-	name, err := nameOf(path)
-	if err != nil {
-		return refuse(err)
+		return nil, &os.PathError{Op: "protect", Path: path, Err: why}
 	}
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return refuse(err)
 	}
-	const everyUse = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
-	folder, err := windows.CreateFile(&name[0], windows.READ_CONTROL|windows.WRITE_DAC|windows.FILE_READ_ATTRIBUTES, everyUse, nil,
-		windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	folder, err := openRights(path)
 	if err != nil {
 		return refuse(err)
 	}
 	defer func() { _ = windows.CloseHandle(folder) }()
+	undo = func() {}
 	if !made {
-		now, err := windows.GetSecurityInfo(folder, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+		before, err := windows.GetSecurityInfo(folder, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
 		if err != nil {
 			return refuse(err)
 		}
-		owner, _, err := now.Owner()
+		owner, _, err := before.Owner()
 		if err != nil {
 			return refuse(err)
 		}
 		if !mayOwn(owner, user.User.Sid) {
 			return refuse(errOtherOwner)
 		}
+		control, _, err := before.Control()
+		if err != nil {
+			return refuse(err)
+		}
+		undo = func() {
+			inherits := windows.SECURITY_INFORMATION(windows.UNPROTECTED_DACL_SECURITY_INFORMATION)
+			if control&windows.SE_DACL_PROTECTED != 0 {
+				inherits = windows.PROTECTED_DACL_SECURITY_INFORMATION
+			}
+			if folder, err := openRights(path); err == nil {
+				_ = setRights(folder, before, inherits)
+				_ = windows.CloseHandle(folder)
+			}
+		}
 	}
-	descriptor, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + user.User.Sid.String() + ")")
+	own, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + user.User.Sid.String() + ")")
 	if err != nil {
 		return refuse(err)
 	}
-	rights, _, err := descriptor.DACL()
+	if err = setRights(folder, own, windows.PROTECTED_DACL_SECURITY_INFORMATION); err == nil {
+		err = diskKeeps(folder)
+	}
 	if err != nil {
+		undo()
 		return refuse(err)
 	}
-	if err := windows.SetSecurityInfo(folder, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, rights, nil); err != nil {
-		return refuse(err)
+	return undo, nil
+}
+
+// openRights opens the folder at path itself, never the target of a link, for its rights.
+func openRights(path string) (windows.Handle, error) {
+	name, err := nameOf(path)
+	if err != nil {
+		return 0, err
 	}
-	if err := diskKeeps(folder); err != nil {
-		return refuse(err)
+	const everyUse = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	return windows.CreateFile(&name[0], windows.READ_CONTROL|windows.WRITE_DAC|windows.FILE_READ_ATTRIBUTES, everyUse, nil,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+}
+
+func setRights(folder windows.Handle, to *windows.SECURITY_DESCRIPTOR, inherits windows.SECURITY_INFORMATION) error {
+	rights, _, err := to.DACL()
+	if err != nil {
+		return err
 	}
-	return nil
+	return windows.SetSecurityInfo(folder, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|inherits, nil, nil, rights, nil)
 }
 
 // mayOwn says that owner is this person, or one of those who get every right in KeepFolder too.

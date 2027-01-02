@@ -205,24 +205,34 @@ func keepFolder(folder *os.File) error {
 var errHasList = fmt.Errorf("%w: the folder has an access list", ErrNotPrivate)
 
 // KeepFolder closes the empty folder at path to other accounts, as Unlock does with the folder of its file, for
-// a command that writes more than one file. made says that this run made the folder. Of another one the access
+// a command that writes more than one file. undo gives a folder the rights back that it had. made says that this run made the folder. Of another one the access
 // list is not ours to take away, so one with a list is refused.
-func KeepFolder(path string, made bool) error {
+func KeepFolder(path string, made bool) (undo func(), err error) {
 	folder, err := openFolder(unix.AT_FDCWD, path, path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer folder.Close()
+	undo = func() {}
 	if !made {
 		listed, err := hasAccessList(folder)
 		if err == nil && listed {
 			err = errHasList
 		}
 		if err != nil {
-			return &os.PathError{Op: "protect", Path: path, Err: err}
+			return nil, &os.PathError{Op: "protect", Path: path, Err: err}
 		}
+		before, err := folder.Stat()
+		if err != nil {
+			return nil, err
+		}
+		undo = func() { _ = os.Chmod(path, before.Mode().Perm()) }
 	}
-	return keepFolder(folder)
+	if err := keepFolder(folder); err != nil {
+		undo()
+		return nil, err
+	}
+	return undo, nil
 }
 
 // mustBePrivate looks at an open folder or file that this run made, and not at the way there: it belongs to

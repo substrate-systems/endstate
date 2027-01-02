@@ -100,8 +100,21 @@ func TestKeepFolderAndOwners(t *testing.T) {
 	}
 	for _, made := range []bool{false, true} {
 		folder := t.TempDir()
-		if err := KeepFolder(folder, made); err != nil {
+		rights := func() string {
+			descriptor, err := windows.GetNamedSecurityInfo(folder, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, list, _ := strings.Cut(descriptor.String(), "D:") // some answers also have the owner
+			return strings.TrimPrefix(list, "AI")                // which says only how the list was made
+		}
+		before := rights()
+		undo, err := KeepFolder(folder, made)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if kept := rights(); kept == before {
+			t.Fatalf("the rights are as before, so this test shows nothing: %s", kept)
 		}
 		inside := filepath.Join(folder, "file")
 		write(t, inside, nil)
@@ -113,6 +126,9 @@ func TestKeepFolderAndOwners(t *testing.T) {
 			if got := descriptor.String(); strings.Count(got, "(") != 3 || !strings.Contains(got, ";SY)") || !strings.Contains(got, ";BA)") {
 				t.Errorf("the rights of %s are %s", path, got)
 			}
+		}
+		if undo(); !made && rights() != before {
+			t.Errorf("the rights were %s, and are %s", before, rights())
 		}
 	}
 }

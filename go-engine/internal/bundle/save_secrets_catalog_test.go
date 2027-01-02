@@ -29,9 +29,9 @@ func TestEachListOfSecretsIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	none := func() ([]byte, error) { return nil, os.ErrNotExist }
-	seen := map[string]int{}
+	all, seen := SecretsOfCatalog(catalog), map[string]int{}
 	for id, module := range catalog {
-		secrets := SecretsOfASave(catalog, id)
+		secrets := all.Of(id)
 		check := func(declared *modules.SecretsDef, config *modules.ConfigDef) {
 			if declared == nil {
 				return

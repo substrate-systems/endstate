@@ -246,6 +246,10 @@ func (d *extractDecision) nameFiles(p *extractProgram) {
 				old = oldPlace(place.target+"/"+below, d.sourceOS)
 			}
 			file.row = extractRow{name: file.to, before: before, place: old, kind: fileKind(file.name, place.registry)}
+			if known && below != "" && !place.registry && file.to == openable(name) { // one line for each kind of script
+				file.alone = file.row
+				file.row = extractRow{name: strings.TrimSuffix(name, below), place: oldPlace(place.target, d.sourceOS), kind: file.row.kind, ended: path.Ext(name)}
+			}
 		}
 	}
 	if len(p.values) > 0 {
@@ -378,7 +382,7 @@ type extractFolder struct {
 	root    *os.Root
 	run     *lockedsave.Run // hears a signal
 	made    bool            // by this run
-	before  fs.FileMode
+	restore func()          // the rights that an existing one had
 	space   *bundle.Space
 	content []string // the names in it that this run made
 }
@@ -393,11 +397,9 @@ func openExtractFolder(out string, run *lockedsave.Run) (*extractFolder, error) 
 	if err != nil || !info.IsDir() || safepath.IsLinkOrReparse(info) {
 		return nil, errors.Join(errors.New("another file came in the place of the folder"), err)
 	}
-	folder.before = info.Mode().Perm()
 	if folder.root, err = os.OpenRoot(out); err == nil {
-		if err := lockedsave.KeepFolder(out, folder.made); err != nil {
-			folder.undo()
-			return nil, err
+		if folder.restore, err = lockedsave.KeepFolder(out, folder.made); err != nil {
+			_ = folder.root.Close()
 		}
 	}
 	if err != nil {
@@ -421,7 +423,7 @@ func (f *extractFolder) undo() (left []string) {
 	}
 	_ = f.root.Close()
 	if !f.made {
-		_ = os.Chmod(f.path, f.before)
+		f.restore()
 	} else if err := os.Remove(f.path); err != nil && len(left) == 0 {
 		left = append(left, f.path)
 	}

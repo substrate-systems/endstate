@@ -171,10 +171,10 @@ func TestKeepFolderAndAccessLists(t *testing.T) {
 	if !listed(t, made) {
 		t.Fatal("the folder passes nothing on, so this test shows nothing")
 	}
-	if err := KeepFolder(made, false); !errors.Is(err, ErrNotPrivate) || !listed(t, made) {
+	if _, err := KeepFolder(made, false); !errors.Is(err, ErrNotPrivate) || !listed(t, made) {
 		t.Errorf("a folder of the person with a list: %v, and the list is there: %v", err, listed(t, made))
 	}
-	if err := KeepFolder(made, true); err != nil || listed(t, made) {
+	if _, err := KeepFolder(made, true); err != nil || listed(t, made) {
 		t.Errorf("a new folder: %v, and the list is there: %v", err, listed(t, made))
 	}
 	inside := filepath.Join(made, "file")

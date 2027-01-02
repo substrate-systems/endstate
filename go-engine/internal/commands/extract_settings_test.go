@@ -195,7 +195,7 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 			for _, said := range []string{
 				"a computer with Windows", "2026-01-02", "written on a computer with Linux", `%APPDATA%\Paint\windows.ini`,
 				`%USERPROFILE%\AppData\Roaming\Relic\keys.ini`, `"Presets/", a folder with 2 files`, "registry export", `original name "options.reg"`, "in a text editor", `HKCU\Software\Relic`,
-				"These profiles are only for the old card.", "found an internet address with a login", "Endstate knows no place on Linux", "Nothing in the save restores this on Linux.",
+				"These profiles are only for the old card.", "found an internet address with a login", "Endstate knows no place on Linux",
 				"another person or to an online assistant", "That is no promise", `"settings.txt", with 1 single setting`,
 			} {
 				if !strings.Contains(guide, said) {
@@ -223,7 +223,7 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 				}
 			}
 			for id, want := range map[string]string{
-				"apps.paint": "no_place_on_this_system ", "apps.viewer-two": "no_place_on_this_system ", "": "by_hand ",
+				"apps.paint": "no_place_on_this_system ", "apps.viewer-two": "no_place_on_this_system ", "": "no_place_on_this_system ",
 			} {
 				if reasons[id] != want {
 					t.Errorf("%q has the reasons %q, want %q", id, reasons[id], want)
@@ -297,6 +297,9 @@ func TestExtractOnTheSameSystem(t *testing.T) {
 	}
 	if len(result.NotWritten) != 1 || result.NotWritten[0].Path != "own/beside" || result.NotWritten[0].Reason != leftOutSecret {
 		t.Errorf("nothing says where a file was, and not written are %+v", result.NotWritten)
+	}
+	if !strings.Contains(tree[extractGuideName], "Nothing in the save restores this on ") {
+		t.Errorf("the guide has no reason for what an entry leaves out:\n%s", tree[extractGuideName])
 	}
 	delete(all.files, "own/beside")
 	for _, content := range all.files {
@@ -645,8 +648,10 @@ func TestExtractOfAConfigSetAndAnEarlierSave(t *testing.T) {
 	}
 	delete(catalog, "apps.example")
 	result, tree = extractAt(t, ExtractSettingsFlags{From: from})
-	if result.Folder == "" || !slices.Contains(slices.Collect(maps.Values(tree)), `{"theme":"dark"}`) {
-		t.Errorf("without its module, the set is not in %q: %+v", tree, result)
+	if slices.Contains(slices.Collect(maps.Values(tree)), `{"theme":"dark"}`) || !slices.ContainsFunc(result.NotWritten, func(left ExtractLeftOut) bool {
+		return left.Reason == leftOutSecret && path.Base(left.Path) == "settings.json"
+	}) {
+		t.Errorf("nothing says what the set without its module is, and %q has it: %+v", tree, result)
 	}
 }
 
@@ -1119,7 +1124,7 @@ func TestExtractHoldsBackUnnamedFiles(t *testing.T) {
 	if tree["Relic_ Pro/plugin.ini"]+tree["Relic_ Pro/Extra/web.ini"] != "" || tree["Relic_ Pro/keys.ini"] == "" || tree["Relic_ Pro/Presets/soft.preset"] == "" {
 		t.Errorf("the folder has %q", extractedNames(tree))
 	}
-	if len(result.NotWritten) != 2 || result.NotWritten[0].Reason != leftOutSecret || !strings.Contains(tree[extractGuideName], "the ending of the copy to .zip") {
+	if len(result.NotWritten) != 2 || result.NotWritten[0].Reason != leftOutSecret || !strings.Contains(tree[extractGuideName], "open the folder of the save") {
 		t.Errorf("not written are %+v", result.NotWritten)
 	}
 }
@@ -1364,5 +1369,50 @@ func TestExtractedValuesShowTheirCodes(t *testing.T) {
 	list := tree["Relic_ Pro/settings.txt"]
 	if !strings.Contains(list, `a\x1b[2Jb\rc\u2028d\u202ee`+"\n       f\tg é") || !strings.Contains(list, `Odd\u2028name`) || strings.ContainsAny(strings.ReplaceAll(list, "\r\n", "\n"), "\x1b\r\u2028\u202e") {
 		t.Errorf("the list is %q", list)
+	}
+}
+
+// Many scripts of one folder have one line for each ending.
+func TestTheGuideJoinsScripts(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "linux")
+	save := builtSave{os: "windows", files: map[string]string{}, entries: []manifest.RestoreEntry{crossingFile("apps.viewer-two", "./configs/viewer-two/scripts", `%APPDATA%\ViewerTwo\scripts`)}}
+	for _, name := range []string{"a.lua", "one.bat", "two.bat", "deep/three.bat", "only.ps1"} {
+		save.files["configs/viewer-two/scripts/"+name] = name
+	}
+	_, tree := extractAt(t, ExtractSettingsFlags{From: save.at(t)})
+	guide := tree[extractGuideName]
+	if !strings.Contains(guide, `"scripts/", a folder with 3 files whose original names end in ".bat" and here in ".bat.txt", a script. On the old computer: "%APPDATA%\ViewerTwo\scripts"`) || strings.Contains(guide, "two.bat") || !strings.Contains(guide, `original name "only.ps1"`) {
+		t.Errorf("the guide is\n%s", guide)
+	}
+}
+
+// A file that is held back is in the folder of an unpacked save, and in a copy of the other kind.
+func TestExtractSaysHowToGetTheRest(t *testing.T) {
+	extractCatalog(t)
+	computerOf(t, "linux")
+	save := builtSave{os: "windows", files: map[string]string{"configs/relic/sites.xml": "secret"}}
+	folder := save.at(t)
+	for from, want := range map[string]string{folder: "open the folder of the save", filepath.Join(folder, "manifest.jsonc"): "open the folder of the save", zipFolder(t, folder): "ending of the copy to .zip"} {
+		result, _ := extractAt(t, ExtractSettingsFlags{From: from})
+		if text := result.String(); result.Folder != "" || len(result.NotWritten) != 1 || !strings.Contains(text, want) {
+			t.Errorf("%s: %s", from, text)
+		}
+	}
+	save.files["configs/viewer-two/a.ini"] = "a"
+	if _, tree := extractAt(t, ExtractSettingsFlags{From: save.at(t)}); !strings.Contains(tree[extractGuideName], "open the folder of the save") || strings.Contains(tree[extractGuideName], ".zip") {
+		t.Errorf("the guide is\n%s", tree[extractGuideName])
+	}
+}
+
+func TestTheNamedFolderIsFree(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Settings")
+	for _, want := range []string{path, path + " (2)", path + " (3)"} {
+		if got := freeFolder(path); got != want {
+			t.Errorf("it is %s, want %s", got, want)
+		}
+		if err := os.Mkdir(want, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

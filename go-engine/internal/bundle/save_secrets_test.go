@@ -19,7 +19,8 @@ func TestSecretsOfASave(t *testing.T) {
 	}}
 	plain := &modules.Module{ID: "apps.plain"}
 	catalog := map[string]*modules.Module{module.ID: module, plain.ID: plain}
-	secrets := SecretsOfASave(catalog, module.ID)
+	all := SecretsOfCatalog(catalog)
+	secrets := all.Of(module.ID)
 	none := func() ([]byte, error) { return nil, os.ErrNotExist }
 	for place, want := range map[string]bool{
 		`%APPDATA%\Example\sites.xml`: true, `%APPDATA%\example\SITES.xml`: true, `%USERPROFILE%\AppData\Roaming\Example\sites.xml`: true,
@@ -48,12 +49,14 @@ func TestSecretsOfASave(t *testing.T) {
 	if secrets.HoldsValue(`HKCU\Software\Example`, "Colour") || secrets.HoldsExport(export("Colour")) {
 		t.Error("an ordinary value holds a login")
 	}
-	if none := SecretsOfASave(catalog, plain.ID); none.HoldsUnplaced() || none.HoldsRegistry() || none.HoldsExport(export("Password")) {
+	if none := all.Of(plain.ID); none.HoldsUnplaced() || none.HoldsRegistry() || none.HoldsExport(export("Colour")) {
 		t.Error("a module without logins holds one")
+	} else if !none.HoldsExport(export("Password")) || !none.HoldsFile(`%APPDATA%\Example\sites.xml`, func() ([]byte, error) { return nil, os.ErrNotExist }) {
+		t.Error("a login of another module is none")
 	}
 	// A module that the catalogue does not know can be any of them.
 	for _, id := range []string{"", "apps.gone"} {
-		unknown := SecretsOfASave(catalog, id)
+		unknown := all.Of(id)
 		if !unknown.HoldsUnplaced() || !unknown.HoldsRegistry() || !unknown.HoldsFile(`%APPDATA%\Example\sites.xml`, none) || !unknown.HoldsValue(`HKCU\Software\Example`, "Password") || !unknown.HoldsExport(none) {
 			t.Errorf("%q holds no login", id)
 		}
@@ -81,12 +84,12 @@ func TestSecretsOfARenamedModule(t *testing.T) {
 			changes = append(changes, change{target.Module, now})
 		}
 	}
-	asked := 0
+	all, asked := SecretsOfCatalog(catalog), 0
 	for _, c := range changes {
 		if c.before == "" {
 			continue
 		}
-		now, before := rulesOfASave(catalog[c.now]), SecretsOfASave(catalog, c.before)
+		now, before := rulesOfASave(catalog[c.now]), all.Of(c.before)
 		if before.unknown {
 			t.Errorf("%s is not known as %s", c.before, c.now)
 		}
