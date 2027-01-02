@@ -484,7 +484,7 @@ func (k *keptSettings) flat(stagingRoot string, mixedV2 bool, legacy *legacyCapt
 	// One target gets one value. What another app has in the save stays before what this run read, and what
 	// names no module gives way where the save has something of a module.
 	legacy.giveWay(kept, stagingRoot)
-	read := placesOf(legacy.restores, plans, stagingRoot)
+	read := placesOf(k.hereIn(legacy.restores), plans, stagingRoot)
 	besideApps := k.besideApps()
 	var asked []registryPlace // of the entries without a module
 	for _, entry := range k.entries[""] {
@@ -546,7 +546,7 @@ func (k *keptSettings) flat(stagingRoot string, mixedV2 bool, legacy *legacyCapt
 		}
 	}
 	legacy.restores = append(withoutEmptyPlaces(append(legacy.restores, kept...), others, stagingRoot), others...)
-	k.places = placesOf(legacy.restores, plans, stagingRoot)
+	k.places = placesOf(k.hereIn(legacy.restores), plans, stagingRoot)
 	k.own, k.ownFiles = ownPlacesOf(others, stagingRoot)
 	for i, one := range k.own {
 		switch one.kind {

@@ -239,7 +239,7 @@ func runApplyDriverLanes(
 	if flags.DryRun {
 		var configErr *envelope.Error
 		configFields, _, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession, nil, nil,
+			context.Background(), flags, runID, emitter, configSession, nil, finalActions,
 		)
 		if configErr != nil {
 			return &ApplyResult{
@@ -399,7 +399,7 @@ func runApplyDriverLanes(
 		looks.forget() // the installs changed what is installed
 		var configErr *envelope.Error
 		configFields, _, configErr = executePreparedApplyConfigRestore(
-			context.Background(), flags, runID, emitter, configSession, nil, nil,
+			context.Background(), flags, runID, emitter, configSession, nil, finalActions,
 		)
 		if configErr != nil {
 			return finish(), configErr

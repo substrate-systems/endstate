@@ -25,7 +25,7 @@ func TestCompileLiveDefinitionProductionNotepadPlusPlusIsDiagnosticOnly(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if definition.SchemaVersion != LiveDefinitionSchemaVersion || definition.ModuleID != "apps.notepad-plus-plus" || definition.ModuleRevision != "c14149164b70bff04e9be2c907b8223d151c36de1d56db50acc1214fa301ac7c" {
+	if definition.SchemaVersion != LiveDefinitionSchemaVersion || definition.ModuleID != "apps.notepad-plus-plus" || definition.ModuleRevision != "436fba5967e70604602f644f48f0dc11be30382c7e8fac675a620cbf2c937389" {
 		t.Fatalf("definition identity = %+v", definition)
 	}
 	if definition.Policy.Mode != "candidate" || definition.WingetRef != "Notepad++.Notepad++" || definition.MutationAuthorized {

@@ -316,6 +316,7 @@
     "apps.typora": ["typora.io"],
     "apps.ultimate-vocal-remover": ["Ultimate Vocal Remover, Inc."],
     "apps.unity-hub": ["Unity Technologies Inc."],
+    "apps.uv": ["Astral Software Inc.", "Astral"],
     "apps.vagrant": ["HashiCorp"],
     "apps.veracrypt": ["IDRIX", "AM Crypto"],
     "apps.virtualbox": ["Oracle Corporation", "Oracle and/or its affiliates"],
@@ -427,6 +428,9 @@
     "winget:geeksoftwareGmbH.PDF24Creator": ["geek software GmbH"],
     "winget:namazso.PawnIO": ["namazso"],
     "winget:uvncbvba.UltraVNC": ["uvnc bvba"]
+  },
+  "entryNotes": {
+    "apps.firefox": "Windows lists Firefox Beta under the same name. If you had Firefox Beta, you get the released Firefox instead."
   },
   "apps": [
     {

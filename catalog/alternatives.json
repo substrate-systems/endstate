@@ -1676,7 +1676,7 @@
     {
       "platform": "linux",
       "from": ["catalog:fastrawviewer"],
-      "note": "Stays on Windows. LibRaw publishes FastRawViewer for Windows and macOS only.",
+      "note": "Not installed. LibRaw publishes FastRawViewer for Windows and macOS only.",
       "source": "https://www.fastrawviewer.com/download"
     },
     {
@@ -1745,7 +1745,7 @@
     {
       "platform": "linux",
       "from": ["catalog:fl-studio"],
-      "note": "Stays on Windows. Image-Line publishes FL Studio for Windows and macOS only."
+      "note": "Not installed. Image-Line publishes FL Studio for Windows and macOS only."
     },
     {
       "platform": "linux",
@@ -1756,17 +1756,17 @@
     {
       "platform": "linux",
       "from": ["catalog:rhinoceros"],
-      "note": "Stays on Windows. Its maker publishes Rhino for Windows and macOS only."
+      "note": "Not installed. Its maker publishes Rhino for Windows and macOS only."
     },
     {
       "platform": "linux",
       "from": ["catalog:virtualdj"],
-      "note": "Stays on Windows. Its maker publishes VirtualDJ for Windows and macOS only."
+      "note": "Not installed. Its maker publishes VirtualDJ for Windows and macOS only."
     },
     {
       "platform": "linux",
       "from": ["catalog:wave-link"],
-      "note": "Stays on Windows. Elgato publishes Wave Link for Windows and macOS only."
+      "note": "Not installed. Elgato publishes Wave Link for Windows and macOS only."
     },
     {
       "platform": "linux",
@@ -2152,7 +2152,7 @@
     {
       "platform": "linux",
       "from": ["winget:eMClient.eMClient"],
-      "note": "Stays on Windows. On computers, eM Client is for Windows and macOS only.",
+      "note": "Not installed. On computers, eM Client is for Windows and macOS only.",
       "source": "https://www.emclient.com/download"
     },
     {
@@ -2266,13 +2266,13 @@
     {
       "platform": "linux",
       "from": ["winget:Mailbird.Mailbird"],
-      "note": "Stays on Windows. Its maker publishes Mailbird for Windows and macOS only.",
+      "note": "Not installed. Its maker publishes Mailbird for Windows and macOS only.",
       "source": "https://www.getmailbird.com/"
     },
     {
       "platform": "linux",
       "from": ["winget:Malwarebytes.Malwarebytes"],
-      "note": "Stays on Windows. Malwarebytes publishes this app for Windows, macOS and phones only.",
+      "note": "Not installed. Malwarebytes publishes this app for Windows, macOS and phones only.",
       "source": "https://www.malwarebytes.com/for-home"
     },
     {
@@ -2302,7 +2302,7 @@
     {
       "platform": "linux",
       "from": ["winget:FlorianHeidenreich.Mp3tag"],
-      "note": "Stays on Windows. Its maker publishes Mp3tag for Windows and macOS only.",
+      "note": "Not installed. Its maker publishes Mp3tag for Windows and macOS only.",
       "source": "https://www.mp3tag.de/en/download.html"
     },
     {
@@ -2410,7 +2410,7 @@
     {
       "platform": "linux",
       "from": ["winget:AlphaTheta.rekordbox"],
-      "note": "Stays on Windows. Its maker publishes rekordbox for Windows and macOS only.",
+      "note": "Not installed. Its maker publishes rekordbox for Windows and macOS only.",
       "source": "https://rekordbox.com/en/support/faq/v7/"
     },
     {
@@ -2470,7 +2470,7 @@
     {
       "platform": "linux",
       "from": ["winget:Elgato.StreamDeck"],
-      "note": "Stays on Windows. Elgato publishes the Stream Deck app for Windows and macOS only.",
+      "note": "Not installed. Elgato publishes the Stream Deck app for Windows and macOS only.",
       "source": "https://www.elgato.com/us/en/s/downloads"
     },
     {

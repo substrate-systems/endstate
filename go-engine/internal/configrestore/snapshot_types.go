@@ -105,6 +105,12 @@ func (a PreparedAction) Desired() StateRecord { return cloneStateRecord(a.desire
 func (a PreparedAction) RemovesDesktopChoice() bool {
 	return a.action.DesktopValue != nil && !a.action.DesktopValue.Present && a.prior.desktop != nil && a.prior.desktop.Value.Present
 }
+
+// WaitsForSignIn reports that the running session takes the new desktop value only at the next
+// sign-in.
+func (a PreparedAction) WaitsForSignIn() bool {
+	return a.prior.desktop != nil && a.prior.desktop.nextSignIn
+}
 func (a PreparedAction) SourceDigest() string { return a.sourceDigest }
 func (a PreparedAction) MissingParents() []string {
 	return append([]string(nil), a.missingParents...)

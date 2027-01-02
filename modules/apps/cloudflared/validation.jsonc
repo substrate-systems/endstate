@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.cloudflared",
-  "moduleRevision": "ce43cfa18ac1070199bbc6b0252f2659d6b32b412a140b500f5bb625960a516a",
+  "moduleRevision": "6c8aef30609f054f4eb9030c8046118477540726f68dce282d082937539c81f2",
   "synthetic": {
     "scenarios": [
       {

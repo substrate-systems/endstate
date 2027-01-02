@@ -87,7 +87,7 @@ func (n *TargetNames) identity(target string) (string, error) {
 	if strings.TrimSpace(target) == "" {
 		return "", fmt.Errorf("filesystem target is empty")
 	}
-	abs, err := filepath.Abs(filepath.Clean(target))
+	abs, err := filepath.Abs(safepath.PlainPath(target))
 	if err != nil {
 		return "", err
 	}

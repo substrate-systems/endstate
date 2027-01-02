@@ -16,6 +16,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "MPC-BE.MPC-BE", "driver": "winget" }
+    },
     "darwin": {
       "class": "unsupported",
       "note": "Stays on Windows. MPC-BE is a player for Windows only."

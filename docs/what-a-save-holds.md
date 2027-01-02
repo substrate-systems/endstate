@@ -16,6 +16,20 @@ Some apps keep a connection to a running program beside their settings. That is 
 
 An app that no list here names has its settings saved and restored as its module describes.
 
+## Extensions and command-line tools
+
+A save names the extensions of VS Code, VSCodium, Cursor and Windsurf, and the tools that you installed with npm, pipx, uv, Cargo, Go and .NET. It holds the name and the version of each, and not the extension or the tool itself.
+It does not hold the address of a tool that came from another place than the public shop. It says only that there was one.
+To know that, Endstate reads the settings of npm, pip, uv, Cargo and Go. A setting that exists only as a variable in a terminal is not visible to a daily save, nor to a save that the app starts, so a private tool can then count as one that the public shop may have.
+A tool that you installed with `npm install -g --registry …` counts as one of these too, because npm does not keep that address.
+Before Endstate installs a tool of npm, pipx or uv, it asks the public shop whether it has the tool in the saved version. It asks only about the tools that you chose, so these tools start without a tick, and the name of a tool that you leave out goes nowhere. Leave a private tool out.
+An editor that uses a private extension shop does not say so in its list. Endstate takes its extensions for public ones and ticks them, and the new computer can get another extension with the same name.
+On the new computer you choose which ones Endstate installs. It installs extensions of VS Code, VSCodium and Cursor and the tools of npm, pipx and uv. For the others it names what you install yourself.
+On Windows, Endstate knows no package of pipx, so install pipx yourself before you set up its tools.
+If `PIPX_BIN_DIR` was set when Endstate installed a tool of pipx, and it is not set or has another value when you undo that, links to the commands of the tool can stay in that folder. You can delete them.
+A save holds no global packages of pnpm, Yarn or Bun, no packages that you put into a tool of pipx or uv, no features of a Cargo program, and no extensions that only another profile of an editor has. The save says so when it finds them.
+The settings of an extension come with the settings of its editor. Its logins do not.
+
 ## Environment variables
 
 A save does not hold the environment variables of the system, `PATH` included: on Windows neither your own nor those of the whole computer, and on Linux and macOS none that you set outside the files and settings that a save holds.
@@ -55,7 +69,7 @@ Endstate has no package for Cobian Reflector, FastRawViewer, GPU Tweak III, Marm
 
 The other apps:
 
-> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, Kate, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, MuseScore Studio 4, MusicBrainz Picard, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, Plex Media Server, PostgreSQL 18, PotPlayer, Prism Launcher, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, TeXstudio, Tixati, Transmission, Ultimate Vocal Remover, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
+> AIDA64 Extreme, Anki, Apache Maven, aria2, AWS CLI, Betterbird, Bitwarden, Bitwarden CLI, BizHawk, Brave Browser, Bruno, btop++, Claude Desktop, Clementine Music Player, cloudflared, conda (Miniconda), DbGate, Deno, Devin Desktop, digiKam, Discord, Ditto, Docker Desktop, Duplicati, Eclipse Temurin 8 JRE, Electronic ID software, FanControl, Ferdium, FFmpeg, Flycast, Free Download Manager, Git, Go, Google Chrome, Gradle, Greenshot, Helm, Heroic Games Launcher, Insomnia, Internet Download Manager, iTunes, Kate, KeePass 2, KeePassXC, Kopia, ksnip, kubectl, Libre Hardware Monitor, Macrium Reflect, Mailbird, Mailspring, MakeMKV, Malwarebytes, MariaDB Server, Microsoft Edge, MobaXterm, Motrix, Mozilla Firefox, mRemoteNG, Mullvad Browser, MuseScore Studio 4, MusicBrainz Picard, NetBird, Node.js, NordVPN, npm, OBS Studio, Ollama, ONLYOFFICE Desktop Editors, OpenCode Desktop, OpenVPN Connect, Oracle VirtualBox, PeaZip, PicGo, PicPick, pip, pipx, Plex Media Server, PostgreSQL 18, PotPlayer, Prism Launcher, Python 3.14, qBittorrent, QOwnNotes, Rambox, Rancher Desktop, rclone, RedisInsight, Remmina, Remote Desktop Manager, Resilio Sync, RPCS3, RustDesk, Screenpresso, ScreenToGif, Shutter Encoder, Signal, Slack, smartmontools, Spotify, Spyder, SQLiteStudio, Steam, Strawberry Music Player, SumatraPDF, SyncBackFree, Syncthing, Tabby, Tailscale, Telegram Desktop, Terraform, Tesseract OCR, TeXstudio, Tixati, Transmission, Ultimate Vocal Remover, uv, VLC Media Player, Vorta, Warp Terminal, WinBox (MikroTik), WinSCP, XnConvert, yt-dlp, YubiKey Manager CLI, Zoom Workplace
 
 For digiKam, Heroic Games Launcher, Joplin, Kate, Kdenlive, KeePassXC, MuseScore Studio 4, MusicBrainz Picard, OBS Studio, Prism Launcher, QOwnNotes, Strawberry, TeXstudio, Transmission and VLC, a save can hold single preferences. It can also hold which browser opens web addresses.
 It never holds the bookmarks, the passwords or the extensions of a browser.
@@ -143,12 +157,26 @@ When the new computer has an `init.vim` already, Neovim reads only the restored 
 The files of Emacs go to `~/.emacs.d`. When that folder is there, Emacs does not read `~/.config/emacs`. This holds for an empty folder too, and `endstate revert` takes away the files but not the folder. So move your files to one of the two folders, and delete the other one.
 `init.lua` of Yazi stays, because it loads plugins that a save does not hold, and Yazi does not start without them. Install them with `ya pkg`, and then copy the file yourself.
 When a configuration of Nushell loads a file that stays behind, Nushell starts without that whole configuration and names the line.
-A file can name a place of the old computer, such as the path of a tool, or start a program of Windows, such as `powershell`. It comes as it is, and the answer says how many files of the app do, and names the first file and line. Change these lines yourself. Until then, a terminal such as Alacritty or Zellij may open no shell.
+A file can name a place of the old computer, such as the path of a tool, or start a program that only the old system has, such as `powershell`, or `fish` on the way to Windows. It comes as it is, and the answer says how many files of the app do, and names the first file and line. Change these lines yourself. Until then, a terminal such as Alacritty or Zellij may open no shell.
+From one Linux computer to another, the answer names only what Endstate does not find on the new one: a shell that is not installed, a program that is not at the path in the file, and a path on a drive or in the home folder of another name. So it also names a path on a drive that is not connected. Of a path in your own home folder it looks only at programs.
 A login that you typed into one of these files comes with it, for example the address of a proxy with its password in `settings.json`. [What can still hold a login](#what-can-still-hold-a-login) names these files.
 A save of an earlier version can have files that Endstate leaves out today. They do not come to Linux, and the answer names them.
 
 Every other settings file stays in the save, and the answer names it. Many apps also have single preferences that come on their own.
-A save that you make on Linux brings no settings file to Windows, and no save brings one from another system to macOS.
+A save that you make on Linux holds the same files of these apps, when Endstate finds the package of the app there. They come to another Linux computer, and back to Windows, each to the place where the app reads it.
+On another Linux computer everything above holds for them too: the app has to be there, closed or started once where this page says so. `endstate restore` looks at no app, so it leaves them to `endstate apply --enable-restore` and says so.
+The options of lazygit and the files of Dolphin stay in the save on the way back to Windows. Both apps can have them in more than one folder there, and Endstate does not know which one yours uses. The answer names them and calls the run incomplete, so copy them yourself.
+A save does not hold the right to execute a file, also not one from Linux. When you start a script of these folders yourself, give it that right again with `chmod +x`.
+An Endstate older than this version also brings the files of a save from Linux to a Linux computer. It does not look whether the app runs or has to start first, and it does not follow `XDG_CONFIG_HOME` when that names another folder. So update Endstate there first.
+Nothing else of these apps is in such a save, apart from their single preferences.
+When an app is there as a Flatpak and as a package, the save has the settings of one of them: of the copy with more settings files, or of the one that you changed last when both have as many. The answer says which one. If you use the other copy, uninstall the one that you do not use and save again.
+When you restore on a computer with both copies, the settings go to the Flatpak, also when they came from the package. Endstate backs up what was there.
+Of some apps, Endstate can save only a part of the settings on Linux, for example of Emacs, Dolphin and Freeplane, and of others it can save none, for example of Blender and the JetBrains IDEs. The answer of the save names these apps. Copy the other files yourself.
+This list can lack an app. Endstate does not know every package: not a snap or an AppImage, and not the package of your distribution for an app that it cannot install on Linux. So look yourself at the apps that matter to you.
+It also names the apps with settings that no copy known to Endstate reads. You can have such settings when you use an app from its maker, from cargo, as a snap or as an AppImage, also beside a Flatpak that you do not use. These settings are not in the save, so copy them yourself. Endstate does not find them in a folder that you chose yourself, and it does not look for those of GIMP 3 in the folder of a snap.
+When you open the save on another computer, the answer names all these apps again. A save of an older Endstate has no list of them, so the answer can then miss an app whose settings no known copy reads.
+Windows cannot store every name that Linux can, such as one with a colon, and it takes `Night.css` and `night.css` for one file. A save on Linux leaves out such a file, or the second of the two, and names it.
+No save brings a settings file from another system to macOS.
 
 A portable save carries the dark-mode options, Markdown highlighting, bracket handling, line numbers, current-line highlighting and indentation of QOwnNotes between Windows and its Linux Flatpak or Fedora package, in either direction.
 Close QOwnNotes before applying these preferences.
@@ -183,7 +211,6 @@ Only a part of the settings of these apps is saved: see [Another part stays behi
 A restore leaves these alone. The files are in the save, so you can copy them yourself.
 
 - Everything of dBpoweramp, Parsec, RealVNC Viewer, Serato DJ, StaxRip and TigerVNC.
-- The lists of extensions of Cursor, VS Code, VSCodium and Windsurf.
 - The connections of Azure Data Studio (in `settings.json`) and MySQL Workbench. A restore would replace the connections of the new computer, and with them the way to the passwords that are stored there.
 
 ## Saved only in part

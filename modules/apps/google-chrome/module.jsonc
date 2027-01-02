@@ -47,6 +47,10 @@
     }
   },
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Google.Chrome", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": {

@@ -1,19 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.vscodium",
-  "moduleRevision": "42074c540aa41210703d41dd2e6b64e2721914518d6e4327b69e57d228dd728b",
+  "moduleRevision": "f83a701d0ab0f20b3c01e6f0e0e0e11c17a6eeb28e8a745b7816567d809f4f03",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "non-restorable-inventory",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the VSCodium extension inventory, which has no executable extension-install restore contract and is intentionally inventory-only."
-        }
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
       }
     ]
   },

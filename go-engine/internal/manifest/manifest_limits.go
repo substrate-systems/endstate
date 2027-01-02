@@ -35,6 +35,7 @@ const (
 	MaxBundleRestores = 20_000
 	maxBundleReads    = 3_000 // what reads a whole file into memory: merges, appends, registry imports, and files and secrets for Home Manager
 	maxBundleModules  = 5_000
+	maxAdditions      = 20_000 // the engine reads and writes far fewer
 
 	// Each path of a source is compared with each exclude pattern, and both with the target. excludeWork
 	// says how this is counted.
@@ -79,6 +80,7 @@ func checkBundleLists(m *Manifest) error {
 		"configCaptures":    {len(m.ConfigCaptures), maxBundleModules},
 		"configModules":     {len(m.ConfigModules), maxBundleModules},
 		"legacyConfigLanes": {len(m.LegacyConfigLanes), maxBundleModules},
+		"additions":         {len(m.Additions), maxAdditions},
 	} {
 		if list.rows > list.limit {
 			return fmt.Errorf("%w: %s has more than %d rows", ErrBundleDamaged, name, list.limit)

@@ -14,6 +14,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "FlorianHeidenreich.Mp3tag", "driver": "winget" }
+    },
     "darwin": {
       "class": "exact",
       "install": { "driver": "brew", "ref": "cask:mp3tag" }

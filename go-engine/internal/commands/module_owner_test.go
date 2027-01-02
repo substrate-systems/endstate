@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -79,7 +80,10 @@ func TestTheSettingsOfEachAppArriveWithIt(t *testing.T) {
 					continue
 				}
 				for _, app := range ownPackages(catalog[id], goos) {
-					if count++; !played(count, 4) {
+					// A Mac plays each app with files of its own: they are few, and one of four can miss them all.
+					p := catalog[id].PlatformFor(goos)
+					own := goos == modules.PlatformDarwin && p != nil && len(p.Restore) > 0
+					if count++; !played(count, 4) && !own {
 						continue
 					}
 					suffix := suffixes[count%len(suffixes)]
@@ -131,18 +135,24 @@ func settingsArriveWithTheirApp(t *testing.T, path, goos, module string, app man
 		if len(all.Modules) != 1 || !slices.Contains(all.Modules[0].AppIDs, app.ID) || slices.Contains(all.Modules[0].AppIDs, other) {
 			t.Errorf("%s: plan says %+v", what, all.Modules)
 		}
+		// A file from Linux without a list of its own can lack settings that no save from there has.
+		if slices.ContainsFunc(all.Warnings, func(w CommandWarning) bool {
+			return goos != modules.PlatformLinux || w.Code != WarningSettingsFilesInPart
+		}) {
+			t.Errorf("%s: plan warns with %+v", what, all.Warnings)
+		}
 		if !each {
 			continue
 		}
 		arrive = len(apply("").RestoreModulesAvailable)
 		for _, a := range apps {
-			want, wantRestored := 0, 0
+			want, wantRestored, says := 0, 0, []CommandWarning(nil)
 			if a.ID == app.ID {
-				want, wantRestored = 1, arrive
+				want, wantRestored, says = 1, arrive, all.Warnings
 			}
 			plan := runTargetPlan(t, PlanFlags{Manifest: path, Target: goos, Only: a.ID})
-			if len(plan.Modules) != want || len(plan.Warnings) != 0 {
-				t.Errorf("%s: plan --only %s brings %+v and says %+v", what, a.ID, plan.Modules, plan.Warnings)
+			if len(plan.Modules) != want || len(plan.Warnings)+len(says) != 0 && !reflect.DeepEqual(plan.Warnings, says) {
+				t.Errorf("%s: plan --only %s brings %+v and says %+v, want %+v", what, a.ID, plan.Modules, plan.Warnings, says)
 			}
 			if got := apply(a.ID); len(got.RestoreModulesAvailable) != wantRestored || slices.ContainsFunc(got.Warnings, leavesSettingsOut) {
 				t.Errorf("%s: apply --only %s brings %+v and says %+v", what, a.ID, got.RestoreModulesAvailable, got.Warnings)

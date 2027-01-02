@@ -14,6 +14,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "IrfanSkiljan.IrfanView", "driver": "winget" }
+    },
     "darwin": {
       "class": "unsupported",
       "note": "Stays on Windows. IrfanView is for Windows only. Preview, which comes with macOS, shows pictures."

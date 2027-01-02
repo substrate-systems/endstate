@@ -33,6 +33,11 @@ type Module struct {
 	PortableSettings    map[string]PortableSettingDef `json:"portableSettings,omitempty"`
 	Platforms           map[string]PlatformVariant    `json:"platforms,omitempty"`
 
+	// Additions is the kind of what a person adds to this app, such as the extensions of an
+	// editor or the tools of npm. A save names them in its list additions, and a setup takes the
+	// app of this module as the one that installs them.
+	Additions string `json:"additions,omitempty"`
+
 	// PortableSettingsRequireAppClosed marks an app that keeps its settings in
 	// memory and writes the whole file, so a write made while it runs is lost.
 	PortableSettingsRequireAppClosed bool `json:"portableSettingsRequireAppClosed,omitempty"`
@@ -76,6 +81,7 @@ type Module struct {
 	// It is intentionally private so callers cannot mutate the catalog snapshot.
 	canonicalSnapshot    []byte
 	linuxPackageIdentity string
+	programs             []string            // see attachPrograms
 	makers               []string            // as Publishers gives them
 	packages             map[string][]string // see PackagesOf
 }
@@ -167,8 +173,8 @@ func (m *Module) CanonicalSnapshot() []byte {
 
 // TakeLoaded gives m what the loading of the catalogue adds to from after its definition is parsed.
 func (m *Module) TakeLoaded(from *Module) {
-	m.FilePath, m.ModuleDir, m.Tier, m.Former = from.FilePath, from.ModuleDir, from.Tier, from.Former
-	m.makers, m.packages = from.makers, from.packages
+	m.FilePath, m.ModuleDir, m.Tier, m.Former, m.LeaveOut = from.FilePath, from.ModuleDir, from.Tier, from.Former, from.LeaveOut
+	m.linuxPackageIdentity, m.programs, m.makers, m.packages = from.linuxPackageIdentity, from.programs, from.makers, from.packages
 }
 
 // ConfigDef contains the optional generation-aware schema-v2 declarations.
@@ -198,6 +204,7 @@ type ConfigSetDef struct {
 	DisplayName string             `json:"displayName,omitempty"`
 	Generations []GenerationDef    `json:"generations"`
 	Migrations  []MigrationEdgeDef `json:"migrations,omitempty"`
+	FromWindows *FromWindowsDef    `json:"fromWindows,omitempty"`
 }
 
 // GenerationDef describes one stable configuration layout/meaning.

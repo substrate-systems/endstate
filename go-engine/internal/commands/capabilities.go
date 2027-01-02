@@ -54,10 +54,13 @@ type FeaturesInfo struct {
 	ProfileInspection bool `json:"profileInspection"`
 	// ProfileArchives says that profile validate and inspect take a save as its archive, and that
 	// plan, apply, verify and restore use the files in it.
-	ProfileArchives bool                  `json:"profileArchives"`
-	HostedBackup    HostedBackupFeature   `json:"hostedBackup"`
-	Schedule        ScheduleFeature       `json:"schedule"`
-	LinuxDiscovery  LinuxDiscoveryFeature `json:"linuxDiscovery"`
+	ProfileArchives bool `json:"profileArchives"`
+	// Additions says that a save names the extensions and command-line tools that a person added, that plan and
+	// apply answer for each, and that --install-added installs them.
+	Additions      bool                  `json:"additions"`
+	HostedBackup   HostedBackupFeature   `json:"hostedBackup"`
+	Schedule       ScheduleFeature       `json:"schedule"`
+	LinuxDiscovery LinuxDiscoveryFeature `json:"linuxDiscovery"`
 	// DesktopSettings says whether this engine captures and restores GNOME and
 	// KDE Plasma settings.
 	DesktopSettings DesktopSettingsFeature `json:"desktopSettings"`
@@ -160,7 +163,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"apply": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--choices", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--install-added", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
 			},
 			"verify": {
 				Supported: true,
@@ -253,7 +256,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			"rollback": {Supported: true, Flags: []string{"--to", "--run-id", "--enable-restore", "--dry-run", "--confirm", "--events", "--json"}},
 			"rebuild": {
 				Supported: true,
-				Flags:     []string{"--from", "--choices", "--dry-run", "--confirm", "--no-restore", "--restore-filter", "--restore-target", "--bootstrap-backends", "--no-bootstrap", "--json", "--events", "--only"},
+				Flags:     []string{"--from", "--choices", "--dry-run", "--confirm", "--no-restore", "--restore-filter", "--restore-target", "--bootstrap-backends", "--no-bootstrap", "--json", "--events", "--only", "--install-added"},
 			},
 			"import": {
 				Supported: true,
@@ -272,6 +275,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			ManualApps:        true,
 			ProfileInspection: true,
 			ProfileArchives:   true,
+			Additions:         true,
 			HostedBackup: HostedBackupFeature{
 				Supported:        true,
 				MinSchemaVersion: "1.0",

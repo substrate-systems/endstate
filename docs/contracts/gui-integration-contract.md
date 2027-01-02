@@ -196,6 +196,7 @@ endstate capabilities --json
       "configModules": true,
       "profileInspection": true,
       "profileArchives": true,
+      "additions": true,
       "jsonOutput": true,
       "manualApps": true,
       "hostedBackup": {
@@ -241,11 +242,20 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 `features.previewNetworkPaths` is the canonical gate for a screen that opens a setup with one look. When it is `true`, `apply --dry-run --show-left-out` says all that the GUI needs from `plan` for this computer, and the GUI does not call `plan` beside it. That holds for a setup from someone else too: without `--enable-restore`, `--only` and `--restore-filter` it is the first look at one. When it is not, the GUI calls both.
 
+`features.additions` is the canonical gate for a screen with the extensions and tools that a person added. The GUI takes each row, its status and its texts from `additions[]` of [`plan` or `apply --dry-run`](cli-json-contract.md#what-a-person-added-to-an-app-additions), and gives the choice of the person to `--install-added` as `kind:name`.
+
+- Only a row with `can_install` has a tick. In a save of the person itself it is set, but not in a row with the reason `shop_not_asked`: the name of that tool goes to a public shop once `--install-added` has it, so the person sets that tick, and the GUI shows the `message`. For these rows together the GUI gives one choice that sets every tick, not set at first, and says beside it that their names go to a public shop and that one of them can be private. In a save from someone else none is set, because an extension or a tool is a program of its maker.
+- The GUI gives `--install-added` only names that the person left or put a tick at, in a preview too.
+- The GUI shows a `command` as text and never runs it.
+- The GUI shows the warnings `additions_shop_asked` and `additions_are_programs` beside the rows.
+- When `features.additions` is absent or false, the GUI shows no such rows and MUST NOT give `--install-added`.
+
 `features.restoreFilter` is the canonical gate for a choice of what a restore writes. When it is present, `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that selects what belongs to no module. When it is absent, the GUI MUST ask for an update of the engine before it offers that choice.
 
 - What a restore writes is in two lists, `restoreEntries` and `settings[]`. The GUI shows both. In a preview, `restoreEntries` keeps what the filter leaves out, with `selected: false`; `settings[]` does not hold it.
 - `_manifest` is one switch for all entries that belong to no module, together with the `homeManager` configuration, so the GUI offers one choice for all of them.
 - A row of `restoreEntries[]` with a `module` has the name for a person in `displayName`. A row with `claimedModule` has none: the GUI says that Endstate does not know these settings, and does not take a name from the setup or make one from the ID. A row with `module` and no `displayName` comes from an older engine.
+- A row of `restoreEntries[]` with `message` is a setting of Windows that the engine brings to KDE Plasma. The GUI shows the text as it is beside `displayName`: it names the new value and the own value that it replaces. The switch for the row uses its `module`, while the item in `staying[]` has the `moduleId` of the Windows module. An older engine sends neither the row nor the field.
 - A row of `restoreEntries[]` with `sourceLeadsTo` reads its files from outside the setup, through a link in it. The GUI shows that place and treats the row as one whose `source` is written with it. The field is absent on an older engine, also for such a link.
 - The filter does not limit packages; `--only` leaves packages out, with the settings of their apps. A run with both writes only what both select. `_manifest` counts for both options: with it, a run with `--only` brings the setup's own part, whole: each entry that belongs to no module, and all of `homeManager`. Without it, a run with one of the two options never brings any of it. An engine has this rule when `commands.plan.flags` lists `--show-left-out`; with an older one the GUI leaves `--only` out to bring the own part. Apps can share an `id`, and `--only` then takes all of them, so the GUI offers one choice for all rows with one `id`.
 - `networkPaths` of `plan` lists the paths to a network share that a later `verify` or `rebuild` looks at, unless it runs with `--no-restore`, or with a filter or `--only` and no `_manifest` in the filter. They are the same with and without `--only` and a filter in `plan`. The GUI shows them before that run. `apply --dry-run` and `rebuild --dry-run` name them in the warning `network_path_not_checked`, as `plan` does. With `features.previewNetworkPaths`, `apply --dry-run` has the same list in `networkPaths`, and `rebuild --dry-run` in its `apply` result.

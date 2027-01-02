@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.postgresql-18",
-  "moduleRevision": "2ad90a6bdb1a61d6a7569bd71269d1aa213989bc7339bba6ef2c7753468f848b",
+  "moduleRevision": "1e917220fb5ef3e2d33bd8807e7064471cad744ba0ea9d8ee76499a39ac9ac47",
   "synthetic": {
     "scenarios": [
       {

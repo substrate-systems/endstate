@@ -19,6 +19,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "clsid2.mpc-hc", "driver": "winget" }
+    },
     "darwin": {
       "class": "unsupported",
       "note": "Stays on Windows. MPC-HC is a player for Windows only."

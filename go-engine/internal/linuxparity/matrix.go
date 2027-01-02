@@ -222,11 +222,17 @@ func Build(moduleCatalog map[string]*modules.Module, packages []*packagecatalog.
 	return matrix, nil
 }
 
+// ownForWindows says that the settings on Windows are those of the module itself. Before the schema with a definition for
+// each system, platforms.windows only names a package.
+func ownForWindows(module *modules.Module, platform string) bool {
+	return platform == modules.PlatformWindows && module.ModuleSchemaVersion < 3
+}
+
 func moduleCaptures(module *modules.Module, platform string) bool {
 	if module == nil {
 		return false
 	}
-	if variant, ok := module.Platforms[platform]; ok {
+	if variant, ok := module.Platforms[platform]; ok && !ownForWindows(module, platform) {
 		return captureDoesWork(variant.Capture) || configDoesCapture(variant.Config)
 	}
 	return captureDoesWork(module.Capture) || configDoesCapture(module.Config)
@@ -236,7 +242,7 @@ func moduleRestores(module *modules.Module, platform string) bool {
 	if module == nil {
 		return false
 	}
-	if variant, ok := module.Platforms[platform]; ok {
+	if variant, ok := module.Platforms[platform]; ok && !ownForWindows(module, platform) {
 		return len(variant.Restore) > 0 || len(module.Crossings(platform)) > 0 || configDoesRestore(variant.Config)
 	}
 	return len(module.Restore) > 0 || configDoesRestore(module.Config)

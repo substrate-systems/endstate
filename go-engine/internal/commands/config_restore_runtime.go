@@ -141,6 +141,9 @@ func markInvalidConfigCaptureSnapshots(request configRestoreBuildRequest, inputs
 	linkedCaptureIDs := make(map[string]bool)
 	var snapshots bundle.ModuleSnapshots
 	for _, capture := range request.Manifest.ConfigCaptures {
+		if capture.Crossed != nil {
+			continue
+		}
 		linked, err := snapshots.VerifyLink(bundleRoot, capture)
 		linkedCaptureIDs[capture.CaptureID] = linked
 		if err != nil {
@@ -148,6 +151,11 @@ func markInvalidConfigCaptureSnapshots(request configRestoreBuildRequest, inputs
 		}
 	}
 	for index := range inputs.generationSources {
+		if inputs.generationSources[index].crossed != nil { // this run made it from its own catalogue
+			inputs.generationSources[index].source.SourceSnapshotLinked = true
+			inputs.generationSources[index].source.SourcePayloadVerified = true
+			continue
+		}
 		inputs.generationSources[index].source.SourceSnapshotLinked = linkedCaptureIDs[inputs.generationSources[index].source.CaptureID]
 		inputs.generationSources[index].source.SourcePayloadVerified = bundle.VerifyPayloadManifest(inputs.generationSources[index].payloadRoot, inputs.generationSources[index].payloadManifest) == nil
 		_, invalidSnapshot := invalidCaptureIDs[inputs.generationSources[index].source.CaptureID]
@@ -302,6 +310,7 @@ func cloneConfigModuleConfigDef(value *modules.ConfigDef) *modules.ConfigDef {
 	}
 	for setIndex := range value.Sets {
 		set := value.Sets[setIndex]
+		set.FromWindows = set.FromWindows.Clone()
 		set.Generations = nil
 		if value.Sets[setIndex].Generations != nil {
 			set.Generations = make([]modules.GenerationDef, len(value.Sets[setIndex].Generations))

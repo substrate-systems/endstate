@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "inventory": {
-    "moduleCount": 411,
-    "scenarioCount": 424,
-    "sha256": "9502d6a9521897b48a34c387346dbaab01d5d2fc622fc20b0ba1641f4cd86d09",
+    "moduleCount": 413,
+    "scenarioCount": 426,
+    "sha256": "3bc922d81d7a43cea587b035a7469ac876e6c0f834621842bc0cececfa21ad53",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -352,8 +352,8 @@
       },
       {
         "moduleId": "apps.cursor",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.darktable",
@@ -1346,6 +1346,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.pipx",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.playnite",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -1871,6 +1876,11 @@
         "kind": "config-roundtrip-v1"
       },
       {
+        "moduleId": "apps.uv",
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
+      },
+      {
         "moduleId": "apps.vagrant",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -1907,13 +1917,13 @@
       },
       {
         "moduleId": "apps.vscode",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.vscodium",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.warp-terminal",
@@ -1962,8 +1972,8 @@
       },
       {
         "moduleId": "apps.windsurf",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "default-v1",
+        "kind": "config-roundtrip-v1"
       },
       {
         "moduleId": "apps.winrar",
@@ -2183,35 +2193,6 @@
         "phase": "fixture",
         "coordinate": "matches",
         "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.cursor",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.cursor",
-          "moduleRevision": "6c569dedc81246484adc4f258527fdc24295e3b17f12683d621f29fb536d31dd",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "1ea69bf0f613783161d62bc825b881c9f2334c04ae6c64645283bc478fb550fc",
-          "shard": 0,
-          "rowSha256": "517bddf4b988cf175ce64fe291f9787a153a791065d30aaa876661fb3e035c08"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -3082,93 +3063,6 @@
         "phase": "fixture",
         "coordinate": "matches",
         "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.vscode",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.vscode",
-          "moduleRevision": "85838e8fdf5c64c8451bb4d14c781f1cc0f19b56d11cadae5c808952991ecae2",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "d014cb763de699eba6f6c421c80b7cbff9365321d8903559097d05279c63b7c8",
-          "shard": 1,
-          "rowSha256": "41914159d5a28f2ca2c6cb6d2e3c7bfabf85382caaebda5f1842890e36e478f6"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.vscodium",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.vscodium",
-          "moduleRevision": "f42c317d2fb3aa36f12b78d0f7a95420c260745eab4cfe9b81be358b7198fd3d",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "2bf9fa7e8e6c3bd68f8beeb3915272806343a2ac5f7a0427816765513ae33cae",
-          "shard": 2,
-          "rowSha256": "6ec32c721816da66a5f6e4f680462c4052827ce3c8d11ed3677af5f29754d1d0"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.windsurf",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.windsurf",
-          "moduleRevision": "c1902300efc2c7566244fd3a5e5401432bbb7cf74f5a41febec1469e7d374ad0",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "a00c2deaaaa71b6bb532ae8deec7c3cdaf4bec1a472e7368092093330fa6d2df",
-          "shard": 4,
-          "rowSha256": "3ecde1351a263363f77abf12acffbb15f85480b360a4ebf4530ccbc60b7214b1"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },

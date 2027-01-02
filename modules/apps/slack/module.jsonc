@@ -16,6 +16,10 @@
   "capture": { "files": [] },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "SlackTechnologies.Slack", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.slack.Slack", "driver": "flatpak" }

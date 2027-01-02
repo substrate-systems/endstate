@@ -213,10 +213,13 @@ func loadFacts(file, goos string) (index factsIndex, problems []string) {
 
 // factsFile is catalog/app-facts.json before somebody reads its entries.
 type factsFile struct {
-	Version     int                        `json:"version"`
-	Publishers  map[string]json.RawMessage `json:"publishers"` // by module ID, or by the package of an app without a module
-	Apps        []json.RawMessage          `json:"apps"`
-	Suggestions []json.RawMessage          `json:"suggestions"`
+	Version    int                        `json:"version"`
+	Publishers map[string]json.RawMessage `json:"publishers"` // by module ID, or by the package of an app without a module
+	// What a person must know when an uninstall entry brings the app, by module ID.
+	EntryNotes map[string]string `json:"entryNotes"`
+
+	Apps        []json.RawMessage `json:"apps"`
+	Suggestions []json.RawMessage `json:"suggestions"`
 }
 
 func readFacts(file string) (facts factsFile, err error) {
@@ -244,6 +247,13 @@ func Publishers(root string) map[string][]string {
 		}
 	}
 	return known
+}
+
+// EntryNotes gives what catalog/app-facts.json under root says of an uninstall entry on Windows, by the ID of the module
+// whose app it brings. A row without such an entry, as from a save of Linux, does not show it.
+func EntryNotes(root string) map[string]string {
+	facts, _ := readFacts(filepath.Join(root, "catalog", "app-facts.json"))
+	return facts.EntryNotes
 }
 
 func parsePublishers(raw json.RawMessage) (keys []string, err error) {
@@ -391,10 +401,15 @@ func (p Preferences) offer(mod *Module, app manifest.App, identities []string, g
 	if app.NamedLike != "" {
 		note = "Is this the app that you had? The save has an app with this name, but does not show that it is this one: another app can have the same name. Endstate installs it only when you choose it."
 	}
-	if platform.Note != "" {
-		note += " " + platform.Note
+	if app.AnotherForm != "" {
+		note = app.AnotherForm
 	}
-	option := Alternative{ID: InventoryAppID(mod.ID), Name: mod.DisplayName, Note: note, Platform: goos, From: identities, ModuleID: mod.ID, Install: platform.Install}
+	for _, more := range []string{platform.Note, app.EntryNote} {
+		if more != "" {
+			note += " " + more
+		}
+	}
+	option := Alternative{ID: InventoryAppID(mod.ID), Name: mod.DisplayName, Note: note, Platform: goos, From: identities, ModuleID: mod.ID, Install: installOf(app, platform)}
 	offer := p.suggest([]Alternative{option}, identities, goos)[0]
 	offer.SameApp = true
 	return offer

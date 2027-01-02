@@ -54,9 +54,11 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	}
 	unread := unreadOf(mf, catalog)
 	setup := newRestoreEntryOwners(catalog, flags.Manifest, "")
+	setup.away = true
 	setup.noteKeptOnly(mf, "")
 	takeSaved(mf, catalog, goos, setup)
 	addModuleRows(mf, catalog, nil, "", goos)
+	added, addedUnread := savedAdditions(mf, flags.Manifest)
 	whole := *mf // for the owners, which --only and the placement do not change
 	runs := restoreOn(mf, catalog, goos)
 	var chosen onlySettings
@@ -65,13 +67,14 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			return nil, err
 		}
 	}
-	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true, chosen.choicesScope())
-	if err != nil {
-		return nil, err
-	}
 	var only *onlySettings
 	if flags.Only != "" {
 		only = &chosen
+	}
+	missing := missingFromSave(&whole, mf, only, whole.HomeManager, catalog)
+	placement, err := placeOn(goos, false, mf, catalog, flags.Choices, true, chosen.choicesScope())
+	if err != nil {
+		return nil, err
 	}
 	if only = placement.holdSettings(only, mf.Apps, catalog, nil); only != nil {
 		chosen = *only
@@ -86,6 +89,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	describePackages(result, mf.Apps, goos)
 	result.Target, result.fileApps, result.entries, result.Unread = goos, fileApps, entries, unread
 	appendCommandWarnings(result, aboutTheSave(&whole))
+	appendCommandWarnings(result, missing)
 	appendCommandWarnings(result, outsideHomeFiles(mf, goos))
 
 	// Each app that placement left installs, or no module names its package.
@@ -126,6 +130,9 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			m.Files = planFilesStay
 		}
 		result.Modules = append(result.Modules, m)
+	}
+	if len(added) > 0 || len(addedUnread) > 0 {
+		additionSetup{list: added, unread: addedUnread, preview: true, newComputer: goos, catalog: catalog, whole: &whole, limited: only != nil}.plan(result)
 	}
 	if only != nil {
 		result.selection = &restoreSelection{only: only}
@@ -297,12 +304,13 @@ type planRows struct {
 	actions       []planner.PlanAction
 	byApp         map[string][]int // of actions
 	sets, entries map[string]bool  // the modules of the config sets, and of the restore entries
+	placed        map[string]bool  // the modules with a file that the catalogue placed
 	unnamed       bool             // a restore entry names no module
 }
 
 // planRowsOf takes runs, the restore entries that apply runs on that computer.
 func planRowsOf(actions []planner.PlanAction, mf *manifest.Manifest, runs []manifest.RestoreEntry) planRows {
-	rows := planRows{actions: actions, byApp: map[string][]int{}, sets: map[string]bool{}, entries: map[string]bool{}, unnamed: slices.ContainsFunc(runs, withoutModule)}
+	rows := planRows{actions: actions, byApp: map[string][]int{}, sets: map[string]bool{}, entries: map[string]bool{}, placed: map[string]bool{}, unnamed: slices.ContainsFunc(runs, withoutModule)}
 	for i, action := range actions {
 		rows.byApp[action.ID] = append(rows.byApp[action.ID], i)
 	}
@@ -311,6 +319,7 @@ func planRowsOf(actions []planner.PlanAction, mf *manifest.Manifest, runs []mani
 	}
 	for _, entry := range runs {
 		rows.entries[entry.FromModule] = true
+		rows.placed[entry.FromModule] = rows.placed[entry.FromModule] || entry.Place != ""
 	}
 	return rows
 }
@@ -346,7 +355,7 @@ func planModule(id string, mf *manifest.Manifest, catalog map[string]*modules.Mo
 		if rows.unnamed {
 			row.Files = planFilesUnknown // an older file did not say whose entries these are
 		}
-	case goos == modules.PlatformLinux && (mf.CaptureOS != goos || flatpakModule(catalog, id) != nil) && !slices.ContainsFunc(rows.actions, func(a planner.PlanAction) bool {
+	case (rows.placed[id] || goos == modules.PlatformLinux && flatpakModule(catalog, id) != nil) && !slices.ContainsFunc(rows.actions, func(a planner.PlanAction) bool {
 		return a.PlannedAction == "install" && slices.Contains(m.SourceIdentities(), modules.PackageIdentity(goos, a.Driver, a.Ref))
 	}):
 		row.Files = planFilesUnknown // placeFiles wants a copy of the app

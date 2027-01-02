@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.kubectl",
-  "moduleRevision": "4ef72363c79647a4906dcfee8f112ede1c8ae1b836aff5e4de8c0296627ac940",
+  "moduleRevision": "8b35b479ed5ceb1494e65f54119a0895ec7e04c3896bd93e828e5772c9e38a84",
   "synthetic": {
     "scenarios": [
       {

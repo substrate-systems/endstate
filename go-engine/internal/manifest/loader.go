@@ -5,6 +5,7 @@ package manifest
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -254,6 +255,7 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 		// Merge: included apps are appended after the parent's own apps.
 		m.Apps = append(m.Apps, included.Apps...)
 		m.Settings = append(m.Settings, included.Settings...)
+		m.Additions = append(m.Additions, included.Additions...)
 		m.AdditiveOnly = m.AdditiveOnly || included.AdditiveOnly
 
 		// Merge restore and verify entries as well (matching PS Resolve-ManifestIncludes).
@@ -262,6 +264,12 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 		m.ConfigCaptures = append(m.ConfigCaptures, included.ConfigCaptures...)
 		m.LegacyConfigLanes = append(m.LegacyConfigLanes, included.LegacyConfigLanes...)
 		m.ConfigModules = append(m.ConfigModules, included.ConfigModules...)
+		if m.MissingSettings == nil && included.MissingSettings != nil {
+			m.MissingSettings = &MissingSettings{Partly: true}
+		}
+		if m.MissingSettings != nil {
+			m.MissingSettings.Merge(*cmp.Or(included.MissingSettings, &MissingSettings{Partly: true}))
+		}
 	}
 
 	return nil

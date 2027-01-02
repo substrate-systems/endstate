@@ -79,6 +79,12 @@ in `capture.files` of a schema-v1 module.
 
 Generation-relative `source`, `dest`, and validation paths are portable paths. They must be clean, relative, and contained. Host destinations may use the existing environment-variable allowlist or `${instance.*}` placeholders supported by the engine.
 
+## Extensions and tools of an app
+
+`additions` names the kind of extensions or tools that belongs to the app: `"additions": "npm"` in the module of Node.js. A save lists them by name, and a setup installs those that a person chooses once the app is there. The engine has the code of each kind, so a module cannot add one. The known kinds are `vscode`, `vscodium`, `cursor`, `windsurf`, `npm`, `pipx`, `uv`, `cargo`, `go` and `dotnet`. At most one module has a kind.
+
+Do not capture the list that the app itself keeps, such as `extensions.json` of an editor. It has full paths of the old computer.
+
 ## Platform host coordinates
 
 Schema-v3 modules declare executable settings under `platforms.windows`,
@@ -187,6 +193,26 @@ preferences do not run, because one file has one writer.
 A place that starts with `~/.config` or `~/.local/share` needs a reason in `literalPlaces`
 in `go-engine/internal/modules/across_test.go`. After an edit, run
 `endstate-validation sync-revisions` and `endstate-former-targets`.
+
+## A Windows setting for a desktop
+
+A desktop module can take one registry value that a Windows settings module saves. The config set names it:
+
+```jsonc
+"fromWindows": {
+  "module": "windows-settings.example", "key": "HKCU\\Control Panel\\Example", "valueName": "ExampleDelay", "valueType": "REG_SZ",
+  "start": 1,
+  "default": 600,
+  "map": [{ "from": 0, "to": 250 }, { "from": 1, "to": 500 }]
+}
+```
+
+- `map` is closed. A value without an entry does not come. Take the meaning of each step from the documentation of Windows.
+- `start` is the value that Windows starts with. It does not replace a choice of the person on the desktop. It needs an entry in `map`.
+- `default` is what the desktop does when nobody set its key. Take it from the source of the desktop and prove it in a trial.
+- The set has one generation with one desktop value of the type `integer`.
+
+The catalogue refuses with `invalid_from_windows` a set without one of the fields, a `from` that is there twice, a `to` or a `default` that the target does not allow, a registry value that the named module does not save, and one that another set takes already.
 
 ## Settings of a file that can hold a login
 

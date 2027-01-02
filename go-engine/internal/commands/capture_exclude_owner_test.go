@@ -315,6 +315,8 @@ func (c aCopy) owned(goos string, programs []aProgram) (owned, named []string) {
 // that name its package.
 func (c aCopy) idIn(all savedSetup, named []string) string {
 	switch {
+	case c.from == "nix" || c.from == "brew":
+		return all.IDs[strings.TrimPrefix(c.from, "nix")+" "+c.ref]
 	case c.from != "dnf":
 		return all.IDs[c.ref]
 	case len(named) != 0:

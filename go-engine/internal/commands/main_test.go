@@ -5,13 +5,17 @@ package commands
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/additions"
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
@@ -76,6 +80,13 @@ func (unavailableHostPackages) ManualInstalls(distro.Manager) ([]string, error) 
 	return nil, distro.ErrUnavailable
 }
 func (unavailableHostPackages) Owners(distro.Manager, []string) map[string][]string { return nil }
+
+// noShop is the hermetic default shop: it answers nothing.
+type noShop struct{}
+
+func (noShop) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("a test asks no shop")
+}
 
 // noDesktop is the hermetic default desktop: none runs.
 type noDesktop struct{}
@@ -142,6 +153,14 @@ func TestMain(m *testing.M) {
 		return nil, snapshot.ErrNoSource
 	}
 
+	// What the person added to the apps of this computer is not part of a test, and no test asks a shop.
+	additionsHostFn = func() additions.Host {
+		return additions.Host{GOOS: runtime.GOOS, Root: filepath.Join(os.TempDir(), "endstate-no-such-folder"), Getenv: func(string) string { return "" }}
+	}
+	additionsShopsFn = func() additions.Shops {
+		return additions.Shops{Client: &http.Client{Transport: noShop{}}, NPM: "https://npm.invalid", PyPI: "https://pypi.invalid"}
+	}
+
 	cleanup := func() {}
 	if os.Getenv("ENDSTATE_ROOT") == "" {
 		if dir, err := os.MkdirTemp("", "endstate-commands-test-*"); err == nil {
@@ -154,6 +173,8 @@ func TestMain(m *testing.M) {
 		removeRoot := cleanup
 		cleanup = func() { removeRoot(); _ = os.RemoveAll(home) }
 	}
+	// The desktop of this computer is not part of a test.
+	desktopShellInstalledFn = func(string) bool { return false }
 	// The brew driver lane (apply/capture/verify/plan) is darwin-only and resolves
 	// the REAL Homebrew driver via newBrewDriverFn when the host is darwin. On a
 	// macOS CI runner that would shell out to real `brew` — e.g. capture's

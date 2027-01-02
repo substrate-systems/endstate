@@ -22,6 +22,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Pidgin.Pidgin", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "im.pidgin.Pidgin", "driver": "flatpak" },

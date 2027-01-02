@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.discord",
-  "moduleRevision": "db0852c510566627dad3fa840a01bcc3d3decd5f1961f6b952ca2d38da2968ea",
+  "moduleRevision": "5eddfa766f62e555e751739e462ea221183f9434383ebd633c5ccc40e9866fb8",
   "synthetic": {
     "scenarios": [
       {

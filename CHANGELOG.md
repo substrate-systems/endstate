@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.47.0](https://github.com/substrate-systems/endstate/compare/v2.46.0...v2.47.0) (2027-01-01)
+
+
+### Features
+
+* **mac:** ask for the password in a window when Homebrew needs it ([#337](https://github.com/substrate-systems/endstate/issues/337)) ([64af433](https://github.com/substrate-systems/endstate/commit/64af4337803a37b3dff400ba75c4e850f204552c))
+
 ## [2.46.0](https://github.com/substrate-systems/endstate/compare/v2.45.1...v2.46.0) (2027-01-01)
 
 

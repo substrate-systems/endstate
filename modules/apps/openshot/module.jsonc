@@ -10,7 +10,8 @@
   "matches": {
     "winget": ["OpenShot.OpenShot"],
     "exe": ["openshot-qt.exe"],
-    "uninstallDisplayName": ["^OpenShot"]
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^OpenShot", "^OpenShot Video Editor$"]
   },
 
   "verify": [
@@ -18,6 +19,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "OpenShot.OpenShot", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.openshot.OpenShot", "driver": "flatpak" },

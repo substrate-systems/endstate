@@ -162,6 +162,8 @@ var setupFields = map[string]fieldClass{
 	"leftOut[].also[].version":                          noFileOfSave,
 	"readSources[]":                                     noFileOfSave,
 	"unreadSettings[]":                                  noFileOfSave,
+	"missingSettings.all[]":                             noFileOfSave,
+	"missingSettings.some[]":                            noFileOfSave,
 	"unreadApps[].source":                               noFileOfSave,
 	"unreadApps[].ref":                                  noFileOfSave,
 	"unreadApps[].name":                                 noFileOfSave,
@@ -196,6 +198,11 @@ var setupFields = map[string]fieldClass{
 	"waitingApps[].mayBe.also[].by":                     noFileOfSave,
 	"computerId":                                        noFileOfSave,
 	"unreadSources[]":                                   noFileOfSave,
+	"additions[].kind":                                  noFileOfSave,
+	"additions[].name":                                  noFileOfSave,
+	"additions[].version":                               noFileOfSave,
+	"additions[].source":                                noFileOfSave,
+	"additions[].app":                                   noFileOfSave,
 }
 
 // A field that Manifest gets later needs a class.

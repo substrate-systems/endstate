@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -340,6 +341,8 @@ type CaptureResult struct {
 	PrivateContent       []PrivateContent      `json:"privateContent"`
 	ConfigCapture        *CaptureConfigSummary `json:"configCapture,omitempty"`
 	Discovery            *discovery.Result     `json:"discovery,omitempty"`
+	// Additions is what the save names of the extensions of editors and of the tools of npm and its like.
+	Additions []manifest.Addition `json:"additions,omitempty"`
 	// SourceInventoryCounts says how many distribution packages the manifest's
 	// sourceInventory records, per package manager. A capture that records only
 	// packages has no apps, so without it the result reads as empty.
@@ -893,6 +896,7 @@ type captureManifestOutput struct {
 	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
 	Settings                []manifest.PortableSetting   `json:"settings,omitempty"`
 	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
+	Additions               []manifest.Addition          `json:"additions,omitempty"`
 	manifest.CaptureRecord
 }
 
@@ -1151,6 +1155,8 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 
 	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
 	warnings = append(warnings, flags.owners.warnNotRead(flags, warnings)...)
+	added, keepPlaces := captureAdditions(flags, selection, selectedApps, earlier, &outManifest)
+	warnings = append(warnings, added...)
 	homeFiles, logins := homeWithoutLogins(onlyHomeFiles(earlier.HomeManager)) // a save of Windows has no Home Manager
 	warnings = slices.Concat(warnings, logins, droppedHomeFiles(homeFiles, nil, nil))
 	flags.exclusion.settle(&outManifest)
@@ -1164,7 +1170,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	}
 
 	read, keep := update.toRead(everything)
-	mustHold := flags.exclusion.active() && len(captured) == 0 && len(outManifest.Settings) == 0
+	mustHold := flags.exclusion.active() && len(captured) == 0 && len(outManifest.Settings) == 0 && len(outManifest.Additions) == 0
 	if mustHold && (flags.Sanitize || flags.Portable) {
 		return nil, nothingLeft(flags)
 	}
@@ -1272,6 +1278,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		)
 	}
 
+	keepPlaces()
 	looks.all()
 	for i := range appsIncluded {
 		appsIncluded[i].AppLook = looks.show(appsIncluded[i].ManifestID)
@@ -1291,6 +1298,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	result := &CaptureResult{
 		namesLeftOut:         len(outManifest.LeftOut) > 0,
 		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
+		Additions:            outManifest.Additions,
 		ConfigModules:        finalization.ConfigModules,
 		PrivateContent:       withHome(finalization.PrivateContent, outManifest.HomeManager),
 		ConfigModuleMap:      finalization.ConfigModuleMap,
@@ -1427,6 +1435,13 @@ func buildPackageModuleMap(matchedModules []*modules.Module) map[string][]string
 	result := make(map[string][]string)
 	chocolateyOwners := make(map[string]map[string]struct{})
 	for _, mod := range matchedModules {
+		if mod.IsSavedOn() { // its package here, and not those of Windows
+			if p := mod.PlatformFor(mod.Platform); p != nil && p.Install != nil {
+				key := cmp.Or(p.Install.Driver, "nix") + ":" + p.Install.Ref
+				result[key] = append(result[key], mod.ID)
+			}
+			continue
+		}
 		for _, ref := range mod.Matches.Winget {
 			key := "winget:" + ref
 			result[key] = append(result[key], mod.ID)
@@ -1455,6 +1470,9 @@ func buildPackageModuleMap(matchedModules []*modules.Module) map[string][]string
 func buildConfigModuleMap(matchedModules []*modules.Module) map[string]string {
 	m := make(map[string]string, len(matchedModules))
 	for _, mod := range matchedModules {
+		if mod.IsSavedOn() {
+			continue // the map has packages of Windows only
+		}
 		if len(mod.Matches.Winget) > 0 {
 			for _, wingetRef := range mod.Matches.Winget {
 				m[wingetRef] = mod.ID

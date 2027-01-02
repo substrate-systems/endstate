@@ -136,8 +136,9 @@ func TestNoCommandWritesAWindowsPathOnLinux(t *testing.T) {
 	}
 }
 
-// restore with a filter speaks of the apps in it, and writes an entry of Linux itself.
-func TestRestoreLeavesOnlyTheFilesOfWindowsToApply(t *testing.T) {
+// restore with a filter speaks of the apps in it. It leaves each place of an across entry to apply,
+// also of an entry of Linux itself.
+func TestRestoreLeavesOnlyThePlacedFilesToApply(t *testing.T) {
 	home := linuxHost{catalog: inventedCatalog(t), flatpak: true}.use(t)
 	const ofLinux = `{"type":"copy","source":"./configs/paint/brushes","target":"~/` + paintData + `brushes","fromModule":"apps.paint"}`
 	file := writeTempManifest(t, `{"version":1,"name":"s","captureOs":"linux","apps":[],"restore":[`+savedKeys+`,`+savedViewer+`,`+ofLinux+`]}`)
@@ -147,10 +148,10 @@ func TestRestoreLeavesOnlyTheFilesOfWindowsToApply(t *testing.T) {
 		t.Fatal(e)
 	}
 	data := raw.(*RestoreData)
-	if len(data.Results) != 1 || data.Results[0].Status != "restored" || readTree(t, home)[paintData+"brushes/a"] != "a" {
-		t.Errorf("results %+v", data.Results)
+	if tree := readTree(t, home); len(data.Results) != 0 || len(tree) != 0 {
+		t.Errorf("results %+v, files %v", data.Results, tree)
 	}
-	if len(data.Warnings) != 1 || data.Warnings[0].Code != WarningConfigNotCarried || !strings.Contains(data.Warnings[0].Message, "Paint") ||
+	if len(data.Warnings) != 1 || data.Warnings[0].Code != WarningConfigNotCarried || !strings.Contains(data.Warnings[0].Message, "from Linux and Windows of Paint.") ||
 		strings.Contains(data.Warnings[0].Message, "Viewer") || data.Warnings[0].TerminalHint == "" {
 		t.Errorf("warnings %+v", data.Warnings)
 	}

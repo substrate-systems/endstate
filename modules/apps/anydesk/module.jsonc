@@ -21,6 +21,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "AnyDesk.AnyDesk", "driver": "winget" }
+    },
     "linux": {
       "class": "lossy",
       "note": "This computer cannot be reached while the program is closed, unattended or at the login screen.",

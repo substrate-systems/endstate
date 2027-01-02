@@ -215,15 +215,25 @@ func TestOnlyNamedModulesIgnoreTheFoldersOfXDG(t *testing.T) {
 	}
 }
 
-// Only files from Windows cross, until a save on Linux takes the files that a module declares.
-func TestFilesCrossOnlyFromWindows(t *testing.T) {
+// A file crosses in both directions between Windows and a system that it has a place on.
+func TestFilesCrossBothWays(t *testing.T) {
 	module := &Module{Capture: &CaptureDef{Files: []CaptureFile{{Source: `%APPDATA%\Paint\keys.ini`, Dest: "apps/paint/keys.ini", Across: map[string]string{PlatformLinux: "${xdg.config}/paint/keys.ini"}}}},
 		Restore: []RestoreDef{{Type: "copy", Source: "./payload/apps/paint/keys.ini", Target: `%APPDATA%\Paint\keys.ini`}}}
 	for _, way := range []struct {
-		from, to string
-		files    int
-	}{{PlatformWindows, PlatformLinux, 1}, {PlatformLinux, PlatformWindows, 0}, {PlatformWindows, PlatformWindows, 0}, {PlatformDarwin, PlatformLinux, 0}, {PlatformWindows, PlatformDarwin, 0}} {
-		if found := module.CrossingsBetween(way.from, way.to); len(found) != way.files {
+		from, to, source, target string
+	}{
+		{from: PlatformWindows, to: PlatformLinux, source: `%APPDATA%\Paint\keys.ini`, target: "${xdg.config}/paint/keys.ini"},
+		{from: PlatformLinux, to: PlatformWindows, source: "${xdg.config}/paint/keys.ini", target: `%APPDATA%\Paint\keys.ini`},
+		{from: PlatformLinux, to: PlatformLinux, source: "${xdg.config}/paint/keys.ini", target: "${xdg.config}/paint/keys.ini"}, // one way for a file, whatever system the save is from
+		{from: PlatformWindows, to: PlatformWindows},
+		{from: PlatformDarwin, to: PlatformLinux}, {from: PlatformLinux, to: PlatformDarwin}, {from: PlatformWindows, to: PlatformDarwin},
+	} {
+		found := module.CrossingsBetween(way.from, way.to)
+		if way.source == "" {
+			if len(found) != 0 {
+				t.Errorf("from %s to %s: %+v", way.from, way.to, found)
+			}
+		} else if len(found) != 1 || found[0].On(way.from).Target != way.source || found[0].On(way.to).Target != way.target {
 			t.Errorf("from %s to %s: %+v", way.from, way.to, found)
 		}
 	}

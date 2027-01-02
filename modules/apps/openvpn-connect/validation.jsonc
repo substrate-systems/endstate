@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.openvpn-connect",
-  "moduleRevision": "d43f826af468d6610f8b6eda0d9268e5b636f8020fab708e595a7ca2381bc055",
+  "moduleRevision": "ac64afd7b2469de67cf12d7ec86f5865641e5b34049d6ed8a41187fff788a440",
   "synthetic": {
     "scenarios": [
       {

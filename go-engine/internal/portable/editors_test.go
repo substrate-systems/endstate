@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -194,6 +195,11 @@ func TestNixCopyDoesNotReadTheFlatpakFile(t *testing.T) {
 	values, issues := catalog.Capture(home, "linux", []manifest.App{nix}, nil)
 	if len(issues) != 0 || len(values) != 1 || string(values[0].Value) != "5" {
 		t.Fatalf("the Nix package read %+v, issues %+v", values, issues)
+	}
+	for _, file := range []string{inFlatpak, personal} { // no copy has the newer file
+		if err := os.Chtimes(filepath.Join(home, file), time.Unix(1, 0), time.Unix(1, 0)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	values, issues = catalog.Capture(home, "linux", []manifest.App{nix, flatpak}, nil)
 	if len(issues) != 1 || issues[0].Reason != ReasonTwoCopies || len(values) != 1 || values[0].AppID != "code" || string(values[0].Value) != "2" {

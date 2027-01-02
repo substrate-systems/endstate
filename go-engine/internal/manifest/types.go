@@ -8,6 +8,7 @@ package manifest
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 
 	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 )
@@ -33,6 +34,8 @@ type Manifest struct {
 	texts int
 	// DroppedModules are the modules whose settings do not come to this system.
 	DroppedModules []string `json:"-"`
+	// DroppedHome is the HomeManager of a save from another system. No run uses it.
+	DroppedHome *HomeManagerConfig `json:"-"`
 	// Elsewhere is the configuration of a save from another system. No command runs it: a run
 	// takes from it only what the catalogue of the engine proves, and Staying has the rest.
 	Elsewhere *SavedElsewhere `json:"-"`
@@ -87,7 +90,21 @@ type Manifest struct {
 	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
 	Settings                []PortableSetting            `json:"settings,omitempty"`
 	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
+	// Additions names what the person added to an app: the extensions of an editor and the tools of npm and
+	// its like. No run installs one unless it is asked to. An engine that does not know the list ignores it.
+	Additions []Addition `json:"additions,omitempty"`
 	CaptureRecord
+}
+
+// Addition is one extension of an editor, or one tool that a package manager of a language installed. Source
+// is shop, other or unknown. An addition from another source than the public shop has no address here.
+type Addition struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	Source  string `json:"source"`
+	// App is the module of the app that has it, when the catalogue knows one.
+	App string `json:"app,omitempty"`
 }
 
 // CaptureRecord is what a capture says about itself, so that a later comparison
@@ -102,6 +119,9 @@ type CaptureRecord struct {
 	// UnreadSettings holds the modules whose settings the capture could not read. AllSettings
 	// stands for all of them.
 	UnreadSettings []string `json:"unreadSettings,omitempty"`
+	// MissingSettings has the apps that the answer of a capture on Linux named as without their settings.
+	// Nil says that the capture wrote no such list, and an empty list that it named none.
+	MissingSettings *MissingSettings `json:"missingSettings,omitempty"`
 	// UnreadApps holds the apps that are on the computer and that the save has not, because their
 	// source could not read them, or because an app of a source that failed can own them.
 	UnreadApps []LeftOutApp `json:"unreadApps,omitempty"`
@@ -111,6 +131,30 @@ type CaptureRecord struct {
 	WaitingApps []WaitingApp `json:"waitingApps,omitempty"`
 	// ComputerID is a random ID, the same in each save of one user on one computer.
 	ComputerID string `json:"computerId,omitempty"`
+}
+
+// MissingSettings holds the IDs of modules, and nothing else of the computer. An engine that does not know it
+// reads the save without it.
+type MissingSettings struct {
+	// All are the modules of which the save has no settings, and Some those of which it has a part.
+	All  []string `json:"all,omitempty"`
+	Some []string `json:"some,omitempty"`
+	// Partly says that an included file has no such list. No file holds this.
+	Partly bool `json:"-"`
+}
+
+// Merge adds the modules of other. A module that is in both lists has a part.
+func (m *MissingSettings) Merge(other MissingSettings) {
+	m.Some = sortedIDs(m.Some, other.Some)
+	m.All = slices.DeleteFunc(sortedIDs(m.All, other.All), func(id string) bool {
+		_, part := slices.BinarySearch(m.Some, id)
+		return part
+	})
+	m.Partly = m.Partly || other.Partly
+}
+
+func sortedIDs(lists ...[]string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(lists...))))
 }
 
 // WaitingApp is an app that waits outside apps and leftOut. App is its whole entry, as the save had it
@@ -219,6 +263,9 @@ const (
 	StaysKeptOnly = "kept_only"
 	// StaysNoPlace is a decision: no module names a place for it on this system.
 	StaysNoPlace = "no_place_on_this_system"
+	// StaysSeveralPlaces is a file of which nobody knows in which of several places the app reads it here.
+	// The person can copy it.
+	StaysSeveralPlaces = "several_places_on_this_system"
 	// StaysNotSaved is a file that a save of today leaves out too, by the rules of its module.
 	StaysNotSaved = "not_saved"
 	// StaysSaveAgain is a file that a new save on the old computer would bring.
@@ -242,6 +289,9 @@ type Staying struct {
 	Reason string `json:"reason"`
 	// Message is one sentence for the person.
 	Message string `json:"message"`
+	// Crossing is the capture ID of the config set that can bring this value to another desktop,
+	// for a value that this run compared with it.
+	Crossing string `json:"-"`
 }
 
 // LegacyConfigLane identifies one explicitly isolated schema-v1 payload in a
@@ -266,6 +316,19 @@ type ConfigCapture struct {
 	CaptureModule               CaptureModuleProvenance `json:"captureModule"`
 	PayloadRoot                 string                  `json:"payloadRoot"`
 	PayloadManifest             []PayloadManifestEntry  `json:"payloadManifest"`
+	// Crossed is set for a value of another desktop that this run turned into a set. No save
+	// has such a set.
+	Crossed *CrossedSetting `json:"-"`
+}
+
+// CrossedSetting is the content of a config set that the engine made from a registry value.
+type CrossedSetting struct {
+	// Payload is the only file of the set.
+	Payload []byte
+	// Ready says that this computer can take the value now.
+	Ready bool
+	// Message says which value comes and which one it replaces, or why it cannot come now.
+	Message string
 }
 
 // ConfigSourceInstance records the source instance identity and its preserved
@@ -627,6 +690,13 @@ type App struct {
 	SaidYes bool `json:"-"`
 	// SettingsWait has the modules whose settings in the save only such an entry can own. They wait for that choice too.
 	SettingsWait []string `json:"-"`
+	// LanguagePackage is the package that brings the app of OwnPackage in the language of the entry, if it has one.
+	LanguagePackage string `json:"-"`
+	// AnotherForm says for a person in which form the entry has the app and no package does. The app then waits for
+	// the person's choice.
+	AnotherForm string `json:"-"`
+	// EntryNote says for a person what the uninstall entry of this app does not show.
+	EntryNote string `json:"-"`
 	// NoPackage says for a person why the app does not get that package.
 	NoPackage string `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.
@@ -689,9 +759,11 @@ type RestoreEntry struct {
 	// LegacyCaptureID binds a manifest-v2 flat restore action to exactly one
 	// LegacyConfigLane. It is intentionally absent from manifest v1.
 	LegacyCaptureID string `json:"legacyCaptureId,omitempty"`
-	// Place is the target as the module declares it, for a file from a save of another system.
-	// The engine sets it, and every other entry has none.
+	// Place is the target as the module declares it, for a file whose place the catalogue decides:
+	// one that an across entry names. The engine sets it, and every other entry has none.
 	Place string `json:"-"`
+	// From is the system that the entry was saved on. The engine sets it with Place.
+	From string `json:"-"`
 	// Files are the files of a folder that this entry writes, by their path in it, with the
 	// folders that hold them. The engine sets it with Place. Without it the entry writes all.
 	Files map[string]bool `json:"-"`

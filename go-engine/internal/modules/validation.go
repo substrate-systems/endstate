@@ -25,6 +25,7 @@ const (
 	DiagnosticSchemaVersionRequired      = "module_schema_version_required"
 	DiagnosticUnsupportedSchema          = "unsupported_module_schema"
 	DiagnosticInvalidID                  = "invalid_id"
+	DiagnosticInvalidAdditions           = "invalid_additions"
 	DiagnosticDuplicateID                = "duplicate_id"
 	DiagnosticUnknownDetector            = "unknown_instance_detector"
 	DiagnosticInvalidDetector            = "invalid_instance_detector"

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.yubikey-manager",
-  "moduleRevision": "b91e7536c01d3a7660d71a61237eb4eded78f3725b9ea8212b7cb2411abb9ce8",
+  "moduleRevision": "fe2d5db87e469abd45a60156045f73f65a209f8c388ce3edb8e12016862ecf68",
   "synthetic": {
     "scenarios": [
       {

@@ -156,6 +156,9 @@ type ApplyFlags struct {
 	// (plan, drivers, config-module expansion, restore scoping, verify, events,
 	// summary counts) sees only the selected apps. Incompatible with --prune.
 	Only string
+	// InstallAdded names the extensions and tools of the save to install, as kind:name and separated by commas,
+	// or it is "all". Without it a run installs none.
+	InstallAdded string
 	// ExpectManifestHash is the manifest hash that the client showed. The run starts only
 	// with a file of this hash. Empty takes every file.
 	ExpectManifestHash string
@@ -296,6 +299,8 @@ type ApplyResult struct {
 	RestoreModulesAvailable []RestoreModuleRef  `json:"restoreModulesAvailable,omitempty"`
 	// RestoreEntries lists what a restore of this manifest can write.
 	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
+	// Additions says what the run did with each extension of an editor and each tool of npm and its like.
+	Additions []AdditionRow `json:"additions,omitempty"`
 	// Pruned lists the engine-managed element names removed by --prune
 	// convergence (or, on --dry-run, that would be removed). Omitted when empty.
 	Pruned []string `json:"pruned,omitempty"`
@@ -631,6 +636,14 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
+	added := additionSetup{preview: flags.DryRun, limited: flags.Only != ""}
+	if !flags.leftOut && currentValidationMode == nil {
+		added.list, added.unread = savedAdditions(mf, flags.Manifest)
+		var addedErr *envelope.Error
+		if added.asked, addedErr = parseInstallAdded(flags.InstallAdded, added.list); addedErr != nil {
+			return nil, addedErr
+		}
+	}
 	fileApps, entries := appIDs(mf.Apps), entriesByID(mf.Apps)
 	unread := unreadOf(mf, nil)
 	if flags.leftOut { // its row comes from the look at the run, which alone evaluates it
@@ -715,8 +728,12 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		whole = catalog
 	}
 
+	beforeOnly := *mf
+	added.whole = &beforeOnly
+
 	// Phase 1b: --only filter — runs on the fully-expanded app list (including
 	// synthesized apps) and returns a copy, so mf keeps the whole manifest.
+	save := mf
 	var chosen onlySettings
 	var only *onlySettings
 	owners := func(catalog map[string]*modules.Module) *restoreEntryOwners {
@@ -734,6 +751,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			placementWarnings = append(placementWarnings, chosen.warnings...)
 		}
 	}
+	notes.add(missingFromSave(save, mf, only, declaredHome, placementCatalog)...)
 	if mf.DroppedConfig {
 		placementWarnings = append(placementWarnings, projectHostConfig(mf, placementCatalog)...)
 	}
@@ -771,19 +789,18 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		v.NetworkPaths = checksOnShares
 		appendCommandWarnings(v, verifyShareWarning(checksOnShares))
 		if flags.leftOut {
-			packages := map[string]string{}
-			for _, a := range v.Actions {
-				if a.Mapping != nil && a.Mapping.SourceID != "" {
-					packages[a.Mapping.SourceID] = a.ID
-				}
-			}
-			v.moduleRows = modulesOfRows(mf, whole, packages)
+			v.moduleRows = modulesOfRows(mf, whole, packagesOfRows(v.Actions))
 		}
 		if !flags.DryRun {
 			v.StateRunID = runID
 		}
+		incomplete := false
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
+			if envErr == nil && (len(added.list) > 0 || len(added.unread) > 0) { // after the apps and their settings
+				added.catalog = hostCatalog(placementCatalog, repoRoot)
+				incomplete = added.runOn(v, runID, emitter)
+			}
 		} else {
 			reason := runStopped
 			if !flags.EnableRestore {
@@ -819,7 +836,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 				v.waitForApp[id] = afterItsApp
 			}
 		}
-		failed := envErr != nil || configRuntime.itemFailed || slices.ContainsFunc(notes.warnings, func(w CommandWarning) bool { return w.Code == settingHeld })
+		failed := envErr != nil || incomplete || configRuntime.itemFailed || slices.ContainsFunc(notes.warnings, func(w CommandWarning) bool { return w.Code == settingHeld })
 		if flags.EnableRestore {
 			var liveResults []restore.RestoreResult
 			if !flags.DryRun {
@@ -831,7 +848,11 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			v.Warnings = append(v.Warnings, owners(placementCatalog).foreignPlacesWithResults(configRuntime.inputs.legacyLanes, programsThere(placementGOOS(), true, flags.sideLanes.nixSetupAvailable, v.Actions, mf.Apps, placementCatalog), liveResults)...)
 		}
 		v.restoreOn = flags.EnableRestore
-		v.Staying = chosenStaying(mf.Staying, flags.RestoreFilter, only)
+		var sets []planner.ConfigResolution
+		if v.ConfigResultFields != nil {
+			sets = v.ConfigResolutions
+		}
+		v.Staying = chosenStaying(withoutPlaced(mf.Staying, placedByRun(sets)), flags.RestoreFilter, only)
 		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.EnableRestore, flags.DryRun, failed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {
@@ -1004,6 +1025,10 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		return result, runErr
 	}
 
+	if hostOSFn() == modules.PlatformWindows {
+		flags.sideLanes.catalog = placementCatalog
+		filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, placement, placementCatalog)
+	}
 	return runApplyDriverLanes(flags, mf, emitter, runID, configModuleMap, packageModuleMap, restoreScope)
 }
 
@@ -1016,6 +1041,9 @@ func matchApplyModuleOwnership(catalog map[string]*modules.Module, apps []manife
 	configMatched := modules.MatchModulesForApps(catalog, apps)
 	configMap := make(map[string]string, len(configMatched))
 	for _, mod := range configMatched {
+		if mod.IsSavedOn() {
+			continue // the map has packages of Windows only
+		}
 		if len(mod.Matches.Winget) > 0 {
 			for _, wingetRef := range mod.Matches.Winget {
 				configMap[wingetRef] = mod.ID

@@ -62,6 +62,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Brave.Brave", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.brave.Browser", "driver": "flatpak" },

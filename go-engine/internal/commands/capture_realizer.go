@@ -396,8 +396,8 @@ func readRealizerApps(flags *CaptureFlags, r realizer.Realizer, emitter *events.
 // as a manifest app keyed by the host OS, using the same manifest shape, output-
 // path resolution, and write/verify invariants as the winget path.
 //
-// It is package-scoped: no config modules, manual apps, or config bundle are
-// synthesized (those are the winget app catalog). The emitted ref is the
+// The config modules are those with a declaration for the host: their own, or the files that a
+// version 1 module names a place for (modules.Module.SavedOn). The emitted ref is the
 // element's bare attr (its Name) — NOT its AttrPath — so apply's
 // ResolveInstallable expands it against the pin and the manifest stays portable
 // across realizer hosts (no system tuple baked in). A capture therefore
@@ -515,6 +515,8 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 	outManifest.AdditiveOnly = flags.Portable || flags.incompleteInventory || slices.ContainsFunc(reading.unread, place.canBePackage) || flags.Only != "" || flags.exclusion.partial() || update.partial() || !selection.nix || len(sourceWarnings) > 0 || len(provenanceWarnings) > 0 || (len(captured) == 0 && hasInventoryPackages(sourceInventory))
 	sourceWarnings = append(sourceWarnings, update.joined(captured, outManifest.LeftOut)...)
 	sourceWarnings = append(sourceWarnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
+	added, keepPlaces := captureAdditions(flags, appSelection, selectedApps, earlier, &outManifest)
+	sourceWarnings = append(sourceWarnings, added...)
 	if flags.Pin {
 		sourceWarnings = append(sourceWarnings, CommandWarning{Code: "pin_not_supported", Message: "--pin holds no version here, because Nix, Homebrew and Flatpak cannot install an exact version. The save has the version of each app that it could read, as information only."})
 	}
@@ -527,7 +529,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 			fmt.Sprintf("Failed to marshal manifest: %v", marshalErr),
 		)
 	}
-	mustHold := flags.exclusion.active() && len(captured) == 0 && len(outManifest.Settings) == 0 && homeConfig == nil && !hasInventoryPackages(sourceInventory)
+	mustHold := flags.exclusion.active() && len(captured) == 0 && len(outManifest.Settings) == 0 && homeConfig == nil && !hasInventoryPackages(sourceInventory) && len(outManifest.Additions) == 0
 	if mustHold && (flags.Sanitize || flags.Portable) {
 		return nil, nothingLeft(flags)
 	}
@@ -541,6 +543,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		request := captureConfigFinalizeRequest{
 			Flags: flags, ManifestPath: absoluteOutput, Apps: read, Keep: keep,
 			Platform: captureGOOSFn(), Selection: appSelection, ValidationContext: currentValidationMode,
+			Copies: &copies, Inventory: outManifest.SourceInventory, Home: homeConfig,
 		}
 		preparedCapture, err = prepareCaptureConfig(request)
 		if err != nil {
@@ -549,6 +552,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 			}
 			return nil, envelope.NewError(envelope.ErrCaptureFailed, fmt.Sprintf("Failed to plan capture bundle: %v", err))
 		}
+		preparedCapture.Warnings = notYetSaid(sourceWarnings, preparedCapture.Warnings)
 		if err := preflightPreparedCaptureConfig(request, preparedCapture); err != nil {
 			return nil, err
 		}
@@ -563,7 +567,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		plans, incidental = len(preparedCapture.Planning.GenerationPlans), incidentalDesktopModules(flags, preparedCapture.Planning.GenerationPlans)
 	}
 	useful := preparedCapture != nil && slices.ContainsFunc(preparedCapture.Planning.GenerationPlans, func(plan bundle.ConfigSetCapturePlan) bool { return !incidental[plan.Module.ID] })
-	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && !useful {
+	if flags.linuxDiscoveryCounts != nil && !flags.Update && len(captured) == 0 && len(flags.linuxConfigFiles) == 0 && !hasInventoryPackages(sourceInventory) && !useful && len(outManifest.Additions) == 0 {
 		counts := *flags.linuxDiscoveryCounts
 		message := fmt.Sprintf(
 			"Linux discovery found no portable applications or capturable settings: %d discovered, %d unresolved, %d ignored.",
@@ -587,7 +591,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		}
 		return nil, envelope.NewError(envelope.ErrCaptureFailed, message).WithRemediation("Install a supported application or keep a reviewed settings file, then run capture again. Review unresolved items for missing package mappings.")
 	}
-	if goos := captureGOOSFn(); goos == "darwin" && flags.sources["nix"] == discovery.SourceNotAvailable && !flags.Update && len(captured) == 0 && !useful {
+	if goos := captureGOOSFn(); goos == "darwin" && flags.sources["nix"] == discovery.SourceNotAvailable && !flags.Update && len(captured) == 0 && !useful && len(outManifest.Additions) == 0 {
 		if flags.exclusion.active() {
 			return nil, nothingLeft(flags)
 		}
@@ -669,7 +673,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		Platform:          captureGOOSFn(),
 		Selection:         appSelection,
 		ValidationContext: currentValidationMode,
-		HasInventory:      hasInventoryPackages(sourceInventory),
+		HasInventory:      hasInventoryPackages(sourceInventory) || len(outManifest.Additions) > 0,
 		MustHold:          mustHold,
 		OnStage: func(stage bundle.Stage) {
 			emitter.EmitProgress("capture", string(stage))
@@ -685,6 +689,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		)
 	}
 
+	keepPlaces()
 	looks.all()
 	for i := range appsIncluded {
 		appsIncluded[i].AppLook = looks.show(appsIncluded[i].ManifestID)
@@ -706,6 +711,7 @@ func captureRealizerApps(flags CaptureFlags, reading *installedReading, emitter 
 		Discovery:            withEveryList(reading.discovery),
 		namesLeftOut:         len(outManifest.LeftOut) > 0,
 		AppsIncluded:         withSettingIDs(appsIncluded, outManifest.Settings),
+		Additions:            outManifest.Additions,
 		ConfigModules:        finalization.ConfigModules,
 		PrivateContent:       withHome(finalization.PrivateContent, outManifest.HomeManager),
 		ConfigModuleMap:      finalization.ConfigModuleMap,

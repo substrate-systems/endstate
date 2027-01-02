@@ -44,6 +44,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Warp.Warp", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "warp-terminal" }

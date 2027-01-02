@@ -84,6 +84,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "MullvadVPN.MullvadBrowser", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "note": "the captured profile preferences are not restored on any OS",

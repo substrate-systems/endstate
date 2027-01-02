@@ -18,6 +18,22 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/verifier"
 )
 
+// checksOnMac has the checks of the modules that got a part for macOS after the record was made, where the part
+// changed them. Before, a Mac ran the check of Windows, or none.
+var checksOnMac = map[string][]manifest.VerifyEntry{
+	// Endstate installs neither on a Mac, so their command never comes.
+	"apps.darktable": nil,
+	"apps.digikam":   nil,
+	// Homebrew does not put the commands of rustup on the PATH, so the check failed after a good setup.
+	"apps.rustup-cargo": nil,
+	// The package of Homebrew brings the command.
+	"apps.vscode":   {{Type: "command-exists", Command: "code"}},
+	"apps.vscodium": {{Type: "command-exists", Command: "codium"}},
+}
+
+// flatpakFolder is where an app of Flatpak has its settings. macOS has no Flatpak, and nothing reads a file there.
+const flatpakFolder = "~/.var/app/"
+
 // TestEarlierCapturesRestoreTheSame catches a module that loses a restore entry
 // which an earlier capture still needs, or that changes what such an entry or
 // a check does. Outside Windows, the entries of the installed module replace
@@ -65,6 +81,14 @@ func TestEarlierCapturesRestoreTheSame(t *testing.T) {
 					// Windows runs a capture as it is.
 					wantRestore, wantVerify = capture.Restore, capture.Verify
 				}
+				ofFlatpak := func(entry manifest.RestoreEntry) bool { return strings.HasPrefix(entry.Target, flatpakFolder) }
+				if checks, changed := checksOnMac[capture.Module]; host == "darwin" {
+					if changed {
+						wantVerify = checks
+					}
+					// A module without a part for macOS left these as they were. One with such a part takes them out.
+					wantRestore = slices.DeleteFunc(slices.Clone(wantRestore), ofFlatpak)
+				}
 				mf := &manifest.Manifest{
 					Version: 1,
 					Restore: slices.Clone(capture.Restore),
@@ -81,6 +105,9 @@ func TestEarlierCapturesRestoreTheSame(t *testing.T) {
 					}) {
 						t.Errorf("this entry is not restored any more: %+v\nentries now: %+v", want, mf.Restore)
 					}
+				}
+				if host == "darwin" && slices.ContainsFunc(mf.Restore, ofFlatpak) {
+					t.Errorf("a Mac gets settings that only Flatpak reads: %+v", mf.Restore)
 				}
 				if len(mf.Verify)+len(wantVerify) > 0 && !reflect.DeepEqual(mf.Verify, wantVerify) {
 					t.Errorf("checks are %+v, and were %+v", mf.Verify, wantVerify)

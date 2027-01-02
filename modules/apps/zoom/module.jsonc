@@ -16,6 +16,10 @@
   "capture": { "files": [] },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Zoom.Zoom", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "us.zoom.Zoom", "driver": "flatpak" }

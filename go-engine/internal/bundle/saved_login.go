@@ -105,18 +105,36 @@ func setNames(mod *modules.Module, set string) (names []string) {
 	return names
 }
 
-// placeIn gives the longest place of mod that target is or lies in.
+// placeIn gives the longest place of mod that target is or lies in. Of the files that a module has for
+// this system (modules.Module.SavedOn) it is the one that this save read, because another copy of the app
+// has another place.
 func placeIn(mod *modules.Module, target string) (place string) {
 	if mod == nil {
 		return ""
 	}
-	for _, one := range mod.Restore {
+	longest := 0
+	for i, one := range mod.Restore {
 		own := strings.TrimRight(one.Target, `/\`)
-		if rest, inside := strings.CutPrefix(target, own); inside && len(own) > len(place) && (rest == "" || strings.ContainsAny(rest[:1], `/\`)) {
-			place = own
+		if rest, inside := strings.CutPrefix(target, own); inside && len(own) > longest && (rest == "" || strings.ContainsAny(rest[:1], `/\`)) {
+			place, longest = own, len(own)
+			if mod.IsSavedOn() && i < len(mod.Capture.Files) {
+				place = placeRead(mod.Capture.Files[i].Source)
+			}
 		}
 	}
 	return place
+}
+
+// placeRead gives source, a place that a module declares, as a person finds it on this computer: with ~ for
+// the home folder, and with the variable when the person has moved that folder. It has no name from the computer.
+func placeRead(source string) string {
+	usual := modules.TargetPlace(source)
+	for form, variable := range map[string]string{"${xdg.config}/": "$XDG_CONFIG_HOME/", "${xdg.data}/": "$XDG_DATA_HOME/"} {
+		if rest, found := strings.CutPrefix(source, form); found && sourceHere(source) != sourceHere(usual) {
+			return variable + rest
+		}
+	}
+	return usual
 }
 
 // of says whose the file name of the save is.

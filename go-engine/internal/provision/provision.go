@@ -41,6 +41,15 @@ type PackageRecord struct {
 	Source string `json:"source"`
 }
 
+// AdditionRecord is one addition that was not there before the run and was there after it. Without a Version, the run
+// ended before it could read the list again.
+type AdditionRecord struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	Place   string `json:"place"` // the folder whose list has it
+}
+
 // Generation is an engine-owned record of the package set committed by a
 // successful apply. AddedRefs lists only the refs installed this run (status
 // "installed"); already-present refs are recorded in Items but never in
@@ -63,6 +72,9 @@ type Generation struct {
 	Rollback            bool            `json:"rollback,omitempty"`    // true when this generation was produced by a rollback (AddedRefs is empty)
 	RemovedRefs         []string        `json:"removedRefs,omitempty"` // refs uninstalled by a best-effort (winget/brew) rollback; empty for native/apply generations
 	RemovedPackages     []PackageRecord `json:"removedPackages,omitempty"`
+	// Additions are the extensions of editors and the tools of npm and its like that the run brought.
+	// AddedRefs has each of them too, with its kind before the name.
+	Additions []AdditionRecord `json:"additions,omitempty"`
 
 	// HomeManager records a home-manager configuration activated by this apply's
 	// config stage (realizer-only, opt-in via --enable-restore). nil when no

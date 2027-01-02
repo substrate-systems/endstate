@@ -63,11 +63,13 @@ type saveContent struct {
 	Settings       []manifest.PortableSetting
 	Inventory      map[string][]string
 	Sections       map[string]map[string]string
+	Missing        *manifest.MissingSettings
 }
 
 func (s saveContent) manifest() *manifest.Manifest {
 	save := &manifest.Manifest{Name: s.Name, Apps: s.Apps, Settings: s.Settings, SourceInventory: s.Inventory, SourceInventorySections: s.Sections}
 	save.LeftOut, save.ReadSources, save.UnreadSettings, save.UnreadApps = s.LeftOut, s.ReadSources, s.UnreadSettings, s.UnreadApps
+	save.MissingSettings = s.Missing
 	return save
 }
 

@@ -995,25 +995,32 @@ func TestAnotherSystemShowsAMacAppAsOneOfAnotherSystem(t *testing.T) {
 // Nothing but its name says that an app of a website is the one of a module, so its preferences stay. The warning says
 // so, and speaks neither of Windows nor of a choice that the person did not make.
 func TestAMacSaysWhyItLeavesThePreferencesOfAnAppWithoutAPackage(t *testing.T) {
-	folder := macWithApps(t, noBrew(), map[string]string{"Krita.app": "org.kde.krita 5.2", "Zed.app": "dev.zed.Zed 1.0", "Cursor.app": "org.example.cursor 1.0", "VSCodium.app": "com.vscodium 1.9"})
+	folder := macWithApps(t, noBrew(), map[string]string{"Krita.app": "org.kde.krita 5.2", "Zed.app": "dev.zed.Zed 1.0", "Cursor.app": "org.example.cursor 1.0", "VSCodium.app": "com.vscodium 1.9", "Painter.app": "org.example.painter 1.0"})
 	putFile(t, filepath.Join(filepath.Dir(folder), ".config", "zed", "settings.json"), `{"tab_size": 2}`)
 	root := resolveRepoRootFn
 	t.Cleanup(func() { resolveRepoRootFn = root })
-	resolveRepoRootFn = func() string { return filepath.Join("..", "..", "..") }
-	data, failure := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "setup.jsonc")})
-	if failure != nil {
-		t.Fatal(failure)
-	}
+	own := t.TempDir()
+	writeRepoFile(t, own, "modules/apps/painter/module.jsonc", `{"id":"apps.painter","displayName":"Painter","sensitivity":"none",
+  "matches":{"winget":["Example.Painter"],"uninstallDisplayName":["^Painter$"]},"verify":[],"restore":[],"capture":{"files":[]},
+  "portableSettings":{"tabs":{"type":"boolean","targets":{"windows":{"format":"jsonc","file":"AppData/Roaming/Painter/s.json","key":"tabs"},
+    "darwin":{"format":"jsonc","file":".config/painter/s.json","key":"tabs"}}}}}`)
 	said := map[string]string{}
-	for _, warning := range data.(*CaptureResult).Warnings {
-		if warning.Code == portable.ReasonNoIdentity {
-			said[warning.ModuleID] = warning.Message
+	for _, catalogue := range []string{filepath.Join("..", "..", ".."), own} {
+		resolveRepoRootFn = func() string { return catalogue }
+		data, failure := RunCapture(CaptureFlags{Out: filepath.Join(t.TempDir(), "setup.jsonc")})
+		if failure != nil {
+			t.Fatal(failure)
+		}
+		for _, warning := range data.(*CaptureResult).Warnings {
+			if warning.Code == portable.ReasonNoIdentity {
+				said[warning.ModuleID] = warning.Message
+			}
 		}
 	}
-	for _, name := range []string{"Krita", "Zed", "Cursor", "VSCodium"} {
+	for _, name := range []string{"Krita", "Zed", "Cursor", "VSCodium", "Painter"} {
 		want := `No package manager brought "` + name + `". On this system Endstate reads the preferences of an app only from a package that it knows, so the preferences of ` + name + ` were not read.`
-		if name == "Krita" { // its module knows a cask
-			want += " To carry them, install Krita with Homebrew in place of this copy, then capture again."
+		if name != "Painter" { // a cask is known for the others
+			want += " To carry them, install " + name + " with Homebrew in place of this copy, then capture again."
 		}
 		if got := said["apps."+strings.ToLower(name)]; got != want {
 			t.Errorf("the warning is %q, want %q", got, want)

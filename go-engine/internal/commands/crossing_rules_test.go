@@ -5,7 +5,6 @@ package commands
 
 import (
 	"archive/zip"
-	"encoding/json"
 	"io"
 	"maps"
 	"os"
@@ -223,12 +222,12 @@ func TestEachEntryHasItsOwnSystem(t *testing.T) {
 	}{
 		"no name, on Linux":            {goos: "linux", entries: []manifest.RestoreEntry{fromWindows, onlyWindows}, came: []string{comes}, stays: map[string]string{"configs/paint/windows.ini": "no_place_on_this_system"}},
 		"updated on Linux":             {system: "linux", goos: "linux", entries: []manifest.RestoreEntry{fromWindows, onlyWindows}, came: []string{comes}, stays: map[string]string{"configs/paint/windows.ini": "no_place_on_this_system"}},
-		"the file of Linux goes first": {system: "linux", goos: "linux", entries: []manifest.RestoreEntry{fromWindows, ownKeys}, came: []string{"./configs/paint/keys-here.ini > "}, stays: map[string]string{"configs/paint/keys.ini": "no_place_on_this_system"}},
+		"the file of Linux goes first": {system: "linux", goos: "linux", entries: []manifest.RestoreEntry{fromWindows, ownKeys}, came: []string{"./configs/paint/keys-here.ini > " + paintInHome}, stays: map[string]string{"configs/paint/keys.ini": "no_place_on_this_system"}},
 		"no name, on a Mac":            {goos: "darwin", entries: []manifest.RestoreEntry{fromWindows}, stays: map[string]string{"configs/paint/keys.ini": "no_place_on_this_system"}},
 		"no name, on Windows":          {goos: "windows", entries: []manifest.RestoreEntry{fromWindows, onlyWindows}, came: []string{"./configs/paint/keys.ini > ", "./configs/paint/windows.ini > "}},
 		"from a Mac, on Linux":         {system: "darwin", goos: "linux", entries: []manifest.RestoreEntry{fromWindows}, came: []string{comes}},
 		"a file of a Mac, on Linux":    {system: "darwin", goos: "linux", entries: []manifest.RestoreEntry{ofMac}, stays: map[string]string{"configs/paint/keys.ini": "no_place_on_this_system"}},
-		"from Linux, on Windows":       {system: "linux", goos: "windows", entries: []manifest.RestoreEntry{fromWindows, ownKeys}, stays: map[string]string{"configs/paint/keys.ini": "in_earlier_save", "configs/paint/keys-here.ini": "no_place_on_this_system"}},
+		"from Linux, on Windows":       {system: "linux", goos: "windows", entries: []manifest.RestoreEntry{fromWindows, ownKeys}, came: []string{`./configs/paint/keys-here.ini > %APPDATA%\Paint\keys.ini`}, stays: map[string]string{"configs/paint/keys.ini": "in_earlier_save"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mf := &manifest.Manifest{Version: 1, CaptureOS: state.system, Restore: slices.Clone(state.entries)}
@@ -309,34 +308,6 @@ func TestAnUpdatedSaveStillBringsTheFilesOfWindows(t *testing.T) {
 				t.Errorf("outcome %s", applied.Outcome)
 			}
 		})
-	}
-}
-
-// No file goes to Windows yet, neither in a plan for it nor in a run there.
-func TestNoFileGoesFromLinuxToWindows(t *testing.T) {
-	catalog := inventedCatalog(t)
-	linuxHost{catalog: catalog}.use(t)
-	entry, _ := json.Marshal(crossingFile("apps.paint", "./configs/paint/keys.ini", paintInHome))
-	file := writeTempManifest(t, `{"version":1,"name":"from-linux","captureOs":"linux","apps":[{"id":"paint","driver":"flatpak","refs":{"linux":"org.example.Paint"}}],"restore":[`+
-		strings.Replace(string(entry), "{", `{"fromModule":"apps.paint",`, 1)+`]}`)
-	putHome(t, filepath.Dir(file), map[string]string{"configs/paint/keys.ini": "[View]\n"})
-	want := manifest.Staying{ModuleID: "apps.paint", Path: "configs/paint/keys.ini", Reason: manifest.StaysNoPlace, Message: "Endstate does not bring settings files of Paint from Linux to Windows yet."}
-	raw, e := RunPlan(PlanFlags{Manifest: file, Target: "windows"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	planned := raw.(*PlanResult)
-	if len(planned.Modules) != 1 || planned.Modules[0].Files != planFilesStay || !slices.Equal(planned.Staying, []manifest.Staying{want}) {
-		t.Errorf("plan: %+v, stays %+v", planned.Modules, planned.Staying)
-	}
-	mf, err := manifest.LoadManifest(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	projectTransfer(mf, "windows")
-	takeSaved(mf, catalog, "windows", newRestoreEntryOwners(catalog, file, ""))
-	if len(mf.Restore) != 0 || !slices.Equal(mf.Staying, []manifest.Staying{want}) {
-		t.Errorf("a run on Windows gets %+v, stays %+v", mf.Restore, mf.Staying)
 	}
 }
 
