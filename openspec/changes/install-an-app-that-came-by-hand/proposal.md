@@ -76,7 +76,7 @@ The rule reaches each module that names one Windows package itself (`platforms.w
 | `syncthing` | Winget `Syncthing.Syncthing` | Syncthing | nothing |
 | `zotero` | Winget `DigitalScholar.Zotero` | Zotero | offer |
 
-These 71 programs are ones that many people download from the page of the maker. Each comes from Winget:
+These 70 programs are ones that many people download from the page of the maker. Each comes from Winget:
 
 | Module | Package | Names that install it | Settings alone |
 |---|---|---|---|
@@ -141,7 +141,6 @@ These 71 programs are ones that many people download from the page of the maker.
 | `steam` | `Valve.Steam` | Steam | nothing |
 | `sumatra-pdf` | `SumatraPDF.SumatraPDF` | SumatraPDF | nothing |
 | `tabby` | `Eugeny.Tabby` | Tabby | nothing |
-| `treesize-free` | `JAMSoftware.TreeSize.Free` | TreeSize Free | nothing |
 | `vscode` | `Microsoft.VisualStudioCode` | Microsoft Visual Studio Code, Microsoft Visual Studio Code (User) | nothing |
 | `vscodium` | `VSCodium.VSCodium` | VSCodium, VSCodium (User) | nothing |
 | `warp-terminal` | `Warp.Warp` | Warp | nothing |
@@ -164,6 +163,7 @@ A module of a common program stays outside when its uninstall entry does not say
 - **No package or no known publisher**: MusicBee and HandBrake. LosslessCut has only a portable package.
 - **A licence agreement to accept first**: Typora.
 - **The download of the package is gone**: the address in the Winget package of AIMP gave no file when this list was made.
+- **The installation did not end**: TreeSize Free, in a trial on a hosted Windows computer.
 - **Drivers and tools for the hardware**: they stay outside. MSI Afterburner is the only exception.
 
 On Linux the 21 modules of the first table give:

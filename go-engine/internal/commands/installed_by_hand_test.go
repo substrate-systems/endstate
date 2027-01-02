@@ -619,7 +619,6 @@ var modulesByHand = map[string]struct {
 	"apps.sumatra-pdf":            {"winget:SumatraPDF.SumatraPDF", false, "SumatraPDF", "SumatraPDF Portable, SumatraPDF Browser Plugin"},
 	"apps.syncthing":              {"winget:Syncthing.Syncthing", false, "Syncthing", "Syncthing Portable, Syncthing Tray, SyncTrayzor (x64) version 1.1.29"},
 	"apps.tabby":                  {"winget:Eugeny.Tabby", false, "Tabby", "Tabby Nightly, Tabby Plugin Pack"},
-	"apps.treesize-free":          {"winget:JAMSoftware.TreeSize.Free", false, "TreeSize Free", "TreeSize, TreeSize Professional"},
 	"apps.vscode":                 {"winget:Microsoft.VisualStudioCode", false, "Microsoft Visual Studio Code, Microsoft Visual Studio Code (User)", "Microsoft Visual Studio Code Insiders, Microsoft Visual Studio Code Insiders (User)"},
 	"apps.vscodium":               {"winget:VSCodium.VSCodium", false, "VSCodium, VSCodium (User)", "VSCodium Insiders, VSCodium Insiders (User)"},
 	"apps.warp-terminal":          {"winget:Warp.Warp", false, "Warp", "Warp Preview, Cloudflare WARP"},
