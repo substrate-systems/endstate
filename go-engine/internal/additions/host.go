@@ -149,20 +149,6 @@ func listIn(root *os.Root, name string) ([]fs.DirEntry, error) {
 	return entries, nil
 }
 
-// hasEntries says that a folder is there and holds something.
-func hasEntries(place string) bool {
-	if place == "" {
-		return false
-	}
-	folder, err := os.Open(place)
-	if err != nil {
-		return false
-	}
-	defer folder.Close()
-	names, _ := folder.Readdirnames(1)
-	return len(names) > 0
-}
-
 func isFile(place string) bool {
 	info, err := os.Stat(place)
 	return err == nil && info.Mode().IsRegular()

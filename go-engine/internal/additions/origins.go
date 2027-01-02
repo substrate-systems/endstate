@@ -340,6 +340,7 @@ func uvVariableNamesIndex(one setting) bool {
 }
 
 // uvNoIndex are the settings of uv that can hold an address and never that of a package.
+// nosemgrep: ep-word-set-hint-go -- uv defines these names of its settings
 var uvNoIndex = []string{"index-strategy", "http-proxy", "https-proxy", "no-proxy", "audit",
 	"python-install-mirror", "pypy-install-mirror", "graalpy-install-mirror", "pyodide-install-mirror", "python-downloads-json-url"}
 

@@ -13,6 +13,7 @@ import (
 )
 
 // windowsDevice has the names that Windows keeps for devices, also with an extension.
+// nosemgrep: ep-word-search-go -- Windows reserves these names of devices, and the list is closed
 var windowsDevice = regexp.MustCompile(`(?i)^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *(?:\.|$)`)
 
 // StorableOnWindows reports whether Windows can store every name of a path with slashes. It

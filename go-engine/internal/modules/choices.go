@@ -209,9 +209,8 @@ func (p Preferences) alsoFor(osName string, catalog map[string]*Module) {
 		for _, other := range others {
 			for _, identity := range windows {
 				if p.Alternatives[other] == nil {
-					for _, one := range p.Alternatives[identity] {
-						alternatives[other] = append(alternatives[other], one) // forApp takes each one once
-					}
+					// forApp takes each one once.
+					alternatives[other] = append(alternatives[other], p.Alternatives[identity]...)
 				}
 				if note := p.LeftBehind[identity]; note != "" && p.LeftBehind[other] == "" && notes[other] == "" {
 					notes[other] = note
