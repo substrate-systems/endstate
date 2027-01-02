@@ -165,7 +165,7 @@ An uninstall entry SHALL be the app itself when its name is the ID or the displa
 
 ### Requirement: An app comes in the language of its entry
 
-When an app has a Windows package for each language, an uninstall entry on Windows SHALL bring the package of the language code in its name. When no package has that language, the row SHALL be a question that names the language and says that the English package comes. An entry without a language code SHALL bring the package that the module names.
+When an app has a Windows package for each language, an uninstall entry on Windows SHALL bring the package of the language code in its name. When no package has that language, the row SHALL be a question that names the language and says that the English package comes. An entry without a language code SHALL bring the package that the module names. The package of each language SHALL be the app of the module in a save, in a choice and on every system.
 
 #### Scenario: The language has a package
 
@@ -176,6 +176,11 @@ When an app has a Windows package for each language, an uninstall entry on Windo
 
 - **WHEN** the save holds "Example Browser (x64 bo)" with the known publisher, and the app has no package for "bo"
 - **THEN** nothing installs, and the row asks whether the English package comes
+
+#### Scenario: A save of the new computer
+
+- **WHEN** a save has the app as its package for "en-GB", and Linux or macOS opens it
+- **THEN** the app of the module comes there, as for the package that the module names
 
 #### Scenario: The setup has the app in another language
 

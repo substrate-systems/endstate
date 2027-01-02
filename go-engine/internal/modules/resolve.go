@@ -586,7 +586,7 @@ func LinuxFlatpakRefs(catalog map[string]*Module, packages map[string]map[string
 
 func (prefs Preferences) fillResolution(resolution *AppResolution, mod *Module, target manifest.App, goos string) {
 	p := hostPlatform(mod, goos)
-	resolution.ModuleID, resolution.Class, resolution.Note = mod.ID, p.Class, p.Note
+	resolution.ModuleID, resolution.Class, resolution.Note = mod.ID, p.Class, strings.TrimSpace(p.Note+" "+target.EntryNote)
 	resolution.RequiresUnfree = p.Install.RequiresUnfree && (prefs.Installed == nil || !prefs.Installed(target))
 	resolution.Ref, resolution.Driver = target.Refs[goos], target.Driver
 	if resolution.Driver == NativeDriver && resolution.Name == "" {

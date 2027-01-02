@@ -6,6 +6,7 @@ package modules
 import (
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
@@ -103,6 +104,19 @@ func (m *Module) OwnWindowsPackage() string {
 		return ""
 	}
 	return PackageIdentity(PlatformWindows, p.Install.Driver, p.Install.Ref)
+}
+
+// LanguagePackages gives the packages of m that are its own one in another language, by the code of the language. Their ID
+// is the one of the own package with the code as its last part. The own package is the English one.
+func (m *Module) LanguagePackages() map[string]string {
+	own, packages := m.OwnWindowsPackage(), map[string]string{}
+	for _, ref := range m.windowsMatches().Winget {
+		pack := PackageIdentity(PlatformWindows, "winget", ref)
+		if language, found := strings.CutPrefix(pack, own+"."); own != "" && found && arp.Language("(x64 "+language+")") == language {
+			packages[language] = pack
+		}
+	}
+	return packages
 }
 
 // CatalogPrefix begins the name that the catalogue itself gives to a program that no package names.

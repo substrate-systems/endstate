@@ -20,6 +20,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 )
 
 // A save from Windows can name a program only by its uninstall entry. The package of its module
@@ -292,20 +293,56 @@ func TestAnAppComesInItsLanguage(t *testing.T) {
 	}
 }
 
-// Each package of a language belongs to one app and one code that the name of an entry can have.
-func TestTheLanguagePackagesFitTheirApp(t *testing.T) {
-	catalog := readableCatalog(t)
-	for id, packages := range modules.LanguagePackages(filepath.Join("..", "..", "..")) {
-		own := catalog[id].OwnWindowsPackage()
-		if own == "" || packages["en-US"] != own {
-			t.Errorf("the English package of %s is %q, want %q", id, packages["en-US"], own)
-		}
-		for language, pack := range packages {
-			if language != "en-US" && pack != own+"."+language || arp.Language("Example (x64 "+language+")") != language {
-				t.Errorf("%s: %q has the package %q", id, language, pack)
+// A computer that Endstate set up has the package of a language. It is the app wherever the English package is.
+func TestTheLanguagePackagesAreTheirApp(t *testing.T) {
+	root, catalog := filepath.Join("..", "..", ".."), readableCatalog(t)
+	firefox := catalog["apps.firefox"]
+	if packages := firefox.LanguagePackages(); len(packages) < 90 || packages["en-GB"] != "winget:Mozilla.Firefox.en-GB" || packages["ca-valencia"] == "" {
+		t.Errorf("the packages of Firefox by language: %v", packages)
+	}
+	// A save of Windows cannot hold the preference of the real module, which only Linux has.
+	kept := *firefox
+	kept.PortableSettings = maps.Clone(firefox.PortableSettings)
+	browser := kept.PortableSettings["default.http"]
+	browser.Targets = maps.Clone(browser.Targets)
+	browser.Targets[modules.PlatformWindows] = browser.Targets[modules.PlatformLinux]
+	kept.PortableSettings["default.http"] = browser
+	setting := manifest.PortableSetting{AppID: "browser", ModuleID: "apps.firefox", ID: "default.http", SourceOS: modules.PlatformWindows, Value: json.RawMessage("true")}
+
+	for _, ref := range []string{"Mozilla.Firefox", "Mozilla.Firefox.en-GB"} {
+		app := manifest.App{ID: "browser", DisplayName: "Mozilla Firefox", Driver: "winget", Refs: map[string]string{modules.PlatformWindows: ref}}
+		onEmptyComputer(t, catalog, func(pc *emptyComputer) {
+			resolveRepoRootFn = func() string { return root }
+			path := pc.write("saved.jsonc", manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, Apps: []manifest.App{app}})
+			for goos, want := range map[string]*modules.PlatformInstall{
+				modules.PlatformWindows: {Driver: "winget", Ref: ref},
+				modules.PlatformLinux:   firefox.PlatformFor(modules.PlatformLinux).Install,
+				modules.PlatformDarwin:  firefox.PlatformFor(modules.PlatformDarwin).Install,
+			} {
+				if row := one(t, pc.plan(PlanFlags{Manifest: path, Target: goos}), "browser"); row.Ref != want.Ref || row.Driver != want.Driver {
+					t.Errorf("%s on %s: %+v, want %+v", ref, goos, row, want)
+				}
 			}
+		})
+		linux := modules.ResolveAppsForHost(catalog, []manifest.App{app}, nil, modules.PlatformLinux).Apps
+		if result, _ := (portable.Catalog{"apps.firefox": &kept}).Inspect(t.TempDir(), modules.PlatformLinux, linux, setting); result.Class != modules.ClassExact {
+			t.Errorf("the preference of %s on Linux: %+v", ref, result)
+		}
+		// A new save on Windows finds the module by the package.
+		matched, _, packages := matchApplyModuleOwnership(modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows), []manifest.App{app})
+		if !firefox.Owns(app) || len(matched) != 1 || matched[0].ID != "apps.firefox" || !slices.Equal(packages["winget:"+ref], []string{"apps.firefox"}) {
+			t.Errorf("%s belongs to %v, %v", ref, matched, packages["winget:"+ref])
 		}
 	}
+	// Nothing about an uninstall entry stands on a row that has none.
+	onEmptyComputer(t, catalog, func(pc *emptyComputer) {
+		resolveRepoRootFn = func() string { return root }
+		linux := firefox.PlatformFor(modules.PlatformLinux).Install
+		save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformLinux, Apps: []manifest.App{{ID: "browser", Driver: linux.Driver, Refs: map[string]string{modules.PlatformLinux: linux.Ref}}}}
+		if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: modules.PlatformWindows}), "browser"); row.Ref != "Mozilla.Firefox" || row.Mapping == nil || strings.Contains(row.Mapping.Note, "Beta") {
+			t.Errorf("from Linux: %+v %+v", row, row.Mapping)
+		}
+	})
 }
 
 // Windows has programs that no package manager knows. The catalogue knows many of them by their
