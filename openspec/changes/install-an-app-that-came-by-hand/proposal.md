@@ -39,7 +39,7 @@ Letter case, signs, spaces, the start of a web address, a mail address and the l
 - **Checked against the entry or the installer**: 40 much used programs. For 18 of them `AppsAndFeaturesEntries` states the publisher: Acrobat Reader, Android Studio, Audacity, Bitwarden, Everything, Firefox, GIMP, Git, Greenshot, iTunes, KeePass, Nextcloud, Node.js, OBS Studio, ONLYOFFICE, PowerToys, Shotcut and VeraCrypt. For 22 the public installer or build script does: 7-Zip, Anki, Blender, Brave, calibre, HandBrake, Inkscape, KeePassXC, Krita, MPC-HC, Notepad++, PuTTY, qBittorrent, ShareX, Signal, Telegram, Thunderbird, VirtualBox, VLC, VS Code, WinSCP and Wireshark.
 - The list also has the publisher of the entry for each of the 57 programs whose manifest was at hand and states it.
 - **Checked with Winget's `Publisher` only**: every other name, also those of Chrome, Discord, LibreOffice, Python, Slack, Spotify, Steam, WinRAR and Zoom. A wrong name makes a question of an install. It can also keep Endstate from seeing that the app is here.
-- **The installer writes no publisher**: Anki 25.09, Ardour and HandBrake. `capture` keeps no entry without a publisher, so only a setup that a person wrote can have such an entry. It gives an offer, as each entry without a publisher does. Anki 26.05 and later write one. The entry of Anki 25.09 has the name "Anki Launcher", and the module lists it.
+- **The installer writes no publisher**: Anki 25.09, Ardour, HandBrake and Pidgin. `capture` keeps no entry without a publisher, so only a setup that a person wrote can have such an entry. It gives an offer, as each entry without a publisher does. Anki 26.05 and later write one. The entry of Anki 25.09 has the name "Anki Launcher", and the module lists it.
 - **Makers with a new name**: the Winget index holds each publisher that the manifests of a package have in any version. It has the package of nearly every module that installs on Linux, and for many of them several publishers. The index writes them without digits, brackets and some legal forms. Apart from that, the catalogue has all of them, except the one of HandBrake, whose installer writes none. Anki got "Anki" from the index. Kodi 21 writes "Kodi Foundation" (https://github.com/xbmc/xbmc/blob/Omega/version.txt), and its manifests still say "XBMC Foundation", so the index alone does not show each new name.
 - **On Linux without an entry**: Ghidra and Gradle, which have no installer, npm, Ghostty, Remmina and tmux, which no entry finds, Maven, Poetry, Vorta and WeeChat, for which no source shows a publisher, and Ardour and HandBrake, whose installers write none. Their entry gives an offer.
 - **On Windows without an entry**: AntiDupl, Equalizer APO, Ghidra, Gradle, Maven and StaxRip. Their entry gives an offer there. Before, it installed the app. The script of the Equalizer APO installer could not be opened. Macrium Reflect has none either, and no entry brings it.
@@ -81,49 +81,49 @@ These 71 programs are ones that many people download from the page of the maker.
 | Module | Package | Names that install it | Settings alone |
 |---|---|---|---|
 | `7zip` | `7zip.7zip` | 7-Zip | nothing |
-| `alacritty` | `Alacritty.Alacritty` | Alacritty | offer |
+| `alacritty` | `Alacritty.Alacritty` | Alacritty | nothing |
 | `anki` | `Anki.Anki` | Anki, Anki Launcher | nothing |
 | `anydesk` | `AnyDesk.AnyDesk` | AnyDesk | nothing |
-| `audacity` | `Audacity.Audacity` | Audacity | offer |
+| `audacity` | `Audacity.Audacity` | Audacity | nothing |
 | `brave` | `Brave.Brave` | Brave | nothing |
-| `calibre` | `calibre.calibre` | calibre | offer |
+| `calibre` | `calibre.calibre` | calibre | nothing |
 | `claude-code` | `Anthropic.ClaudeCode` | Claude Code | offer |
 | `claude-desktop` | `Anthropic.Claude` | Claude | nothing |
-| `cursor` | `Anysphere.Cursor` | Cursor, Cursor (User) | offer |
-| `darktable` | `darktable.darktable` | darktable | offer |
+| `cursor` | `Anysphere.Cursor` | Cursor, Cursor (User) | nothing |
+| `darktable` | `darktable.darktable` | darktable | nothing |
 | `digikam` | `KDE.digiKam` | digiKam | nothing |
 | `discord` | `Discord.Discord` | Discord | nothing |
 | `faststone-image-viewer` | `FastStone.Viewer` | FastStone Image Viewer | nothing |
 | `firefox` | `Mozilla.Firefox` | Mozilla Firefox | nothing |
-| `foobar2000` | `PeterPawlowski.foobar2000` | foobar2000 | offer |
-| `github-cli` | `GitHub.cli` | GitHub CLI | offer |
+| `foobar2000` | `PeterPawlowski.foobar2000` | foobar2000 | nothing |
+| `github-cli` | `GitHub.cli` | GitHub CLI | nothing |
 | `google-chrome` | `Google.Chrome` | Google Chrome | nothing |
 | `heroic` | `HeroicGamesLauncher.HeroicGamesLauncher` | Heroic, Heroic Games Launcher | nothing |
-| `inkscape` | `Inkscape.Inkscape` | Inkscape | offer |
+| `inkscape` | `Inkscape.Inkscape` | Inkscape | nothing |
 | `irfanview` | `IrfanSkiljan.IrfanView` | IrfanView | nothing |
 | `itunes` | `Apple.iTunes` | iTunes | nothing |
-| `kdenlive` | `KDE.Kdenlive` | Kdenlive | offer |
+| `kdenlive` | `KDE.Kdenlive` | Kdenlive | nothing |
 | `keepassxc` | `KeePassXCTeam.KeePassXC` | KeePassXC | nothing |
-| `kodi` | `XBMCFoundation.Kodi` | Kodi | offer |
-| `krita` | `KDE.Krita` | Krita | offer |
-| `libreoffice` | `TheDocumentFoundation.LibreOffice` | LibreOffice | offer |
+| `kodi` | `XBMCFoundation.Kodi` | Kodi | nothing |
+| `krita` | `KDE.Krita` | Krita | nothing |
+| `libreoffice` | `TheDocumentFoundation.LibreOffice` | LibreOffice | nothing |
 | `mailbird` | `Mailbird.Mailbird` | Mailbird | nothing |
-| `mailspring` | `Foundry376.Mailspring` | Mailspring | offer |
+| `mailspring` | `Foundry376.Mailspring` | Mailspring | nothing |
 | `makemkv` | `GuinpinSoft.MakeMKV` | MakeMKV | nothing |
-| `mediainfo` | `MediaArea.MediaInfo.GUI` | MediaInfo | offer |
-| `mkvtoolnix` | `MoritzBunkus.MKVToolNix` | MKVToolNix | offer |
-| `mp3tag` | `FlorianHeidenreich.Mp3tag` | Mp3tag | offer |
+| `mediainfo` | `MediaArea.MediaInfo.GUI` | MediaInfo | nothing |
+| `mkvtoolnix` | `MoritzBunkus.MKVToolNix` | MKVToolNix | nothing |
+| `mp3tag` | `FlorianHeidenreich.Mp3tag` | Mp3tag | nothing |
 | `mpc-be` | `MPC-BE.MPC-BE` | MPC-BE | nothing |
 | `mpc-hc` | `clsid2.mpc-hc` | MPC-HC | nothing |
-| `msi-afterburner` | `Guru3D.Afterburner` | MSI Afterburner | offer |
-| `mullvad-browser` | `MullvadVPN.MullvadBrowser` | Mullvad Browser | offer |
+| `msi-afterburner` | `Guru3D.Afterburner` | MSI Afterburner | nothing |
+| `mullvad-browser` | `MullvadVPN.MullvadBrowser` | Mullvad Browser | nothing |
 | `musescore` | `Musescore.Musescore` | MuseScore Studio, MuseScore | nothing |
-| `nextcloud` | `Nextcloud.NextcloudDesktop` | Nextcloud | offer |
-| `notepad-plus-plus` | `Notepad++.Notepad++` | Notepad++ | offer |
-| `obsidian` | `Obsidian.Obsidian` | Obsidian | offer |
+| `nextcloud` | `Nextcloud.NextcloudDesktop` | Nextcloud | nothing |
+| `notepad-plus-plus` | `Notepad++.Notepad++` | Notepad++ | nothing |
+| `obsidian` | `Obsidian.Obsidian` | Obsidian | nothing |
 | `onlyoffice-desktop` | `ONLYOFFICE.DesktopEditors` | ONLYOFFICE, ONLYOFFICE Desktop Editors | nothing |
-| `openshot` | `OpenShot.OpenShot` | OpenShot Video Editor, OpenShot | offer |
-| `paint-net` | `dotPDN.PaintDotNet` | paint.net | offer |
+| `openshot` | `OpenShot.OpenShot` | OpenShot Video Editor, OpenShot | nothing |
+| `paint-net` | `dotPDN.PaintDotNet` | paint.net | nothing |
 | `pdf-xchange-editor` | `TrackerSoftware.PDF-XChangeEditor` | PDF-XChange Editor | nothing |
 | `peazip` | `Giorgiotani.Peazip` | PeaZip | nothing |
 | `pidgin` | `Pidgin.Pidgin` | Pidgin | offer |
@@ -132,24 +132,24 @@ These 71 programs are ones that many people download from the page of the maker.
 | `prism-launcher` | `PrismLauncher.PrismLauncher` | Prism Launcher, PrismLauncher | nothing |
 | `putty` | `PuTTY.PuTTY` | PuTTY, PuTTY release | nothing |
 | `revo-uninstaller` | `RevoUninstaller.RevoUninstaller` | Revo Uninstaller | nothing |
-| `shotcut` | `Meltytech.Shotcut` | Shotcut | offer |
+| `shotcut` | `Meltytech.Shotcut` | Shotcut | nothing |
 | `signal` | `OpenWhisperSystems.Signal` | Signal | nothing |
 | `slack` | `SlackTechnologies.Slack` | Slack | nothing |
-| `smplayer` | `SMPlayer.SMPlayer` | SMPlayer | offer |
+| `smplayer` | `SMPlayer.SMPlayer` | SMPlayer | nothing |
 | `spotify` | `Spotify.Spotify` | Spotify | nothing |
 | `starship` | `Starship.Starship` | Starship, starship | offer |
 | `steam` | `Valve.Steam` | Steam | nothing |
 | `sumatra-pdf` | `SumatraPDF.SumatraPDF` | SumatraPDF | nothing |
-| `tabby` | `Eugeny.Tabby` | Tabby | offer |
+| `tabby` | `Eugeny.Tabby` | Tabby | nothing |
 | `treesize-free` | `JAMSoftware.TreeSize.Free` | TreeSize Free | nothing |
-| `vscode` | `Microsoft.VisualStudioCode` | Microsoft Visual Studio Code, Microsoft Visual Studio Code (User) | offer |
-| `vscodium` | `VSCodium.VSCodium` | VSCodium, VSCodium (User) | offer |
+| `vscode` | `Microsoft.VisualStudioCode` | Microsoft Visual Studio Code, Microsoft Visual Studio Code (User) | nothing |
+| `vscodium` | `VSCodium.VSCodium` | VSCodium, VSCodium (User) | nothing |
 | `warp-terminal` | `Warp.Warp` | Warp | nothing |
-| `winamp` | `Winamp.Winamp` | Winamp | offer |
+| `winamp` | `Winamp.Winamp` | Winamp | nothing |
 | `winrar` | `RARLab.WinRAR` | WinRAR | offer |
 | `wiztree` | `AntibodySoftware.WizTree` | WizTree | nothing |
 | `xnviewmp` | `XnSoft.XnViewMP` | XnView MP, XnViewMP | offer |
-| `zed` | `ZedIndustries.Zed` | Zed | offer |
+| `zed` | `ZedIndustries.Zed` | Zed | nothing |
 | `zoom` | `Zoom.Zoom` | Zoom Workplace, Zoom | nothing |
 
 Each module of this table names exactly one Winget package, the package is in the Winget repository, and the catalogue knows the publisher. Visual Studio Code, VSCodium, Cursor, PuTTY, OpenShot and ONLYOFFICE also have a pattern for the whole name that their installer writes, such as "Microsoft Visual Studio Code (User)".
@@ -232,7 +232,7 @@ The page about 3ds Max is about its versions up to 2024, because the newer one c
 - **The same name from another maker**: the row offers the app of the module, because the publisher can also be one that the catalogue does not know yet. The settings wait for the answer too. The person can also name the module in `--only`, or use `restore`, to bring the settings without the app.
 - **An app with a changed publisher**: when a maker changes its name, new entries give a question until the catalogue has the new name. An installed copy with a new name and a new key does not count as the app here, unless the save holds the same new name.
 - **An app that the person left out, with a changed publisher**: `scan` and `capture --update` do not call it the left-out app. They say that it can be that app, as before.
-- **A hand-installed app without a publisher in a new save**: `capture` keeps only entries of the uninstall list that have a publisher. So a new save has no row for a hand-installed HandBrake, Ardour or Anki 25.09.
+- **A hand-installed app without a publisher in a new save**: `capture` keeps only entries of the uninstall list that have a publisher. So a new save has no row for a hand-installed HandBrake, Ardour, Pidgin or Anki 25.09.
 - **A store that hides**: a store other than Steam and GOG can write the entry of the maker itself. Such an entry installs the app.
 - **A program that nobody described**: a program without a package, a module and an entry in the facts still has the row of an unknown app.
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
