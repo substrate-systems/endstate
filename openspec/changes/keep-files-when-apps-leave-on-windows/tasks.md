@@ -13,6 +13,6 @@
 
 - [x] 3.1 Hermetic tests: an undo starts no uninstaller; the run before can be undone next; a pick after the undo; `all` without `--run-id`; an unknown name; a second pick of a removed app; an uninstaller that does not end, and an `apply` and a second pick after it; `all` with an app that a later run added again; `--to` into the middle of a run; several versions of one app; an app that disappears late; the Chocolatey list; Linux and macOS as before.
 - [x] 3.2 Change the proofs that expect a removal: `scripts/smoke/windows-undo.py`, `scripts/smoke/cross-os-transfer.ps1` and `internal/windowsproof/chocolatey_setup_test.go`.
-- [ ] 3.3 On hosted Windows: after the undo, every app and every file of the person is there. Then remove one app by a pick, one open app, and one Chocolatey app.
+- [x] 3.3 On hosted Windows: after the undo, every app and every file of the person is there. Then remove one app by a pick, one open app, and one Chocolatey app.
 - [ ] 3.4 Change the desktop app: undo, then the choice with nothing picked, only with an engine that names `--remove-apps`.
 - [ ] 3.5 On a real computer, without administrator rights: agree and refuse in the permission window of Windows, and remove two Chocolatey apps in one call. Hosted Windows runs as an administrator and cannot show this.
