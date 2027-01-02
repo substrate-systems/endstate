@@ -6,8 +6,8 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [x] 1.2 Add `filippo.io/age` 1.4.0 or newer: older versions do not limit the size of a header. Add `golang.org/x/term` for the hidden question. Record the licences and new indirect modules, and check the size of the program before and after.
   New modules: `filippo.io/age` (BSD-3-Clause), `golang.org/x/term` (BSD-3-Clause), and through age `filippo.io/hpke` (BSD-3-Clause). `c2sp.org/CCTV/age` holds the public test files and is used by tests only. One file of age names a further holder under the MIT licence, who has an entry of his own. `THIRD-PARTY-NOTICES` is made again. The size of the program was checked and grows little.
 - [x] 1.3 Recognise a locked save by its first line before the ending of the name decides, and return `SAVE_LOCKED`. Give `schedule enable` a check of its own. Test every row of the table in the design. A test lists every command and option that takes a path of a save, and fails for a new one without a row.
-- [ ] 1.4 Add `unlock`: password from standard input or a hidden question, letters brought to one form (Unicode NFC), full check first, then the file in one step. Test the permissions on Windows, Linux and macOS, and what is left after each end in the table of the design: with real signals, a killed run, and Ctrl-C and a closed window at a pseudo-terminal. On macOS a folder can pass on entries of its access list, which the mode 0600 does not stop. They are taken away before the first byte is written. The tests for macOS and Windows are written and have not run yet.
-  Open: the runs of the tests on Windows and macOS. The run on Windows must show these:
+- [ ] 1.4 Add `unlock`: password from standard input or a hidden question, letters brought to one form (Unicode NFC), full check first, then the file in one step. Test the permissions on Windows, Linux and macOS, and what is left after each end in the table of the design: with real signals, a killed run, and Ctrl-C and a closed window at a pseudo-terminal. On macOS a folder can pass on entries of its access list, which the mode 0600 does not stop. They are taken away before the first byte is written. The tests passed on all three systems.
+  Open: the steps by hand below. The tests on Windows show these:
   - A killed run leaves nothing in the folder, and the place was told.
   - Ctrl-Break leaves nothing, gives `SAVE_STOPPED`, and the exit code is 0xC000013A.
   - The file gets its name through its open handle, also a long one, and a taken name is refused.
@@ -46,10 +46,9 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 
 ## 3. Slice: lock a save (3 to 5 hours)
 
-- [ ] 3.1 Add `lock`: the warning at a terminal and before a pipe is read, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and in the result the sentence that the other computer needs an Endstate with `unlock`. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
-  Open: the runs of the tests on Windows and macOS.
-- [ ] 3.2 Open the result with an independent age program on Windows, macOS and Linux.
-  Open: the run `locked-save` of the workflow `cross-os-transfer.yml`, started by hand. It is written and has not run yet. On macOS it uses `rage`, which shares no code with Endstate. On Linux and Windows it uses `age`, which is made with the same library. On Windows `age` gets the password through its plugin `batchpass` and not at its own question.
+- [x] 3.1 Add `lock`: the warning at a terminal and before a pipe is read, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and in the result the sentence that the other computer needs an Endstate with `unlock`. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
+- [x] 3.2 Open the result with an independent age program on Windows, macOS and Linux.
+  This is the run `locked-save` of the workflow `cross-os-transfer.yml`, started by hand. It passed on all three systems, with the second account on macOS. On macOS it uses `rage`, which shares no code with Endstate. On Linux and Windows it uses `age`, which is made with the same library. On Windows `age` gets the password through its plugin `batchpass` and not at its own question.
 - [x] 3.3 Keep a list of the apps in whose settings people write a login, and keep it equal to "What can still hold a login" by test, in both directions. Each module with the sensitivity `medium` or `high` counts too, without an entry of its own. Home Manager settings belong to no module, so they get a rule of their own. Add `privateContent[]` to `capture`, and name the apps in the answer at a terminal.
 - [x] 3.4 Let `saves keep` take the path of the locked file beside the ordinary capture.
 - [x] 3.5 Give the released older engine a locked save. Compare what it says with the sentence that stands after locking.
@@ -63,8 +62,8 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 
 ## 5. Proof (2 to 4 hours)
 
-- [ ] 5.1 One run from end to end on Windows and one on Linux: save, lock, copy to a disk, unlock on a clean computer, apply.
-  Open: the same run. The locked saves travel between the hosted machines as files of the run and not on a disk.
+- [x] 5.1 One run from end to end on Windows and one on Linux: save, lock, copy to a disk, unlock on a clean computer, apply.
+  This is the same run. The locked saves travel between the hosted machines as files of the run and not on a disk.
 - [ ] 5.2 Two independent reviews of the password path and the file handling, by reviewers who did not write it. The second one starts from the code and not from this design.
 
 The long parts are the damage tests, the opened copies, the look at each module and the runs on three systems. The encryption itself is short, because the library does it.
