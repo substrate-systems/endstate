@@ -179,7 +179,7 @@ On Linux the 21 modules of the first table give:
 
 A package of Ghidra, Gradle or Maven in the save installs without a question, as any other package.
 
-On Linux the rule also reaches each module without `platforms.windows.install` that recognises its app by exactly one Winget package, or by exactly one Chocolatey package and none of Winget. Krita is one. On Windows such a module stays outside the rule, as before. For these modules:
+On Linux the rule also reaches each module without `platforms.windows.install` that recognises its app by exactly one Winget package, or by exactly one Chocolatey package and none of Winget. VLC is one. On Windows such a module stays outside the rule, as before. For these modules:
 
 - The entry also has to fit a name that the module lists for the uninstall list, when it lists one. So "Plex", the player, is not Plex Media Server.
 - When several modules fit the entry, all of them have to name the same package. Git is such a case.
