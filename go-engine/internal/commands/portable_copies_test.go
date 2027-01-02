@@ -78,6 +78,33 @@ func (s linuxSources) Run(_ context.Context, command discovery.Command) ([]byte,
 // and the file that it wrote.
 func captureFromSources(t *testing.T, sources linuxSources, home string, flags CaptureFlags) ([]string, map[string][]CommandWarning, string) {
 	t.Helper()
+	result := answerFromSources(t, sources, home, flags)
+	var written struct {
+		Settings []struct {
+			ModuleID, ID string
+			Value        json.RawMessage
+		}
+	}
+	if err := json.Unmarshal(readCaptureManifestBytes(t, result.OutputPath), &written); err != nil {
+		t.Fatal(err)
+	}
+	var values []string
+	for _, s := range written.Settings {
+		values = append(values, s.ModuleID+"/"+s.ID+"="+string(s.Value))
+	}
+	slices.Sort(values)
+	warnings := map[string][]CommandWarning{}
+	for _, w := range result.Warnings {
+		if strings.HasPrefix(w.ModuleID, "apps.") || w.Code == WarningHostCheckUnavailable {
+			warnings[w.ModuleID] = append(warnings[w.ModuleID], w)
+		}
+	}
+	return values, warnings, result.OutputPath
+}
+
+// answerFromSources gives the whole answer of the same capture.
+func answerFromSources(t *testing.T, sources linuxSources, home string, flags CaptureFlags) *CaptureResult {
+	t.Helper()
 	repo, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -155,27 +182,7 @@ func captureFromSources(t *testing.T, sources linuxSources, home string, flags C
 		}
 		result = raw.(*CaptureResult)
 	})
-	var written struct {
-		Settings []struct {
-			ModuleID, ID string
-			Value        json.RawMessage
-		}
-	}
-	if err := json.Unmarshal(readCaptureManifestBytes(t, result.OutputPath), &written); err != nil {
-		t.Fatal(err)
-	}
-	var values []string
-	for _, s := range written.Settings {
-		values = append(values, s.ModuleID+"/"+s.ID+"="+string(s.Value))
-	}
-	slices.Sort(values)
-	warnings := map[string][]CommandWarning{}
-	for _, w := range result.Warnings {
-		if strings.HasPrefix(w.ModuleID, "apps.") || w.Code == WarningHostCheckUnavailable {
-			warnings[w.ModuleID] = append(warnings[w.ModuleID], w)
-		}
-	}
-	return values, warnings, result.OutputPath
+	return result
 }
 
 // putHome writes settings files below home.
@@ -210,6 +217,7 @@ func twoCopies(t *testing.T) string {
 		".config/keepassxc/keepassxc.ini":                                 "[GUI]\nCompactMode=false\n",
 		".config/obs-studio/user.ini":                                     "[BasicWindow]\nSysTrayEnabled=false\n",
 	})
+	sameAge(t, home)
 	return home
 }
 
@@ -228,7 +236,7 @@ var (
 func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 	every := slices.Sorted(maps.Keys(threeNames))
 	const notNamed, notListed, noAnswer = "from a source that Endstate does not know", "Flatpak apps could not be listed", "which packages are installed: rpm: error: cannot open Packages database."
-	const both = "and both have a settings file. The transfer carries the preferences of the Flatpak."
+	const both = "The save has the settings of the Flatpak. Those of the dnf package "
 	for label, state := range map[string]struct {
 		sources linuxSources
 		values  []string
@@ -282,8 +290,13 @@ func TestCaptureReadsPreferencesOnlyFromTheInstalledCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		values, warnings, _ := captureFromSources(t, linuxSources{rpm: threeRPMs, flatpak: threeFlatpaks}, home, CaptureFlags{})
-		if !slices.Equal(values, personalValues) || len(warnings) != 0 {
+		if !slices.Equal(values, personalValues) || len(warnings) != len(every) {
 			t.Errorf("captured %v, warnings %+v", values, warnings)
+		}
+		for _, said := range warnings {
+			if len(said) != 1 || said[0].Code != WarningTwoCopiesInstalled || !strings.Contains(said[0].Message, "found settings only in the dnf package ") {
+				t.Errorf("warnings %+v", said)
+			}
 		}
 	})
 	t.Run("an OBS that does not read user.ini", func(t *testing.T) {
@@ -824,8 +837,8 @@ func TestTwoCopiesWarningHoldsWhenOnePreferenceIsRefused(t *testing.T) {
 		ahead, after string // the start of the warning
 	}{
 		"both are installed": {flatpak: true,
-			ahead: "Zed is installed as a Flatpak and as " + vendor + ". Endstate writes preferences only to the Flatpak.",
-			after: "Zed is installed as a Flatpak and as " + vendor + ". Endstate writes preferences only to the Flatpak."},
+			ahead: "Zed is installed as a Flatpak and as " + vendor + ". Endstate writes settings only to the Flatpak.",
+			after: "Zed is installed as a Flatpak and as " + vendor + ". Endstate writes settings only to the Flatpak."},
 		"the run installs the Flatpak": {
 			ahead: "Zed is already installed as " + vendor + ". Endstate will install its Flatpak beside it and writes preferences only there. ",
 			after: "Zed was already installed as " + vendor + ". Endstate installed its Flatpak beside it and writes preferences only there."},
@@ -973,7 +986,7 @@ func TestAppIsInstalledBesideAnUnmanagedCopy(t *testing.T) {
 					t.Errorf("a run that writes nothing: warnings %+v", again.Warnings)
 				}
 				putFile(t, inFlatpak, file.before)
-				said("apply to both", apply(ApplyFlags{}).Warnings, "is installed as a Flatpak and as ", "Endstate writes preferences only to the Flatpak.")
+				said("apply to both", apply(ApplyFlags{}).Warnings, "is installed as a Flatpak and as ", "Endstate writes settings only to the Flatpak.")
 			})
 			if data, err := os.ReadFile(personal); err != nil || string(data) != file.before {
 				t.Errorf("the other copy's file holds %q (%v)", data, err)
@@ -1021,6 +1034,13 @@ func TestAPackageThatTheModuleDoesNotNameGetsNoPreferences(t *testing.T) {
 				said := func(step string, warnings []CommandWarning) {
 					t.Helper()
 					warnings = slices.DeleteFunc(slices.Clone(warnings), func(w CommandWarning) bool { return w.ModuleID != "apps.vscode" })
+					if step == "plan" && label == "whole files" {
+						// An across entry names the place, so the files wait for a copy that the module names.
+						if len(warnings) != 2 || warnings[1].Code != "target_not_detected" {
+							t.Fatalf("%s: warnings %+v", step, warnings)
+						}
+						warnings = warnings[:1]
+					}
 					if len(warnings) != 1 || warnings[0].Code != "other_copy_installed" || !strings.Contains(warnings[0].Message, "the pacman package code") ||
 						!strings.Contains(warnings[0].Message, "flatpak install flathub com.visualstudio.code") {
 						t.Errorf("%s: warnings %+v", step, warnings)
@@ -1332,7 +1352,7 @@ func TestWholeFileRestoreReachesTheInstalledCopy(t *testing.T) {
 					}
 					warnings := raw.(*ApplyResult).Warnings
 					if told := slices.ContainsFunc(warnings, func(w CommandWarning) bool {
-						return w.Code == "two_copies_installed" && strings.Contains(w.Message, "Endstate writes preferences only to the Flatpak.")
+						return w.Code == "two_copies_installed" && strings.Contains(w.Message, "Endstate writes settings only to the Flatpak.")
 					}); told != (state.rpm && state.flatpak) || !told && len(warnings) != 0 {
 						t.Errorf("dry run %t: warnings %+v", dryRun, warnings)
 					}

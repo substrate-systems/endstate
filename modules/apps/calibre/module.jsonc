@@ -18,10 +18,18 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "calibre.calibre", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.calibre_ebook.calibre", "driver": "flatpak" },
       "equivalents": { "apt": ["calibre"], "dnf": ["calibre"], "pacman": ["calibre"], "zypper": ["calibre"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:calibre" }
     }
   },
 

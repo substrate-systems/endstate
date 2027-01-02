@@ -61,10 +61,18 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Alacritty.Alacritty", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "driver": "packagekit", "ref": "alacritty" },
       "note": "The terminal uses the host graphics stack. Existing distribution packages count as present."
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Alacritty has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from its page on GitHub."
     }
   },
 

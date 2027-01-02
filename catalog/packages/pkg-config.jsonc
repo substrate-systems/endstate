@@ -3,6 +3,7 @@
   "id": "pkg-config",
   "displayName": "pkg-config",
   "nix": { "attribute": "pkg-config" },
+  "homebrew": "pkgconf",
   "aliases": {
     "debian": ["pkg-config", "pkgconf"],
     "rpm": ["pkgconf-pkg-config"],

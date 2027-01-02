@@ -3,6 +3,7 @@
   "id": "poetry",
   "displayName": "Poetry",
   "nix": { "attribute": "poetry" },
+  "homebrew": "poetry",
   "aliases": {
     "debian": ["python3-poetry"],
     "rpm": ["poetry"],

@@ -21,6 +21,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It lets Windows run Linux. Many Linux tools also run in the Terminal of a Mac, and Homebrew installs them."
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "wsl" }
     // Note: .wslconfig is optional - it does not exist by default and users

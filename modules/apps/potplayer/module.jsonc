@@ -13,6 +13,17 @@
     "uninstallDisplayName": ["^PotPlayer"]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Daum.PotPlayer", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. PotPlayer is a player for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\DAUM\\PotPlayerMini64" }
   ],

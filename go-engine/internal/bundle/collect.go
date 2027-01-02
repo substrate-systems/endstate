@@ -100,7 +100,7 @@ func collectConfigFiles(module *modules.Module, stagingDir string, context *vali
 	links := newLinkedSettings(resolvedSecrets, excludeGlobs, context != nil, left)
 	links.keptOnly = kept
 	for _, fileEntry := range module.Capture.Files {
-		source := expandPath(fileEntry.Source)
+		source := sourceHere(fileEntry.Source)
 		links.captures(source, fileEntry.IncludeGlobs)
 		if context == nil {
 			kept.addSource(fileEntry.Dest, source)
@@ -115,7 +115,7 @@ func collectConfigFiles(module *modules.Module, stagingDir string, context *vali
 	}
 
 	for index, fileEntry := range module.Capture.Files {
-		sourcePath := expandPath(fileEntry.Source)
+		sourcePath := sourceHere(fileEntry.Source)
 		if context != nil {
 			var err error
 			sourcePath, err = resolveCaptureHost(context, module.ID, fmt.Sprintf("capture.files[%d].source", index), fileEntry.Source, validationmode.HostPathPolicy{})
@@ -218,6 +218,11 @@ func collectConfigFiles(module *modules.Module, stagingDir string, context *vali
 			kind = "directory"
 			files, n, err = copyDirWithValidation(links, sourcePath, destPath, fileEntry.IncludeGlobs, context, module.ID, fmt.Sprintf("capture.files[%d].source", index), fileEntry.Source)
 			secretsExcluded += n
+			if err == nil && files > 0 && context == nil && module.IsSavedOn() {
+				var removed int
+				removed, err = links.leaveOutForWindows(destPath, sourcePath, "")
+				files -= removed
+			}
 			if files == 0 {
 				judged = leaveFile
 				if emptyFolders != nil {
@@ -1164,6 +1169,18 @@ func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs 
 // expandPath expands %VAR% / $VAR environment variables and a leading ~ in a path.
 func expandPath(p string) string {
 	return inHome(config.ExpandVariables(p))
+}
+
+// sourceHere gives the place of a captured file on this computer. An engine coordinate, such as
+// ${xdg.config}, follows the folders of the person.
+func sourceHere(authored string) string {
+	if !config.IsEngineCoordinatePath(authored) {
+		return expandPath(authored)
+	}
+	if place, err := config.ResolveHostEnginePath(authored); err == nil {
+		return place
+	}
+	return expandPath(modules.TargetPlace(authored))
 }
 
 // inHome puts the home folder for a leading ~ of an expanded path.

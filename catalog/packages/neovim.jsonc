@@ -3,6 +3,7 @@
   "id": "neovim",
   "displayName": "Neovim",
   "nix": { "attribute": "neovim" },
+  "homebrew": "neovim",
   "aliases": {
     "debian": ["neovim"],
     "rpm": ["neovim"],

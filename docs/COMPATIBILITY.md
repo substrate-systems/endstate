@@ -13,10 +13,13 @@ Chocolatey package lanes. Linux and macOS support Nix packages and Home Manager 
 macOS also supports Homebrew. Linux supports user Flatpaks and checks packages through the distribution manager.
 DNF5 replay requires separate administrator approval. Other native managers provide inventory and presence checks only.
 Desktop session support and user scheduling each have their own acceptance checks. Package support does not establish either.
-The engine captures and restores one reviewed desktop setting on GNOME and one on KDE Plasma. GNOME needs release 50 or later, and Plasma needs 6.6 or a later release before 7. The oldest releases with a full acceptance run are GNOME 50.1 and Plasma 6.6.7, both on Ubuntu 26.04.1 on 22 December 2026. Older Ubuntu releases and Debian 13 ship older desktops, so the engine skips these settings there. Apply, verify and a capture that names the module say why.
+The engine captures and restores one reviewed desktop setting on GNOME and three on KDE Plasma: maximizing a window at the edge of the screen, the wait before a held key repeats, and the speed of the repeat. GNOME needs release 50 or later, and Plasma needs 6.6 or a later release before 7. The oldest releases with a full acceptance run are GNOME 50.1 and Plasma 6.6.7, both on Ubuntu 26.04.1 on 22 December 2026. The two keyboard settings are newer than that run and have none yet. Older Ubuntu releases and Debian 13 ship older desktops, so the engine skips these settings there. Apply, verify and a capture that names the module say why.
+A save from Windows brings its wait and its speed of a repeated key to Plasma. The value that Windows starts with does not replace your own choice. No other Windows setting of the keyboard, the mouse, the touchpad, the appearance or the Explorer comes to Linux, and none comes to GNOME or macOS. The answer names each one that stays.
 Treat desktop settings and scheduling as unavailable unless the installed CLI advertises them and the session passes its runtime checks.
 A successful package change cannot guarantee successful restoration of preferences. Inspect both results before relying on a rebuild.
-Between operating systems, a save brings the packages, the declared preferences, and the settings files for which the catalogue names a place on both systems. Today a save from Windows brings such files to Linux. A save made on Linux or macOS brings none to another system, and no file goes to macOS. The answer names every file that stays behind.
+Between operating systems, a save brings the packages, the declared preferences, and the settings files for which the catalogue names a place on both systems. A save from Windows brings such files to Linux. A save made on Linux holds them too, and brings them to another Linux computer and to Windows. A save made on macOS brings none to another system, and no file goes to macOS. The answer names every file that stays behind.
+
+On a Mac, a save from Windows or Linux brings the programs of the catalogue that Homebrew has, as a cask or as a formula. For each other program of the catalogue the answer says in words why it stays behind and what to do, or offers a stand-in that the person chooses. It installs nothing that the person did not choose when only another program, or another edition, is there. A package of a Linux distribution, of Nix or of Flatpak finds the same program. An app that the person installed without Homebrew counts as installed, except one whose cask has only an installer package.
 
 Windows capture includes both built-in WinGet community and Microsoft Store sources by default. Store access can be explicitly excluded; third-party configured WinGet sources are not swept automatically.
 
@@ -25,7 +28,7 @@ Windows capture includes both built-in WinGet community and Microsoft Store sour
 | Apply (packages) | ✅ | Nix generations, user Flatpaks and separate DNF5 transactions | ✅ atomic generation + best-effort brew lane |
 | Configuration (apply) | ✅ config modules | ✅ home-manager (`settings`/`config`/`flake`) | ✅ home-manager (`settings`/`config`/`flake`) |
 | Capture | ✅ | Native inventory, Flatpak, Nix and supported settings | ✅ packages, home-manager config, brew formulae/casks |
-| Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (any version) |
+| Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (any version), also of apps installed without Homebrew |
 | Rollback | ✅ best-effort uninstall | Nix generations, recorded additions and declared preferences | ✅ native + config + best-effort brew |
 | Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew not held |
 | Secrets (boundary) | — | ✅ referenced, never embedded | ✅ referenced, never embedded |

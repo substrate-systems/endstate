@@ -19,6 +19,11 @@ var linuxRefForms = map[string]*regexp.Regexp{
 	"packagekit": regexp.MustCompile(`^[a-z0-9][a-z0-9.+-]*$`),
 }
 
+// macRefForms is the same for a Mac: a formula or a cask of Homebrew itself.
+var macRefForms = map[string]*regexp.Regexp{
+	"brew": regexp.MustCompile(`^(cask:)?[a-z0-9][a-z0-9@.+_-]*$`),
+}
+
 func shippedCatalog(t *testing.T) map[string]*Module {
 	t.Helper()
 	catalog, diagnostics, err := GetCatalogWithDiagnostics("../../..")
@@ -33,9 +38,14 @@ func shippedCatalog(t *testing.T) map[string]*Module {
 }
 
 func linuxInstallModules(catalog map[string]*Module) []*Module {
+	return installModules(catalog, PlatformLinux)
+}
+
+// installModules are the modules that name a package on goos, by their ID.
+func installModules(catalog map[string]*Module, goos string) []*Module {
 	var found []*Module
 	for _, m := range catalog {
-		if p := m.PlatformFor(PlatformLinux); p != nil && p.Install != nil {
+		if p := m.PlatformFor(goos); p != nil && p.Install != nil {
 			found = append(found, m)
 		}
 	}
@@ -49,6 +59,15 @@ func linuxInstallModules(catalog map[string]*Module) []*Module {
 }
 
 func TestCatalogIntegrity_LinuxInstallNames(t *testing.T) {
+	checkInstallNames(t, PlatformLinux, linuxRefForms)
+}
+
+func TestCatalogIntegrity_MacInstallNames(t *testing.T) {
+	checkInstallNames(t, PlatformDarwin, macRefForms)
+}
+
+func checkInstallNames(t *testing.T, goos string, forms map[string]*regexp.Regexp) {
+	t.Helper()
 	// npm comes with Node.js, so the two modules name the same packages.
 	shared := map[string]string{"apps.npm": "apps.nodejs"}
 	owner := map[string]string{}
@@ -61,13 +80,13 @@ func TestCatalogIntegrity_LinuxInstallNames(t *testing.T) {
 		}
 		owner[name] = module
 	}
-	for _, m := range linuxInstallModules(shippedCatalog(t)) {
-		p := m.PlatformFor(PlatformLinux)
-		form, known := linuxRefForms[p.Install.Driver]
+	for _, m := range installModules(shippedCatalog(t), goos) {
+		p := m.PlatformFor(goos)
+		form, known := forms[p.Install.Driver]
 		if !known || !form.MatchString(p.Install.Ref) {
 			t.Errorf("%s: %q is no name for driver %q", m.ID, p.Install.Ref, p.Install.Driver)
 		}
-		claim(PackageIdentity(PlatformLinux, p.Install.Driver, p.Install.Ref), m.ID)
+		claim(PackageIdentity(goos, p.Install.Driver, p.Install.Ref), m.ID)
 		for manager, names := range p.Equivalents {
 			for _, name := range names {
 				claim(InventoryIdentity(manager, name), m.ID)
@@ -76,22 +95,29 @@ func TestCatalogIntegrity_LinuxInstallNames(t *testing.T) {
 	}
 }
 
-// A platforms.linux block replaces the module's own entries in a save from
-// Windows. An install alone must not take away a file that Linux gets back
-// without the block.
+// A block for Linux or a Mac replaces the module's own entries in a save from
+// Windows. An install or a note alone must not take away a file that the system
+// gets back without the block.
 func TestCatalogIntegrity_LinuxInstallKeepsWhatARestoreDoes(t *testing.T) {
 	// The rustup settings name the toolchain of the source system.
 	leftBehind := map[string]bool{"apps.rustup-cargo": true}
-	for _, m := range linuxInstallModules(shippedCatalog(t)) {
-		p := m.PlatformFor(PlatformLinux)
-		if leftBehind[m.ID] || m.EffectiveSchemaVersion() == 3 || len(p.Restore) > 0 || p.Config != nil {
-			continue
+	catalog := shippedCatalog(t)
+	check := func(m *Module, goos string) {
+		p := m.PlatformFor(goos)
+		if p == nil || leftBehind[m.ID] || m.EffectiveSchemaVersion() == 3 || len(p.Restore) > 0 || p.Config != nil {
+			return
 		}
 		for _, r := range m.Restore {
 			if !WindowsOnlyRestore(r.Type, r.Source, r.Target) {
-				t.Errorf("%s: platforms.linux has no restore, and Linux restores %q without the block", m.ID, r.Target)
+				t.Errorf("%s: platforms.%s has no restore, and the system restores %q without the block", m.ID, goos, r.Target)
 			}
 		}
+	}
+	for _, m := range linuxInstallModules(catalog) {
+		check(m, PlatformLinux)
+	}
+	for _, m := range catalog {
+		check(m, PlatformDarwin)
 	}
 }
 

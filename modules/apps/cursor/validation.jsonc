@@ -1,19 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.cursor",
-  "moduleRevision": "d7e0d468e8f17b37d5c48d273dcfc5bfe4f0618920f537e2b0ad41ae7af4eaee",
+  "moduleRevision": "ed31041ba0769c11240bbf561f725a409008d31c2ccd396606ec6b99c5e4b461",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "non-restorable-inventory",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the Cursor extension inventory, which has no executable extension-install restore contract and is intentionally inventory-only."
-        }
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
       }
     ]
   },

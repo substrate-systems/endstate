@@ -25,6 +25,13 @@
       "verify": [
         { "type": "command-exists", "command": "pnpm" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "pnpm" },
+      "verify": [
+        { "type": "command-exists", "command": "pnpm" }
+      ]
     }
   },
 

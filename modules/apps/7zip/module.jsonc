@@ -50,11 +50,20 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "7zip.7zip", "driver": "winget" }
+    },
     "linux": {
       "class": "lossy",
       "note": "The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable.",
       "install": { "ref": "_7zz" },
       "equivalents": { "dnf": ["7zip"], "zypper": ["7zip"] }
+    },
+    "darwin": {
+      "class": "lossy",
+      "note": "Installs the command-line tool 7zz. The window of 7-Zip is for Windows only.",
+      "install": { "driver": "brew", "ref": "sevenzip" }
     }
   },
 

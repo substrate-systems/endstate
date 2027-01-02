@@ -5,7 +5,7 @@ on:
       run:
         description: What to try
         type: choice
-        options: [transfer, windows-updates, jetbrains-first-start]
+        options: [transfer, settings-from-linux, windows-updates, jetbrains-first-start, added-tools]
         default: transfer
   schedule:
     - cron: '17 5 * * 0'
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   source:
-    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
-    if: inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -132,6 +132,65 @@ jobs:
           Move-Item "$env:RUNNER_TEMP/outbound.endstate" "$env:RUNNER_TEMP/inbound.endstate"
           ./scripts/smoke/cross-os-transfer.ps1 return
 
+  # Only by hand, and no required check. Real apps on Linux, a setting changed, and a save. Then the save is
+  # restored on a second clean Linux and on Windows, each with the undo.
+  settings-save:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'settings-from-linux'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - &linux
+        name: Prepare Linux distribution, Flatpak and bat
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends flatpak bat
+          CGO_ENABLED=0 go build -C go-engine -o "$RUNNER_TEMP/endstate" ./cmd/endstate
+          bash scripts/package-unix.sh "$RUNNER_TEMP/endstate"
+          mkdir "$RUNNER_TEMP/distribution"
+          tar -xzf "$RUNNER_TEMP/endstate.tar.gz" -C "$RUNNER_TEMP/distribution"
+      - name: Install an editor from a source that Endstate does not know
+        run: sudo snap install sublime-text --classic
+      - shell: pwsh
+        run: ./scripts/smoke/settings-from-linux.ps1 save
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-from-linux
+          path: |
+            ${{ runner.temp }}/settings.endstate
+            ${{ runner.temp }}/named.endstate
+          retention-days: 1
+          if-no-files-found: error
+
+  settings-to-linux:
+    needs: settings-save
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - *linux
+      - &settings
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: settings-from-linux
+          path: ${{ runner.temp }}
+      - shell: pwsh
+        run: ./scripts/smoke/settings-from-linux.ps1 linux
+
+  settings-to-windows:
+    needs: settings-save
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - *settings
+      - shell: pwsh
+        run: ./scripts/smoke/settings-from-linux.ps1 windows
+
   # Only by hand, and no required check. It is in this file because GitHub starts a workflow by hand on a
   # branch only when the default branch has its file. See docs/testing/windows-updates.md.
   windows-updates:
@@ -183,3 +242,60 @@ jobs:
           name: jetbrains-first-start
           path: ${{ runner.temp }}/evidence
           retention-days: 14
+
+  # Only by hand, and no required check. It is in this file because GitHub starts a workflow by hand on a
+  # branch only when the default branch has its file. Real programs and their real shops, so a shop that does
+  # not answer fails it.
+  added-tools-save:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'added-tools'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - name: Add an extension and tools, and make the save
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP/added" | Out-Null
+          $env:ENDSTATE_ROOT = $env:GITHUB_WORKSPACE
+          python scripts/smoke/added-tools.py save endstate.exe "$env:RUNNER_TEMP/added"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: added-tools
+          path: ${{ runner.temp }}/added
+          retention-days: 1
+          if-no-files-found: error
+
+  added-tools-setup:
+    needs: added-tools-save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: added-tools
+          path: ${{ runner.temp }}/added
+      - name: Install Nix
+        if: runner.os == 'Linux'
+        uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544 # main
+      - name: Prepare Flatpak
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends flatpak dbus-user-session
+      - name: Set the save up, try each tool, and undo it
+        run: |
+          go build -C go-engine -o "$RUNNER_TEMP/endstate" ./cmd/endstate
+          export ENDSTATE_ROOT="$GITHUB_WORKSPACE"
+          # Flatpak needs a session bus, which a runner does not have.
+          bus=()
+          if [ "$RUNNER_OS" = Linux ]; then bus=(dbus-run-session --); fi
+          ${bus[@]+"${bus[@]}"} python3 scripts/smoke/added-tools.py setup "$RUNNER_TEMP/endstate" "$RUNNER_TEMP/added"

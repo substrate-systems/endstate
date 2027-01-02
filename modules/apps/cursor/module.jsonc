@@ -7,11 +7,13 @@
   "id": "apps.cursor",
   "displayName": "Cursor",
   "sensitivity": "low",
+  "additions": "cursor",
 
   "matches": {
     "winget": ["Anysphere.Cursor"],
     "exe": ["cursor.exe"],
-    "uninstallDisplayName": ["^Cursor"]
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^Cursor", "^Cursor( \\(User\\))?$"]
   },
 
   "verify": [
@@ -56,9 +58,7 @@
       { "source": "%APPDATA%\\Cursor\\User\\keybindings.json", "dest": "apps/cursor/keybindings.json", "optional": true, "across": { "linux": "${xdg.config}/Cursor/User/keybindings.json" } },
       { "source": "%APPDATA%\\Cursor\\User\\snippets", "dest": "apps/cursor/snippets", "optional": true, "across": { "linux": "${xdg.config}/Cursor/User/snippets" } },
       // Cursor AI configuration
-      { "source": "%USERPROFILE%\\.cursor\\rules", "dest": "apps/cursor/rules", "optional": true, "includeGlobs": ["*.mdc", "*.md"] },
-      // Extension manifest
-      { "source": "%USERPROFILE%\\.cursor\\extensions\\extensions.json", "dest": "apps/cursor/extensions.json", "optional": true }
+      { "source": "%USERPROFILE%\\.cursor\\rules", "dest": "apps/cursor/rules", "optional": true, "includeGlobs": ["*.mdc", "*.md"] }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -165,16 +165,28 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Anysphere.Cursor", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "code-cursor", "requiresUnfree": true },
       // The vendor's Debian package, Terra and the AUR.
       "equivalents": { "apt": ["cursor"], "dnf": ["cursor"], "pacman": ["cursor-bin"] },
       "note": "The Linux package requires approval for nonfree software."
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "Cursor is now called Grok Build on a Mac. It keeps the settings of Cursor.",
+      "install": { "driver": "brew", "ref": "cask:grok-build-app" },
+      "verify": [
+        { "type": "command-exists", "command": "cursor" }
+      ]
     }
   },
 
-  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus global AI rules (%USERPROFILE%\\.cursor\\rules\\). The MCP server file (%USERPROFILE%\\.cursor\\mcp.json) can hold API keys and is not captured: add the MCP servers again on a new PC. Cursor stores AI conversation history in databases (not portable). The extension list is captured via the extensions.json manifest. To reinstall extensions: cursor --install-extension <id> for each. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\. On Linux, editor preferences use ~/.config/Cursor. A save from Windows brings settings.json, keybindings.json and snippets there. Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home Cursor makes a settings.json. It reads one of the person, put there before the first start or after it, and keeps its values. The runs did not read the snippets, because Cursor asks for an account before it opens an editor. It looked into the folder, and VS Code and VSCodium, which have the same code, read it. What it makes beside these files (globalStorage, workspaceStorage, History) stays behind. The rules and the list of extensions stay behind. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along. From the folder rules only .mdc and .md files travel.",
+  "notes": "Captures Cursor (AI-powered IDE) user configuration (settings, keybindings, snippets) plus global AI rules (%USERPROFILE%\\.cursor\\rules\\). The MCP server file (%USERPROFILE%\\.cursor\\mcp.json) can hold API keys and is not captured: add the MCP servers again on a new PC. Cursor stores AI conversation history in databases (not portable). The module captures no list of extensions. The save names them in its own list, and a setup installs those that you choose. Config at %APPDATA%\\Cursor\\User\\ and %USERPROFILE%\\.cursor\\. On Linux, editor preferences use ~/.config/Cursor. A save from Windows brings settings.json, keybindings.json and snippets there. Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home Cursor makes a settings.json. It reads one of the person, put there before the first start or after it, and keeps its values. The runs did not read the snippets, because Cursor asks for an account before it opens an editor. It looked into the folder, and VS Code and VSCodium, which have the same code, read it. What it makes beside these files (globalStorage, workspaceStorage, History) stays behind. The rules stay behind. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along. From the folder rules only .mdc and .md files travel.",
 
   "curation": {
     "seed": {

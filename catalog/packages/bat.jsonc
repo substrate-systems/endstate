@@ -3,6 +3,7 @@
   "id": "bat",
   "displayName": "bat",
   "nix": { "attribute": "bat" },
+  "homebrew": "bat",
   "aliases": {
     "debian": ["bat"],
     "rpm": ["bat"],

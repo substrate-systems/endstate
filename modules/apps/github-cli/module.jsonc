@@ -46,10 +46,21 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "GitHub.cli", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "gh" },
       "equivalents": { "apt": ["gh"], "dnf": ["gh"], "pacman": ["github-cli"], "zypper": ["gh"] },
+      "verify": [
+        { "type": "command-exists", "command": "gh" }
+      ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "gh" },
       "verify": [
         { "type": "command-exists", "command": "gh" }
       ]

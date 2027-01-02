@@ -20,6 +20,10 @@
       "class": "exact",
       "install": { "ref": "python314" },
       "equivalents": { "dnf": ["python3.14"], "zypper": ["python314"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "python@3.14" }
     }
   }
 }

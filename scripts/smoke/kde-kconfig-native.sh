@@ -4,13 +4,15 @@
 # Native-isolated run for the KDE KConfig value boundary (task 10.9). Not wired
 # into CI: it needs a Plasma machine, and the hermetic tests only prove the wiring.
 #
-# It confirms four things that no fake can:
+# It confirms five things that no fake can:
 #   1. The engine's classifier never states a value that kreadconfig reads differently,
 #      including after the parse-error limit and under a lock in a system file.
 #   2. A lock in each system file the engine scans hides the user's value from kreadconfig.
 #   3. kwriteconfig, run with the engine's own environment, keeps co-resident entries
 #      and survives concurrent writers.
 #   4. Whether KWin's /proc environment is readable here (file capability record).
+#   5. On Plasma 6, the writer stores the two keyboard settings of kcminputrc as whole numbers,
+#      with --notify and the bare file name, and removes one again.
 # Everything runs in a throwaway HOME. It exits non-zero when no tool pair ran, and prints
 # the KConfig majors it exercised. Run it once per installed KConfig major version.
 #
@@ -79,6 +81,24 @@ for major in 6 5; do
   write --file "$file" --group Windows --key ElectricBorderMaximize --delete
   [ "$(read_key ElectricBorderMaximize)" = MISSING ] || fail "--delete left the entry"
   echo "file after the run (record whether comments and blank lines survive):"; cat "$file"
+
+  [ "$major" = 6 ] || continue # the engine writes numbers on Plasma 6 only
+  phase "KF$major whole numbers of kcminputrc, written with --notify by the bare name"
+  keys="$home/.config/kcminputrc"
+  printf '[Keyboard]\nNumLock=0\nRepeatRate=12.5\n' > "$keys"
+  # The bus is a socket that does not exist, so that no session hears of this run. The tool then
+  # cannot announce the change, and it still has to write the file.
+  announce() { env -i HOME="$home" LC_ALL=C XDG_CONFIG_HOME="$home/.config" DBUS_SESSION_BUS_ADDRESS="unix:path=$home/no-bus" "$write_tool" --notify --file kcminputrc --group Keyboard --key "$@"; }
+  input_key() { env -i HOME="$home" XDG_CONFIG_DIRS="$system" KDE_SKIP_KDERC=1 LC_ALL=C "$read_tool" --file kcminputrc --group Keyboard --key "$1" --default MISSING; }
+  [ "$(input_key RepeatRate)" = 12.5 ] || fail "a speed with a fraction does not read as it is stored"
+  for pair in RepeatDelay:250 RepeatDelay:1000 RepeatRate:3 RepeatRate:30; do
+    announce "${pair%%:*}" -- "${pair#*:}" || fail "kwriteconfig$major --notify failed for $pair"
+    grep -qx "${pair%%:*}=${pair#*:}" "$keys" || fail "$pair is not stored as a plain whole number"
+    [ "$(input_key "${pair%%:*}")" = "${pair#*:}" ] || fail "$pair reads back differently"
+  done
+  announce RepeatRate --delete || fail "kwriteconfig$major --notify --delete failed"
+  [ "$(input_key RepeatRate)" = MISSING ] || fail "--notify --delete left RepeatRate"
+  [ "$(input_key NumLock)" = 0 ] || fail "NumLock was lost"
 done
 [ -n "$ran" ] || fail "no kreadconfig and kwriteconfig pair of one major version is installed, so nothing ran"
 echo "==> [kde-native] KConfig majors exercised:$ran"

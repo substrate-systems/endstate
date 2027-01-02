@@ -6,11 +6,13 @@
   "id": "apps.vscode",
   "displayName": "Visual Studio Code",
   "sensitivity": "low",
+  "additions": "vscode",
 
   "matches": {
     "winget": ["Microsoft.VisualStudioCode"],
     "exe": ["code.exe"],
-    "uninstallDisplayName": ["^Microsoft Visual Studio Code"]
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^Microsoft Visual Studio Code", "^Microsoft Visual Studio Code( \\(User\\))?$"]
   },
 
   "verify": [
@@ -53,9 +55,7 @@
       { "source": "%APPDATA%\\Code\\User\\settings.json", "dest": "apps/vscode/settings.json", "optional": true, "across": { "linux": "~/.var/app/com.visualstudio.code/config/Code/User/settings.json" } },
       { "source": "%APPDATA%\\Code\\User\\keybindings.json", "dest": "apps/vscode/keybindings.json", "optional": true, "across": { "linux": "~/.var/app/com.visualstudio.code/config/Code/User/keybindings.json" } },
       { "source": "%APPDATA%\\Code\\User\\snippets", "dest": "apps/vscode/snippets", "optional": true, "across": { "linux": "~/.var/app/com.visualstudio.code/config/Code/User/snippets" } },
-      { "source": "%APPDATA%\\Code\\User\\tasks.json", "dest": "apps/vscode/tasks.json", "optional": true, "across": { "linux": "~/.var/app/com.visualstudio.code/config/Code/User/tasks.json" } },
-      // Extension manifest (readable list of installed extensions)
-      { "source": "%USERPROFILE%\\.vscode\\extensions\\extensions.json", "dest": "apps/vscode/extensions.json", "optional": true }
+      { "source": "%APPDATA%\\Code\\User\\tasks.json", "dest": "apps/vscode/tasks.json", "optional": true, "across": { "linux": "~/.var/app/com.visualstudio.code/config/Code/User/tasks.json" } }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -161,19 +161,30 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Microsoft.VisualStudioCode", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
-      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; extensions are not reinstalled",
+      "note": "settings that name Windows paths, shells or interpreters need editing on Linux; the extensions are in the list of the save, and a setup installs those that you choose",
       "install": { "ref": "com.visualstudio.code", "driver": "flatpak" },
       // packages.microsoft.com and the VS Code Linux setup page name the package
       // "code". On Arch the vendor's build is an AUR package: "code" there is
       // Code - OSS, which has another configuration directory.
       "equivalents": { "apt": ["code"], "dnf": ["code"], "pacman": ["visual-studio-code-bin"], "zypper": ["code"] },
       "otherCopies": { "snap": "code", "nix": "code" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:visual-studio-code" },
+      "verify": [
+        { "type": "command-exists", "command": "code" }
+      ]
     }
   },
 
-  "notes": "Captures VS Code user configuration (settings, keybindings, snippets, tasks). Extension list is captured via extensions.json manifest; to reinstall on a fresh machine: code --install-extension <id> for each line from `code --list-extensions`. VS Code has built-in Settings Sync, but this module provides offline/deterministic restoration. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\Code\\User\\. A save from Windows brings the four files to Linux, to Code/User in the configuration folder of the app (https://github.com/microsoft/vscode/blob/f5b2b95fc5/src/vs/platform/environment/node/userDataPath.ts#L80-L105). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. What it makes beside them (globalStorage, workspaceStorage) stays behind. The list of extensions stays behind. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
+  "notes": "Captures VS Code user configuration (settings, keybindings, snippets, tasks). The module captures no list of extensions. The save names them in its own list, and a setup installs those that you choose. VS Code has built-in Settings Sync, but this module provides offline/deterministic restoration. Extension state databases are explicitly excluded - they may contain tokens. Config at %APPDATA%\\Code\\User\\. A save from Windows brings the four files to Linux, to Code/User in the configuration folder of the app (https://github.com/microsoft/vscode/blob/f5b2b95fc5/src/vs/platform/environment/node/userDataPath.ts#L80-L105). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. What it makes beside them (globalStorage, workspaceStorage) stays behind. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and the section mcp, where VS Code kept the MCP servers with their keys before version 1.102.",
 
   "curation": {
     "seed": {

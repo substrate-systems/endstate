@@ -28,10 +28,18 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "OpenWhisperSystems.Signal", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.signal.Signal", "driver": "flatpak" },
       "equivalents": { "apt": ["signal-desktop"], "pacman": ["signal-desktop"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:signal" }
     }
   },
 

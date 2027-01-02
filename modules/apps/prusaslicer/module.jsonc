@@ -16,6 +16,10 @@
       "class": "exact",
       "install": { "ref": "com.prusa3d.PrusaSlicer", "driver": "flatpak" },
       "equivalents": { "apt": ["prusa-slicer"], "dnf": ["prusa-slicer"], "pacman": ["prusa-slicer"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:prusaslicer" }
     }
   },
 

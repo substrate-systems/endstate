@@ -22,10 +22,19 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Pidgin.Pidgin", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "im.pidgin.Pidgin", "driver": "flatpak" },
       "equivalents": { "apt": ["pidgin"], "dnf": ["pidgin"], "zypper": ["pidgin"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "Homebrew may drop it, because it needs old parts.",
+      "install": { "driver": "brew", "ref": "pidgin" }
     }
   },
 

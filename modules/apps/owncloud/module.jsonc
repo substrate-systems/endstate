@@ -26,6 +26,10 @@
       "class": "exact",
       "install": { "ref": "owncloud-client" },
       "equivalents": { "apt": ["owncloud-client"], "pacman": ["owncloud-client"], "zypper": ["owncloud-client"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:owncloud" }
     }
   },
 

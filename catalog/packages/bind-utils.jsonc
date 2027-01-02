@@ -4,6 +4,7 @@
   "id": "bind-utils",
   "displayName": "DNS lookup tools (dig, nslookup)",
   "nix": { "attribute": "bind" },
+  "homebrew": "bind",
   "aliases": {
     "debian": ["bind9-dnsutils", "dnsutils"],
     "rpm": ["bind-utils"],

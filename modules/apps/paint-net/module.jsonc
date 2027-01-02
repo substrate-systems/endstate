@@ -12,6 +12,17 @@
     "uninstallDisplayName": ["^paint\\.net"]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "dotPDN.PaintDotNet", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Paint.NET is for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\paint.net\\paintdotnet.exe" }
   ],

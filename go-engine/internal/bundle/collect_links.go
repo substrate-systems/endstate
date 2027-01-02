@@ -63,6 +63,8 @@ const (
 	whyPrivateLink   = "a link of the app, whose content stays private, leads to this folder."
 	whyUnknownFile   = "the system does not say which file it is. Close the app and save again."
 	whyPossibleLogin = "it can hold a login that Endstate cannot take out."
+	whyNotOnWindows  = "Windows cannot store its name, and a save opens there too. Give it another name and save again."
+	whySameOnWindows = "its name differs only in capital letters from %q beside it, and Windows takes both for one. Give it another name and save again."
 	whySavedWithout  = "saved without a part of it"
 )
 

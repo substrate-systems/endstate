@@ -5,8 +5,11 @@ package modules
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
 // openOnLinux names the modules without an answer for a save from Windows on Linux.
@@ -16,6 +19,17 @@ var openOnLinux = map[string]string{}
 // A person who sets up a save from Windows on Linux reads for every app of the catalogue
 // what happens to it: it installs, a counterpart is offered, or a sentence says why not.
 func TestEveryAppOfTheCatalogueHasAnAnswerOnLinux(t *testing.T) {
+	everyAppHasAnAnswer(t, PlatformLinux, openOnLinux)
+}
+
+// The same is so on a Mac, for a save from Windows and for one from Linux. No app is open there.
+func TestEveryAppOfTheCatalogueHasAnAnswerOnAMac(t *testing.T) {
+	everyAppHasAnAnswer(t, PlatformDarwin, nil)
+}
+
+// The lists name a program by its name on Windows. A save from a Mac has the name of Homebrew and gets the same
+// answer, once for an app that has both names.
+func TestASaveFromAMacGetsTheAnswersOfTheWindowsName(t *testing.T) {
 	catalog, err := GetCatalog(productionRepoRoot())
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +38,37 @@ func TestEveryAppOfTheCatalogueHasAnAnswerOnLinux(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, why := range openOnLinux {
+	for mac, windows := range map[string]string{
+		"darwin:brew:cask:wezterm":            "winget:wez.wezterm",
+		"darwin:brew:cask:elgato-stream-deck": "winget:Elgato.StreamDeck",
+		"darwin:brew:claws-mail":              "catalog:claws-mail",
+	} {
+		got, _ := probe(catalog, prefs, PlatformLinux, mac)
+		want, _ := probe(catalog, prefs, PlatformLinux, windows)
+		if got == nil || want == nil {
+			t.Fatalf("%s: no row", mac)
+		}
+		if got.Note != want.Note || len(want.Suggestions) == 0 || !reflect.DeepEqual(got.Suggestions, want.Suggestions) {
+			t.Errorf("%s: %q %+v\nwant %q %+v", mac, got.Note, got.Suggestions, want.Note, want.Suggestions)
+		}
+	}
+	_, once := prefs.forApp(manifest.App{Refs: map[string]string{PlatformWindows: "wez.wezterm", PlatformDarwin: "cask:wezterm"}, Driver: "brew"})
+	if len(once) != len(prefs.Alternatives["winget:wez.wezterm"]) {
+		t.Errorf("an app with two names gets %+v", once)
+	}
+}
+
+func everyAppHasAnAnswer(t *testing.T, goos string, openApps map[string]string) {
+	t.Helper()
+	catalog, err := GetCatalog(productionRepoRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := LoadPreferences(productionRepoRoot(), goos, "", catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, why := range openApps {
 		if catalog[id] == nil || why == "" {
 			t.Errorf("%s is in the list of open apps without a module or a reason", id)
 		}
@@ -37,7 +81,7 @@ func TestEveryAppOfTheCatalogueHasAnAnswerOnLinux(t *testing.T) {
 		}
 		open := false
 		for _, identity := range catalog[id].KnownAs() {
-			row, here := probe(catalog, prefs, PlatformLinux, identity)
+			row, here := probe(catalog, prefs, goos, identity)
 			if here {
 				continue
 			}
@@ -51,11 +95,11 @@ func TestEveryAppOfTheCatalogueHasAnAnswerOnLinux(t *testing.T) {
 				continue
 			}
 			open = true
-			if openOnLinux[id] == "" {
-				t.Errorf("%s: a save with %s says nothing on Linux: outcome %q, reason %q", id, identity, got.Outcome, row.Reason)
+			if openApps[id] == "" {
+				t.Errorf("%s: a save with %s says nothing on %s: outcome %q, reason %q", id, identity, goos, got.Outcome, row.Reason)
 			}
 		}
-		if openOnLinux[id] != "" && !open {
+		if openApps[id] != "" && !open {
 			t.Errorf("%s has an answer now, so take it off the list of open apps", id)
 		}
 	}

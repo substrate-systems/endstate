@@ -18,6 +18,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.jetbrains.Rider", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:rider" }
     }
   },
 

@@ -16,6 +16,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. It makes the Windows command prompt easier to type in, and a Mac does not have that command prompt."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\clink" }
   ],

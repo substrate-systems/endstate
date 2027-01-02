@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.syncthing",
-  "moduleRevision": "babb24dcaf6ffca50a223bd335790bcd59de7ae14f4a39ca82b2669636470b8b",
+  "moduleRevision": "a6466576ee13ad9921ca6102c66d63ca0032de61a7ff0297977f0c86dd1a66e8",
   "synthetic": {
     "scenarios": [
       {

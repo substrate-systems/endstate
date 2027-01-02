@@ -18,10 +18,18 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "SMPlayer.SMPlayer", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "info.smplayer.SMPlayer", "driver": "flatpak" },
       "equivalents": { "apt": ["smplayer"], "dnf": ["smplayer"], "pacman": ["smplayer"], "zypper": ["smplayer"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. SMPlayer has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the SMPlayer website."
     }
   },
 

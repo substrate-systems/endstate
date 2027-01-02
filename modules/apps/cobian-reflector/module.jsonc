@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Its maker publishes Cobian Reflector for Windows only. Time Machine, which comes with macOS, backs up a Mac."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\CobianSoft\\Cobian Reflector" }
   ],

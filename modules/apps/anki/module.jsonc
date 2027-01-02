@@ -25,10 +25,18 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Anki.Anki", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "net.ankiweb.Anki", "driver": "flatpak" },
       "equivalents": { "pacman": ["anki"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:anki" }
     }
   },
 

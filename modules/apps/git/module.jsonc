@@ -42,6 +42,13 @@
       "verify": [
         { "type": "command-exists", "command": "git" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "git" },
+      "verify": [
+        { "type": "command-exists", "command": "git" }
+      ]
     }
   },
 

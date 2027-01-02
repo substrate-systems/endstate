@@ -10,7 +10,8 @@
   "matches": {
     "winget": ["ONLYOFFICE.DesktopEditors"],
     "exe": ["DesktopEditors.exe"],
-    "uninstallDisplayName": ["^ONLYOFFICE"],
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^ONLYOFFICE", "^ONLYOFFICE$"],
     "pathExists": [
       "%LOCALAPPDATA%\\ONLYOFFICE\\DesktopEditors"
     ]
@@ -21,9 +22,17 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "ONLYOFFICE.DesktopEditors", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.onlyoffice.desktopeditors", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:onlyoffice" }
     }
   },
 

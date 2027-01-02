@@ -3,6 +3,7 @@
   "id": "sox",
   "displayName": "SoX",
   "nix": { "attribute": "sox" },
+  "homebrew": "sox",
   "aliases": {
     "debian": ["sox"],
     "rpm": ["sox"],

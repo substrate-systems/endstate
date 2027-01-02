@@ -81,6 +81,10 @@
       "class": "exact",
       "install": { "ref": "org.musicbrainz.Picard", "driver": "flatpak" },
       "equivalents": { "apt": ["picard"], "dnf": ["picard"], "pacman": ["picard"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:musicbrainz-picard" }
     }
   },
 

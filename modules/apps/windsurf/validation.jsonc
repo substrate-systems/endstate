@@ -1,19 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.windsurf",
-  "moduleRevision": "3b25daf3bd9800c46d95f283a2d26d47632496b1a0c8dd00d701b21324717bb1",
+  "moduleRevision": "90f178fb423fec9a15801127bc124f63f878cd999ddbabf9df38240f1ec6dd89",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "non-restorable-inventory",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the Windsurf extension inventory, which has no executable extension-install restore contract and is intentionally inventory-only."
-        }
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
       }
     ]
   },

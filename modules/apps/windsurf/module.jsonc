@@ -7,6 +7,7 @@
   "id": "apps.windsurf",
   "displayName": "Windsurf",
   "sensitivity": "low",
+  "additions": "windsurf",
   
   "matches": {
     // Winget has had no Windsurf since December 2026. Saves can have this ID
@@ -22,6 +23,10 @@
     "windows": {
       "class": "unsupported",
       "note": "Winget no longer has Windsurf. Its maker now ships it as Devin Desktop."
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed under this name. Windsurf is now called Devin Desktop: choose it here."
     }
   },
   
@@ -75,9 +80,7 @@
       { "source": "%APPDATA%\\Windsurf\\User\\snippets", "dest": "apps/windsurf/snippets", "optional": true },
       // Codeium AI configuration
       { "source": "%USERPROFILE%\\.codeium\\windsurf\\memories\\global_rules.md", "dest": "apps/windsurf/global_rules.md", "optional": true },
-      { "source": "%USERPROFILE%\\.codeium\\windsurf\\global_workflows", "dest": "apps/windsurf/workflows", "optional": true, "includeGlobs": ["*.md"] },
-      // Extension manifest (readable list of installed extensions)
-      { "source": "%USERPROFILE%\\.windsurf\\extensions\\extensions.json", "dest": "apps/windsurf/extensions.json", "optional": true }
+      { "source": "%USERPROFILE%\\.codeium\\windsurf\\global_workflows", "dest": "apps/windsurf/workflows", "optional": true, "includeGlobs": ["*.md"] }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -103,7 +106,7 @@
     "restorer": "warn-only"
   },
   
-  "notes": "Captures the settings, key bindings and snippets of Windsurf (Codeium IDE) from %APPDATA%\\Windsurf\\User, plus the global rules (memories\\global_rules.md) and the global workflows of the assistant (global_workflows) from %USERPROFILE%\\.codeium\\windsurf. No other file of the memories folder is captured. The MCP server file (mcp_config.json) can hold API keys and is not captured: add the MCP servers again on a new PC. The list of extensions is captured as extensions.json. To see it, run: windsurf --list-extensions. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along. From the workflows only .md files travel.",
+  "notes": "Captures the settings, key bindings and snippets of Windsurf (Codeium IDE) from %APPDATA%\\Windsurf\\User, plus the global rules (memories\\global_rules.md) and the global workflows of the assistant (global_workflows) from %USERPROFILE%\\.codeium\\windsurf. No other file of the memories folder is captured. The MCP server file (mcp_config.json) can hold API keys and is not captured: add the MCP servers again on a new PC. The module captures no list of extensions. The save names them in its own list, and Endstate does not install them: install them in Windsurf. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, terminal.integrated.env.*, the keys of extensions and a section mcp with the keys of MCP servers, which an import of the VS Code settings brings along. From the workflows only .md files travel.",
   
   "curation": {
     "seed": {

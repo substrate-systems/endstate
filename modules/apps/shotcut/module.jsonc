@@ -18,10 +18,18 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Meltytech.Shotcut", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.shotcut.Shotcut", "driver": "flatpak" },
       "equivalents": { "apt": ["shotcut"], "dnf": ["shotcut"], "pacman": ["shotcut"], "zypper": ["shotcut"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:shotcut" }
     }
   },
 

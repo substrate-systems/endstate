@@ -25,6 +25,13 @@
       "verify": [
         { "type": "command-exists", "command": "oh-my-posh" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "oh-my-posh" },
+      "verify": [
+        { "type": "command-exists", "command": "oh-my-posh" }
+      ]
     }
   },
 

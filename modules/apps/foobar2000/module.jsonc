@@ -13,6 +13,17 @@
     "uninstallDisplayName": ["^foobar2000"]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "PeterPawlowski.foobar2000", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:foobar2000" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\foobar2000\\foobar2000.exe" }
   ],

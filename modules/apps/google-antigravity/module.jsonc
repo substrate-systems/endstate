@@ -65,6 +65,10 @@
       "class": "exact",
       "install": { "ref": "antigravity-hub", "requiresUnfree": true },
       "note": "The Linux package requires approval for nonfree software."
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:antigravity" }
     }
   },
 

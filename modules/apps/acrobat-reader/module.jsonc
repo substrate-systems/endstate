@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Adobe Acrobat Reader", "^Adobe Acrobat \\(64-bit\\)"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:adobe-acrobat-reader" }
+    }
+  },
+
   // No check: the 32-bit Reader has another program name and install folder than the 64-bit one,
   // and a capture can hold only the preferences or only the stamps.
   "verify": [],

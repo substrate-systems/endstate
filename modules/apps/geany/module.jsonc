@@ -19,6 +19,10 @@
       "install": { "ref": "org.geany.Geany", "driver": "flatpak" },
       "equivalents": { "apt": ["geany"], "dnf": ["geany"], "pacman": ["geany"] },
       "matches": { "exe": ["geany", "geany-bin"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:geany" }
     }
   },
 

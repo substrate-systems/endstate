@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.minikube",
-  "moduleRevision": "2ce674836472dbf2ce6f8755d9c9628cf48835e7165df814096ea675684d6b6c",
+  "moduleRevision": "5f07f80aea86795899c1a3fc9e39dd789b2a3a106101173289d1654da405c7a2",
   "synthetic": {
     "scenarios": [
       {

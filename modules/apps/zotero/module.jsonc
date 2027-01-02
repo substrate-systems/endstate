@@ -32,6 +32,10 @@
       "class": "exact",
       "install": { "ref": "org.zotero.Zotero", "driver": "flatpak" },
       "equivalents": { "pacman": ["zotero"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:zotero" }
     }
   },
 

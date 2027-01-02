@@ -123,9 +123,8 @@ func (snapshot *configCatalogSnapshot) boundTypedCodec(set planner.PlanSet) *set
 // verifyCapturedConfigSet compares one captured set with its target. A non-nil
 // typed codec compares a Home Manager set by decoded value.
 func verifyCapturedConfigSet(ctx context.Context, item VerifyItem, set planner.PlanSet, source configRestoreSource, typed *settingscodec.TypedCodec, patterns []string, observer configrestore.ProcessObserver, boundary configrestore.HostBoundary, stageParent string) VerifyItem {
-	stage, err := stageConfigRestoreSetFn(ctx, migration.StageRequest{
-		CaptureID: set.Source.CaptureID, PayloadRoot: source.payloadRoot, PayloadManifest: source.payloadManifest,
-		SourceGeneration: set.Source.Generation, TargetGeneration: set.TargetGenerationDef,
+	stage, err := source.stage(ctx, migration.StageRequest{
+		CaptureID: set.Source.CaptureID, SourceGeneration: set.Source.Generation, TargetGeneration: set.TargetGenerationDef,
 		MigrationEdges: set.MigrationEdges, Mapping: set.Mapping, TempParent: stageParent,
 	})
 	if err != nil {

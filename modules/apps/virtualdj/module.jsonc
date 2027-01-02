@@ -17,6 +17,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:virtualdj" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\VirtualDJ\\virtualdj.exe" }
   ],

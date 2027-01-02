@@ -24,7 +24,7 @@ the settings of the computer that runs them.
 - [x] 1.15 Say in `platforms.linux.note` of bat and in `docs/what-a-save-holds.md` that bat uses restored themes and syntaxes only after `bat cache --build`.
 - [x] 1.16 Declare the eight modules, each with the link to its source and its run. Test each row of the table in design part 7 in `plan`, `apply --dry-run`, `apply`, `rebuild` and `revert`.
 - [x] 1.17 Change the requirement "A foreign capture transfers only supported preferences" and decision 4 in `add-cross-os-transfer`, `docs/COMPATIBILITY.md`, `readme.md`, `docs/what-a-save-holds.md` and the module author's guide.
-- [ ] 1.18 Mirror the contract in endstate-gui: `partly`, `staying[]` with its `message` and the reasons `for_another_system` and `in_earlier_save`, `file_names_other_system` and the outcome. `IN_PART` in `setup-finished.tsx` takes `config_not_carried` for the sign of a partial run. Take the code out of it for an engine that sends `staying[]`, and read the reasons there. Test that a complete run shows no trouble, that a module in `staying[]` keeps its tick, and an older engine that sends none of them.
+- [ ] 1.18 Mirror the contract in endstate-gui: `partly`, `staying[]` with its `message` and the reasons `for_another_system`, `in_earlier_save` and `several_places_on_this_system`, `file_names_other_system` and the outcome. `IN_PART` in `setup-finished.tsx` takes `config_not_carried` for the sign of a partial run. Take the code out of it for an engine that sends `staying[]`, and read the reasons there. Test that a complete run shows no trouble, that a module in `staying[]` keeps its tick, and an older engine that sends none of them.
 - [x] 1.19 Let only files cross that a new save would hold, by design part 4, and say what to do about a name that Linux cannot store, by part 6. One function answers it for the choice, the plan, the run, `verify` and the reason. Test an older save of Joplin, a file with a login in an allowed folder, and each rule alone.
 - [x] 1.20 Decide the source system for each entry, by design part 4. Test a save without a system that is updated on Linux never, once and twice, also with new apps of Linux in it. Test that every saved file is written or named.
 - [x] 1.21 Close the way from Linux to Windows in `plan --target windows` and in a run on Windows, until slice 3. Test both.
@@ -41,13 +41,26 @@ the settings of the computer that runs them.
 
 ## 3. Slice: a save on Linux, and the way back
 
-- [ ] 3.1 Give the Linux form of a version 1 module, and match it by its package on Linux. Test that a module without `across` stays out.
-- [ ] 3.2 Read the copy that `portable.place` names. Test one copy of each kind, and two copies.
-- [ ] 3.3 Write the short forms into the save as `~/.config` and `~/.local/share`, and take both spellings for one place by design part 9. Test a save from Linux on a host with another `XDG_CONFIG_HOME`: the file goes there, and its row has its module.
-- [ ] 3.4 Test that no path from `secrets.files` enters a save on Linux, for every declared folder of the catalogue.
-- [ ] 3.5 Leave out and name a file whose name Windows cannot store, and the second of two names that differ only in case.
-- [ ] 3.6 Test Windows to Linux to Windows over the whole catalogue: the first bytes are back, or the first values of a merged file, and no file that stayed is changed. Test the file and its preferences for the three editors in both directions.
-- [ ] 3.7 Test a person's own entry for a file that a module now covers on Linux.
-- [ ] 3.8 On hosted runners, change a setting in the real apps of slice 1 on Linux, save there, restore the save on Windows, and show that bat and VS Code read it there.
-- [ ] 3.9 Give `addSaved` in `formertargets` the `across` places for Linux. Test that a place which changes later stands in `catalog/former-targets.json`, and that a save with the older place keeps its owner.
-- [ ] 3.10 Update `docs/contracts/capture-artifact-contract.md`.
+- [x] 3.1 Give the Linux form of a version 1 module, and match it by its package on Linux. Test that a module without `across` stays out.
+- [x] 3.2 Read the copy that `portable.place` names. Test one copy of each kind, and two copies.
+- [x] 3.3 Write the short forms into the save as `~/.config` and `~/.local/share`, and take both spellings for one place by design part 9. Test a save from Linux on a host with another `XDG_CONFIG_HOME`: the file goes there, and its row has its module.
+- [x] 3.4 Test that no path from `secrets.files` enters a save on Linux, for every declared folder of the catalogue.
+- [x] 3.5 Leave out and name a file whose name Windows cannot store, and the second of two names that differ only in case.
+- [x] 3.6 Test Windows to Linux to Windows over the whole catalogue: the first bytes are back, or the first values of a merged file, and no file that stayed is changed. Test the file and its preferences for the three editors in both directions.
+- [x] 3.7 Test a person's own entry for a file that a module now covers on Linux.
+- [x] 3.8 On hosted runners, change a setting of bat and VSCodium on Linux, save there, and restore the save on a second Linux and on Windows, each with the undo. Show that bat reads its file there. For the editor, show that the file is there unchanged in the folder from which a save on Windows takes it.
+- [x] 3.9 Give `addSaved` in `formertargets` the `across` places for Linux. Test that a place which changes later stands in `catalog/former-targets.json`, and that a save with the older place keeps its owner.
+- [x] 3.10 Update `docs/contracts/capture-artifact-contract.md`.
+- [x] 3.11 Give a file of a save from Linux on Linux the steps of a file from Windows, by design parts 7 and 9, and let `restore` leave it to `apply`. Test every declared file of the catalogue: from Windows and from Linux, with `apply` and `restore`, with the app missing, running, never started, there as a Flatpak and there as a package.
+- [x] 3.12 Name the file that was read in the notice about a login, and say in the docs that a save holds no right to execute and what an older engine on Linux does.
+- [x] 3.13 Leave a file of a save from Linux in the save on Windows when its module names more than one place for it there, by design part 9. Find these files in the catalogue.
+- [x] 3.14 Choose one copy of an app for its preferences and its files, by design part 9. Count the files and not the places. Test empty folders, the files of a first start, more files in the one copy and in the other, as many in both with one newer, and the sentence of each case.
+- [x] 3.15 Name in the answer of a save the apps of which it holds no settings or only a part, by design part 9. Test over the catalogue that each module with settings on Windows and an install on Linux is complete or named.
+- [x] 3.16 Find the places and the shells of Linux in a file that comes to Windows, by design part 5. Test a part for Linux and the first line of a script.
+- [x] 3.17 Name what a file of another Linux computer needs and this one lacks, by design part 5. Test a shell and a place below the home folder of another name, missing and there, and the same for a save that names this computer. Test a program by a path that is missing while another folder has the name, and a path at which the run installs it.
+- [x] 3.18 Name the apps with settings on this computer that no copy known to Endstate reads, in one warning, by design part 9. Test a known copy that is not used beside another package and beside a snap, an app with preferences only, settings in both and in none, and the reason for an app of an unknown source. Test over the catalogue that the files of another copy are named.
+- [x] 3.19 Give the outcome `partial` for a file that stays because its module names more than one place on Windows.
+- [x] 3.20 Name the apps of 3.15 also when the module installs nothing on Linux and the catalogue knows a package, and when `plan`, `plan --target`, `apply`, `rebuild` or `restore` opens the save, by design part 9. Test over the catalogue that the save and the command name each app alike, and test `--only`, a save from Windows, and settings that only the Home Manager part has.
+- [x] 3.21 Write the modules that the answer of a capture on Linux names into `missingSettings`, and read that list when the save opens, by design part 9. Test each reason of a capture with each command that opens the save, a shared save, an update, `--only`, an included file, a save without the list, and an unknown ID.
+- [x] 3.22 On hosted runners, show three cases with real packages: settings beside a Flatpak that nobody uses, an app without its settings that the next computer names too, and a program that is not at the path in a file while another folder has one of the same name.
+- [x] 3.23 Bring the name of an app along when `saves keep`, `saves refresh`, the daily run or `install-updates` adds it to a save with `missingSettings`, by design part 9. Test each of the two writers, an app whose settings the person left out, and a save without the list.

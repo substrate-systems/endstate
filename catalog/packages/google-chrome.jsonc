@@ -3,6 +3,7 @@
   "id": "google-chrome",
   "displayName": "Google Chrome",
   "nix": { "attribute": "google-chrome" },
+  "homebrew": "cask:google-chrome",
   "aliases": {
     "debian": ["google-chrome-stable"],
     "rpm": ["google-chrome-stable"],

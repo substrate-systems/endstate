@@ -3,6 +3,7 @@
   "id": "xz",
   "displayName": "xz",
   "nix": { "attribute": "xz" },
+  "homebrew": "xz",
   "aliases": {
     "debian": ["xz-utils"],
     "rpm": ["xz"],

@@ -1,0 +1,79 @@
+// The speed at which a held key repeats in Plasma, per second, a desktop value of the current user.
+//
+// The file is a name in the user's configuration directory, never a path. The value is
+// a typing preference only: no account, history, device or session state. The module
+// declares no file to capture or restore. A number outside its bounds, or with a fraction,
+// is not saved.
+//
+// "fromWindows" takes the value that windows-settings.keyboard saved on Windows.
+// Windows documents 0 as about 2.5 repeats per second and 31 as about 30. The even steps between are our rule.
+// The value that Windows starts with, 31, does not replace another choice of the person.
+// "default" is what Plasma does when nobody set the key.
+//
+// The version range starts at Plasma 6.6, as in the other KDE modules, and stops before the
+// next major, which needs its own writer tool and review.
+{
+  "moduleSchemaVersion": 3,
+  "id": "desktop.kde-key-repeat-rate",
+  "displayName": "KDE speed of a repeated key",
+  "sensitivity": "low",
+  "platforms": {
+    "linux": {
+      "realization": "endstate-restore",
+      "config": {
+        "instanceDetectors": [
+          {
+            "id": "session",
+            "type": "desktop",
+            "desktop": {"file": "kcminputrc", "group": "Keyboard", "key": "RepeatRate", "type": "integer", "min": 1, "max": 200}
+          }
+        ],
+        "sets": [
+          {
+            "id": "preferences",
+            "fromWindows": {
+              "module": "windows-settings.keyboard",
+              "key": "HKCU\\Control Panel\\Keyboard",
+              "valueName": "KeyboardSpeed",
+              "valueType": "REG_SZ",
+              "start": 31,
+              "default": 25,
+              "map": [
+                {"from": 0, "to": 3}, {"from": 1, "to": 3}, {"from": 2, "to": 4}, {"from": 3, "to": 5},
+                {"from": 4, "to": 6}, {"from": 5, "to": 7}, {"from": 6, "to": 8}, {"from": 7, "to": 9},
+                {"from": 8, "to": 10}, {"from": 9, "to": 10}, {"from": 10, "to": 11}, {"from": 11, "to": 12},
+                {"from": 12, "to": 13}, {"from": 13, "to": 14}, {"from": 14, "to": 15}, {"from": 15, "to": 16},
+                {"from": 16, "to": 17}, {"from": 17, "to": 18}, {"from": 18, "to": 18}, {"from": 19, "to": 19},
+                {"from": 20, "to": 20}, {"from": 21, "to": 21}, {"from": 22, "to": 22}, {"from": 23, "to": 23},
+                {"from": 24, "to": 24}, {"from": 25, "to": 25}, {"from": 26, "to": 26}, {"from": 27, "to": 26},
+                {"from": 28, "to": 27}, {"from": 29, "to": 28}, {"from": 30, "to": 29}, {"from": 31, "to": 30}
+              ]
+            },
+            "generations": [
+              {
+                "id": "g1",
+                "order": 1,
+                "matches": [{"versionRange": ">=6.6 <7"}],
+                "capture": {
+                  "desktopValues": [
+                    {
+                      "target": {"file": "kcminputrc", "group": "Keyboard", "key": "RepeatRate", "type": "integer", "min": 1, "max": 200},
+                      "dest": "repeat-rate.json"
+                    }
+                  ]
+                },
+                "restore": [
+                  {
+                    "type": "desktop-value",
+                    "source": "repeat-rate.json",
+                    "desktop": {"file": "kcminputrc", "group": "Keyboard", "key": "RepeatRate", "type": "integer", "min": 1, "max": 200}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

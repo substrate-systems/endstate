@@ -13,6 +13,17 @@
     "uninstallDisplayName": ["^SumatraPDF"]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "SumatraPDF.SumatraPDF", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of SumatraPDF. Preview, which comes with macOS, opens PDF files."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\SumatraPDF\\SumatraPDF-settings.txt" }
   ],

@@ -24,7 +24,7 @@ type BaseEvent struct {
 }
 
 // PhaseEvent signals a transition between engine phases.
-// Valid phase values: "plan" | "apply" | "verify" | "capture" | "restore" | "updates" | "install-updates"
+// Valid phase values: "plan" | "apply" | "verify" | "capture" | "restore" | "additions" | "updates" | "install-updates"
 type PhaseEvent struct {
 	BaseEvent
 	Phase string `json:"phase"`

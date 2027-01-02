@@ -59,6 +59,11 @@ Because per-package uninstall is non-atomic, rollback SHALL attempt every target
 - **WHEN** a best-effort rollback uninstalls packages
 - **THEN** the engine SHALL surface a caveat that package-manager-pulled transitive dependencies and co-installs are not tracked and may remain installed
 
+#### Scenario: What an uninstaller can delete is said before the person agrees
+
+- **WHEN** a best-effort rollback, or its preview, names a package of Winget or Chocolatey
+- **THEN** the engine SHALL surface a caveat that the uninstaller of an app can delete what the app kept on the computer, also from before the setup
+
 ### Requirement: Best-effort rollback requires explicit confirmation
 
 Because it uninstalls packages, best-effort rollback SHALL require an explicit confirmation flag, with a preview available without it. This realizes the non-destructive-defaults invariant for the uninstall path.

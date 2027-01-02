@@ -28,6 +28,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "net.filebot.FileBot", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:filebot" }
     }
   },
 

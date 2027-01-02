@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Ditto"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Ditto adds a history to the clipboard of Windows."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Ditto\\Ditto.settings" }
   ],

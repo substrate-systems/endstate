@@ -1,8 +1,9 @@
 # Design
 
 "The save" is what `capture` writes. "The host" is the computer that opens it.
-"Crosses" means: the host has another system than the save, and the file is
-restored there. "Stays" means: the file is not written, and the answer names it.
+"Crosses" means: an `across` entry names the file, and the file is restored on
+the host. That is on a host with another system, and also from one Linux computer
+to another: a file has one way there, whatever system the save is from (part 9). "Stays" means: the file is not written, and the answer names it.
 
 ## 1. What exists, and its gap
 
@@ -98,8 +99,8 @@ A reviewer answers these questions. Each needs a yes, or it does not apply.
    that names a tool or a folder among its options qualifies (part 5).
 4. **Both line endings.** The reader takes a file with the line endings of Windows. Vim
    script does not qualify: its documentation says that such a file can fail on Linux.
-   A script that must have the right to execute does not qualify, because a save from
-   Windows holds no such right.
+   A script that must have the right to execute does not qualify, because no save holds
+   that right, also none from Linux: a save writes its files without it.
 5. **Closed, when the app writes the file at its end.** The module then sets
    `portableSettingsRequireAppClosed`, with a process name for each system.
 6. **No version in the path.** An app that keeps a folder for each version needs a run
@@ -144,11 +145,12 @@ sources show why:
 ## 4. Which file of a save belongs to which entry
 
 Every save since 2.35 names its source system, and its restore entries hold the
-module, the place in the save and the target. The name says who made the save last. An
-update on Linux keeps the entries of an older save from Windows and writes `linux`. So the
-system of a file follows from its entry: a Windows path or a registry key is from Windows,
-and every other entry is from the system that the save names. The update itself needs no
-change, because each entry keeps its own target.
+module, the place in the save and the target. An update does not mix two systems:
+`capture --update` refuses a save that names another system. Only a save from before 2.35,
+which names no system, can be from Windows and get an update on Linux. That update keeps its
+entries and writes `linux`. So the system of a file follows from its entry: a Windows path or a
+registry key is from Windows, and every other entry is from the system that the save names. The
+update itself needs no change, because each entry keeps its own target.
 
 The host takes a declared file from a saved entry when all of this holds:
 
@@ -185,7 +187,7 @@ makes some folders and leaves them empty, and a folder of Emacs can hold only `i
 A file in the folder of a module that no entry reads has this reason too, such as the list
 of the extensions of an editor.
 
-Three more reasons name a gap that is no decision:
+Four more reasons name a gap that is no decision:
 
 - `not_compared`: the catalogue cannot be read, so the engine knows no declared place.
 - `for_another_system`: a setup that names no source system has a restore entry that no
@@ -193,6 +195,8 @@ Three more reasons name a gap that is no decision:
   with `%NAME%`.
 - `in_earlier_save`: an entry from Windows in a save that was last made on another system,
   opened on Windows. The earlier save from Windows has it.
+- `several_places_on_this_system`: a file of a save from Linux for which the module names more
+  than one place on Windows (part 9). The person can copy it to the right one.
 
 **Older saves.** 2.35.0 to 2.38.1 save the whole folder of some apps, and the
 restore cannot leave out a file type. Such a folder can hold a file with a login that
@@ -238,7 +242,43 @@ What counts as a place of the other system, in a text file of at most 1 MiB:
 | The save comes from | These count |
 |---|---|
 | Windows | a drive letter with a path, a network share, `%NAME%\`, and a program of Windows that is not on this system: a value that ends in `.exe` or is `powershell`, `pwsh`, `cmd` or `wsl`, with or without a path |
-| Linux | a path below `/home`, `/usr`, `/etc`, `/opt`, `/var`, `/bin` or `/nix` |
+| Linux | a path below `/home`, `/usr`, `/etc`, `/opt`, `/var`, `/bin`, `/nix`, `/mnt`, `/media`, `/run` or `/tmp`, and a shell of Linux that is not on this system: `sh`, `bash`, `dash`, `zsh`, `fish`, `ksh`, `tcsh` or `csh`, with or without a path |
+
+**Between two computers with Linux** most of these places are right, so only what the new
+computer lacks counts:
+
+- a path below `/home/<another name>`, `/mnt`, `/media` or `/run/media` at which Endstate finds nothing;
+- a shell of the table, PowerShell or Nushell by its name alone, when this computer has no such
+  program and the run does not bring it;
+- a program that a setting starts by a path, when Endstate does not find it at exactly that path.
+  This is a shell by any path, and every program in a `bin` or `sbin` folder.
+
+**A path is looked up, and its last name decides nothing.** When a file starts
+`/usr/local/bin/fish`, a `fish` in `/usr/bin` does not help, so the file is named. This holds
+between all systems. A link that leads nowhere is nothing. `~`, `$HOME`, `${HOME}` and
+`${env:HOME}` stand for the home folder. A path that starts in another way, such as `./fish` or
+`$TOOLS/fish`, leads to no place that Endstate knows, so the file is named too.
+
+A preview looks before the run. So a program also counts as there when the run installs it with Nix and the
+path is the one in Endstate's own Nix profile, where it lands. After a live run only the path itself counts.
+
+The parts of a file for Linux count here, because this computer reads them, and the parts for
+Windows and macOS do not. The message names "the old computer" and says what Endstate does not find. So it is
+also true of a path at which nobody can look, such as one on a network drive that does not answer
+or in the closed home folder of another person.
+
+**The save of this computer is no exception.** The ID of the computer comes along when somebody
+copies a home folder, so it does not prove that the save is from here. The cost: a save that is
+opened on the computer that made it also gives the warning while a drive is not mounted or does not answer. It is one
+sentence for each app, and it does not change the outcome.
+
+`plan --target linux` looks at no computer, so it follows the table
+above for such a save, and says of a shell that the new computer may not have it.
+
+On the way to another system, the part of a file for the system that the save comes from gives no warning: the part for Windows
+in a file from Windows, and the part for Linux in a file from Linux, such as
+`terminal.integrated.profiles.linux` of VS Code. The first line of a script (`#!`) gives none
+either, because no app of Windows reads a path there.
 
 A place in a comment counts as well. That costs the reader one sentence. A program in a
 comment does not count, because the sentence about it is a stronger one: the documentation
@@ -255,7 +295,17 @@ makes the next warning worth less, so the rule prefers the first. These are miss
 - a call in a script, for example `Start-Process one.exe`;
 - a line that names Windows for another reason, for example a title on the same line, and
   the part of a script for "not Windows";
-- the second program, because a warning names one line of an app.
+- the second program, because a warning names one line of an app;
+- a program of Linux that is no shell and has no path, because its name does not say that only Linux has
+  it, or that it is a program;
+- PowerShell and Nushell in a file from Linux on Windows, because both systems can have them;
+- a place in the home folder that is written as `~/…` or `$HOME/…`, or as `/home/<name>/…` with the name
+  of the home folder here, because every computer has a home folder. What lies there can still be
+  missing. A program that a setting starts by such a path is not missed;
+- between two computers with Linux, a program by a path in another folder than `bin` or `sbin`, such as
+  `/opt/tool/tool`. The same setting can name a folder, and then nothing starts;
+- a path below another first folder of Linux, such as `/srv` or `/root`, and a first line of a
+  script that names an interpreter which Windows does not have.
 
 A font that is not there gives no warning. Endstate cannot know the fonts of an app
 that is not installed yet, and an app takes another font.
@@ -270,7 +320,7 @@ that is not installed yet, and an app takes another font.
   and to save again. `plan --target linux` names the file with the reason `save_again`. A
   configuration can name a theme in other letter case than the file has. Linux then does
   not find the theme, and the engine does not look for that.
-- **Names on the way to Windows.** Not built yet: this is a part of slice 3. An extraction on Windows stops at a name that
+- **Names on the way to Windows.** An extraction on Windows stops at a name that
   Windows cannot store, and the save does not open. So a save on Linux leaves out
   such a file, and the second of two names that differ only in case, and
   names both. This holds for the entries of this change. Leaving them out at the save
@@ -298,8 +348,11 @@ the answer.
 | The host has a file there | the row of a changed file | backup, then copy, or merge where the module merges today | gives the old file back |
 | The host has the same bytes | already up to date | the same | nothing |
 
-**`app_running`** for whole files counts only for files that cross. A restore on the same
-system keeps its behaviour.
+This table counts for every file that an `across` entry names. On Linux it counts for a save
+from Linux as for one from Windows: the same checks, the same place, the same reasons. Before
+this change no save from Linux had such a file, so there was no behaviour to keep. What goes
+from Windows to Windows stays as it was, and so do the files of a module that describes Linux
+itself.
 
 **Another version of the app.** The engine compares no versions for a whole file. An
 app ignores or reports a key that it does not know, as after an update.
@@ -341,9 +394,6 @@ its key map, themes and snippets cross.
 
 ## 9. A save on Linux, and the way back
 
-Not built yet: this is slice 3. Until then no settings file crosses to Windows, and a
-save on Linux holds no `across` file.
-
 On Linux, the catalogue gives a version 1 module with exactly its `across` entries for
 Linux: capture from that place, restore to it, the same name in the save. A module
 without the field stays out, as today.
@@ -351,8 +401,84 @@ without the field stays out, as today.
 - **Which app.** A module belongs to an app when it names the package of the app, the
   same question as for preferences. Settings of a program from another source
   stay out.
-- **Which copy.** `portable.place` decides. `two_copies_installed` says which copy
-  stays behind.
+- **Which copy.** One copy of an app, for its preferences and its files together. Each copy has the
+  files of its first start, and the one in use has more. So the copy with more settings files
+  goes first: the files of its preferences and the files that a save takes at its `across` places,
+  each counted once. A folder counts by the files in it, so an empty one is nothing, and the count
+  stops at a few thousand. When both have as many, the copy whose newest settings file is newer goes
+  first, and then the Flatpak. A file counts for nothing when this version of the app does not
+  read it, or when the app still has to take it over from an older one. `portable.place` gives
+  the places of the copy. One `two_copies_installed` names the copy whose settings the save has. It
+  says that those of the other one stay behind, or that only one copy has settings. The next step
+  is to remove the copy that the person does not use, and to save again.
+- **What a save does not have.** A module can name a place on Linux for some of its settings, or for
+  none. Endstate cannot save the others on Linux, and does not guess their places. So the answer of the
+  save has one warning `settings_files_in_part`. It names the apps of which the save has no settings,
+  and those of which it has only a part. Files, registry settings, config sets and preferences count
+  alike. An app with a place for all of them is not named, and neither is one whose module carries
+  nothing anywhere. When two modules describe one app, the one that saves it here answers for both.
+- **Which apps that warning can name.** It goes by every package on Linux that the catalogue knows for
+  the app of a module. These are the package that the module installs, with its names at the
+  distributions, and the packages of the entry in `catalog/packages` that names the module. The third
+  kind is the install of an alternative with the name of the app, such as the Flatpak of Claws Mail. The
+  last two serve answers only, so no install and no restore changes. Some apps stay unknown: a
+  distribution package that none of these three lists has, a snap, an AppImage, and an app without a
+  module. So the warning and the documentation say that the list can lack an app. When the list is empty,
+  no warning comes, also when such an app is there.
+- **The same names when the save opens.** The person who opens a save did not always make it. So `plan`,
+  `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux name each such app again, on each
+  system. The rule: each app that a capture on Linux names as without its settings, or with only a part, is
+  named again from the save alone. The reason does not count: no place on Linux, no known copy, a second
+  copy, or a file that could not be read. With `--only`, the warning names only what this option takes.
+  `verify` has no such warning, because it checks what the save has.
+- **The list in the save.** The capture writes the module IDs that its warnings name into `missingSettings`.
+  `all` has those of which the save has nothing, and `some` those of which it has a part. Opening reads this
+  list, and each command that adds an app to the save later writes its name into it. So the two answers
+  cannot differ, also for a kept and a refreshed save. Two limits remain. An app that
+  `saves keep` takes over is named also when only the person's own choice left out its settings: one name too
+  many, and no loss. Without a readable catalogue the writer adds no name for a new app, and a later refresh
+  does not add it. An empty list says that the capture named no app. To
+  ask at opening which apps have nothing in the save would also name the apps that nobody configured.
+  - *What it holds.* Only IDs of modules: no path and no name of a person. So `--share` and `--portable` keep
+    it. An answer shows only the name that the catalogue has for an ID. It ignores an ID that the catalogue
+    does not have, so a changed save can only make Endstate name an app of the catalogue.
+  - *What it does not hold.* Settings that `--share` leaves out on purpose, and a login that the capture took
+    out of a file. A save from Windows or macOS has no such list.
+  - *An update.* An update judges each app that is on this computer anew. It keeps the earlier name of an app
+    that it cannot judge: one that `--only` does not choose, or one from a save of another computer. Without
+    `--only`, and on the same computer, it keeps the name only while the save has the app.
+  - *An app that comes later.* `saves keep` takes the names from the save before, for the apps and the
+    packages that it takes over from there. `saves refresh`, the daily run and `install-updates` ask the
+    catalogue, for the new apps alone. An app of which the save has a package already gets no new name,
+    because the person can have left out its settings. A new app of which Endstate can save all settings gets
+    none either: no capture has looked for them yet.
+  - *A save without the list.* An older Endstate made it, or `capture --sanitize`, or one of the files that it
+    includes has none. Then the catalogue decides, from the apps and the packages of the save. Settings in the
+    save count as a part: files, config sets, preferences, and the Home Manager part. A Home Manager
+    configuration that the person wrote can have settings of every program that the registry lists, so the
+    save counts as having a part for each of these. This way misses an app that the capture named only
+    because no known copy reads its settings.
+  - *An older Endstate* ignores the field and opens the save as before.
+  - *A limit.* An app that the person takes out of the save later is still named, because the list stays.
+- **Settings that no known copy reads.** A copy that Endstate knows can be there unused, beside the one
+  in use: the package of the vendor, a snap, an AppImage or a program from cargo. So a known copy ends
+  no search. For each module with a place on Linux, a save looks at every place where a copy can have
+  its settings: in the folder of the Flatpak, in the folders of the person, and at the same path in the
+  own folder of each Flatpak and each snap below the home folder. It goes by these folders and by no
+  ID, because no list has every Flatpak and every snap of an app. Then it takes off each file that an
+  installed copy known to Endstate reads, or still has to take over. One warning
+  `setting_owner_unavailable` without a `moduleId` names the apps of the rest. It says what the search
+  shows: these settings are not in the save, and no installed copy that Endstate knows reads them.
+- **The reason for one app.** An app of which Endstate cannot tell the copy has a warning with its
+  `moduleId`. It says that the source is not known, or that the copy in use is not known because a list
+  did not come. An app whose settings the person named in `--only` without the app has one too. It says
+  that no app of the save is a known copy, and not that the computer has none. The search names none of
+  these apps again.
+- **What the search costs, and what it misses.** The folder of an app that is gone is named at every
+  save, until the person removes it. A folder that the person chose for a program, such as one beside an
+  AppImage, is not found. The search reads the `across` places and the preferences of a module. A module of
+  version 3, such as the one of GIMP 3, has its places in its own search for instances instead. So this
+  search does not look for the files of such a module, and a capture does not name the snap of GIMP 3.
 - **Logins.** The rules of a save hold. A path in `secrets.files` or a pattern below a
   declared folder counts at the same place below its Linux folder.
 - **The target in the save** is the declared place, whatever copy was read. So a save
@@ -360,19 +486,36 @@ without the field stays out, as today.
   text to compare.
 - **`${xdg.config}` in the save** is written as `~/.config`, and `${xdg.data}` as
   `~/.local/share`. An older engine does not know the short forms and would write to
-  `/bat/config`. For a declared file, both spellings are one place. The host puts the
+  `/bat/config`. On Linux, an older engine runs the entries of such a save as its own. For
+  most of these modules it does look for the copy of the app that is there. It does not look whether
+  the app runs or has to start first, and it does not follow a moved `XDG_CONFIG_HOME`. For a declared file, both spellings are one place. The host puts the
   declared place in before anything else reads the entry. So the proof, the owner of the
   row and the write see one text, and `XDG_CONFIG_HOME` holds.
-- **Two entries with one place on Linux.** The save uses the first one. Back on Windows,
-  the file goes to the place that the app reads first.
+- **Two places on Windows for one on Linux.** The save uses the first entry, by the place on
+  Linux alone. On the way to Windows such a file stays in the save, with the reason
+  `several_places_on_this_system`, and its `message` says that Endstate does not know which of the
+  folders the app uses there, and to copy it. That gives the outcome `partial`. The place that the app reads first is the right one to read from
+  and the wrong one to write to: an app reads an old folder first only when it is there, and
+  uses another one by default. A file in the old folder would then change what the app reads.
+  The engine finds these files in the catalogue, by the count of their places.
+- **One way.** On Linux, a file of a save from Linux takes the steps of a file from Windows:
+  the proof of part 4 with Linux as the source system, the files that a save of today would
+  hold, the table of part 7, and the warning of part 5 for what this computer lacks.
+- **A package of PackageKit.** The module names it once for all distributions. The engine
+  asks for the name on this distribution, at the save and at the restore.
 - **Own entries.** A person can have an entry of their own for a file that a module now
   covers. The rule for this case exists (`keep_beside.go`) and compares the places.
 
 **Windows, then Linux, then Windows.** The save on Linux holds the bytes that came, so
-the first files come back. A merged file has the same values. What stayed on Windows is
+the first files come back, apart from those of lazygit and Dolphin, which stay in the save. A merged file has the same values. What stayed on Windows is
 only in the first save, which nothing changes: `capture --update` refuses a
-save from another system. Opened on the first computer, the second save touches no file
+save that names another system. It keeps entries from Windows only of an older save that names no system. Opened on the first computer, the second save touches no file
 that it does not name.
+
+**Known limit: a save and a restore choose the copy by different rules.** With the Flatpak and a
+package there, a save takes the copy with more settings files, and a restore writes to the Flatpak. So a
+save of the settings of the package goes to the Flatpak, also on the computer of the save. The
+restore backs up what it replaces, and `two_copies_installed` says where it writes.
 
 ## 10. What the answers say
 
@@ -386,6 +529,9 @@ that it does not name.
 | `plan --target`, `modules[].files` | `restored` when all files of the module cross, `stays` when none does |
 | | New: `partly`, with `modules[].staying[]` in the same form |
 | `file_names_other_system` | New warning, part 5: `moduleId`, `files`, `path`, `line` |
+| `settings_files_in_part` | New warning, part 9: one for all apps, without a `moduleId`. It names in its message those without settings in the save, and those with only a part. `capture` on Linux gives it for what Endstate cannot save there. `plan`, `plan --target`, `apply`, `rebuild` and `restore` of a save from Linux give it for each app that the capture named, for any reason. It does not change the outcome, because the save does not hold these settings |
+| `setting_owner_unavailable` | A new form in `capture`, part 9: one for all apps with settings that no copy known to Endstate reads, without a `moduleId` |
+| `missingSettings` | New field of a save from Linux, part 9: the modules that the answer of the capture names as without their settings (`all`) or with a part (`some`), and those of the apps that a command adds later |
 | Undo | `revert` for files, as today. The record holds the place that was written |
 
 A desktop app reads `config_not_carried` as "these settings do not come" and leaves the
@@ -416,6 +562,7 @@ the row.
 | A setup without a source system has an own entry that can run only on another system | `partial`: somebody wrote it for this computer and can correct it | `staying[].reason` is `for_another_system` |
 | The catalogue cannot be read | `partial`: nothing was compared | `staying[].reason` is `not_compared` |
 | A save that was last made on another system has an entry from Windows, and it is opened on Windows | `partial`: the earlier save from Windows brings it | `staying[].reason` is `in_earlier_save` |
+| A file of a save from Linux has more than one place on Windows | `partial`: the person can copy it | `staying[].reason` is `several_places_on_this_system` |
 | A write fails, or an app is not installed | `partial`, as today | `summary.failed`, `actions[].status`, and `failed` in `settings[].status` or `configResolutions[].status` |
 
 A setup that names no source system follows the same rows for its modules and its checks.
@@ -424,7 +571,9 @@ In a dry run, `preview` stands for `complete`. `rebuild` takes the outcome of `a
 
 For a save that names another system, `restore` writes no file, as today. It looks at no
 app, so it cannot know the copy. Today it says nothing about that. It gets
-`config_not_carried`, with the advice to use `apply`.
+`config_not_carried`, with the advice to use `apply`. The same holds on Linux for the files of
+part 9 in a save from Linux: their place depends on the copy of the app, too. `restore` still
+writes every other entry of such a save.
 
 ## 11. What stays out on purpose
 
@@ -441,6 +590,9 @@ app, so it cannot know the copy. Today it says nothing about that. It gets
 - **Whole folders of the saves up to 2.38.1**, and any change to a file on its way, such
   as other line endings. Both can come later without a change to the field.
 - **macOS**, until a run on a Mac has shown one module.
+- **More files for Linux alone.** A file that an app keeps on Linux and that has no place on
+  Windows, or none that the catalogue knows, such as the options of an app beside its key map.
+  A save on Linux does not hold it and says so. Naming more places is a later change.
 
 ## 12. In the code
 
@@ -463,7 +615,7 @@ app, so it cannot know the copy. Today it says nothing about that. It gets
    `rebuild` of such a save restore the same files as before. `restore` looks at no app, so
    for such a module it writes nothing on Linux any more and names `apply`.
 8. `applyOutcome` reads `staying[].reason`: `save_again`, `not_compared`,
-   `for_another_system` and `in_earlier_save` give `partial`. It no longer reads the code `config_not_carried`. For
+   `for_another_system`, `in_earlier_save` and `several_places_on_this_system` give `partial`. It no longer reads the code `config_not_carried`. For
    that it learns whether the run has restore on. Every other row of the table in part 10
    is read as today.
 9. For the third slice, `FilterCatalogForPlatform` gives the Linux form of a version 1

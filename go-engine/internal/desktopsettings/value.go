@@ -474,6 +474,9 @@ type Observation struct {
 	// Version is the desktop release the session reports, or empty when the
 	// adapter has no version evidence. It feeds generation selection only.
 	Version string
+	// NextSignIn says that the running session takes a changed value only at the next
+	// sign-in.
+	NextSignIn bool
 }
 
 func (o Observation) Validate() error {

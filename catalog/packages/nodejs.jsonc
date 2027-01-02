@@ -3,6 +3,7 @@
   "id": "nodejs",
   "displayName": "Node.js",
   "nix": { "attribute": "nodejs" },
+  "homebrew": "node",
   "aliases": {
     "debian": ["nodejs"],
     "rpm": ["nodejs"],

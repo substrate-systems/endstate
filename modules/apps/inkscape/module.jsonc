@@ -55,10 +55,18 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Inkscape.Inkscape", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.inkscape.Inkscape", "driver": "flatpak" },
       "equivalents": { "dnf": ["inkscape"], "zypper": ["inkscape"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:inkscape" }
     }
   },
 

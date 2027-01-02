@@ -108,9 +108,17 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "darktable.darktable", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "driver": "flatpak", "ref": "org.darktable.Darktable" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. darktable has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the darktable website."
     }
   },
 

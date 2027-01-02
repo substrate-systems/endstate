@@ -1,0 +1,38 @@
+{
+  // Config Module: pipx
+  // Install-only. The save names the tools that pipx installed, and a setup installs those that a person chooses.
+
+  "id": "apps.pipx",
+  "displayName": "pipx",
+  "sensitivity": "none",
+  "additions": "pipx",
+
+  "matches": {
+    "exe": ["pipx.exe"]
+  },
+
+  "verify": [
+    { "type": "command-exists", "command": "pipx" }
+  ],
+
+  "restore": [],
+  "capture": { "files": [] },
+
+  "platforms": {
+    "windows": {
+      "class": "unsupported",
+      "note": "Endstate knows no package of pipx for Windows. Install it with Python, as https://pipx.pypa.io says, and run the setup again for its tools."
+    },
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "pipx" },
+      "equivalents": { "apt": ["pipx"], "dnf": ["pipx"], "zypper": ["pipx"], "pacman": ["python-pipx"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "ref": "pipx", "driver": "brew" }
+    }
+  },
+
+  "notes": "Install-only. pipx has no settings file of its own."
+}

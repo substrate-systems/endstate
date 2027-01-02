@@ -86,6 +86,14 @@
       "verify": [
         { "type": "command-exists", "command": "pwsh" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "note": "Windows PowerShell 5 profiles have no host on a Mac and are not restored; PowerShell 7 profiles that name Windows paths need editing",
+      "install": { "driver": "brew", "ref": "powershell" },
+      "verify": [
+        { "type": "command-exists", "command": "pwsh" }
+      ]
     }
   },
 

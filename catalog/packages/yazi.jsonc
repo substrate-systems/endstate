@@ -3,6 +3,7 @@
   "id": "yazi",
   "displayName": "Yazi",
   "nix": { "attribute": "yazi" },
+  "homebrew": "yazi",
   "aliases": {
     "debian": ["yazi"],
     "rpm": ["yazi"],

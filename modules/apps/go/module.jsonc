@@ -2,6 +2,7 @@
   "id": "apps.go",
   "displayName": "Go",
   "sensitivity": "none",
+  "additions": "go",
 
   "matches": {
     "winget": ["GoLang.Go"],
@@ -20,6 +21,13 @@
       "class": "exact",
       "install": { "ref": "go" },
       "equivalents": { "dnf": ["golang"], "zypper": ["go"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "go" },
+      "verify": [
+        { "type": "command-exists", "command": "go" }
+      ]
     }
   }
 }

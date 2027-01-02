@@ -18,9 +18,17 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Foundry376.Mailspring", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.getmailspring.Mailspring", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mailspring" }
     }
   },
 

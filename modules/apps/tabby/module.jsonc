@@ -16,6 +16,17 @@
     ]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Eugeny.Tabby", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:tabby" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\tabby\\config.yaml" }
   ],

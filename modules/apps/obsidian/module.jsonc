@@ -55,6 +55,10 @@
   // On Linux the Flathub build keeps its config under ~/.var/app. obsidian.json lists
   // vaults by absolute path, so vaults moved to new paths must be reopened once.
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Obsidian.Obsidian", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "note": "vault paths in obsidian.json point at the source machine; reopen each vault once",
@@ -69,6 +73,10 @@
           "optional": true
         }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:obsidian" }
     }
   },
 

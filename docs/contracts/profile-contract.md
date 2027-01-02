@@ -140,6 +140,35 @@ A file is considered a **valid profile manifest** if and only if:
 | `exclude` | `string[]` | Package refs to remove from merged app list (composition); an app that carries one for any platform is removed |
 | `excludeConfigs` | `string[]` | Config module IDs to suppress from restore (composition) |
 | `configCaptures` | array | Version-2 per-instance/per-config-set provenance and payload records; required for version 2 |
+| `additions` | array | What the person added to an app, see [What a person added to an app](#what-a-person-added-to-an-app) |
+
+### What a Person Added to an App
+
+`capture` lists the extensions of editors and the tools that a package manager of a language installed. It reads the files that those programs keep and starts none of them. An addition is in the list also when the save has no row for its app.
+
+```jsonc
+"additions": [
+  { "kind": "vscode", "name": "example.linter", "version": "1.2.3", "source": "shop", "app": "apps.vscode" },
+  { "kind": "npm", "name": "@example/tool", "version": "1.0.0", "source": "unknown", "app": "apps.nodejs" },
+  { "kind": "uv", "name": "own-tool", "version": "0.1.0", "source": "other", "app": "apps.uv" }
+]
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `kind` | string | `vscode`, `vscodium`, `cursor`, `windsurf`, `npm`, `pipx`, `uv`, `cargo`, `go` or `dotnet` |
+| `name` | string | The name in the form of its kind: `publisher.name` for an extension, the package for a tool |
+| `version` | string | The installed version. Absent when the list does not have it. A setup installs the newest version |
+| `source` | string | `shop`: the list names the public shop. `other`: it names an address, another index or another registry, or the settings of the tool name one, or Endstate could not read or understand them all. `unknown`: neither the list nor these settings name one. A tool of .NET is always `unknown`, because Endstate does not read the settings of .NET |
+| `app` | string | The module of the app that has the addition, when the catalogue has one |
+
+- The address of another source is in no field. The save says only that there was one.
+- A list has at most 20000 entries in a bundle. `capture` writes at most 5000.
+- `name` is data. An engine starts nothing for a name that has not the form of its kind, and names the entry as `refused`.
+- No run installs an addition unless `--install-added` asks for it. See [cli-json-contract.md](cli-json-contract.md#what-a-person-added-to-an-app-additions).
+- An engine that does not know the list ignores it. An unknown `kind` is no error: it is `by_hand`.
+- A save of an earlier release has no list, but it can hold the `extensions.json` of an editor. A setup takes the names out of that file.
+- A file made with `--share` or `--sanitize` has no list.
 
 ### What a Capture Saw
 
@@ -154,7 +183,7 @@ A file is considered a **valid profile manifest** if and only if:
 
 ### What a Capture Read and Left Out
 
-`capture` also writes optional fields about the save as a whole. A later comparison of the computer with the save uses them to tell a new app from one that was left out. `plan`, `apply` and `rebuild` show what the capture could not read. These fields ask for no action. A file without them is valid. A file made with `--share`, `--portable` or `--sanitize` has none of them.
+`capture` also writes optional fields about the save as a whole. A later comparison of the computer with the save uses them to tell a new app from one that was left out. `plan`, `apply` and `rebuild` show what the capture could not read. These fields ask for no action. A file without them is valid. A file made with `--share`, `--portable` or `--sanitize` has none of them, except that one made on Linux with `--share` or `--portable` has `missingSettings`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -164,6 +193,7 @@ A file is considered a **valid profile manifest** if and only if:
 | `unreadSources` | `string[]` | The sources that failed or returned only part of their list, and in an update those of the earlier save of this computer that were not read since. A source that a new capture did not ask is not in it. Absent when there are none |
 | `unreadApps` | array | The apps that are on the computer and that the save does not hold, by `source` and `ref`, because their source could not read them. Or nobody could say which app it is: a package without a name in an update, or an entry of the uninstall list that can belong to a package whose manager failed or gave no details, except one with the name of exactly one package of a Winget without details. On macOS an entry with the source `other` has the path of an app, or of a folder of apps, as its `ref`. A Windows uninstall entry includes its display `name` when known. It has `unmatched: true` when it could belong to a package whose ownership the capture could not establish. Both fields are optional and need no version change. A later comparison does not call the entry new. Absent when there are none |
 | `unreadSettings` | `string[]` | The modules whose settings the capture could not read or did not look for, or only in part. `*` stands for all of them: the capture had no catalogue of settings. Absent when there are none |
+| `missingSettings` | object | Only in a save from Linux: the modules that the answer of the capture names as without their settings. `all` has those of which the save has no settings, and `some` those of which it has a part. Both are sorted lists of module IDs without a path or a name of a person, so a shared save has them too. An empty object says that the capture named none. A command that adds an app to the save later also adds its module: `saves keep` when the save before names it, and `saves refresh`, `install-updates` and the daily run when no save from Linux has its settings, or only a part. Absent when the capture had no catalogue of settings, with `--sanitize`, and in a save of an older Endstate. A reader MUST ignore an ID that its catalogue does not have. An engine that does not know the field ignores it |
 | `computerId` | string | 128 random bits as 32 lowercase hexadecimal digits, the same in each save of one user on one computer. It says nothing about the computer. Absent when the engine could not read or write it |
 
 ```jsonc

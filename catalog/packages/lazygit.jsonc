@@ -3,6 +3,7 @@
   "id": "lazygit",
   "displayName": "lazygit",
   "nix": { "attribute": "lazygit" },
+  "homebrew": "lazygit",
   "aliases": {
     "debian": ["lazygit"],
     "rpm": ["lazygit"],

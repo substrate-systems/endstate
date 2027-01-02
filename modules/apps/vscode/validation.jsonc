@@ -1,19 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.vscode",
-  "moduleRevision": "ba62896dd4191754e89844115b7f5012b900eb73162ee05527aebbbfabd6f6c1",
+  "moduleRevision": "48bfb6ae45c311cda91da11071ef444a827373058c2e3488880e10c7407777ed",
   "synthetic": {
     "scenarios": [
       {
-        "id": "reviewed-capture-v1",
-        "mode": "capture-contract",
-        "review": {
-          "decision": "approved-one-way",
-          "reasonCode": "non-restorable-inventory",
-          "reviewer": "endstate-maintainers",
-          "reviewedOn": "2026-07-22",
-          "evidence": "The authored module captures the VS Code extension inventory, which has no executable extension-install restore contract and is intentionally inventory-only."
-        }
+        "id": "default-v1",
+        "mode": "config-roundtrip-v1"
       }
     ]
   },

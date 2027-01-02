@@ -17,9 +17,17 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Spotify.Spotify", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.spotify.Client", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:spotify" }
     }
   },
 

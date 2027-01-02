@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -55,6 +56,7 @@ type configRestoreSource struct {
 	payloadRoot     string
 	payloadManifest []manifest.PayloadManifestEntry
 	selected        bool
+	crossed         *manifest.CrossedSetting // of ConfigCapture
 }
 
 type configRestoreLegacyLane struct {
@@ -112,10 +114,14 @@ func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreI
 
 	filter := parseConfigRestoreFilter(request.RestoreFilter)
 	if version == 1 {
-		if len(request.Manifest.ConfigCaptures) != 0 || len(request.Manifest.LegacyConfigLanes) != 0 {
+		saved := slices.ContainsFunc(request.Manifest.ConfigCaptures, func(set manifest.ConfigCapture) bool { return set.Crossed == nil })
+		if saved || len(request.Manifest.LegacyConfigLanes) != 0 {
 			return inputs, invalidConfigRestoreInput("version", "1", "manifest v1 cannot contain v2 config lanes")
 		}
 		if envErr := buildV1ConfigRestoreInputs(&inputs, request.Manifest.Restore); envErr != nil {
+			return emptyConfigRestoreInputs(), envErr
+		}
+		if envErr := addConfigSets(&inputs, request, mappings, filter); envErr != nil {
 			return emptyConfigRestoreInputs(), envErr
 		}
 	} else if envErr := buildV2ConfigRestoreInputs(&inputs, request, mappings, filter); envErr != nil {
@@ -176,63 +182,9 @@ func buildV2ConfigRestoreInputs(
 	filter map[string]struct{},
 ) *envelope.Error {
 	manifestValue := request.Manifest
-	inputs.hasConfigPayloads = len(manifestValue.ConfigCaptures) > 0 || len(manifestValue.LegacyConfigLanes) > 0
-
-	allSources := make([]configRestoreSource, 0, len(manifestValue.ConfigCaptures))
-	for index, capture := range manifestValue.ConfigCaptures {
-		if capture.SourceInstance.Evidence == nil {
-			return invalidConfigRestoreInputWithCapture(
-				capture.CaptureID, fmt.Sprintf("configCaptures[%d].sourceInstance.evidence", index), "", "source evidence is missing",
-			)
-		}
-		payloadRoot, envErr := resolveConfigPayloadRoot(
-			request.ManifestPath, capture.CaptureID, fmt.Sprintf("configCaptures[%d].payloadRoot", index), capture.PayloadRoot,
-		)
-		if envErr != nil {
-			return envErr
-		}
-		evidence := capture.SourceInstance.Evidence
-		allSources = append(allSources, configRestoreSource{
-			source: planner.SourceCapture{
-				CaptureID: capture.CaptureID, ModuleID: capture.ModuleID, ConfigSetID: capture.ConfigSetID,
-				Instance: planner.SourceInstance{
-					ID: capture.SourceInstance.ID, DetectorID: capture.SourceInstance.DetectorID,
-					RawVersion: capture.SourceInstance.RawVersion, NormalizedVersion: capture.SourceInstance.NormalizedVersion,
-					Evidence: planner.InstanceEvidence{
-						Type: evidence.Type, AppID: evidence.AppID, Backend: evidence.Backend,
-						Platform: evidence.Platform, Ref: evidence.Ref, Driver: evidence.Driver,
-					},
-				},
-				SourcePlatform: capture.SourcePlatform, Generation: capture.SourceGeneration, GenerationFingerprint: capture.SourceGenerationFingerprint,
-				ModuleRevision: capture.CaptureModule.ContentHash, CaptureModuleSchemaVersion: capture.CaptureModule.SchemaVersion,
-			},
-			payloadRoot:     payloadRoot,
-			payloadManifest: clonePayloadManifest(capture.PayloadManifest),
-		})
-	}
-	sort.Slice(allSources, func(left, right int) bool {
-		leftSource := allSources[left].source
-		rightSource := allSources[right].source
-		if leftSource.CaptureID != rightSource.CaptureID {
-			return leftSource.CaptureID < rightSource.CaptureID
-		}
-		if leftSource.ModuleID != rightSource.ModuleID {
-			return leftSource.ModuleID < rightSource.ModuleID
-		}
-		return leftSource.ConfigSetID < rightSource.ConfigSetID
-	})
-	selectedCaptureIDs := make(map[string]struct{}, len(allSources))
-	for index := range allSources {
-		allSources[index].selected = configRestoreFilterIncludes(filter, allSources[index].source.ModuleID)
-		inputs.generationSources = append(inputs.generationSources, allSources[index])
-		if allSources[index].selected {
-			selectedCaptureIDs[allSources[index].source.CaptureID] = struct{}{}
-		}
-	}
-	for captureID, targetID := range mappings {
-		if _, selected := selectedCaptureIDs[captureID]; selected {
-			inputs.targetMappings[captureID] = targetID
-		}
+	inputs.hasConfigPayloads = len(manifestValue.LegacyConfigLanes) > 0
+	if envErr := addConfigSets(inputs, request, mappings, filter); envErr != nil {
+		return envErr
 	}
 
 	lanesByID := make(map[string]configRestoreLegacyLane, len(manifestValue.LegacyConfigLanes))
@@ -290,6 +242,85 @@ func buildV2ConfigRestoreInputs(
 	return nil
 }
 
+// addConfigSets adds the config sets of the manifest to inputs.
+func addConfigSets(
+	inputs *configRestoreInputs,
+	request configRestoreBuildRequest,
+	mappings map[string]string,
+	filter map[string]struct{},
+) *envelope.Error {
+	manifestValue := request.Manifest
+	inputs.hasConfigPayloads = inputs.hasConfigPayloads || len(manifestValue.ConfigCaptures) > 0
+
+	allSources := make([]configRestoreSource, 0, len(manifestValue.ConfigCaptures))
+	for index, capture := range manifestValue.ConfigCaptures {
+		if capture.SourceInstance.Evidence == nil {
+			return invalidConfigRestoreInputWithCapture(
+				capture.CaptureID, fmt.Sprintf("configCaptures[%d].sourceInstance.evidence", index), "", "source evidence is missing",
+			)
+		}
+		var payloadRoot, message string
+		if capture.Crossed != nil {
+			payloadRoot, _ = filepath.Abs(filepath.Join(filepath.Dir(request.ManifestPath), filepath.FromSlash(capture.PayloadRoot)))
+			if capture.Crossed.Ready {
+				message = capture.Crossed.Message
+			}
+		} else {
+			var envErr *envelope.Error
+			if payloadRoot, envErr = resolveConfigPayloadRoot(
+				request.ManifestPath, capture.CaptureID, fmt.Sprintf("configCaptures[%d].payloadRoot", index), capture.PayloadRoot,
+			); envErr != nil {
+				return envErr
+			}
+		}
+		evidence := capture.SourceInstance.Evidence
+		allSources = append(allSources, configRestoreSource{
+			source: planner.SourceCapture{
+				CaptureID: capture.CaptureID, ModuleID: capture.ModuleID, ConfigSetID: capture.ConfigSetID,
+				Instance: planner.SourceInstance{
+					ID: capture.SourceInstance.ID, DetectorID: capture.SourceInstance.DetectorID,
+					RawVersion: capture.SourceInstance.RawVersion, NormalizedVersion: capture.SourceInstance.NormalizedVersion,
+					Evidence: planner.InstanceEvidence{
+						Type: evidence.Type, AppID: evidence.AppID, Backend: evidence.Backend,
+						Platform: evidence.Platform, Ref: evidence.Ref, Driver: evidence.Driver,
+					},
+				},
+				SourcePlatform: capture.SourcePlatform, Generation: capture.SourceGeneration, GenerationFingerprint: capture.SourceGenerationFingerprint,
+				ModuleRevision: capture.CaptureModule.ContentHash, CaptureModuleSchemaVersion: capture.CaptureModule.SchemaVersion,
+				Message: message,
+			},
+			crossed:         capture.Crossed,
+			payloadRoot:     payloadRoot,
+			payloadManifest: clonePayloadManifest(capture.PayloadManifest),
+		})
+	}
+	sort.Slice(allSources, func(left, right int) bool {
+		leftSource := allSources[left].source
+		rightSource := allSources[right].source
+		if leftSource.CaptureID != rightSource.CaptureID {
+			return leftSource.CaptureID < rightSource.CaptureID
+		}
+		if leftSource.ModuleID != rightSource.ModuleID {
+			return leftSource.ModuleID < rightSource.ModuleID
+		}
+		return leftSource.ConfigSetID < rightSource.ConfigSetID
+	})
+	selectedCaptureIDs := make(map[string]struct{}, len(allSources))
+	for index := range allSources {
+		allSources[index].selected = configRestoreFilterIncludes(filter, allSources[index].source.ModuleID)
+		inputs.generationSources = append(inputs.generationSources, allSources[index])
+		if allSources[index].selected {
+			selectedCaptureIDs[allSources[index].source.CaptureID] = struct{}{}
+		}
+	}
+	for captureID, targetID := range mappings {
+		if _, selected := selectedCaptureIDs[captureID]; selected {
+			inputs.targetMappings[captureID] = targetID
+		}
+	}
+	return nil
+}
+
 // configPayloadRootLookup gives a function that names the first config payload root which a restore source is
 // in, or which is in that source.
 func configPayloadRootLookup(manifestValue *manifest.Manifest) func(source string) (string, bool) {
@@ -303,7 +334,9 @@ func indexConfigPayloadRoots(manifestValue *manifest.Manifest, probes *int) func
 	}
 	var roots []string
 	for _, capture := range manifestValue.ConfigCaptures {
-		roots = append(roots, capture.PayloadRoot)
+		if capture.Crossed == nil {
+			roots = append(roots, capture.PayloadRoot)
+		}
 	}
 	for _, lane := range manifestValue.LegacyConfigLanes {
 		roots = append(roots, lane.PayloadRoot)

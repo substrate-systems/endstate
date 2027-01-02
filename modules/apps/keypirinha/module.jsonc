@@ -29,6 +29,10 @@
       "class": "exact",
       "note": "Volunteers maintain the Chocolatey package, not the maker.",
       "install": { "ref": "keypirinha", "driver": "chocolatey" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Keypirinha starts programs on Windows only. On a Mac, press Command and the space bar, and type the name of an app."
     }
   },
 

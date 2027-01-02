@@ -18,6 +18,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed by itself. After Effects comes with Adobe Creative Cloud: install that, sign in, and get After Effects there."
+    }
+  },
+
   "config": {
     "instanceDetectors": [
       {

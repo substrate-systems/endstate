@@ -10,7 +10,8 @@
   "matches": {
     "winget": ["PuTTY.PuTTY"],
     "exe": ["putty.exe"],
-    "uninstallDisplayName": ["^PuTTY"]
+    // The second has the whole name that the installer writes, so an entry that fits it brings the package
+    "uninstallDisplayName": ["^PuTTY", "^PuTTY release$"]
   },
 
   "verify": [
@@ -18,10 +19,18 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "PuTTY.PuTTY", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "uk.org.greenend.chiark.sgtatham.putty", "driver": "flatpak" },
       "equivalents": { "apt": ["putty"], "dnf": ["putty"], "pacman": ["putty"], "zypper": ["putty"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "putty" }
     }
   },
 

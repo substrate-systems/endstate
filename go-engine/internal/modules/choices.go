@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -78,6 +80,18 @@ type LeftBehind struct {
 	Source string `json:"source,omitempty"`
 }
 
+// alternativesFile is catalog/alternatives.json.
+type alternativesFile struct {
+	Version      int           `json:"version"`
+	Alternatives []Alternative `json:"alternatives"`
+	LeftBehind   []LeftBehind  `json:"leftBehind"`
+}
+
+func readAlternatives(root string) (file alternativesFile, err error) {
+	err = readData(filepath.Join(root, "catalog", "alternatives.json"), &file)
+	return file, err
+}
+
 func readData(file string, dest any) error {
 	data, _, err := safepath.ReadRegularFileBounded(file, 1<<20)
 	if err != nil {
@@ -121,12 +135,7 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 	}
 	p.packages = packages
 	p.facts, p.FactsProblems = loadFacts(filepath.Join(root, "catalog", "app-facts.json"), osName)
-	var index struct {
-		Version      int           `json:"version"`
-		Alternatives []Alternative `json:"alternatives"`
-		LeftBehind   []LeftBehind  `json:"leftBehind"`
-	}
-	err = readData(filepath.Join(root, "catalog", "alternatives.json"), &index)
+	index, err := readAlternatives(root)
 	if os.IsNotExist(err) || len(catalog) == 0 && path == "" {
 		return p, nil
 	}
@@ -178,7 +187,39 @@ func LoadPreferences(root, osName, path string, catalog map[string]*Module) (Pre
 			}
 		}
 	}
+	p.alsoFor(osName, catalog)
 	return p, nil
+}
+
+// alsoFor gives the names that an app has on the third system the entries of its Windows name. The lists name a program
+// by its name on Windows, and a save from a Mac that opens on Linux has the name of Homebrew. An entry that
+// names such a package itself stays as it is.
+func (p Preferences) alsoFor(osName string, catalog map[string]*Module) {
+	alternatives, notes := map[string][]Alternative{}, map[string]string{}
+	for _, moduleID := range slices.Sorted(maps.Keys(catalog)) {
+		var windows, others []string
+		for _, identity := range catalog[moduleID].KnownAs() {
+			switch system, _, _ := strings.Cut(identity, ":"); {
+			case system == "winget" || system == "chocolatey" || strings.HasPrefix(identity, CatalogPrefix):
+				windows = append(windows, identity)
+			case system != osName && isPlatformOS(system):
+				others = append(others, identity)
+			}
+		}
+		for _, other := range others {
+			for _, identity := range windows {
+				if p.Alternatives[other] == nil {
+					// forApp takes each one once.
+					alternatives[other] = append(alternatives[other], p.Alternatives[identity]...)
+				}
+				if note := p.LeftBehind[identity]; note != "" && p.LeftBehind[other] == "" && notes[other] == "" {
+					notes[other] = note
+				}
+			}
+		}
+	}
+	maps.Copy(p.Alternatives, alternatives)
+	maps.Copy(p.LeftBehind, notes)
 }
 
 // leftBehindNote returns the reason the catalogue gives for the first of
@@ -239,7 +280,11 @@ func (p Preferences) forApp(app manifest.App) (Choice, []Alternative) {
 				choice = c
 			}
 		}
-		options = append(options, p.Alternatives[id]...)
+		for _, one := range p.Alternatives[id] {
+			if !slices.ContainsFunc(options, func(a Alternative) bool { return a.ID == one.ID }) { // two names of one app
+				options = append(options, one)
+			}
+		}
 	}
 	return choice, options
 }

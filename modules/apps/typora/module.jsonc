@@ -24,6 +24,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "io.typora.Typora", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:typora" }
     }
   },
 

@@ -23,6 +23,9 @@ import (
 //   - Whether an app's Windows ref matches the matcher for its selected driver
 //   - Whether any module's matches.pathExists paths exist on the filesystem
 //
+// A module in its form for another system than Windows needs an app with a package that it
+// names there.
+//
 // Only modules with capture sections are returned. Results are sorted by
 // module ID for deterministic output.
 func MatchModulesForApps(catalog map[string]*Module, apps []manifest.App) []*Module {
@@ -83,6 +86,15 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 			continue
 		}
 
+		// Off Windows, only the package proves the app: a name is no proof, and the paths
+		// of the module are those of Windows.
+		if mod.IsSavedOn() {
+			if slices.ContainsFunc(apps, func(app manifest.App) bool { return mod.Names(app, mod.Platform) }) {
+				matched = append(matched, mod)
+			}
+			continue
+		}
+
 		isMatch := false
 
 		// Check winget ID matches.
@@ -124,6 +136,12 @@ func matchModulesForApps(catalog map[string]*Module, apps []manifest.App, includ
 	})
 
 	return matched
+}
+
+// Names reports whether app is a package on goos that the module names.
+func (m *Module) Names(app manifest.App, goos string) bool {
+	ref := PackageIdentity(goos, app.Driver, app.Refs[goos])
+	return ref != "" && slices.Contains(m.SourceIdentities(), ref)
 }
 
 // ListedAs says whether name, from the system's list of installed software, is one that the

@@ -27,6 +27,10 @@
       "class": "exact",
       "install": { "ref": "net.kvirc.KVIrc", "driver": "flatpak" },
       "equivalents": { "apt": ["kvirc"], "dnf": ["kvirc"], "pacman": ["kvirc"], "zypper": ["kvirc"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. KVIrc has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the KVIrc website."
     }
   },
 

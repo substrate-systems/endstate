@@ -3,6 +3,7 @@
   "id": "starship",
   "displayName": "Starship",
   "nix": { "attribute": "starship" },
+  "homebrew": "starship",
   "aliases": {
     "debian": ["starship"],
     "rpm": ["starship"],

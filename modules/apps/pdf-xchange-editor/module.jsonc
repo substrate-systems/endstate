@@ -13,6 +13,17 @@
     "uninstallDisplayName": ["^PDF-XChange Editor"]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "TrackerSoftware.PDF-XChangeEditor", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Its maker publishes PDF-XChange Editor for Windows only. Preview, which comes with macOS, opens PDF files and can add notes to them."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\PDF-XChange\\PDF Editor" }
   ],

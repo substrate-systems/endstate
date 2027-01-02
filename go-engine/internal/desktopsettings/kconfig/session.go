@@ -34,11 +34,20 @@ var (
 
 // readers names the program that reads each supported file. The reader is a
 // fact about that file: kwinrc, kscreenlockerrc and kdeglobals share the KWin
-// session proof by decision 31, and powerdevilrc has PowerDevil's own. Task
-// 10.14 confirms each binding, and PowerDevil's bus name, on a live session,
-// while plasmarc or kcminputrc have other readers. A file without an entry has
+// session proof by decision 31, and powerdevilrc has PowerDevil's own. KWin reads
+// kcminputrc on Wayland. Task 10.14 confirms each binding, and PowerDevil's bus name,
+// on a live session, while plasmarc has another reader. A file without an entry has
 // no proven reader, so the backend refuses it until its own binding is reviewed.
-var readers = map[string]reader{"kwinrc": kwin, "kscreenlockerrc": kwin, "kdeglobals": kwin, "powerdevilrc": powerDevil}
+var readers = map[string]reader{"kwinrc": kwin, "kscreenlockerrc": kwin, "kdeglobals": kwin, keyboardFile: kwin, "powerdevilrc": powerDevil}
+
+// keyboardFile holds the repeat of keys. KWin watches it on Wayland and takes a change
+// at once, but only from a writer that announces it. Under X11 only the next sign-in
+// reads it.
+const keyboardFile = "kcminputrc"
+
+// AnnouncesChange reports whether a write of file tells its reader at once, so that the value
+// waits only where Observation.NextSignIn says so.
+func AnnouncesChange(file string) bool { return file == keyboardFile }
 
 // ReaderLabel names the program that reads file, for a result that says when a
 // written value takes effect. An unreviewed file has no reader to name.
@@ -58,15 +67,15 @@ type tierInfo struct {
 	ignoresRelative bool
 	// full is true when the tier serves every reviewed target. An integer, a
 	// string and a nested group need kwriteconfig6's "--" and repeated --group,
-	// and the kdeglobals write policy rests on how kwriteconfig6 writes a deletion
-	// marker. Nothing proves either for kwriteconfig5, so the Plasma 5 tier serves
-	// only a top-level boolean outside kdeglobals.
+	// and the write policy of kdeglobals and kcminputrc rests on how kwriteconfig6
+	// writes a deletion marker. Nothing proves either for kwriteconfig5, so the Plasma 5
+	// tier serves only a top-level boolean outside these two files.
 	full bool
 }
 
 // serves reports whether the tier can read and write the target.
 func (t tierInfo) serves(target desktopsettings.Target) bool {
-	return t.full || (target.Type == "boolean" && len(target.Subgroups) == 0 && target.File != "kdeglobals")
+	return t.full || (target.Type == "boolean" && len(target.Subgroups) == 0 && target.File != "kdeglobals" && target.File != keyboardFile)
 }
 
 // tiers holds the Plasma majors this boundary supports, keyed by the text of
@@ -84,6 +93,7 @@ type session struct {
 	host       Host
 	target     desktopsettings.Target
 	conn       Conn
+	bus        string // the address of conn
 	owner      string
 	reader     string
 	tier       int
@@ -96,6 +106,7 @@ type session struct {
 	systemDirs []string
 	skipKderc  bool
 	undo       bool
+	nextSignIn bool // as Observation.NextSignIn
 }
 
 func (s *session) close() {
@@ -133,7 +144,7 @@ func (s *session) connect(ctx context.Context) error {
 	if err != nil {
 		return refuse(desktopsettings.ReasonRuntimeUnavailable, "the user session bus exists but does not work: "+err.Error()).Because(err).Fix("log out and in again")
 	}
-	s.conn = conn
+	s.conn, s.bus = conn, address
 	return nil
 }
 
@@ -182,7 +193,7 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 	// Refused before any command runs, for a read as for a write: a target that
 	// cannot be changed here must not be captured as if it could be restored.
 	if !tier.serves(target) {
-		return nil, refuse(desktopsettings.ReasonProfileUnsupported, fmt.Sprintf("the Plasma %d session supports only top-level boolean KConfig targets outside kdeglobals, and %s is not one", tier.major, target.Identity())).
+		return nil, refuse(desktopsettings.ReasonProfileUnsupported, fmt.Sprintf("the Plasma %d session supports only top-level boolean KConfig targets outside kdeglobals and kcminputrc, and %s is not one", tier.major, target.Identity())).
 			Fix("use a Plasma 6 session")
 	}
 	if s.home, s.configRoot, err = resolveRoot(own, "this process"); err != nil {
@@ -197,6 +208,7 @@ func (b *Backend) open(ctx context.Context, target desktopsettings.Target) (_ *s
 			return nil, err
 		}
 	}
+	s.nextSignIn = target.File == keyboardFile && source["XDG_SESSION_TYPE"] != "wayland"
 	s.scope = fmt.Sprintf("kconfig:user;uid=%d;config=%s", b.host.UID, s.configRoot)
 	return s, nil
 }

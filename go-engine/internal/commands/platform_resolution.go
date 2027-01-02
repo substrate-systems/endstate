@@ -408,6 +408,14 @@ func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 			continue
 		}
 		apps[i].OwnPackage, apps[i].AnotherMaker = users.names[module].own, is < arp.Named
+		if !users.crossing {
+			if app.StandsFor == "" {
+				apps[i].EntryNote = users.notes[module]
+			}
+			if apps[i].LanguagePackage, apps[i].AnotherForm = users.names[module].form(app); apps[i].AnotherForm != "" {
+				is = min(is, arp.Named)
+			}
+		}
 		if is != arp.Proven {
 			apps[i].NamedLike = module
 		}
@@ -479,7 +487,7 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 		}
 		app.Installed, app.InstalledVersion = seen.Present, seen.Version
 		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && (app.StandsFor != "" || app.NamedLike != "") && p != nil && p.Install != nil {
-			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: p.Install.Ref}})
+			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: cmp.Or(strings.TrimPrefix(app.LanguagePackage, "winget:"), p.Install.Ref)}})
 		}
 	}
 	for i, app := range mf.Apps {
@@ -952,14 +960,14 @@ func projectTransfer(m *manifest.Manifest, host string) {
 	if host == "" || m.CaptureOS == "" || host == m.CaptureOS {
 		return
 	}
-	out := manifest.Manifest{Version: m.Version, Name: m.Name, CaptureOS: m.CaptureOS, Captured: m.Captured, Settings: m.Settings, SourceInventory: m.SourceInventory, SourceInventorySections: m.SourceInventorySections, AdditiveOnly: true}
+	out := manifest.Manifest{Version: m.Version, Name: m.Name, CaptureOS: m.CaptureOS, Captured: m.Captured, Settings: m.Settings, SourceInventory: m.SourceInventory, SourceInventorySections: m.SourceInventorySections, AdditiveOnly: true, Additions: m.Additions}
 	out.DroppedConfig = m.HomeManager != nil || len(m.Restore)+len(m.Verify)+len(m.ConfigModules)+len(m.ConfigCaptures)+len(m.LegacyConfigLanes) > 0
-	out.DroppedModules, out.Hash = modulesWithFiles(m), m.Hash
+	out.DroppedModules, out.DroppedHome, out.Hash = modulesWithFiles(m), m.HomeManager, m.Hash
 	out.Elsewhere = &manifest.SavedElsewhere{Restore: m.Restore, ConfigCaptures: m.ConfigCaptures, LegacyConfigLanes: m.LegacyConfigLanes, Verify: m.Verify, HomeManager: m.HomeManager != nil, Version: m.Version}
 	// No run acts on an app that waits. It names it, also here.
 	out.WaitingApps = m.WaitingApps
 	// Capture gaps still describe the source setup after its install and settings are projected.
-	out.UnreadApps, out.UnreadSettings, out.UnreadSources = m.UnreadApps, m.UnreadSettings, m.UnreadSources
+	out.UnreadApps, out.UnreadSettings, out.UnreadSources, out.MissingSettings = m.UnreadApps, m.UnreadSettings, m.UnreadSources, m.MissingSettings
 	if len(m.UnreadApps)+len(m.UnreadSources) > 0 {
 		out.Elsewhere.Apps, out.Elsewhere.LeftOut = m.Apps, m.LeftOut
 	}

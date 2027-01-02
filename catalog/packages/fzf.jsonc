@@ -3,6 +3,7 @@
   "id": "fzf",
   "displayName": "fzf",
   "nix": { "attribute": "fzf" },
+  "homebrew": "fzf",
   "aliases": {
     "debian": ["fzf"],
     "rpm": ["fzf"],

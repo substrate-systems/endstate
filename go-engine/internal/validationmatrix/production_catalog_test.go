@@ -60,9 +60,9 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
-		azure-data-studio cobian-reflector cursor dbpoweramp gpu-tweak-iii marmoset-toolbag modo
+		azure-data-studio cobian-reflector dbpoweramp gpu-tweak-iii marmoset-toolbag modo
 		mullvad-browser mysql-workbench parsec poetry realvnc-viewer ripgrep
-		serato-dj spyder staxrip tigervnc vorta vscode vscodium windsurf
+		serato-dj spyder staxrip tigervnc vorta
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
 		aida64 anki anydesk aria2 aws-cli betterbird bitwarden bitwarden-cli bizhawk brave bruno btop
@@ -73,22 +73,18 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 		itunes kate keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
 		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng musescore netbird nodejs
 		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
-		openvpn-connect pdf-xchange-editor peazip picard picgo plex pnpm portmaster postgresql-18 potplayer premiere-pro
+		openvpn-connect pdf-xchange-editor peazip picard picgo pipx plex pnpm portmaster postgresql-18 potplayer premiere-pro
 		prism-launcher process-lasso proton-vpn python-3-14 qbittorrent qownnotes rambox rancher-desktop rclone redisinsight rekordbox remmina
 		remote-desktop-manager resilio-sync revo-uninstaller royal-ts rpcs3 rustdesk screenpresso sharex
 		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry stream-deck
 		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract texstudio thunderbird tixati
-		totalcommander treesize-free ultimate-vocal-remover virtualbox vlc warp-terminal waveform winbox
+		totalcommander treesize-free ultimate-vocal-remover uv virtualbox vlc warp-terminal waveform winbox
 		winscp wireguard wiztree wps-office xnconvert xtreme-download-manager yt-dlp yubikey-manager
 		yubikey-manager-cli zoom
 	`))
 	wantMixedReasons := map[string]string{
 		"apps.azure-data-studio": "restore-would-replace-accounts",
-		"apps.cursor":            "non-restorable-inventory",
 		"apps.mysql-workbench":   "restore-would-replace-accounts",
-		"apps.vscode":            "non-restorable-inventory",
-		"apps.vscodium":          "non-restorable-inventory",
-		"apps.windsurf":          "non-restorable-inventory",
 	}
 
 	scenarioKinds := map[ScenarioKind]int{}
@@ -136,8 +132,8 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  223,
-		ScenarioCaptureContract:    21,
+		ScenarioConfigRoundtripV1:  227,
+		ScenarioCaptureContract:    17,
 		ScenarioInstallContract:    len(wantInstallOnly),
 		ScenarioConfigGenerationV2: 30,
 		ScenarioConfigMigrationV2:  1,
@@ -153,7 +149,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	if totalScenarios != wantTotal {
 		t.Errorf("synthetic scenario count = %d, want %d", totalScenarios, wantTotal)
 	}
-	const manualCount = 61
+	const manualCount = 62
 	wantLiveModes := map[LiveMode]int{
 		LiveCandidate:     len(catalog.Modules) - manualCount,
 		LiveManual:        manualCount,

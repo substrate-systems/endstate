@@ -18,6 +18,17 @@
     ]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Mailbird.Mailbird", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:mailbird" }
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Mailbird\\Store\\Store.db" }
   ],

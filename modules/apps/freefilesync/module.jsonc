@@ -30,6 +30,10 @@
       "class": "exact",
       "install": { "ref": "org.freefilesync.FreeFileSync", "driver": "flatpak" },
       "equivalents": { "apt": ["freefilesync"], "zypper": ["FreeFileSync"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:freefilesync" }
     }
   },
 

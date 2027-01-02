@@ -311,6 +311,13 @@
       "class": "exact",
       "install": { "ref": "io.dbeaver.DBeaverCommunity", "driver": "flatpak" },
       "matches": { "exe": ["dbeaver"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:dbeaver-community" },
+      "verify": [
+        { "type": "command-exists", "command": "dbeaver" }
+      ]
     }
   },
 

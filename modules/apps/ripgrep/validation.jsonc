@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ripgrep",
-  "moduleRevision": "2bc00b24f759322acd2c10cb068881de2f9c60b7d17e4e9b04150cb2dd4507e5",
+  "moduleRevision": "1c70ef1bfe50dd9202961c0c1c73511e323bf7989d7591d16200c13654ceb0ca",
   "synthetic": {
     "scenarios": [
       {

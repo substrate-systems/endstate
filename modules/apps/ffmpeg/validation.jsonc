@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ffmpeg",
-  "moduleRevision": "470670f87193871f6beb34b9b6275bb307f12149c09e1dab1f48c891ea69b5ad",
+  "moduleRevision": "f8ee45099270491a9deddbcb996438ad32cfb1cb454b2e88f1a34d9d2a48a420",
   "synthetic": {
     "scenarios": [
       {

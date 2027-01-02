@@ -20,10 +20,18 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Nextcloud.NextcloudDesktop", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.nextcloud.desktopclient.nextcloud", "driver": "flatpak" },
       "equivalents": { "apt": ["nextcloud-desktop"], "dnf": ["nextcloud-client"], "pacman": ["nextcloud-client"], "zypper": ["nextcloud-desktop"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:nextcloud" }
     }
   },
 

@@ -3,6 +3,7 @@
   "id": "make",
   "displayName": "GNU Make",
   "nix": { "attribute": "gnumake" },
+  "homebrew": "make",
   "aliases": {
     "debian": ["make"],
     "rpm": ["make"],

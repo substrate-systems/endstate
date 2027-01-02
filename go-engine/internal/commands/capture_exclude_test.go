@@ -171,7 +171,7 @@ type savedSetup struct {
 	Files       []string          // the module that each saved file came from
 	Texts       []string          // what these files say
 	Entries     []string          // every name in the file
-	IDs         map[string]string // of the apps, by package or by key in the list of installed software
+	IDs         map[string]string // of the apps, by package, by driver and package, or by key in the list of installed software
 	Inventory   map[string][]string
 	Additive    bool
 	Warnings    []CommandWarning
@@ -198,7 +198,7 @@ func readSavedSetup(t *testing.T, path string) savedSetup {
 	for _, app := range mf.Apps {
 		saved.Apps = append(saved.Apps, app.ID)
 		for _, ref := range app.Refs {
-			saved.IDs[ref] = app.ID
+			saved.IDs[ref], saved.IDs[app.Driver+" "+ref] = app.ID, app.ID // Nix and Homebrew can use one name
 		}
 		if app.Fingerprint != nil {
 			saved.IDs[app.Fingerprint.Key] = app.ID

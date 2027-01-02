@@ -20,6 +20,10 @@
       "class": "exact",
       "note": "The Flatpak cannot start the tools installed on your system.",
       "install": { "ref": "com.google.AndroidStudio", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:android-studio" }
     }
   },
 

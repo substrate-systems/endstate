@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.slack",
-  "moduleRevision": "e0b0e9eff5afb1fcd757bc9b07d62997fac30a8da126b63314b8ec31cad44dfc",
+  "moduleRevision": "e5853451584dd0ee24507663b2d5c2b714ad7747cd7926b82a44ffa920ae7ba8",
   "synthetic": {
     "scenarios": [
       {

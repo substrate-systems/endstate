@@ -20,6 +20,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 )
 
 // A save from Windows can name a program only by its uninstall entry. The package of its module
@@ -91,6 +92,22 @@ func TestTheWayToLinuxNeedsTheWholeCatalogue(t *testing.T) {
 		addModuleRows(mf, catalog, nil, "", "linux")
 		if got := mf.Apps[0].OwnPackage; got != test.want {
 			t.Errorf("from %s, %+v: %q, want %q", test.from, test.app, got, test.want)
+		}
+	}
+}
+
+// A Mac has answers for a program that no package names, as Linux does.
+func TestAProgramWithoutAPackageHasAnAnswerOnAMac(t *testing.T) {
+	catalog := readableCatalog(t)
+	for name, want := range map[string]string{"FileZilla": "chocolatey:filezilla", "Waveform": "catalog:waveform"} {
+		for _, goos := range []string{modules.PlatformLinux, modules.PlatformDarwin} {
+			mf := &manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, Apps: []manifest.App{
+				{ID: "a", DisplayName: name, Fingerprint: &manifest.InstallFingerprint{Key: name, Publisher: map[string]string{"Waveform": "Tracktion Software"}[name]}}}}
+			projectTransfer(mf, goos)
+			addModuleRows(mf, catalog, nil, "", goos)
+			if got := mf.Apps[0].OwnPackage; got != want {
+				t.Errorf("%s on %s: %q, want %q", name, goos, got, want)
+			}
 		}
 	}
 }
@@ -216,6 +233,116 @@ func planOfEntriesFor(t *testing.T, target, root string, entries ...manifest.Ins
 		rows = pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: target})
 	})
 	return rows
+}
+
+// What installs without a question is the app in the language that the person had.
+func TestAnAppComesInItsLanguage(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	entry := func(form string) manifest.InstallFingerprint {
+		return manifest.InstallFingerprint{Key: "Mozilla Firefox" + form + "|Mozilla Firefox" + form, Publisher: "Mozilla", Version: "162.0"}
+	}
+	packs := map[string]string{
+		"": "", " (x64 en-US)": "", " 50.0 (x86 en-US)": "",
+		" (x64 en-GB)": ".en-GB", " (x64 de)": ".de", " 50.0 (x86 de)": ".de", " (arm64 pt-BR)": ".pt-BR", " (x64 ast)": ".ast", " (x64 ca-valencia)": ".ca-valencia",
+	}
+	for form, language := range packs {
+		name := "Mozilla Firefox" + form
+		row := one(t, planOfEntriesFor(t, modules.PlatformWindows, root, entry(form)), name)
+		if row.Status != "to_install" || row.Driver != "winget" || row.Ref != "Mozilla.Firefox"+language || row.Mapping == nil || row.Mapping.Class != modules.ClassExact || !strings.Contains(row.Mapping.Note, "Firefox Beta") {
+			t.Errorf("%s does not bring Mozilla.Firefox%s: %+v %+v", name, language, row, row.Mapping)
+		}
+		linux := one(t, planOfEntriesFor(t, modules.PlatformLinux, root, entry(form)), name)
+		if english := one(t, planOfEntriesFor(t, modules.PlatformLinux, root, entry(" (x64 en-US)")), "Mozilla Firefox (x64 en-US)"); linux.Status != "to_install" || linux.Ref != english.Ref {
+			t.Errorf("%s does not bring Firefox on Linux: %+v", name, linux)
+		}
+	}
+	for _, form := range []string{" (x64 bo)", " (x64 qq-QQ)"} { // without a package
+		row := one(t, planOfEntriesFor(t, modules.PlatformWindows, root, entry(form)), "Mozilla Firefox"+form)
+		if row.Status != driver.StatusSkipped || row.Mapping == nil || len(row.Mapping.Suggestions) != 1 || row.Mapping.Suggestions[0].Install.Ref != "Mozilla.Firefox" ||
+			!strings.Contains(row.Mapping.Note, "another language ("+strings.Trim(form, " ()x64")) || !strings.Contains(row.Mapping.Note, "the English one only when you choose it") {
+			t.Errorf("%s does not ask whether the English one comes: %+v %+v", form, row, row.Mapping)
+		}
+	}
+	// Without a known publisher, the question is for the package of the language.
+	nameless := entry(" (x64 de)")
+	nameless.Publisher = ""
+	if row := one(t, planOfEntriesFor(t, modules.PlatformWindows, root, nameless), "Mozilla Firefox (x64 de)"); row.Status != driver.StatusSkipped || len(row.Mapping.Suggestions) != 1 || row.Mapping.Suggestions[0].Install.Ref != "Mozilla.Firefox.de" {
+		t.Errorf("without a publisher: %+v %+v", row, row.Mapping)
+	}
+	// The setup can have the app in one language already, or leave it out, as the package of any of them.
+	british := manifest.App{ID: "british", DisplayName: "Mozilla Firefox (x64 en-GB)", Fingerprint: &manifest.InstallFingerprint{Key: "k", Publisher: "Mozilla"}}
+	for _, ref := range []string{"Mozilla.Firefox", "Mozilla.Firefox.de"} {
+		onEmptyComputer(t, readableCatalog(t), func(pc *emptyComputer) {
+			resolveRepoRootFn = func() string { return root }
+			save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, Apps: []manifest.App{{ID: "packaged", Refs: map[string]string{modules.PlatformWindows: ref}}, british}}
+			if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save)}), "british"); row.Status != driver.StatusSkipped || !strings.Contains(row.Mapping.Note, "already has this app as winget:"+ref) {
+				t.Errorf("beside %s: %+v %+v", ref, row, row.Mapping)
+			}
+			save.Apps, save.LeftOut = []manifest.App{british}, []manifest.LeftOutApp{{Source: "winget", Ref: ref}}
+			if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save)}), "british"); row.Status != driver.StatusSkipped || !strings.Contains(row.Mapping.Note, "leaves out ") || !strings.Contains(row.Mapping.Note, ref) {
+				t.Errorf("%s is left out: %+v %+v", ref, row, row.Mapping)
+			}
+			save.LeftOut = nil
+			for _, name := range []string{"Mozilla.Firefox", "Mozilla.Firefox.en-GB"} {
+				choices := pc.write("choices.json", map[string]any{"version": 1, "target": "windows", "apps": map[string]any{"winget:" + name: map[string]any{"skip": true}}})
+				if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Choices: choices}), "british"); row.Status != driver.StatusSkipped {
+					t.Errorf("the choice to skip %s: %+v", name, row)
+				}
+			}
+		})
+	}
+}
+
+// A computer that Endstate set up has the package of a language. It is the app wherever the English package is.
+func TestTheLanguagePackagesAreTheirApp(t *testing.T) {
+	root, catalog := filepath.Join("..", "..", ".."), readableCatalog(t)
+	firefox := catalog["apps.firefox"]
+	if packages := firefox.LanguagePackages(); len(packages) < 90 || packages["en-GB"] != "winget:Mozilla.Firefox.en-GB" || packages["ca-valencia"] == "" {
+		t.Errorf("the packages of Firefox by language: %v", packages)
+	}
+	// A save of Windows cannot hold the preference of the real module, which only Linux has.
+	kept := *firefox
+	kept.PortableSettings = maps.Clone(firefox.PortableSettings)
+	browser := kept.PortableSettings["default.http"]
+	browser.Targets = maps.Clone(browser.Targets)
+	browser.Targets[modules.PlatformWindows] = browser.Targets[modules.PlatformLinux]
+	kept.PortableSettings["default.http"] = browser
+	setting := manifest.PortableSetting{AppID: "browser", ModuleID: "apps.firefox", ID: "default.http", SourceOS: modules.PlatformWindows, Value: json.RawMessage("true")}
+
+	for _, ref := range []string{"Mozilla.Firefox", "Mozilla.Firefox.en-GB"} {
+		app := manifest.App{ID: "browser", DisplayName: "Mozilla Firefox", Driver: "winget", Refs: map[string]string{modules.PlatformWindows: ref}}
+		onEmptyComputer(t, catalog, func(pc *emptyComputer) {
+			resolveRepoRootFn = func() string { return root }
+			path := pc.write("saved.jsonc", manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, Apps: []manifest.App{app}})
+			for goos, want := range map[string]*modules.PlatformInstall{
+				modules.PlatformWindows: {Driver: "winget", Ref: ref},
+				modules.PlatformLinux:   firefox.PlatformFor(modules.PlatformLinux).Install,
+				modules.PlatformDarwin:  firefox.PlatformFor(modules.PlatformDarwin).Install,
+			} {
+				if row := one(t, pc.plan(PlanFlags{Manifest: path, Target: goos}), "browser"); row.Ref != want.Ref || row.Driver != want.Driver {
+					t.Errorf("%s on %s: %+v, want %+v", ref, goos, row, want)
+				}
+			}
+		})
+		linux := modules.ResolveAppsForHost(catalog, []manifest.App{app}, nil, modules.PlatformLinux).Apps
+		if result, _ := (portable.Catalog{"apps.firefox": &kept}).Inspect(t.TempDir(), modules.PlatformLinux, linux, setting); result.Class != modules.ClassExact {
+			t.Errorf("the preference of %s on Linux: %+v", ref, result)
+		}
+		// A new save on Windows finds the module by the package, beside those of the programs on this computer.
+		matched, _, packages := matchApplyModuleOwnership(modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows), []manifest.App{app})
+		if !firefox.Owns(app) || !slices.ContainsFunc(matched, func(m *modules.Module) bool { return m.ID == firefox.ID }) || !slices.Equal(packages["winget:"+ref], []string{"apps.firefox"}) {
+			t.Errorf("%s belongs to %v", ref, packages["winget:"+ref])
+		}
+	}
+	// Nothing about an uninstall entry stands on a row that has none.
+	onEmptyComputer(t, catalog, func(pc *emptyComputer) {
+		resolveRepoRootFn = func() string { return root }
+		linux := firefox.PlatformFor(modules.PlatformLinux).Install
+		save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformLinux, Apps: []manifest.App{{ID: "browser", Driver: linux.Driver, Refs: map[string]string{modules.PlatformLinux: linux.Ref}}}}
+		if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save), Target: modules.PlatformWindows}), "browser"); row.Ref != "Mozilla.Firefox" || row.Mapping == nil || strings.Contains(row.Mapping.Note, "Beta") {
+			t.Errorf("from Linux: %+v %+v", row, row.Mapping)
+		}
+	})
 }
 
 // Windows has programs that no package manager knows. The catalogue knows many of them by their
@@ -346,11 +473,11 @@ func TestANameAloneNeverInstalls(t *testing.T) {
 	for target, want := range map[string]struct {
 		atLeast   int    // modules that an entry can install
 		noMaker   string // nobody knows the publisher: always a question
-		notByName string // no name of the module finds it, because its package is for one major version, its names differ, two modules know it, or Windows never had it
+		notByName string // no name of the module finds it, because its package is for one major version, its names differ, two modules know it, or it has no package for Windows
 	}{
 		"linux": {200, "ardour ghidra gradle handbrake maven poetry vorta weechat",
-			"aws-cli ghostty gpg4win moonlight npm pycharm python-3-14 remmina tmux"},
-		"windows": {12, "antidupl equalizer-apo ghidra gradle maven staxrip", "fences gimp-3"},
+			"aws-cli ghostty gpg4win moonlight npm pipx pycharm python-3-14 remmina tmux"},
+		"windows": {80, "antidupl equalizer-apo ghidra gradle maven staxrip", "fences gimp-3"},
 	} {
 		t.Run(target, func(t *testing.T) {
 			// Each module is one entry, with the first of its names that brings the app.

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Artexis10/endstate/go-engine/internal/additions"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -373,6 +374,7 @@ func readCatalog(repoRoot string) (map[string]*Module, []CatalogDiagnostic, erro
 			catalog[moduleID] = mod
 		}
 	}
+	diagnostics = append(diagnostics, refuseWindowsValues(catalog)...)
 	// Ordinary discovery emits pinned Nix identities even for native packages.
 	// Only the installed catalogue may join those identities to a Flatpak.
 	packages, err := packagecatalog.Load(filepath.Join(repoRoot, "catalog", "packages"))
@@ -389,6 +391,7 @@ func readCatalog(repoRoot string) (map[string]*Module, []CatalogDiagnostic, erro
 	} else if !errors.Is(err, os.ErrNotExist) {
 		diagnostics = append(diagnostics, CatalogDiagnostic{Code: DiagnosticInvalidPlatform, Severity: "error", Message: "Package catalogue unavailable for Linux identity resolution."})
 	}
+	diagnostics = append(diagnostics, attachPrograms(catalog, packages, repoRoot)...)
 	attachOwners(catalog, repoRoot)
 	diagnostics = append(diagnostics, attachFormerTargets(catalog, repoRoot)...)
 	diagnostics = append(diagnostics, PlatformClaimConflicts(catalog)...)
@@ -406,10 +409,16 @@ func validateModule(mod *Module, filePath string) error {
 	if mod.DisplayName == "" {
 		return validationError(mod, filePath, DiagnosticInvalidID, "missing or empty 'displayName' field")
 	}
+	if mod.Additions != "" && !additions.IsKind(mod.Additions) {
+		return validationError(mod, filePath, DiagnosticInvalidAdditions, "additions: no kind has the name %q", mod.Additions)
+	}
 	if err := mod.validatePortableSettings(); err != nil {
 		return validationError(mod, filePath, DiagnosticInvalidPlatform, "portableSettings: %s", err)
 	}
 	if err := validateAcross(mod, filePath); err != nil {
+		return err
+	}
+	if err := validateFromWindows(mod, filePath); err != nil {
 		return err
 	}
 	if err := validateWithoutLogin(mod, filePath); err != nil {

@@ -1500,3 +1500,17 @@ func TestPreflightValidationFlatPlatformGenerationUsesContainedHomeDetector(t *t
 		t.Fatalf("flat schema-v3 capture preflight: %v", err)
 	}
 }
+
+// What the catalogue adds to a module when it loads it does not make it another module than the one that
+// validation mode pins. That holds for every shipped module, also for one without config sets.
+func TestEveryShippedModuleIsItsPinnedAuthority(t *testing.T) {
+	catalog, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, module := range modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows) {
+		if !validationModuleAuthorityIsPinned(module) {
+			t.Errorf("%s does not match its own snapshot", id)
+		}
+	}
+}

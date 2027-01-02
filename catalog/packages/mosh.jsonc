@@ -3,6 +3,7 @@
   "id": "mosh",
   "displayName": "Mosh",
   "nix": { "attribute": "mosh" },
+  "homebrew": "mosh",
   "aliases": {
     "debian": ["mosh"],
     "rpm": ["mosh"],

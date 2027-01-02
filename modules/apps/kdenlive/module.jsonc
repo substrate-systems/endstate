@@ -16,11 +16,19 @@
   "verify": [],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "KDE.Kdenlive", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.kde.kdenlive", "driver": "flatpak" },
       "equivalents": { "apt": ["kdenlive"], "dnf": ["kdenlive"], "pacman": ["kdenlive"], "zypper": ["kdenlive"] },
       "matches": { "exe": ["kdenlive"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:kdenlive" }
     }
   },
   "portableSettingsRequireAppClosed": true,

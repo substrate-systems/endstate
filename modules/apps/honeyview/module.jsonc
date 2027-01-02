@@ -13,6 +13,13 @@
     "uninstallDisplayName": ["^Honeyview"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Honeyview is for Windows only, and its maker no longer updates it."
+    }
+  },
+
   "verify": [
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\Honeyview" }
   ],

@@ -135,6 +135,12 @@ type captureConfigFinalizeRequest struct {
 	// HasInventory marks a capture whose manifest lists distribution packages,
 	// so a capture with no configuration files is still worth publishing.
 	HasInventory bool
+	// Copies and Inventory say which copy of an app is installed on Linux, and which packages
+	// of the distribution the save lists. The settings files come from that copy.
+	Copies    *installedCopies
+	Inventory map[string][]string
+	// Home is the Home Manager part of the save, which can have settings of a module too.
+	Home *manifest.HomeManagerConfig
 	// Keep is set when --update can take over settings of the earlier save.
 	Keep *settingsToKeep
 	// MustHold refuses a save without settings, because --exclude left no app.
@@ -273,6 +279,9 @@ type captureConfigPreparation struct {
 	Planning           captureConfigPlanning
 	OutputPath         string
 	CatalogUnavailable bool
+	Warnings           []CommandWarning // about copies of apps
+	Missing            manifest.MissingSettings
+	Here               map[string]bool // see settingsAnswer
 	ValidationContext  *validationmode.Context
 	// ValidationPreflightComplete is set only by the command gate after it has
 	// checked this exact pinned preparation. It prevents a second declaration
@@ -346,7 +355,11 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		catalog = scoped
 	}
 	// Package matching and explicit selection cannot authorize a registry adapter.
+	// The files of a version 1 module are no adapter: they need no registry.
 	for _, authority := range authorities {
+		if catalog[authority.ModuleID].IsSavedOn() {
+			continue
+		}
 		observed := false
 		for _, file := range request.Flags.linuxConfigFiles {
 			if file.CandidateID == authority.ModuleID {
@@ -362,7 +375,11 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 	if err != nil {
 		return nil, err
 	}
+	placed, waiting, answer := copiedFiles(request, everything, catalog)
 	planning := planCaptureConfigWithValidation(catalog, request.Apps, diagnostics, request.ValidationContext, request.Selection)
+	planning.withCopiedFiles(placed)
+	maps.Copy(catalog, placed)
+	maps.Copy(catalog, waiting)
 	for index := range planning.GenerationPlans {
 		plan := &planning.GenerationPlans[index]
 		for _, authority := range authorities {
@@ -381,7 +398,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 	}
 	return &captureConfigPreparation{
 		RepoRoot: repoRoot, Catalog: catalog, Everything: everything, Planning: planning,
-		OutputPath: outputPath, CatalogUnavailable: repoRoot == "", ValidationContext: request.ValidationContext,
+		OutputPath: outputPath, CatalogUnavailable: repoRoot == "", ValidationContext: request.ValidationContext, Warnings: answer.warnings, Missing: answer.missing, Here: answer.here,
 	}, nil
 }
 
@@ -712,6 +729,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		LooksAtEnd:             request.Looks,
 		OnStage:                request.OnStage,
 		Keep:                   request.Keep.from(prepared, request.Flags.exclusion, request.Flags.owners),
+		Record:                 request.noteMissing(prepared),
 		ValidationContext:      validationContext,
 	})
 	if err != nil {
@@ -750,7 +768,7 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		ConfigsSkipped:       skipped,
 		ConfigsCaptureErrors: captureErrors,
 		CaptureWarnings:      nonNilCommandStrings(captureWarnings),
-		Warnings:             slices.Concat(captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning), earlierSettingsWarnings(bundleResult.Earlier, prepared.Everything, request.Flags.Update), homeNotHeldWarning(bundleResult.HomeNotHeld), loginWarnings),
+		Warnings:             slices.Concat(prepared.Warnings, captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning), earlierSettingsWarnings(bundleResult.Earlier, prepared.Everything, request.Flags.Update), homeNotHeldWarning(bundleResult.HomeNotHeld), loginWarnings),
 		ConfigCapture:        configSummary,
 		SensitiveExcluded:    sensitiveExcluded,
 		CatalogUnavailable:   prepared.CatalogUnavailable,

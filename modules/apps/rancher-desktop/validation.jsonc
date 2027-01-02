@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.rancher-desktop",
-  "moduleRevision": "e3544e79892d3686fce582819cdaabe267d77c2b29691fac2c7934fa303013d0",
+  "moduleRevision": "837fcfcb4bb26ce33f6f1228a765caafefc03da10dbca7818379627c45e55870",
   "synthetic": {
     "scenarios": [
       {

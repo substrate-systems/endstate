@@ -21,9 +21,17 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "XnSoft.XnViewMP", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.xnview.XnViewMP", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:xnviewmp" }
     }
   },
 

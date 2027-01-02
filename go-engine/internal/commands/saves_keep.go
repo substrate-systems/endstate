@@ -451,6 +451,7 @@ func (f *personFile) merge(before keptSave, last keep.Content) (path string, mis
 		return true
 	}
 	became := map[string]string{} // the new ID of a dropped entry, when its app came along
+	var came []manifest.App       // the apps that come from the save before
 	if len(kept.Take) > 0 {
 		var taken []string
 		for _, n := range kept.Take {
@@ -475,7 +476,7 @@ func (f *personFile) merge(before keptSave, last keep.Content) (path string, mis
 					return "", nil, nil, err
 				}
 			}
-			changes.Add = append(changes.Add, text)
+			changes.Add, came = append(changes.Add, text), append(came, app)
 			if look, ok := looks[app.ID]; ok {
 				changes.Looks[id] = look
 			}
@@ -544,6 +545,11 @@ func (f *personFile) merge(before keptSave, last keep.Content) (path string, mis
 		slices.Sort(read)
 		record("readSources", read, len(read) == 0)
 		f.carryInventory(before.save, failed, record)
+	}
+	packages := maps.Clone(before.save.SourceInventory) // carryInventory takes those of a silent manager
+	maps.DeleteFunc(packages, func(manager string, _ []string) bool { return !failed[manager] })
+	if list := missingWithAdded(f.save, before.save, came, packages); list != nil {
+		record("missingSettings", list, false)
 	}
 	if len(changes.Remove) > 0 && len(f.save.Settings) > 0 {
 		var settings []manifest.PortableSetting

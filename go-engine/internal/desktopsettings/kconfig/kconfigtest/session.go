@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -129,8 +130,11 @@ func (s *Session) WriteSystem(name, content string) {
 }
 
 // WriteSchema replaces the description of KWin's settings.
-func (s *Session) WriteSchema(content string) {
-	s.write(filepath.Join(s.DataDir, "config.kcfg", "kwin.kcfg"), content)
+func (s *Session) WriteSchema(content string) { s.WriteDescription("kwin.kcfg", content) }
+
+// WriteDescription creates or replaces one description of settings.
+func (s *Session) WriteDescription(name, content string) {
+	s.write(filepath.Join(s.DataDir, "config.kcfg", name), content)
 }
 
 // kwinSchema follows the shape of KWin's own file.
@@ -182,7 +186,7 @@ func (s *Session) Host() kconfig.Host {
 		SystemConfigDir: s.SystemDir,
 		SystemDataDirs:  []string{s.DataDir},
 		// No shipped module reaches the other files, and their descriptions are not reviewed.
-		Schemas: map[string]string{"kwinrc": "kwin.kcfg", "kscreenlockerrc": "", "powerdevilrc": "", "kdeglobals": ""},
+		Schemas: map[string]string{"kwinrc": "kwin.kcfg", "kcminputrc": "keyboardmiscsettings.kcfg", "kscreenlockerrc": "", "powerdevilrc": "", "kdeglobals": ""},
 	}
 }
 
@@ -285,23 +289,35 @@ func (c connection) Credentials(_ context.Context, owner string) (kconfig.Creden
 	return kconfig.Credentials{UID: c.s.KWinUID, PID: kwinPID}, nil
 }
 
-// exec accepts only the fixed argument vectors and the exact two-variable
-// environment, and records anything else as rejected.
+// exec accepts only the fixed argument vectors, each with its exact environment, and
+// records anything else as rejected.
 func (s *Session) exec(_ context.Context, argv, env []string) (kconfig.Output, error) {
 	if s.OnExec != nil {
 		s.OnExec()
 	}
+	given := argv
 	reject := func() (kconfig.Output, error) {
-		s.Rejected = append(s.Rejected, append([]string(nil), argv...))
-		return kconfig.Output{}, fmt.Errorf("fake session: unexpected command %q with environment %q", argv, env)
+		s.Rejected = append(s.Rejected, append([]string(nil), given...))
+		return kconfig.Output{}, fmt.Errorf("fake session: unexpected command %q with environment %q", given, env)
 	}
-	if len(env) != 2 || env[0] != "HOME="+s.Home || env[1] != "LC_ALL=C" || len(argv) < 8 || filepath.Base(argv[0]) != "kwriteconfig6" && filepath.Base(argv[0]) != "kwriteconfig5" {
+	// With --notify the file has its bare name, and the environment says where it is and
+	// on which bus the change is announced.
+	want := []string{"HOME=" + s.Home, "LC_ALL=C"}
+	notify := len(argv) > 1 && argv[1] == "--notify"
+	if notify {
+		argv = append([]string{argv[0]}, argv[2:]...)
+		want = append(want, "XDG_CONFIG_HOME="+s.Config, "DBUS_SESSION_BUS_ADDRESS="+s.BusAddress())
+	}
+	if !slices.Equal(env, want) || len(argv) < 8 || filepath.Base(argv[0]) != "kwriteconfig6" && filepath.Base(argv[0]) != "kwriteconfig5" {
 		return reject()
 	}
 	// The vector is --file F, one --group per segment, --key K, then the value.
 	file := argv[2]
-	if argv[1] != "--file" || !filepath.IsAbs(file) {
+	if argv[1] != "--file" || notify && file != filepath.Base(file) || !notify && !filepath.IsAbs(file) {
 		return reject()
+	}
+	if notify {
+		file = s.Path(file)
 	}
 	var groups []string
 	rest := argv[3:]
@@ -323,7 +339,7 @@ func (s *Session) exec(_ context.Context, argv, env []string) (kconfig.Output, e
 	default:
 		return reject()
 	}
-	s.Execs = append(s.Execs, Exec{Argv: append([]string(nil), argv...), Env: append([]string(nil), env...)})
+	s.Execs = append(s.Execs, Exec{Argv: append([]string(nil), given...), Env: append([]string(nil), env...)})
 	if s.FailExec {
 		return kconfig.Output{ExitCode: 1, Stderr: "cannot write"}, nil
 	}

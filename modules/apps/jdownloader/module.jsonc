@@ -27,6 +27,10 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.jdownloader.JDownloader", "driver": "flatpak" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:jdownloader" }
     }
   },
 

@@ -23,10 +23,21 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Starship.Starship", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "starship" },
       "equivalents": { "apt": ["starship"], "pacman": ["starship"], "zypper": ["starship"] },
+      "verify": [
+        { "type": "command-exists", "command": "starship" }
+      ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "starship" },
       "verify": [
         { "type": "command-exists", "command": "starship" }
       ]

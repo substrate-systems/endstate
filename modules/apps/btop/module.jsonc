@@ -27,6 +27,13 @@
       "verify": [
         { "type": "command-exists", "command": "btop" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "btop" },
+      "verify": [
+        { "type": "command-exists", "command": "btop" }
+      ]
     }
   },
 

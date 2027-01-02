@@ -32,6 +32,10 @@
       "class": "exact",
       "install": { "ref": "org.ardour.Ardour", "driver": "flatpak" },
       "equivalents": { "apt": ["ardour"], "pacman": ["ardour"], "zypper": ["ardour"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Ardour has a macOS version, as a download of its own that Endstate does not install from. Get it from the Ardour website."
     }
   },
 

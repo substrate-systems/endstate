@@ -3,6 +3,7 @@
   "id": "firefox",
   "displayName": "Firefox",
   "nix": { "attribute": "firefox" },
+  "homebrew": "cask:firefox",
   "aliases": {
     "debian": ["firefox"],
     "rpm": ["firefox"],

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
@@ -175,5 +176,28 @@ func TestRollbackNamesTheSamePackagesLiveAsInThePreview(t *testing.T) {
 	}
 	if !reflect.DeepEqual(live.RemovedPackages, preview.RemovedPackages) {
 		t.Errorf("live removedPackages = %+v, preview named %+v", live.RemovedPackages, preview.RemovedPackages)
+	}
+}
+
+// The uninstaller of an app's maker decides alone what it deletes. A person has to read that before they agree, so
+// the preview says it too. Homebrew leaves the data of an app there, unless it is told to zap it.
+func TestRollbackSaysThatAnUninstallerCanDeleteData(t *testing.T) {
+	for backend, says := range map[string]bool{"winget": true, "chocolatey": true, "brew": false} {
+		for _, dryRun := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, preview %v", backend, dryRun), func(t *testing.T) {
+				t.Setenv("ENDSTATE_ROOT", t.TempDir())
+				seedDriverGeneration(t, backend, "apply", "example")
+				fake := &namedFakeUninstaller{name: backend}
+				withRollbackDrivers(t, fake, map[string]driver.Driver{backend: fake}, func() {
+					raw, env := RunRollback(RollbackFlags{DryRun: dryRun, Confirm: !dryRun})
+					if env != nil {
+						t.Fatal(env)
+					}
+					if text := raw.(*RollbackResult).Warning; strings.Contains(text, uninstallerDataWarning) != says {
+						t.Errorf("warning = %q", text)
+					}
+				})
+			})
+		}
 	}
 }

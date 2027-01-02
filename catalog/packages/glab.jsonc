@@ -3,6 +3,7 @@
   "id": "glab",
   "displayName": "GitLab CLI",
   "nix": { "attribute": "glab" },
+  "homebrew": "glab",
   "aliases": {
     "debian": ["glab"],
     "rpm": ["glab"],

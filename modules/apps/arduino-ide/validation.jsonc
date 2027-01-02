@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.arduino-ide",
-  "moduleRevision": "5c16c177d46a4c1e63799bc71e9f57e9f2c5ee7d9bf4fcd5723c50b79d99a9be",
+  "moduleRevision": "df0afad31c3893988947fef5fb64a4dd64d222317b21b8f2257c58e6db4547cc",
   "synthetic": {
     "scenarios": [
       {

@@ -19,6 +19,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Studio One has a macOS version, as a download of its own that Endstate does not install from. Get it from the website of its maker."
+    }
+  },
+
   "config": {
     "instanceDetectors": [
       {

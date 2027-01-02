@@ -399,7 +399,7 @@ func (side sideLanes) copyWarnings(actions []ApplyAction, wrote map[string]bool,
 			message = "%s was already installed as %s. Endstate installed its Flatpak beside it" + with(" and writes preferences only there") + "."
 		default:
 			// The rule, not a result: Endstate can refuse one preference and write the others.
-			message = "%s is installed as a Flatpak and as %s. Endstate writes preferences only to the Flatpak."
+			message = "%s is installed as a Flatpak and as %s. Endstate writes settings only to the Flatpak."
 		}
 		out = append(out, CommandWarning{Code: WarningTwoCopiesInstalled, ModuleID: app.module.ID, Message: fmt.Sprintf(message, app.module.DisplayName, app.beside)})
 	}
@@ -420,7 +420,8 @@ func (side sideLanes) withOutside(actions []ApplyAction) []ApplyAction {
 // which leave out its preferences too, and files from another system whose app the
 // choices replace by another one.
 func filesOutsideRun(lanes []configRestoreLegacyLane, run []manifest.App, placement *hostPlacement, catalog map[string]*modules.Module) (outside []manifest.App) {
-	if hostOSFn() != "linux" {
+	goos := hostOSFn()
+	if goos != modules.PlatformLinux && goos != modules.PlatformWindows {
 		return nil
 	}
 	if placement == nil {
@@ -428,8 +429,10 @@ func filesOutsideRun(lanes []configRestoreLegacyLane, run []manifest.App, placem
 	}
 	owners := installingModules(catalog)
 	for i := range lanes {
-		m := lanes[i].placedModule(catalog)
-		if m == nil || !lanes[i].selected || slices.ContainsFunc(run, func(app manifest.App) bool { return owners.named(app) == m }) {
+		m := lanes[i].placedModule(catalog, goos)
+		if m == nil || !lanes[i].selected || slices.ContainsFunc(run, func(app manifest.App) bool {
+			return goos == modules.PlatformLinux && owners.named(app) == m || goos != modules.PlatformLinux && m.Names(app, goos)
+		}) {
 			continue
 		}
 		if slices.ContainsFunc(placement.excluded, m.Owns) {
@@ -440,22 +443,33 @@ func filesOutsideRun(lanes []configRestoreLegacyLane, run []manifest.App, placem
 			lanes[i].selected, lanes[i].reason = false, planner.ReasonTargetNotDetected
 			continue
 		}
+		if goos != modules.PlatformLinux {
+			continue // only the run itself looks for apps there, so placeFiles finds no copy
+		}
 		p := m.PlatformFor(modules.PlatformLinux)
 		outside = append(outside, manifest.App{ID: m.ID, Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformLinux: p.Install.Ref}, Equivalents: p.Equivalents})
 	}
+	nameNativePackages(outside)
 	return outside
 }
 
-// crosses reports whether lane has files from a save of another system.
+// crosses reports whether lane has files that the catalogue placed (see takeSaved).
 func (lane configRestoreLegacyLane) crosses() bool {
 	return slices.ContainsFunc(lane.restoreEntries, func(entry manifest.RestoreEntry) bool { return entry.Place != "" })
 }
 
 // placedModule gives the module of lane when its files need a copy of the app that is there: a
-// module that installs a Flatpak, and every one whose files come from another system. The files
-// of the others have one place, whatever copy is there.
-func (lane configRestoreLegacyLane) placedModule(catalog map[string]*modules.Module) *modules.Module {
+// module that installs a Flatpak, and every one whose files an across entry names. The files
+// of the others have one place, whatever copy is there. On Windows an app has one place, so only
+// files from another system ask for the app.
+func (lane configRestoreLegacyLane) placedModule(catalog map[string]*modules.Module, goos string) *modules.Module {
 	m := catalog[lane.moduleID]
+	if goos == modules.PlatformWindows {
+		if lane.crosses() {
+			return m
+		}
+		return nil
+	}
 	if p := m.PlatformFor(modules.PlatformLinux); lane.crosses() && p != nil && p.Install != nil {
 		return m
 	}
@@ -472,20 +486,20 @@ func flatpakModule(catalog map[string]*modules.Module, id string) *modules.Modul
 
 // placeFiles makes the whole files of an app that a module installs as a Flatpak
 // follow the install step: they go to the copy that is there, the Flatpak first,
-// and stay out without a copy that the module names. Files from another system also
+// and stay out without a copy that the module names. The files that an across entry names also
 // wait for an app that has to be closed, and for its start while its older settings file has
-// not moved. A restore on one system never asked that.
+// not moved, whatever system the save is from.
 func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []ApplyAction, ahead bool) {
 	home, _ := os.UserHomeDir()
-	running := runningApps{}
+	running, goos := runningApps{}, hostOSFn()
 	for i := range lanes {
-		m := lanes[i].placedModule(side.catalog)
+		m := lanes[i].placedModule(side.catalog, goos)
 		if m == nil || !lanes[i].selected {
 			continue
 		}
 		there, inFlatpak := false, false
 		for _, a := range side.withOutside(actions) {
-			source := cmp.Or(a.Copy.Package, modules.PackageIdentity(modules.PlatformLinux, a.Driver, derefRef(a.Ref)))
+			source := cmp.Or(a.Copy.Package, modules.PackageIdentity(goos, a.Driver, derefRef(a.Ref)))
 			if (a.isThere(ahead) || ahead && a.arrives(side.nixSetupAvailable)) && slices.Contains(m.SourceIdentities(), source) {
 				there, inFlatpak = true, inFlatpak || a.Copy.Package == "" && a.Driver == "flatpak"
 			}
@@ -495,16 +509,16 @@ func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []Appl
 			continue
 		}
 		if lanes[i].crosses() {
-			if state := running.state(side.catalog, modules.PlatformLinux, m.ID); state != "" {
+			if state := running.state(side.catalog, goos, m.ID); state != "" {
 				lanes[i].selected, lanes[i].reason = false, planner.ResolutionReason(state)
 				continue
 			}
-			if portable.OlderFileWaits(home, m, inFlatpak) {
+			if goos == modules.PlatformLinux && portable.OlderFileWaits(home, m, inFlatpak) {
 				lanes[i].waitForStart(m.DisplayName, "The next start of "+m.DisplayName+" takes over the settings of its older version, and only while its new folder has none.")
 				continue
 			}
 		}
-		if inFlatpak {
+		if inFlatpak || goos != modules.PlatformLinux {
 			continue
 		}
 		for j := range lanes[i].restoreEntries {
@@ -620,8 +634,11 @@ func distributionCopies(apps []manifest.App) (map[string]manifest.InstalledCopy,
 	for _, app := range apps {
 		for _, name := range app.Equivalents[string(manager)] {
 			if version, ok := installed[name]; ok && found[app.ID].Package == "" {
-				found[app.ID] = manifest.InstalledCopy{Package: modules.InventoryIdentity(string(manager), name), Version: version,
-					Name: "the " + string(manager) + " package " + name}
+				identity := modules.InventoryIdentity(string(manager), name)
+				if app.Driver == modules.NativeDriver { // its module names the package for every distribution at once
+					identity = modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs[modules.PlatformLinux])
+				}
+				found[app.ID] = manifest.InstalledCopy{Package: identity, Version: version, Name: "the " + string(manager) + " package " + name}
 			}
 		}
 	}

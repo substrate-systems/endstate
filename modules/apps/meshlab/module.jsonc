@@ -21,6 +21,10 @@
       "class": "exact",
       "install": { "ref": "net.meshlab.MeshLab", "driver": "flatpak" },
       "equivalents": { "apt": ["meshlab"], "dnf": ["meshlab"], "zypper": ["meshlab"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:meshlab" }
     }
   },
 

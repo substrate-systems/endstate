@@ -16,6 +16,19 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "yarn" },
+      "verify": [
+        { "type": "command-exists", "command": "yarn" }
+      ],
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/yarn/.yarnrc.yml", "target": "~/.yarnrc.yml", "backup": true, "optional": true }
+      ]
+    }
+  },
+
   "verify": [
     { "type": "command-exists", "command": "yarn" }
   ],

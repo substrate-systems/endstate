@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/additions"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -57,6 +58,8 @@ var setupLists = map[string]struct {
 	"waitingApps[].mayBe.also": {rows: 20_000, field: "waitingApps[].mayBe.also[].ref"},
 	"readSources":              {rows: 20_000, field: "readSources[]"},
 	"unreadSettings":           {rows: 20_000, field: "unreadSettings[]"},
+	"missingSettings.all":      {rows: 20_000, field: "missingSettings.all[]"},
+	"missingSettings.some":     {rows: 20_000, field: "missingSettings.some[]"},
 	"unreadApps":               {rows: 20_000, field: "unreadApps[].ref"},
 	"unreadApps[].also":        {rows: 20_000, field: "unreadApps[].also[].ref"},
 
@@ -103,6 +106,11 @@ var setupLists = map[string]struct {
 		setup.LeftOut[0], setup.LeftOut[0].Also = names[0], names[1:]
 	}},
 	"homeManager.secrets": {rows: 3_000, field: "homeManager.secrets[].name"},
+	"additions": {rows: 20_000, field: "additions[].name", before: "example.", change: func(setup *manifest.Manifest) {
+		for i := range setup.Additions { // else a command stops at the kind
+			setup.Additions[i].Kind, setup.Additions[i].Source = additions.VSCode, additions.FromShop
+		}
+	}},
 }
 
 // setupPairs has lists of a save that a command compares with each other. A change gets the largest setup.

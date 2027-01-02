@@ -62,6 +62,9 @@ type RestoreEntryRow struct {
 	// ClaimedModule is the module that the setup names, when the catalogue does not
 	// confirm it.
 	ClaimedModule string `json:"claimedModule,omitempty"`
+	// Message is for a config set that the engine made from a saved Windows value: which value
+	// comes and which one it replaces, or why it cannot come now.
+	Message string `json:"message,omitempty"`
 	// Selected says whether --restore-filter and --only both select the row. A plan
 	// says it only with one of these flags.
 	Selected *bool `json:"selected,omitempty"`
@@ -238,6 +241,9 @@ func hostRestoreRows(mf *manifest.Manifest, owners *restoreEntryOwners, selectio
 			row.Module = capture.ModuleID
 		} else {
 			row.ClaimedModule = capture.ModuleID
+		}
+		if capture.Crossed != nil {
+			row.Message = capture.Crossed.Message
 		}
 		rows = append(rows, row)
 	}

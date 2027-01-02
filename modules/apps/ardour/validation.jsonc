@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ardour",
-  "moduleRevision": "95043d28728bb6bc448f4d2a900eab89b5c9240b1ddb0adbfc525e0f0729dd9b",
+  "moduleRevision": "4c50d82ea33c9e1c361e940d39f82e5ba716fe01c0f5042ade56f8c099cbd4da",
   "synthetic": {
     "scenarios": [
       {

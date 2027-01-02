@@ -28,6 +28,13 @@
       "verify": [
         { "type": "command-exists", "command": "hx" }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "helix" },
+      "verify": [
+        { "type": "command-exists", "command": "hx" }
+      ]
     }
   },
 

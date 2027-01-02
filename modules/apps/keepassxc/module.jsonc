@@ -93,11 +93,19 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "KeePassXCTeam.KeePassXC", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.keepassxc.KeePassXC", "driver": "flatpak" },
       "equivalents": { "apt": ["keepassxc", "keepassxc-full", "keepassxc-minimal"], "dnf": ["keepassxc"], "pacman": ["keepassxc"], "zypper": ["keepassxc"] },
       "otherCopies": { "snap": "keepassxc", "nix": "keepassxc" }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:keepassxc" }
     }
   },
 

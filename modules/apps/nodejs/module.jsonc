@@ -2,6 +2,7 @@
   "id": "apps.nodejs",
   "displayName": "Node.js",
   "sensitivity": "none",
+  "additions": "npm",
 
   "matches": {
     "winget": ["OpenJS.NodeJS"],
@@ -20,6 +21,13 @@
       "class": "exact",
       "install": { "ref": "nodejs" },
       "equivalents": { "apt": ["nodejs", "npm"], "dnf": ["nodejs", "npm"], "pacman": ["nodejs", "npm"], "zypper": ["nodejs-default", "npm-default", "nodejs-common"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "node" },
+      "verify": [
+        { "type": "command-exists", "command": "node" }
+      ]
     }
   }
 }

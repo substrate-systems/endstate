@@ -41,19 +41,26 @@ func allowlistRepo(t *testing.T, fixtureDir, moduleDir, moduleID string) string 
 	return desktopRepo(t, filepath.Join("testdata", fixtureDir), moduleDir, moduleID)
 }
 
-func desktopRepo(t *testing.T, sourceDir, moduleDir, moduleID string) string {
+// beside names the folders of shipped modules that the module refers to.
+func desktopRepo(t *testing.T, sourceDir, moduleDir, moduleID string, beside ...string) string {
 	t.Helper()
 	root := t.TempDir()
-	fixture, err := os.ReadFile(filepath.Join(sourceDir, "module.jsonc"))
-	if err != nil {
-		t.Fatal(err)
+	copies := map[string]string{filepath.Join("desktop", moduleDir): sourceDir}
+	for _, folder := range beside {
+		copies[folder] = filepath.Join("..", "..", "..", "modules", folder)
 	}
-	dir := filepath.Join(root, "modules", "desktop", moduleDir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "module.jsonc"), fixture, 0o600); err != nil {
-		t.Fatal(err)
+	for to, from := range copies {
+		fixture, err := os.ReadFile(filepath.Join(from, "module.jsonc"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(root, "modules", to)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "module.jsonc"), fixture, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	oldRoot, oldGOOS, oldRealizer, oldDiscovery, oldLoader, oldBackend := resolveRepoRootFn, captureGOOSFn, newRealizerFn, discoverLinuxFn, loadCaptureModuleCatalogFn, desktopSettingsBackend
 	oldShell := desktopShellInstalledFn
@@ -127,8 +134,8 @@ func TestShippedDesktopModulesServeTheirReleases(t *testing.T) {
 // versionedDesktop is a desktop of one release that holds no user value.
 type versionedDesktop string
 
-func (v versionedDesktop) Read(context.Context, desktopsettings.Target) (desktopsettings.Observation, error) {
-	return desktopsettings.Observation{User: desktopsettings.Value{Type: "boolean"}, Scope: "test", Version: string(v)}, nil
+func (v versionedDesktop) Read(_ context.Context, target desktopsettings.Target) (desktopsettings.Observation, error) {
+	return desktopsettings.Observation{User: desktopsettings.Value{Type: target.Type}, Scope: "test", Version: string(v)}, nil
 }
 
 func (versionedDesktop) Write(context.Context, desktopsettings.Target, string, desktopsettings.Value) error {

@@ -34,10 +34,18 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "GuinpinSoft.MakeMKV", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.makemkv.MakeMKV", "driver": "flatpak" },
       "equivalents": { "dnf": ["makemkv"] }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. MakeMKV has a macOS version, but it does not pass the security check of macOS, so Endstate does not install it. If you want it anyway, get it from the MakeMKV website."
     }
   },
 

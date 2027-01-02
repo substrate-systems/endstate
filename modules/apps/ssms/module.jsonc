@@ -28,6 +28,13 @@
     ]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. Microsoft publishes SQL Server Management Studio for Windows only."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Microsoft\\SQL Server Management Studio" }
   ],

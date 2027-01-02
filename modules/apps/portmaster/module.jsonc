@@ -12,6 +12,13 @@
     "uninstallDisplayName": ["^Portmaster"]
   },
 
+  "platforms": {
+    "darwin": {
+      "class": "unsupported",
+      "note": "Not installed. Endstate has no macOS version of Portmaster."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Portmaster\\portmaster.exe" }
   ],

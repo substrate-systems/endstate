@@ -7,10 +7,14 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/caskmatch"
 )
 
 // ErrNoAnswer means that Homebrew did not say which package a name means now.
@@ -37,9 +41,10 @@ const oneByOne = 5
 // found is the installed package that a name means.
 type found struct {
 	installedPackage
-	there bool   // Homebrew has a package under the name, from any tap
-	here  bool   // it is the one that the name means
-	means string // the name, or for one with a tap its whole name of today
+	there  bool   // Homebrew has a package under the name, from any tap
+	here   bool   // it is the one that the name means
+	byHand bool   // Homebrew does not have it, and the apps of the cask are in a folder for apps
+	means  string // the name, or for one with a tap its whole name of today
 	// unsure means that Homebrew reads nothing of the tap, so the package can be there under another name.
 	unsure bool
 	list   installedList
@@ -95,9 +100,31 @@ func (b *BrewDriver) find(casks bool, names []string, taps, versions bool) (map[
 		if withTap(name) {
 			f.means = now.name
 		}
+		f.byHand = !f.there && f.err == nil && allThere(now.apps)
 		look(name, f)
 	}
 	return all, nil
+}
+
+// appFolders are the folders that a person puts an app in by hand.
+var appFolders = func() []string {
+	folders := []string{"/Applications"}
+	if home, err := os.UserHomeDir(); err == nil {
+		folders = append(folders, filepath.Join(home, "Applications"))
+	}
+	return folders
+}
+
+// allThere says that there are apps, and that each of them is in a folder for apps. The cask can name another
+// folder with the whole path of its app. A name alone is never looked for in the current folder.
+func allThere(apps []string) bool {
+	there := func(at string) bool { _, err := os.Stat(at); return err == nil }
+	for _, app := range apps {
+		if app == "" || !(filepath.IsAbs(app) && there(app)) && !slices.ContainsFunc(appFolders(), func(folder string) bool { return there(filepath.Join(folder, app)) }) {
+			return false
+		}
+	}
+	return len(apps) > 0
 }
 
 // findOne is find for one name, with its tap.
@@ -110,6 +137,7 @@ func (b *BrewDriver) findOne(name string, cask bool) (found, error) {
 type named struct {
 	name   string
 	tokens []string
+	apps   []string // where a cask puts its apps, see caskmatch.Apps
 	err    error
 }
 
@@ -162,9 +190,10 @@ func (b *BrewDriver) info(casks bool, names []string) (all []named, err error) {
 			OldNames []string `json:"oldnames"`
 		} `json:"formulae"`
 		Casks []struct {
-			Token     string   `json:"token"`
-			FullToken string   `json:"full_token"`
-			OldTokens []string `json:"old_tokens"`
+			Token     string          `json:"token"`
+			FullToken string          `json:"full_token"`
+			OldTokens []string        `json:"old_tokens"`
+			Artifacts json.RawMessage `json:"artifacts"`
 		} `json:"casks"`
 	}
 	if json.Unmarshal([]byte(stdout.String()), &answer) != nil {
@@ -174,7 +203,7 @@ func (b *BrewDriver) info(casks bool, names []string) (all []named, err error) {
 		all = append(all, named{name: one.FullName, tokens: append([]string{one.Name}, one.OldNames...)})
 	}
 	for _, one := range answer.Casks {
-		all = append(all, named{name: one.FullToken, tokens: append([]string{one.Token}, one.OldTokens...)})
+		all = append(all, named{name: one.FullToken, tokens: append([]string{one.Token}, one.OldTokens...), apps: caskmatch.Apps(one.Artifacts)})
 	}
 	if slices.ContainsFunc(all, func(one named) bool { return one.name == "" || one.tokens[0] == "" }) {
 		return nil, ErrNoAnswer

@@ -33,6 +33,17 @@
         { "type": "copy", "source": "./payload/apps/tmux/.tmux.conf", "target": "~/.tmux.conf", "backup": true, "optional": true },
         { "type": "copy", "source": "./payload/apps/tmux/tmux.conf", "target": "~/.config/tmux/tmux.conf", "backup": true, "optional": true }
       ]
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "tmux" },
+      "verify": [
+        { "type": "command-exists", "command": "tmux" }
+      ],
+      "restore": [
+        { "type": "copy", "source": "./payload/apps/tmux/.tmux.conf", "target": "~/.tmux.conf", "backup": true, "optional": true },
+        { "type": "copy", "source": "./payload/apps/tmux/tmux.conf", "target": "~/.config/tmux/tmux.conf", "backup": true, "optional": true }
+      ]
     }
   },
 

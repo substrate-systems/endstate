@@ -16,6 +16,17 @@
     ]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "FastStone.Viewer", "driver": "winget" }
+    },
+    "darwin": {
+      "class": "unsupported",
+      "note": "Stays on Windows. FastStone Image Viewer is for Windows only. Preview, which comes with macOS, shows pictures."
+    }
+  },
+
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\FastStone\\FSIV" }
   ],

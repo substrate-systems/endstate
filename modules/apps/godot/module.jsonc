@@ -26,6 +26,10 @@
       "class": "exact",
       "install": { "ref": "org.godotengine.Godot", "driver": "flatpak" },
       "equivalents": { "dnf": ["godot"], "pacman": ["godot"], "zypper": ["godot"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:godot" }
     }
   },
 

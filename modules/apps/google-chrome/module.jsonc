@@ -47,6 +47,10 @@
     }
   },
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Google.Chrome", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": {
@@ -62,6 +66,10 @@
         ],
         "zypper": ["google-chrome-stable"]
       }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "cask:google-chrome" }
     }
   },
   "verify": [

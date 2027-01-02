@@ -20,6 +20,10 @@
       "class": "exact",
       "install": { "ref": "yubikey-manager" },
       "equivalents": { "dnf": ["yubikey-manager"], "zypper": ["yubikey-manager"] }
+    },
+    "darwin": {
+      "class": "exact",
+      "install": { "driver": "brew", "ref": "ykman" }
     }
   }
 }

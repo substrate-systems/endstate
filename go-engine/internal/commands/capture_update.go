@@ -791,6 +791,7 @@ type settingsToKeep struct {
 	others      []manifest.App
 	preferences []manifest.PortableSetting
 	modules     []string // those of the earlier save
+	earlier     *manifest.Manifest
 }
 
 // toRead gives those of apps whose settings files this run reads. With --only, the files of the others come
@@ -800,7 +801,7 @@ func (u *saveUpdate) toRead(apps []capturedApp) (read []manifest.App, keep *sett
 	if u == nil {
 		return buildModuleMatchApps(apps), nil
 	}
-	keep = &settingsToKeep{save: u.flags.Manifest, leaveOut: u.picked == nil, preferences: u.c.save.Settings, modules: slices.Clone(u.c.save.ConfigModules)}
+	keep = &settingsToKeep{save: u.flags.Manifest, leaveOut: u.picked == nil, preferences: u.c.save.Settings, modules: slices.Clone(u.c.save.ConfigModules), earlier: u.c.save}
 	for _, capture := range u.c.save.ConfigCaptures {
 		keep.modules = append(keep.modules, capture.ModuleID)
 	}
