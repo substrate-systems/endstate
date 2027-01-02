@@ -77,7 +77,7 @@ type RestoreResult struct {
 	Source              string   `json:"source"`
 	Target              string   `json:"target"`
 	Status              string   `json:"status"`           // restored, skipped_up_to_date, skipped_missing_source, failed
-	Reason              string   `json:"reason,omitempty"` // ReasonNetworkPathNotChecked, target_collision or empty
+	Reason              string   `json:"reason,omitempty"` // ReasonNetworkPathNotChecked, target_collision, linked_app_protected or empty
 	BackupPath          string   `json:"backupPath,omitempty"`
 	BackupCreated       bool     `json:"backupCreated"`
 	TargetExistedBefore bool     `json:"targetExistedBefore"`

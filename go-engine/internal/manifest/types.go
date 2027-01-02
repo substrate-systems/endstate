@@ -653,6 +653,8 @@ type App struct {
 	Source      string              `json:"source,omitempty"`
 	Version     string              `json:"version,omitempty"`
 	Manual      *ManualApp          `json:"manual,omitempty"`
+	Download    *Download           `json:"download,omitempty"`
+	Link        *LinkRow            `json:"-"` // what the engine found out about Download on this computer
 	DisplayName string              `json:"displayName,omitempty"`
 	Fingerprint *InstallFingerprint `json:"fingerprint,omitempty"`
 	// SeenVersion is the version that a capture found installed, and SeenSource
@@ -734,9 +736,18 @@ type ManualApp struct {
 	Launch       string `json:"launch,omitempty"`
 	Instructions string `json:"instructions,omitempty"`
 	Fallback     string `json:"fallback,omitempty"`
+	// From names the file of an app that came from a link, when the save does not have the link. With it an
+	// update of the save knows the row.
+	From *FromLink `json:"from,omitempty"`
 	// Copies are all entries of the whole save with the identifier of this app on a Mac, this one too. The engine
 	// sets them when it reads the save, because a run with --only has a part of its apps.
 	Copies []MacCopy `json:"-"`
+}
+
+// FromLink is the file and the program of an app from a link, without its address.
+type FromLink struct {
+	SHA256  string `json:"sha256"`
+	Program string `json:"program"`
 }
 
 // MacCopy is an entry of a save for a copy of an app on a Mac, with its ID and its verifyPath.

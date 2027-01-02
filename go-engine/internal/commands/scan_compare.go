@@ -101,7 +101,7 @@ type savedApp struct {
 func savedAppOf(app manifest.App) savedApp {
 	saved := savedApp{capturedApp: capturedApp{
 		ID: app.ID, Refs: app.Refs, Driver: app.Driver, Source: app.Source, Version: app.Version, Name: app.DisplayName,
-		Equivalents: app.Equivalents, Fingerprint: app.Fingerprint, SeenVersion: app.SeenVersion, Manual: app.Manual,
+		Equivalents: app.Equivalents, Fingerprint: app.Fingerprint, SeenVersion: app.SeenVersion, Manual: app.Manual, Download: app.Download,
 		SeenSource: strings.ToLower(strings.TrimSpace(app.SeenSource)), // a file that a person edited can have capitals
 	}, nameInFile: app.DisplayName, nameApart: app.ShownName}
 	if app.Manual != nil {
@@ -1228,6 +1228,8 @@ func (c saveComparison) missing(app savedApp, found []*computerApp) (change, rea
 		others = append(others, manager)
 	}
 	switch {
+	case app.Download != nil && install.ref == "" && !isListed && captureGOOSFn() == "windows":
+		return "not_checked", reasonNoVersion // no source lists an app from a link
 	case install.ref == "" && !isListed && len(app.Equivalents) == 0:
 		return "not_checked", reasonOtherSystem
 	case from == "other":

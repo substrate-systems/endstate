@@ -46,6 +46,9 @@ const (
 	ErrGenerationNotFound  ErrorCode = "GENERATION_NOT_FOUND"
 	ErrRollbackFailed      ErrorCode = "ROLLBACK_FAILED"
 
+	// ErrRemovalFailed is returned when `links` left an app from a link as it was, or removed only a part.
+	ErrRemovalFailed ErrorCode = "REMOVAL_FAILED"
+
 	// Convergence (apply --prune) error code. Returned when a backend that does
 	// not support whole-set removal (e.g. the winget driver) is asked to prune
 	// installed-but-undeclared packages.

@@ -69,17 +69,9 @@ func runVerifyRealizer(flags VerifyFlags, mf *manifest.Manifest, r realizer.Real
 			}
 			results = append(results, item)
 		case installedByHand(app, hostOSFn()):
-			expanded, exists, _, verifyPathErr := lookForManualApp(app, false, mac)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
-			}
-			item := VerifyItem{Type: "app", ID: app.ID, Driver: "manual", Name: name}
-			if exists {
-				item.Status, item.Message = "pass", fmt.Sprintf("Verified at %s", expanded)
-				emitter.EmitItem(app.ID, "manual", "present", "", item.Message, name)
-			} else {
-				item.Status, item.Reason, item.Message = "fail", "missing", fmt.Sprintf("Missing at %s", expanded)
-				emitter.EmitItem(app.ID, "manual", "failed", "missing", item.Message, name)
+			item, verifyErr := verifyManualApp(app, name, mac, emitter)
+			if verifyErr != nil {
+				return nil, verifyErr
 			}
 			results = append(results, item)
 		}

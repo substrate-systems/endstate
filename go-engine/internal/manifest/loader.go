@@ -170,7 +170,9 @@ func parseManifest(data []byte, absPath string, visited map[string]bool, inherit
 	m.Hash = hashManifest(data, m.Hash)
 	if root {
 		m.OutsideIncludes = outsideFolder(filepath.Dir(absPath), m.included)
+		settleDownloads(m.Apps)
 		m.Apps, m.ExcludedApps = PartitionApps(m.Apps, m.Exclude)
+		standAlone(m.Apps)
 		seen := make(map[[2]string]bool)
 		for _, s := range m.Settings {
 			key := [2]string{s.ModuleID, s.ID}
