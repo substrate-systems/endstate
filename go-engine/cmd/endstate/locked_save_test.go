@@ -42,6 +42,7 @@ var lockedInputs = map[string]bool{
 	"backup estimate --profile":        false, // the same
 	"lock --from":                      false, // has its own look at the file
 	"unlock --from":                    false,
+	"extract-settings --from":          true,
 	"import --path":                    false, // a list of another program
 	"install-updates --from":           false, // the answer of updates
 	"saves keep --locked":              false, // has to be a locked one, and only its place counts
@@ -53,6 +54,7 @@ var lockedInputs = map[string]bool{
 	"capture --out":                    false,
 	"lock --out":                       false,
 	"unlock --out":                     false,
+	"extract-settings --out":           false,
 }
 
 // inputNames are the values that name no file of a person.

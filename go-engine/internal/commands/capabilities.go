@@ -221,6 +221,10 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Supported: true,
 				Flags:     []string{"--from", "--out", "--json"},
 			},
+			"extract-settings": {
+				Supported: true,
+				Flags:     []string{"--from", "--out", "--all", "--only", "--json"},
+			},
 			"profile": {
 				Supported: true,
 				Flags:     []string{"--json"},

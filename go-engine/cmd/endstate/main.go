@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -46,6 +47,7 @@ Commands:
   saves           Endstate's own copies of the saves of this computer (keep, list, refresh, undo)
   lock            Make a copy of a save that opens only with a password
   unlock          Make an ordinary save of a locked one
+  extract-settings  Write the settings that do not come to this system into an ordinary folder
   plan            Generate execution plan
   catalog-plan    Resolve one tracked catalog bundle
   native          Preview or approve a separate native package transaction
@@ -82,7 +84,8 @@ Per-command flags:
   --show-left-out      List also what --only and --restore-filter leave out (plan, apply --dry-run)
   --enable-restore     Enable restore operations during apply, and the undo of app preferences or of the
                        home-manager configuration during rollback (opt-in)
-  --out <path>         Output file path (capture, lock, unlock)
+  --out <path>         Output file path (capture, lock, unlock); a new folder (extract-settings)
+  --all                Write the settings of every program in the save (extract-settings)
   --name <name>        Manifest name (capture)
   --profile <name>     Profile name for output (capture)
   --portable           Capture apps and declared preferences without copying config files
@@ -104,6 +107,7 @@ Per-command flags:
   --restore-target <m> Map capture ID to target instance; repeatable (restore, apply, rebuild)
   --from <path>        Bundle (.endstate/.zip) or manifest (.jsonc) to rebuild from (rebuild); a file to keep (saves keep); the answer of updates (install-updates)
   --from <file>        The save to lock or to unlock (lock, unlock)
+  --from <save>        A save as a file or an unpacked folder (extract-settings)
   --from <source>      External package-list source to import (import; e.g. unigetui)
   --path <file>        Source bundle file to import (import)
   --no-restore         Install without restoring configuration (rebuild); verify skips settings and configuration that restore would have changed
@@ -224,6 +228,7 @@ type parsedArgs struct {
 	rollbackInvalid    bool
 	removeApps         string
 	only               string // apply --only: comma-separated app id subset to process
+	extractAll         bool   // --all of extract-settings
 	onlyMissingValue   bool   // --only was present but had no value (next token was a flag or EOL)
 	onlyNamesNothing   bool   // the last --only had a value, and it names nothing
 	expectHash         string // apply --expect-manifest-hash: start only with this setup file
@@ -276,6 +281,10 @@ func parseArgs(args []string) parsedArgs {
 	}
 	if p.command == "lock" || p.command == "unlock" {
 		parseLockArgs(&p, args[i:])
+		return p
+	}
+	if p.command == "extract-settings" {
+		parseExtractArgs(&p, args[i:])
 		return p
 	}
 	for i < len(args) {
@@ -716,6 +725,35 @@ func parseLockArgs(p *parsedArgs, args []string) {
 	}
 }
 
+// parseExtractArgs takes the options of extract-settings. Every other one is refused by its name.
+func parseExtractArgs(p *parsedArgs, args []string) {
+	for i := 0; i < len(args); i++ {
+		if value, ok := strings.CutPrefix(args[i], "--only="); ok {
+			p.only, p.onlyMissingValue = value, p.onlyMissingValue || namesNoID(value)
+			continue
+		}
+		value := map[string]*string{"--from": &p.from, "--out": &p.out, "--only": &p.only}[args[i]]
+		switch {
+		case args[i] == "--json":
+			p.jsonMode = true
+		case args[i] == "--debug-cli":
+			p.debugCLI = true
+		case args[i] == "--help" || args[i] == "-h":
+			p.helpRequested = true
+		case args[i] == "--all":
+			p.extractAll = true
+		case value == nil:
+			p.unknownFlag = cmp.Or(p.unknownFlag, args[i])
+		case i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "--"):
+			p.missingValue = args[i]
+		default:
+			i++
+			*value = args[i]
+			p.onlyMissingValue = p.onlyMissingValue || value == &p.only && namesNoID(*value)
+		}
+	}
+}
+
 // savePath gives the path of the save that a command reads, and "" for a command that reads none or
 // only carries it. lockedInputs in the tests has a row for each option of every command.
 func savePath(p parsedArgs) string {
@@ -729,7 +767,7 @@ func savePath(p parsedArgs) string {
 		if first("enable") {
 			return p.manifest
 		}
-	case "rebuild":
+	case "rebuild", "extract-settings":
 		return p.from
 	case "saves":
 		if first("keep") {
@@ -876,6 +914,8 @@ func commandUsage(cmd string) string {
 		return "Usage: endstate lock --from <file> --out <new file> [--json]\n\nMake a copy of a save that opens only with a password. The save itself stays as it is, and opens without one.\nEndstate asks for the password twice, or reads it as one line from standard input. It has at least 12 characters.\nNobody can open the copy without the password. Endstate cannot reset it or look it up.\n\nOptions:\n  --from <file>      The save to lock\n  --out <new file>   The locked copy. Its name ends in .endstate, and no file has that name yet\n"
 	case "unlock":
 		return "Usage: endstate unlock --from <file> --out <new file>.endstate [--json]\n\nMake an ordinary save of a locked one. The locked file stays as it is.\nEndstate asks for the password, or reads it as one line from standard input.\nThe new file opens without a password. Delete it when you no longer need it.\nIt has to come into a folder of your own on the disk of this computer, not on a stick or in a network folder.\n\nOptions:\n  --from <file>      The locked save\n  --out <new file>   The ordinary save. Its name ends in .endstate or .zip, and\n                     no file has it yet\n"
+	case "extract-settings":
+		return "Usage: endstate extract-settings --from <save> --out <new folder> [--all | --only <modules>] [--json]\n\nWrite the settings of each program in the save that do not come to this system into an ordinary folder:\none folder for each program, with the original files, and a guide READ ME.md. It says where each file was,\nwhat it is and why it did not come. The command changes nothing outside the new folder.\n\nOptions:\n  --from <save>      A save as a file or an unpacked folder. Unlock a save with a password first\n  --out <folder>     A new or empty folder, and not one where programs read their settings\n  --all              Write the settings of every program in the save\n  --only <modules>   Write all settings of these modules, separated by commas\n"
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
@@ -914,7 +954,7 @@ var knownCommands = map[string]struct{}{
 	"capture": {}, "plan": {}, "report": {}, "generations": {}, "rollback": {},
 	"catalog-plan": {}, "native": {},
 	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {}, "scan": {}, "updates": {}, "install-updates": {}, "saves": {},
-	"lock": {}, "unlock": {},
+	"lock": {}, "unlock": {}, "extract-settings": {},
 	"validate-export": {}, "bootstrap": {}, "backup": {}, "account": {}, "schedule": {},
 	"version": {},
 }
@@ -1501,6 +1541,15 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 
 	case "unlock":
 		return commands.RunUnlock(p.from, p.out)
+
+	case "extract-settings":
+		if p.onlyMissingValue {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--only requires a non-empty list of modules.")
+		}
+		if p.missingValue != "" {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
+		}
+		return commands.RunExtractSettings(commands.ExtractSettingsFlags{From: p.from, Out: p.out, All: p.extractAll, Only: p.only})
 
 	case "doctor":
 		return commands.RunDoctor(commands.DoctorFlags{

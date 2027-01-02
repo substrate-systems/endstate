@@ -107,7 +107,7 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `MANIFEST_PARSE_ERROR` | Manifest file is invalid JSON/JSONC |
 | `MANIFEST_VALIDATION_ERROR` | Manifest schema validation failed |
 | `MANIFEST_CHANGED` | `apply --expect-manifest-hash` got another hash than that of the setup file, or the file changed while a command read it. Nothing was installed or restored. With another hash, nothing was looked up either. `detail` has `path`, `expected` and `actual`. Additive in schema 1.x. See *Manifest hash*. |
-| `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty. For [`saves`](#command-saves), a kept save could not be written |
+| `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty. For [`saves`](#command-saves), a kept save could not be written. For [`extract-settings`](#command-extract-settings), the folder could not be written |
 | `SAVE_NOT_NEWEST`, `SAVE_NOT_KEPT` | [`saves undo`](#command-saves) cannot take back or go back to this save |
 | `SAVE_LOCKED` | The save is locked. Only its first line was read, so the answer does not say whether the file is whole. `endstate unlock` checks that and makes an ordinary save of it. `detail` has `path`. This and the other `SAVE_` codes are additive in schema 1.x. |
 | `SAVE_NOT_LOCKED` | `unlock` got a file that is not locked. It asked for no password. An empty or cut file is `MANIFEST_PARSE_ERROR`. |
@@ -116,7 +116,7 @@ Engines before 2.39.0 ignored an option that they did not know everywhere, and 2
 | `SAVE_PASSWORD_TOO_SHORT` | `lock` got a password with fewer than 12 characters. Nothing was written. |
 | `SAVE_PASSWORD_NOT_TEXT` | The password is not UTF-8 text, has more than 4,095 bytes, or, for `lock`, holds a control character or U+FEFF. Nothing was written. |
 | `SAVE_PASSWORD_NOT_HIDDEN` | Standard input is a terminal that would show the password. The engine asked for none, and nothing was written. `remediation` names another way. `backup signup`, `login`, `claim` and `recover` give it for a passphrase too. |
-| `SAVE_OUTPUT_EXISTS` | `--out` of `lock` or `unlock` names a file that exists. It was not changed. |
+| `SAVE_OUTPUT_EXISTS` | `--out` of `lock` or `unlock` names a file that exists, or `--out` of [`extract-settings`](#command-extract-settings) a folder with content, a file or a link. It was not changed. |
 | `SAVE_COST_TOO_HIGH` | The locked file asks for more than 1 GiB of memory to try a password. It was refused before the work. |
 | `SAVE_STOPPED` | `lock` or `unlock` was stopped, for example with Ctrl-C or by closing the window, before the new file was complete. There is none, and no readable part of one stays. |
 | `SAVE_READABLE_COPY_LEFT` | `unlock` failed or was stopped after it began to write, and its file could not be removed. `detail.paths` names each place where a readable copy of the save, or a part of one, can still be. `detail.reason` is the error that ended the run. |
@@ -4004,10 +4004,79 @@ Every command that reads the content of a save fails with `SAVE_LOCKED` for a lo
 |---------|----------|
 | `plan`, `apply`, `verify` | `--manifest`, also as `--profile` |
 | `restore`, `scan`, `capture`, `export-config`, `validate-export`, `schedule enable` | `--manifest` |
-| `rebuild`, `saves keep` | `--from` |
+| `rebuild`, `saves keep`, `extract-settings` | `--from` |
 | `profile validate`, `profile inspect` | The path |
 
 `schedule run` gives the same code when its save has become a locked one. `backup push`, `backup estimate` and `backup pull` carry a locked file unchanged.
+
+## Command: `extract-settings`
+
+Writes the settings of each program in a save that do not come to this system into an ordinary folder: one folder for each program with the original files, and one guide, `READ ME.md`. It changes nothing outside that folder. Additive in schema 1.x. A client offers it only when `capabilities` names it.
+
+```powershell
+endstate extract-settings --from my-computer.endstate --out C:\Example\Settings --json
+```
+
+| Argument | Meaning |
+|----------|---------|
+| `--from <save>` | A save as a file or an unpacked folder, or the setup file in such a folder. It stays as it is |
+| `--out <folder>` | A folder that does not exist yet, in one that does, or an empty one |
+| `--all` | Write every settings file of the save, also those that Endstate restores here |
+| `--only <modules>` | Write every settings file of these modules, separated by commas. Not together with `--all` |
+
+The command takes only these options, `--json`, `--help` and `--debug-cli`.
+
+**What does not come** is decided for each file from the save, the catalogue and the system of this computer, by the rules of `plan --target`. The command does not look at which programs are installed. A program that is missing here can therefore be in `restorable`; `--only` writes its files. Typed values of `settings[]` are no files, so the command leaves them to `plan`.
+
+**Each settings file of the save has one place in the answer**: counted in `programs`, counted in `restorable`, or named in `notWritten`. With `--only` this holds for the named modules. `manifest.jsonc`, `metadata.json`, `provenance/` and the saved look are no settings files. In a folder without `metadata.json`, which is no unpacked save, only `configs/` and the files that the setup names count, because other files of the person can lie beside them.
+
+```json
+{
+  "folder": "C:\\Example\\Settings",
+  "guide": "C:\\Example\\Settings\\READ ME.md",
+  "system": "linux",
+  "sourceOs": "windows",
+  "capturedAt": "2026-01-02T03:04:05Z",
+  "ownAccountOnly": true,
+  "programs": [
+    {
+      "moduleId": "apps.example-notes",
+      "displayName": "Example Notes",
+      "files": 2,
+      "folder": "Example Notes",
+      "reasons": [{ "reason": "no_place_on_this_system", "message": "...", "files": 2 }],
+      "holdsLogin": false
+    }
+  ],
+  "restorable": [{ "moduleId": "apps.example-editor", "displayName": "Example Editor", "files": 3 }],
+  "notWritten": [
+    { "moduleId": "apps.example-notes", "displayName": "Example Notes", "path": "configs/example-notes/a:b.conf", "reason": "name_not_storable", "message": "..." }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `folder`, `guide` | string | The whole paths of the folder and of its guide. Both are `""` when there was nothing to write. The command then made no folder |
+| `system`, `sourceOs` | string | The system of this computer and of the old one: `windows`, `linux` or `darwin`. `sourceOs` is `""` when the save does not say it |
+| `capturedAt` | string | When the save was made, or `""` |
+| `ownAccountOnly` | boolean | Only this account can read the folder, on Windows also the system and its administrators. `false` when the disk does not store rights, and when `folder` is `""` |
+| `programs[]` | array | The programs in the folder. `moduleId` is `""` for files that belong to no module that this Endstate knows. `folder` is the name below the top folder |
+| `programs[].files` | number | The files in that folder. `registry values.txt`, which Endstate makes from single registry values of the setup, counts here although the save has no such file |
+| `programs[].reasons[]` | array | Why the files did not come, with the number of files for each. `reason` is one of [`staying[]`](#cross-os-bundles) in a plan, `by_hand` for a file that nothing in the save restores here, or `restored` for one that is also restored here (only with `--all` and `--only`) |
+| `programs[].holdsLogin` | boolean | The search of a capture finds an address with a login in a file of the program, up to 1 MiB for each file. The answer never repeats the address. `false` is no promise that the files hold no secret |
+| `restorable[]` | array | The programs with files that the save restores on this system, and that are not in the folder |
+| `notWritten[]` | array | The files that are in neither. `path` is the one in the save, and names a folder when the whole folder cannot be read. `reason` is `link`, `unreadable`, `name_not_storable` or `name_taken` |
+
+`message` is plain text for a person. Consumers MUST accept an unknown `reason`.
+
+- **Names.** A folder has the display name of its program, with `_` for each character that a system refuses. The second program with a name gets its module id behind it. A file has its name of the old computer. The second file with a name gets the one that it has in the save, and the guide says where each was.
+- **The guide** is text in Markdown that needs no other context. It says from which system and when the save is, where each file was, what it is when the ending tells, and why it did not come. Places have the form with a variable, such as `%APPDATA%`, and no name of an account or a computer. The content of the files is not changed, so they can hold such names.
+- **Links** in an unpacked save are not followed.
+- **The folder is complete when it has `READ ME.md`**, which is written last. When a write fails or the disk is full, the command removes what it wrote. A run that is killed or stopped with Ctrl-C can leave a folder without the guide. Delete it.
+- **Undo:** delete the folder.
+
+**Errors:** `SAVE_LOCKED` for a save with a password. `SAVE_OUTPUT_EXISTS` when `--out` has content or is a file or a link. `MANIFEST_VALIDATION_ERROR` for a missing option, `--all` with `--only`, a module of `--only` without a settings file in the save, and an `--out` in a folder that does not exist, in the save, or where programs read their settings. `MANIFEST_NOT_FOUND` and `MANIFEST_PARSE_ERROR` for the save, as in `plan`. `PERMISSION_DENIED` when the person may not look into `--out`. `MANIFEST_WRITE_FAILED` for a failed write or a full disk. When a part could not be removed after that, `message` says where it is.
 
 ## Secrets of `backup signup`, `login`, `claim` and `recover`
 

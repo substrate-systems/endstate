@@ -162,7 +162,9 @@ From one Linux computer to another, the answer names only what Endstate does not
 A login that you typed into one of these files comes with it, for example the address of a proxy with its password in `settings.json`. [What can still hold a login](#what-can-still-hold-a-login) names these files.
 A save of an earlier version can have files that Endstate leaves out today. They do not come to Linux, and the answer names them.
 
-Every other settings file stays in the save, and the answer names it. Many apps also have single preferences that come on their own.
+Every other settings file stays in the save, and the answer names it. To get these files, run `endstate extract-settings --from <save> --out <new folder>`. It writes them into an ordinary folder, with a folder for each app and a guide that says where each file was and why it did not come. This works between all systems, also for an app that exists only on Windows.
+The files there are exact copies, so they can hold the same private data as the save. The guide names the apps in whose files Endstate finds an address with a login. Endstate does not find every secret, so look at the files before you share them.
+Many apps also have single preferences that come on their own.
 A save that you make on Linux holds the same files of these apps, when Endstate finds the package of the app there. They come to another Linux computer, and back to Windows, each to the place where the app reads it.
 On another Linux computer everything above holds for them too: the app has to be there, closed or started once where this page says so. `endstate restore` looks at no app, so it leaves them to `endstate apply --enable-restore` and says so.
 The options of lazygit and the files of Dolphin stay in the save on the way back to Windows. Both apps can have them in more than one folder there, and Endstate does not know which one yours uses. The answer names them and calls the run incomplete, so copy them yourself.
@@ -440,6 +442,7 @@ A save opens without a password. `endstate lock` makes a copy that opens only wi
 - It does not protect the photos and documents beside the save. Anybody who has the disk can open them.
 - The name of the file, its date and its size stay readable.
 - `endstate unlock` writes a readable copy. When you stop it, it removes what it wrote. When the run is killed or the power goes in that moment, a copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. On a Linux disk that can keep a file without a name, nothing stays. Everywhere else, `unlock` says the place before it writes. Delete the copy. Another `unlock` into the same folder also removes it.
+- `endstate extract-settings` needs the unlocked save, and the folder that it writes has no password.
 - Nobody can open the file without the password. Endstate cannot reset it or look it up. If you forget it, make a new save on the old computer.
 - It helps only as long as nobody can guess the password. Do not send it together with the file.
 - Whoever gets the file and the password sees everything in the save. A password takes no login out of it.
