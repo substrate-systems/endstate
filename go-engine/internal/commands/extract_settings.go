@@ -117,7 +117,8 @@ type ExtractCount struct {
 	Values      int    `json:"values"`
 	// WaitsForProgram says that the setup has the program, and this computer has no copy that Endstate knows.
 	WaitsForProgram bool `json:"waitsForProgram"`
-	// LeftOut says that the choices leave out the program, or the app that has these settings.
+	// LeftOut says that the choices leave out the program, or the app that has these settings, and that they would
+	// come without that.
 	LeftOut bool `json:"leftOut"`
 }
 
@@ -274,7 +275,7 @@ func extractSettings(flags ExtractSettingsFlags) (*ExtractSettingsResult, *envel
 				WithRemediation("Check the path, or leave out --choices.")
 		}
 	}
-	plan, failure := extractPlanFn(save.manifest, flags.Choices)
+	plan, failure := extractPlanFn(save.manifest, flags.Choices, false)
 	if failure != nil { // the rest is still an answer
 		if root := resolveRepoRootFn(); flags.Choices != "" {
 			if _, err := modules.LoadPreferences(root, goos, flags.Choices, hostCatalog(nil, root)); err != nil {
@@ -289,10 +290,20 @@ func extractSettings(flags ExtractSettingsFlags) (*ExtractSettingsResult, *envel
 		}
 		result.Warnings = append(result.Warnings, CommandWarning{Code: warnComputerNotAsked, Message: message})
 	}
+	var chosen *PlanResult
+	if plan != nil && plan.skips {
+		chosen = plan
+		if plan, failure = extractPlanFn(save.manifest, flags.Choices, true); failure != nil {
+			plan = chosen // what they leave out counts as something that would come
+			result.Warnings = append(result.Warnings, CommandWarning{Code: warnComputerNotAsked, Message: "Endstate could not check what would come to this computer without your choices: " + failure.Message +
+				" So settings that do not come can be missing here. Try again, or take everything with --all."})
+		}
+	}
 	decided, failure := decideExtract(save, goos, plan)
 	if failure != nil {
 		return nil, failure
 	}
+	decided.chosen = chosen
 	programs, failure := decided.programs(save.files, flags)
 	if failure != nil {
 		return nil, failure
@@ -308,9 +319,10 @@ func extractSettings(flags ExtractSettingsFlags) (*ExtractSettingsResult, *envel
 	return result, nil
 }
 
-// extractPlanFn asks this computer what a setup would bring. Tests replace it.
-var extractPlanFn = func(setup, choices string) (*PlanResult, *envelope.Error) {
-	answer, failure := RunPlan(PlanFlags{Manifest: setup, Choices: choices})
+// extractPlanFn asks this computer what a setup would bring. noSkips passes over each choice that leaves out an app.
+// Tests replace it.
+var extractPlanFn = func(setup, choices string, noSkips bool) (*PlanResult, *envelope.Error) {
+	answer, failure := RunPlan(PlanFlags{Manifest: setup, Choices: choices, noSkips: noSkips})
 	if failure != nil {
 		return nil, failure
 	}
@@ -536,7 +548,8 @@ type extractDecision struct {
 	owners                     map[string]string
 	places                     map[string]placeBefore
 	values                     func(file string) ([]bundle.CapturedRegistryValue, error)
-	plan                       *PlanResult               // nil when it gave no answer
+	plan                       *PlanResult               // without the choices that leave out an app. nil when it gave no answer
+	chosen                     *PlanResult               // with them. nil when there are none
 	blocked                    map[string]CommandWarning // what an entry would restore, if this computer were ready
 	settings                   []manifest.PortableSetting
 	inFiles                    map[string]bool // by settingName, the settings that a file of the save brings
@@ -566,10 +579,18 @@ func (d *extractDecision) notReady(id string, placed bool) (why CommandWarning, 
 	return why, known
 }
 
-// outByChoice says that the choices leave out the program of the module id. Every setting of it has that reason.
-func (d *extractDecision) outByChoice(id string) (why CommandWarning, out bool) {
-	why, _ = d.notReady(id, false)
-	return why, id != "" && why.Code == modules.ReasonExcluded
+// outByChoice reports whether the choices leave out the program of the module id. What of its settings would not come
+// without that choice either, comes tells.
+func (d *extractDecision) outByChoice(id string) bool {
+	if id == "" || d.chosen == nil {
+		return false
+	}
+	current := modules.CurrentID(id)
+	_, heldNow := d.chosen.held[current]
+	_, held := d.plan.held[current]
+	_, waitsNow := d.chosen.waits[id]
+	_, waits := d.plan.waits[id]
+	return d.chosen.leftOut[current] || heldNow && !held || waitsNow && !waits
 }
 
 // fold gives one spelling to the names that the disk of the system does not tell apart.
@@ -1038,41 +1059,44 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 		p, add := program(id, display), chosen(id, folder)
 		_, kept := d.keptOnly(file.name, id)
 		comes := file.why == "" && !kept && d.comes(file.name)
-		choice, out := d.outByChoice(id)
+		out := d.outByChoice(id)
 		switch {
 		case file.why != "":
 			p.left = append(p.left, file)
-		case comes && !add:
+		case comes && !out && !add:
 			p.restored.Files++
 		case d.holdsSecret(file, folder, secretsOf(id)):
 			file.why = leftOutSecret
 			p.left = append(p.left, file)
-		case !comes && out && !add:
+		case comes && out && !add:
 			p.leftOut.Files++
-		case !comes && out:
-			p.files = append(p.files, extractFile{extractSource: file, reason: choice.Code, message: choice.Message})
+		case comes && out:
+			p.files = append(p.files, extractFile{extractSource: file, reason: modules.ReasonExcluded, message: d.leftOutWords(id, false)})
 		case comes:
 			reason, message := d.alsoComes(id)
 			p.files = append(p.files, extractFile{extractSource: file, reason: reason, message: message})
 		default:
 			reason, message := d.why(file.name, id)
+			if out {
+				message += " " + d.leftOutWords(id, true)
+			}
 			p.files = append(p.files, extractFile{extractSource: file, reason: reason, message: message})
 		}
 	}
-	put := func(p *extractProgram, value extractValue, comes, add bool) {
-		if comes && !add {
-			p.restored.Values++
-			return
-		}
-		if choice, out := d.outByChoice(p.id); !comes && out {
-			value.reason, value.message = choice.Code, choice.Message
-		}
-		if value.reason == modules.ReasonExcluded && !add {
+	put := func(p *extractProgram, value extractValue, comes, out, add bool) {
+		switch {
+		case comes && out && !add:
 			p.leftOut.Values++
 			return
-		}
-		if comes {
+		case comes && !add:
+			p.restored.Values++
+			return
+		case comes && out:
+			value.reason, value.message = modules.ReasonExcluded, d.leftOutWords(p.id, false)
+		case comes:
 			value.reason, value.message = d.alsoComes(p.id)
+		case out:
+			value.message += " " + d.leftOutWords(p.id, true)
 		}
 		p.values = append(p.values, value)
 	}
@@ -1088,7 +1112,8 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 		}
 		p, add := program(id, display), chosen(id, "")
 		comes := saysAll([]bundle.CapturedRegistryValue{{Key: entry.Key, ValueName: entry.ValueName, Existed: true}}, nil, d.runningValues)
-		if (add || !comes) && secretsOf(id).HoldsValue(entry.Key, entry.ValueName) {
+		out := d.outByChoice(id)
+		if (add || !comes || out) && secretsOf(id).HoldsValue(entry.Key, entry.ValueName) {
 			p.left = append(p.left, extractSource{name: entryInSave(entry), why: leftOutSecret})
 			continue
 		}
@@ -1096,17 +1121,14 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 		if !comes {
 			value.reason, value.message = d.why(entryInSave(entry), id)
 		}
-		put(p, value, comes, add)
+		put(p, value, comes, out, add)
 	}
-	stays := d.plan.stayingPreferences()
+	stays, staysNow := d.plan.stayingPreferences(), d.chosen.stayingPreferences()
 	for _, setting := range d.settings {
 		value := extractValue{name: setting.ID, value: readableValue(setting.Value)}
 		name := nameOfSaved(setting)
 		why, known := stays[name]
 		blocked, waits := d.notReady(setting.ModuleID, d.inFiles[name])
-		if d.plan != nil && !waits {
-			blocked, waits = d.plan.heldSettings[name]
-		}
 		comes := known && why == "" || !known && !waits && d.inFiles[name]
 		switch {
 		case comes:
@@ -1119,11 +1141,13 @@ func (d *extractDecision) programs(files []extractSource, flags ExtractSettingsF
 		default:
 			value.reason, value.message = d.why(setting.ID, setting.ModuleID)
 		}
-		put(program(setting.ModuleID, d.name(setting.ModuleID)), value, comes, chosen(setting.ModuleID, ""))
+		now, listed := staysNow[name]
+		out := d.outByChoice(setting.ModuleID) || d.chosen != nil && known && comes && (!listed || now != "") // only its app is left out
+		put(program(setting.ModuleID, d.name(setting.ModuleID)), value, comes, out, chosen(setting.ModuleID, ""))
 	}
 	for _, value := range homeValues(d.homeManager) {
 		value.reason, value.message = manifest.StaysNoPlace, "Home Manager, which has this setting, does not run on "+systemName(d.goos)+"."
-		put(program("", homeManagerName), value, d.homeComes, chosen("", homeManagerName))
+		put(program("", homeManagerName), value, d.homeComes, false, chosen("", homeManagerName))
 	}
 	programs := make([]*extractProgram, 0, len(byKey))
 	for _, p := range byKey {
@@ -1151,6 +1175,14 @@ var extractWords = map[string]string{
 	"setting_owner_unavailable": "the program was not found on this computer",
 }
 
+// leftOutWords says that the choices leave out the program of the module id. also is for a second reason.
+func (d *extractDecision) leftOutWords(id string, also bool) string {
+	if also {
+		return fmt.Sprintf("Your choices also leave out %s.", d.name(id))
+	}
+	return fmt.Sprintf("Your choices leave out %s, or its app. Without that, Endstate restores this here.", d.name(id))
+}
+
 // alsoComes gives the reason of something that is in the folder although the save restores it.
 func (d *extractDecision) alsoComes(id string) (reason, message string) {
 	if d.absent[modules.CurrentID(id)] {
@@ -1159,33 +1191,20 @@ func (d *extractDecision) alsoComes(id string) (reason, message string) {
 	return extractRestored, alsoRestored
 }
 
-// noteLeftOut adds to r.held the modules, and to r.heldSettings the preferences, of the apps that the choices leave
-// out. lanes are those of files from another system, after the rule of a setup took out the ones of such apps.
-func (r *PlanResult) noteLeftOut(placement *hostPlacement, lanes []configRestoreLegacyLane, settings []manifest.PortableSetting, catalog map[string]*modules.Module) {
-	why := func(id, name string) CommandWarning {
-		return CommandWarning{Code: modules.ReasonExcluded, ModuleID: id, Message: fmt.Sprintf("Your choices leave out %s.", name)}
-	}
-	ids := maps.Clone(placement.leftOutModules())
-	if ids == nil {
-		ids = map[string]bool{}
-	}
-	for _, lane := range lanes {
-		if m := catalog[lane.moduleID]; m != nil && placement != nil && !lane.selected && lane.reason == "" && slices.ContainsFunc(placement.excluded, m.Owns) {
-			ids[lane.moduleID] = true
-		}
-	}
-	for id := range ids {
-		if _, known := r.held[modules.CurrentID(id)]; !known {
-			r.held[modules.CurrentID(id)] = why(id, moduleLabel(catalog, id))
-		}
-	}
-	r.heldSettings = map[string]CommandWarning{}
+// noteLeftOut notes what the choices leave out. lanes are those of files from another system, after the rule of a
+// setup took out the ones of such apps.
+func (r *PlanResult) noteLeftOut(placement *hostPlacement, lanes []configRestoreLegacyLane, catalog map[string]*modules.Module) {
 	if placement == nil {
 		return
 	}
-	for _, setting := range settings {
-		if at := slices.IndexFunc(placement.excluded, func(app manifest.App) bool { return app.ID == setting.AppID }); at >= 0 {
-			r.heldSettings[nameOfSaved(setting)] = why(setting.ModuleID, cmp.Or(placement.excluded[at].DisplayName, moduleLabel(catalog, setting.ModuleID)))
+	r.skips = slices.ContainsFunc(placement.skipped, func(row modules.AppResolution) bool { return row.Held })
+	r.leftOut = map[string]bool{}
+	for id := range placement.leftOutModules() {
+		r.leftOut[modules.CurrentID(id)] = true
+	}
+	for _, lane := range lanes {
+		if m := catalog[lane.moduleID]; m != nil && !lane.selected && lane.reason == "" && slices.ContainsFunc(placement.excluded, m.Owns) {
+			r.leftOut[modules.CurrentID(lane.moduleID)] = true
 		}
 	}
 }

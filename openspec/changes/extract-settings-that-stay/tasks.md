@@ -4,7 +4,7 @@
 - [x] 1.2 Decide for each file and each single setting whether it comes, with the projection of a setup and the plan for this computer. Give each other one the reason of these, or `by_hand`.
 - [x] 1.3 Keep back what the module of today lists in `secrets`, with one reading of all its lists and a test over the whole catalogue.
 - [x] 1.4 Name the programs that wait for their installation, and what the save says it lacks or could not read.
-- [x] 1.5 Name the programs and single settings that the choices leave out, by the rule of a setup.
+- [x] 1.5 Name the programs and single settings that only a choice keeps back, with a plan without that choice.
 - [x] 1.6 Prove with a test that builds many saves: every file and every single setting is restored here, in the folder, or named.
 
 ## 2. Write

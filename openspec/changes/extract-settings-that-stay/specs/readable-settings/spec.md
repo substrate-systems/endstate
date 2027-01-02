@@ -54,23 +54,42 @@ When the setup has a program and this computer does not, and its settings would 
 - **WHEN** `--also` names this module, with `--dry-run` and then without it
 - **THEN** both answers have the same programs and numbers, and the folder holds the files
 
-### Requirement: A program that the choices leave out is named as left out
-When the choices leave out a program, or the app of a single setting, its settings SHALL NOT be written, and `restorable[]` SHALL have them with `leftOut` `true`. The text and the guide SHALL NOT say that they are restored. `--also` and `--all` SHALL write them with the reason `excluded_by_profile`. A `--choices` file that does not exist SHALL be refused, and the message SHALL say that.
+### Requirement: What only a choice keeps back is named as left out
+When the choices leave out a program, or the app of a single setting, `restorable[]` SHALL have with `leftOut` `true` the settings that would come without that choice. They SHALL NOT be called restored. `--also` and `--all` SHALL write them with the reason `excluded_by_profile`. A setting that would not come either SHALL be written with its lasting reason first, and then the choice.
 
 #### Scenario: A program left out
-- **WHEN** the choices have `"skip": true` for a program of the save
+- **WHEN** the choices have `"skip": true` for a program whose settings have a place here
 - **THEN** the answer names it with `leftOut` `true`, and the text has it under "Left out by your choices"
 
 #### Scenario: The person wants the settings all the same
 - **WHEN** `--also` names this module
 - **THEN** the folder holds its settings, with the reason `excluded_by_profile`
 
+#### Scenario: A program without a place here is left out
+- **WHEN** the choices have `"skip": true` for a program that exists only on the other system
+- **THEN** the folder holds its settings with the reason that `plan` gives, and the guide says that the choices leave it out too
+
+#### Scenario: The counterpart is turned down
+- **WHEN** a counterpart needs a yes, and the choices have `"skip": true` for the program
+- **THEN** the folder holds the settings of the program
+
 #### Scenario: Another program takes its place
 - **WHEN** the choices have an `alternative` for a program
-- **THEN** the folder holds the files of the replaced program, because they do not come, and `leftOut` is not `true`
+- **THEN** the folder holds the files of the replaced program, and `leftOut` is not `true`
+
+#### Scenario: What plan names
+- **WHEN** `plan` and the command get the same file of choices
+- **THEN** each item of `staying[]` is in the folder or in `notWritten`
+
+### Requirement: A missing file of choices is refused
+When the file of `--choices` does not exist, the command SHALL fail with `MANIFEST_VALIDATION_ERROR`, and the message SHALL say that it does not exist.
+
+#### Scenario: A wrong path
+- **WHEN** `--choices` names a file that is not there
+- **THEN** the command fails, says so, and writes nothing
 
 ### Requirement: No setting goes missing without a word
-Each settings file, each registry value, each typed value of `settings[]` and each option of Home Manager in the save SHALL be restored here, be written into the folder, be left out by the choices, or be named in `notWritten` with the reason. One that nothing explains SHALL count as one that stays.
+Each settings file, each registry value, each typed value of `settings[]` and each option of Home Manager in the save SHALL be restored here, be written into the folder, be kept back by a choice, or be named in `notWritten` with the reason. One that nothing explains SHALL count as one that stays.
 
 #### Scenario: A file beside the entries
 - **WHEN** the save holds a file in the folder of a module, and no entry reads it

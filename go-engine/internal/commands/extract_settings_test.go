@@ -34,6 +34,11 @@ import (
 func extractCatalog(t *testing.T) {
 	t.Helper()
 	catalog := inventedCatalog(t)
+	addExtractPrograms(catalog)
+	useExtractCatalog(t, catalog)
+}
+
+func addExtractPrograms(catalog map[string]*modules.Module) {
 	copies := func(name string, places ...string) (restores []modules.RestoreDef, capture *modules.CaptureDef) {
 		capture = &modules.CaptureDef{}
 		for _, place := range places {
@@ -59,8 +64,6 @@ func extractCatalog(t *testing.T) {
 	shell := add("shell", "Shell")
 	restores, capture := copies("shell", "~/.config/shell/rc", "~/.config/shell/themes")
 	shell.Platforms = map[string]modules.PlatformVariant{"linux": {Restore: restores, Capture: capture}}
-
-	useExtractCatalog(t, catalog)
 }
 
 // useExtractCatalog gives the command the catalogue, and a computer on which nothing waits.
@@ -78,7 +81,7 @@ func planSays(t *testing.T, plan *PlanResult, failure *envelope.Error) {
 	t.Helper()
 	before := extractPlanFn
 	t.Cleanup(func() { extractPlanFn = before })
-	extractPlanFn = func(string, string) (*PlanResult, *envelope.Error) { return plan, failure }
+	extractPlanFn = func(string, string, bool) (*PlanResult, *envelope.Error) { return plan, failure }
 }
 
 // builtSave is a save that a test builds.
@@ -843,18 +846,176 @@ func TestExtractFollowsEachChoice(t *testing.T) {
 	}
 }
 
+// mixedSave has programs with every kind of settings: some have a place on Linux, and some do not. The choices of an
+// app count for the source package in its refs.
+func mixedSave() builtSave {
+	save := programsSave()
+	save.entries = append(save.entries, crossingFile("apps.paint", "./configs/paint/brushes", `%APPDATA%\Paint\brushes`))
+	save.files["configs/paint/brushes/round.brush"] = "round"
+	save.files["configs/relic/keys.ini"] = "relic keys"
+	app := func(id, ref string) map[string]any {
+		return map[string]any{"id": id, "refs": map[string]any{"windows": ref}}
+	}
+	save.more = map[string]any{
+		"apps":     []any{app("paint", "Example.Paint"), app("viewer", "Example.Viewer"), app("relic", "Example.Relic")},
+		"settings": []any{map[string]any{"appId": "paint", "moduleId": "apps.paint", "sourceOs": "windows", "id": "smooth", "value": true}},
+	}
+	return save
+}
+
+// mixedCatalog has the programs of mixedSave.
+func mixedCatalog(t *testing.T, changes ...string) map[string]*modules.Module {
+	catalog := inventedCatalog(t, changes...)
+	addExtractPrograms(catalog)
+	catalog["apps.relic"].Matches.Winget = []string{"Example.Relic"}
+	return catalog
+}
+
+const (
+	outPaint   = `"winget:Example.Paint":{"skip":true}`
+	outViewer  = `"winget:Example.Viewer":{"skip":true}`
+	outRelic   = `"winget:Example.Relic":{"skip":true}`
+	otherPaint = `"winget:Example.Paint":{"alternative":"sketch"}`
+)
+
+func choicesOf(t *testing.T, apps ...string) string {
+	t.Helper()
+	return writeTempManifest(t, `{"version":1,"target":"linux","apps":{`+strings.Join(apps, ",")+`}}`)
+}
+
+// What does not come anyway is in the folder, also when the person left the program out.
+func TestExtractWritesWhatHasNoPlaceOfAProgramLeftOut(t *testing.T) {
+	only := func(names ...string) builtSave {
+		save := mixedSave()
+		save.entries = slices.DeleteFunc(save.entries, func(entry manifest.RestoreEntry) bool {
+			return entry.FromModule != "apps.relic" || !slices.Contains(names, entry.Type)
+		})
+		maps.DeleteFunc(save.files, func(name, _ string) bool {
+			return !slices.ContainsFunc(save.entries, func(entry manifest.RestoreEntry) bool {
+				at := strings.TrimPrefix(entry.Source, "./")
+				return at != "" && (name == at || strings.HasPrefix(name, at+"/"))
+			})
+		})
+		delete(save.more, "settings")
+		return save
+	}
+	for name, save := range map[string]builtSave{"registry only": only("registry-import", "registry-set"), "files only": only("copy"), "both": only("registry-import", "registry-set", "copy")} {
+		t.Run(name, func(t *testing.T) {
+			linuxHost{catalog: mixedCatalog(t), flatpak: true, nix: true}.use(t)
+			from := save.at(t)
+			whole, _ := extractAt(t, ExtractSettingsFlags{From: from})
+			result, tree := extractAt(t, ExtractSettingsFlags{From: from, Choices: choicesOf(t, outRelic)})
+			if len(result.Restorable) != 0 || len(result.Programs) != 1 || result.Programs[0].Files != len(save.files) || result.Programs[0].Files != whole.Programs[0].Files || result.Programs[0].Values != whole.Programs[0].Values {
+				t.Fatalf("%+v, and without the choice %+v", result, whole)
+			}
+			for _, reason := range result.Programs[0].Reasons {
+				if reason.Reason == modules.ReasonExcluded || !strings.HasSuffix(reason.Message, "Your choices also leave out Relic: Pro.") {
+					t.Errorf("%+v", reason)
+				}
+			}
+			if guide := tree[extractGuideName]; !strings.Contains(guide, "also leave out Relic: Pro") {
+				t.Errorf("the guide is\n%s", guide)
+			}
+		})
+	}
+}
+
+func TestExtractDividesAProgramLeftOut(t *testing.T) {
+	linuxHost{catalog: mixedCatalog(t), flatpak: true, nix: true}.use(t)
+	from, choices := mixedSave().at(t), choicesOf(t, outPaint)
+	result, tree := extractAt(t, ExtractSettingsFlags{From: from, Choices: choices})
+	if !slices.Contains(result.Restorable, ExtractCount{"apps.paint", "Paint", 2, 1, false, true}) || tree["Paint/windows.ini"] == "" || tree["Paint/stray.txt"] == "" || tree["Paint/keys.ini"] != "" {
+		t.Errorf("restorable are %+v, and the folder has %q", result.Restorable, extractedNames(tree))
+	}
+	result, tree = extractAt(t, ExtractSettingsFlags{From: from, Choices: choices, Also: "apps.paint"})
+	at := slices.IndexFunc(result.Programs, func(program ExtractedProgram) bool { return program.ModuleID == "apps.paint" })
+	reasons := map[string]int{}
+	for _, reason := range result.Programs[at].Reasons {
+		reasons[reason.Reason] += reason.Files
+	}
+	if reasons[modules.ReasonExcluded] != 2 || reasons[manifest.StaysNoPlace] != 1 || tree["Paint/keys.ini"] == "" {
+		t.Errorf("the reasons are %+v, and the folder has %q", result.Programs[at].Reasons, extractedNames(tree))
+	}
+}
+
+// The counterpart needs a yes, and "Don't install" is the answer. So nothing would come before the answer either.
+func TestExtractWritesTheSettingsWhenTheCounterpartIsTurnedDown(t *testing.T) {
+	lossy := mixedCatalog(t, `"class": "exact", "install": { "ref": "org.example.Paint"`, `"class": "lossy", "note": "Loses the skins.", "install": { "ref": "org.example.Paint"`)
+	linuxHost{catalog: lossy, nix: true}.use(t)
+	result, tree := extractAt(t, ExtractSettingsFlags{From: mixedSave().at(t), Choices: choicesOf(t, outPaint)})
+	if slices.ContainsFunc(result.Restorable, func(program ExtractCount) bool { return program.ModuleID == "apps.paint" }) || tree["Paint/keys.ini"] == "" || tree["Paint/brushes/round.brush"] == "" {
+		t.Errorf("%+v, and the folder has %q", result, extractedNames(tree))
+	}
+}
+
+// The command that plan prints gives what plan names.
+func TestExtractGivesAllThatPlanNames(t *testing.T) {
+	lossy := []string{`"class": "exact", "install": { "ref": "org.example.Paint"`, `"class": "lossy", "note": "Loses the skins.", "install": { "ref": "org.example.Paint"`}
+	parts := []string{outPaint, outViewer, outRelic, otherPaint}
+	for _, changes := range [][]string{nil, lossy} {
+		for _, here := range []bool{true, false} {
+			for mask := range 1 << len(parts) {
+				var apps []string
+				for i, part := range parts {
+					if mask>>i&1 == 1 {
+						apps = append(apps, part)
+					}
+				}
+				if slices.Contains(apps, outPaint) && slices.Contains(apps, otherPaint) {
+					continue
+				}
+				t.Run(fmt.Sprintf("lossy %v, here %v, %q", changes != nil, here, apps), func(t *testing.T) {
+					linuxHost{catalog: mixedCatalog(t, changes...), flatpak: here, nix: here}.use(t)
+					save := mixedSave()
+					from, choices := save.at(t), choicesOf(t, apps...)
+					answer, failure := RunPlan(PlanFlags{Manifest: filepath.Join(from, "manifest.jsonc"), Choices: choices})
+					if failure != nil {
+						t.Fatal(failure)
+					}
+					plan := answer.(*PlanResult)
+					result, tree := extractAt(t, ExtractSettingsFlags{From: from, Choices: choices})
+					written := strings.Join(slices.Collect(maps.Values(tree)), "\n")
+					if len(plan.Staying) == 0 || len(result.Warnings) != 0 {
+						t.Fatalf("%d settings stay, and the warnings are %+v", len(plan.Staying), result.Warnings)
+					}
+					for _, item := range plan.Staying {
+						at, found := path.Clean(item.Path), false
+						for name, content := range save.files {
+							if name != at && !strings.HasPrefix(name, at+"/") {
+								continue
+							}
+							found = true
+							if !strings.Contains(written, content) && !slices.ContainsFunc(result.NotWritten, func(left ExtractLeftOut) bool { return left.Path == name }) {
+								t.Errorf("plan names %+v, and %s is nowhere", item, name)
+							}
+						}
+						if !found && !strings.Contains(written, path.Base(strings.ReplaceAll(at, `\`, "/"))) {
+							t.Errorf("plan names %+v, and it is nowhere", item)
+						}
+					}
+					for _, program := range result.Restorable {
+						if program.LeftOut && !slices.ContainsFunc(apps, func(app string) bool {
+							return strings.Contains(app, program.DisplayName) && strings.Contains(app, "skip")
+						}) {
+							t.Errorf("%+v is not left out by %q", program, apps)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
 // A module can have the settings of two apps, and the choices leave out one of them.
 func TestExtractLeavesOutASingleSetting(t *testing.T) {
 	linuxHost{catalog: inventedCatalog(t), flatpak: true, nix: true}.use(t)
 	from := saveFromWindows(t, paintApp, savedKeys, savedSmooth, "")
 	real := extractPlanFn
 	t.Cleanup(func() { extractPlanFn = real })
-	extractPlanFn = func(file, choices string) (*PlanResult, *envelope.Error) {
-		plan, failure := real(file, choices)
-		if failure == nil {
-			plan.Settings = nil
-			out := &hostPlacement{excluded: []manifest.App{{ID: "paint", DisplayName: "Paint Beta"}}}
-			plan.noteLeftOut(out, nil, []manifest.PortableSetting{{AppID: "paint", ModuleID: "apps.paint", SourceOS: "windows", ID: "smooth"}}, nil)
+	extractPlanFn = func(file, choices string, noSkips bool) (*PlanResult, *envelope.Error) {
+		plan, failure := real(file, choices, noSkips)
+		if failure == nil && !noSkips { // the other app keeps the module, and the preference went with its own
+			plan.Settings, plan.skips = nil, true
 		}
 		return plan, failure
 	}
@@ -868,8 +1029,8 @@ func TestExtractLeavesOutASingleSetting(t *testing.T) {
 func TestExtractLeavesOutAProgramOnWindows(t *testing.T) {
 	extractCatalog(t)
 	computerOf(t, "windows")
-	plan := &PlanResult{held: map[string]CommandWarning{}}
-	plan.noteLeftOut(&hostPlacement{leftOut: map[string]bool{"apps.viewer": true}}, nil, nil, nil)
+	plan := &PlanResult{}
+	plan.noteLeftOut(&hostPlacement{leftOut: map[string]bool{"apps.viewer": true}, skipped: []modules.AppResolution{{AppID: "viewer", Held: true}}}, nil, nil)
 	planSays(t, plan, nil)
 	result, tree := extractAt(t, ExtractSettingsFlags{From: programsSave().at(t)})
 	out := 0
@@ -946,7 +1107,7 @@ func TestExtractTakesTheChoices(t *testing.T) {
 	from := programsSave().at(t)
 	before, given := extractPlanFn, ""
 	t.Cleanup(func() { extractPlanFn = before })
-	extractPlanFn = func(_, choices string) (*PlanResult, *envelope.Error) {
+	extractPlanFn = func(_, choices string, _ bool) (*PlanResult, *envelope.Error) {
 		given = choices
 		return nil, envelope.NewError(envelope.ErrInternalError, "no list.")
 	}

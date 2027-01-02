@@ -37,6 +37,8 @@ type PlanFlags struct {
 	ShowLeftOut bool
 	// leftOut is set for the look at what the lists leave out.
 	leftOut bool
+	// noSkips passes over each choice that leaves out an app.
+	noSkips bool
 	// sideLanes carries the Linux Flatpak lane and host-provided apps.
 	sideLanes sideLanes
 	// nixUnavailable is set when the pre-step found no working Nix.
@@ -79,9 +81,10 @@ type PlanResult struct {
 	flags      *PlanFlags      // as the person gave them, for the commands of the text
 	// held has why no settings of a module come, and waits why its files for another system do not.
 	held, waits map[string]CommandWarning
-	// heldSettings has, by settingName, why a single preference does not come when its app is left out.
-	heldSettings map[string]CommandWarning
-	apps         []manifest.App // those of this computer, as the catalogue placed them
+	// leftOut has the modules of the apps that the choices leave out, and skips says that they leave out any app.
+	leftOut map[string]bool
+	skips   bool
+	apps    []manifest.App // those of this computer, as the catalogue placed them
 }
 
 // PlanModule is what happens to the saved files, registry values or desktop
@@ -234,7 +237,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		}
 		waiting := waitingFiles(crossing, catalog)
 		p.waits, p.held, p.apps = map[string]CommandWarning{}, only.heldBack(), mf.Apps
-		p.noteLeftOut(placement, crossing, beforeOnly.Settings, catalog)
+		p.noteLeftOut(placement, crossing, catalog)
 		for _, warning := range waiting {
 			p.waits[warning.ModuleID] = warning
 		}
@@ -274,7 +277,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	defer func() { appendCommandWarnings(result, notCarried) }()
 	if placed {
 		var choiceErr *envelope.Error
-		if placement, choiceErr = placeOnHost(mf, catalog, flags.Choices, true, only.choicesScope()); choiceErr != nil {
+		if placement, choiceErr = placeOn(placementGOOS(), true, mf, catalog, flags.Choices, true, only.choicesScope(), flags.noSkips); choiceErr != nil {
 			return nil, choiceErr
 		}
 		asked := 0
