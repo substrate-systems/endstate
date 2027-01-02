@@ -1140,7 +1140,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 			Backend:          backend,
 			TargetGeneration: targetGen,
 			RemovedRefs:      removeRefs, // would-remove preview
-			Warning:          driverRollbackWarning(groups, false),
+			Warning:          withChocolatey(driverRollbackWarning(groups, false), staying),
 		}, nil
 	}
 
@@ -1226,7 +1226,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 		FailedRefs:       failed,
 		Partial:          len(failed) > 0,
 		NewGeneration:    newGen,
-		Warning:          driverRollbackWarning(groups, refused),
+		Warning:          withChocolatey(driverRollbackWarning(groups, refused), staying),
 	}, envErr
 }
 

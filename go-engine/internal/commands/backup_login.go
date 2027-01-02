@@ -43,8 +43,8 @@ func runBackupLogin(flags BackupFlags) (interface{}, *envelope.Error) {
 
 	passphrase, err := loginPassphraseReader(os.Stdin)
 	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup login: read passphrase: "+err.Error()).
-			WithRemediation("Pipe the passphrase to stdin or run from an interactive terminal.")
+		return nil, secretInputError(err, envelope.NewError(envelope.ErrInternalError, "backup login: read passphrase: "+err.Error()).
+			WithRemediation("Pipe the passphrase to stdin or run from an interactive terminal."))
 	}
 	if passphrase == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,

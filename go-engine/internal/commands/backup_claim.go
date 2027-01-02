@@ -41,8 +41,8 @@ func runBackupClaim(flags BackupFlags) (interface{}, *envelope.Error) {
 
 	passphrase, recoveryPhrase, ierr := signupReader(os.Stdin)
 	if ierr != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup claim: read stdin: "+ierr.Error()).
-			WithRemediation("Pipe the passphrase to stdin (and optionally a recovery phrase on the next line).")
+		return nil, secretInputError(ierr, envelope.NewError(envelope.ErrInternalError, "backup claim: read stdin: "+ierr.Error()).
+			WithRemediation("Pipe the passphrase to stdin (and optionally a recovery phrase on the next line)."))
 	}
 	if strings.TrimSpace(passphrase) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,

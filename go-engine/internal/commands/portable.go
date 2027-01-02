@@ -950,6 +950,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 		}
 	}
 	res.Warnings = append(res.Warnings, appsStay(staying)...)
+	res.Warning = withChocolatey(res.Warning, staying)
 	for _, id := range slices.Sorted(maps.Keys(retired)) {
 		name := id
 		if m := catalog[id]; m != nil {
@@ -1001,6 +1002,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 		raw, e := rollbackPackages(notes, flags)
 		if actual, ok := raw.(*RollbackResult); ok && actual != nil {
 			actual.Settings, actual.Warnings = res.Settings, append(actual.Warnings, res.Warnings...)
+			actual.Warning = withChocolatey(actual.Warning, staying)
 			res = actual
 		}
 		if e != nil {

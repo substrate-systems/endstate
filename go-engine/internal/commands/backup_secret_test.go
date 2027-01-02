@@ -6,8 +6,32 @@ package commands
 import (
 	"io"
 	"os"
+	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 )
+
+// The terminal of Git Bash shows what a person types. The command says what to do, and that nothing is broken.
+func TestATerminalThatShowsThePassphraseGetsAnAdvice(t *testing.T) {
+	two := func(io.Reader) (string, string, error) { return "", "", lockedsave.ErrPasswordShown }
+	defer WithPassphraseReader(func(io.Reader) (string, error) { return "", lockedsave.ErrPasswordShown })()
+	defer WithSignupReader(two)()
+	defer WithRecoveryReader(two)()
+	for _, command := range []string{"signup", "login", "claim", "recover"} {
+		_, got := RunBackup(BackupFlags{Subcommand: command, Email: "user@example.com", Token: strings.Repeat("a", 43), SaveRecoveryTo: t.TempDir() + "/phrase"})
+		if got == nil || got.Code != envelope.ErrSavePasswordNotHidden || !strings.Contains(got.Message, "would show the passphrase") {
+			t.Errorf("%s: %+v", command, got)
+			continue
+		}
+		for _, way := range []string{"PowerShell", "Windows Terminal", "standard input"} {
+			if !strings.Contains(got.Remediation, way) {
+				t.Errorf("%s does not name %s: %s", command, way, got.Remediation)
+			}
+		}
+	}
+}
 
 // The desktop app writes the lines to a pipe. They come in as they are, and nobody is asked.
 func TestAPipedPassphraseStaysAsItIs(t *testing.T) {

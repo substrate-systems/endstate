@@ -127,12 +127,15 @@ func TestAnUndoLeavesTheAppsOfWindows(t *testing.T) {
 		if hint := r.Warnings[0].TerminalHint; !strings.Contains(hint, "endstate rollback --remove-apps "+r.Warnings[0].Driver+":"+r.Warnings[0].Ref+" --dry-run") {
 			t.Errorf("hint = %q", hint)
 		}
+		if !strings.Contains(r.Warning, "Chocolatey itself stays on this computer.") {
+			t.Errorf("%+v does not say that Chocolatey stays: %q", flags, r.Warning)
+		}
 	}
 	if len(w.winget.calls)+len(w.choco.calls) != 0 {
 		t.Errorf("it removed %v %v", w.winget.calls, w.choco.calls)
 	}
 	// The run is closed, so the one before it can be undone, and then there is none.
-	if r, failure := rolledBack(t, RollbackFlags{RunID: "run-1", Confirm: true}); failure != nil || !slices.Equal(refsWith(r.Warnings, warningAppLeft), []string{"winget:Example.Old"}) {
+	if r, failure := rolledBack(t, RollbackFlags{RunID: "run-1", Confirm: true}); failure != nil || !slices.Equal(refsWith(r.Warnings, warningAppLeft), []string{"winget:Example.Old"}) || r.Warning != "" {
 		t.Errorf("the undo of the run before = %+v, %v", r, failure)
 	}
 	if _, failure := rolledBack(t, RollbackFlags{Confirm: true}); failure == nil || failure.Code != envelope.ErrGenerationNotFound {
@@ -141,6 +144,17 @@ func TestAnUndoLeavesTheAppsOfWindows(t *testing.T) {
 	// A pick works after the undo.
 	if r, failure := rolledBack(t, RollbackFlags{RemoveApps: "winget:example.notes", Confirm: true}); failure != nil || !slices.Equal(r.RemovedRefs, []string{"Example.Notes"}) {
 		t.Errorf("the pick = %+v, %v", r, failure)
+	}
+}
+
+// A setup can install Chocolatey as an app of the save. Then a warning names it with the other apps that stay.
+func TestAnUndoNamesAChocolateyOfTheSaveOnce(t *testing.T) {
+	newWindowsWithApps(t)
+	seedDriverGeneration(t, "winget", "run-3", "Chocolatey.Chocolatey")
+	seedDriverGeneration(t, "chocolatey", "run-3", "example-late")
+	r, failure := rolledBack(t, RollbackFlags{RunID: "run-3", Confirm: true})
+	if failure != nil || !slices.Equal(refsWith(r.Warnings, warningAppLeft), []string{"chocolatey:example-late", "winget:Chocolatey.Chocolatey"}) || r.Warning != "" {
+		t.Errorf("%+v, %v", r, failure)
 	}
 }
 

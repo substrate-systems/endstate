@@ -41,7 +41,7 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 
 	phrase, newPass, err := recoveryReader(os.Stdin)
 	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup recover: read input: "+err.Error())
+		return nil, secretInputError(err, envelope.NewError(envelope.ErrInternalError, "backup recover: read input: "+err.Error()))
 	}
 	if strings.TrimSpace(phrase) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,

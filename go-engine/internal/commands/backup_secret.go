@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/lockedsave"
 )
 
@@ -67,4 +68,13 @@ func readTwoSecrets(r io.Reader, first, second secret) (string, string, error) {
 		return "", "", err
 	}
 	return answers[0], answers[1], nil
+}
+
+// secretInputError is the answer when a secret of the account did not come in. A terminal that would show it is no
+// fault of Endstate, so it gets the code and the advice of lock and unlock.
+func secretInputError(err error, other *envelope.Error) *envelope.Error {
+	if errors.Is(err, lockedsave.ErrPasswordShown) {
+		return wouldBeShown("passphrase")
+	}
+	return other
 }
