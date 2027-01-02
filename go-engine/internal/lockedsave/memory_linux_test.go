@@ -1,6 +1,10 @@
 // Copyright 2026 Substrate Systems OÜ
 // SPDX-License-Identifier: Apache-2.0
 
+//go:build !race
+
+// The race detector takes far more memory for itself than these limits leave.
+
 package lockedsave
 
 import (
