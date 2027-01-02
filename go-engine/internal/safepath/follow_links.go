@@ -58,6 +58,9 @@ func LeadsToShare(dir, path string) (string, error) {
 // and gives the place there, so it contacts no other server. The answer also names a place
 // where nothing is.
 func FollowLinks(dir, path string) (place, own string, err error) {
+	if rest, ok := strings.CutPrefix(path, `\??\`); ok && runtime.GOOS == "windows" {
+		path = `\\?\` + rest // one place for Windows, and only this form can be opened by name below
+	}
 	if dir == "" && !filepath.IsAbs(path) && NetworkShare(path) == "" {
 		if path, err = filepath.Abs(path); err != nil {
 			return "", "", err
