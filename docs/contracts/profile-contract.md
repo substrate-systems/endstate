@@ -211,7 +211,7 @@ A file is considered a **valid profile manifest** if and only if:
 
 - `uninstall_list`: the key of the entry.
 - `nix`, `nix_user` and `other`: an ID of Endstate and no package, because the reference of a Nix package changes with each package set. It is the ID that the capture gave the app: the name of the package or the program, and when another app of that capture has this ID already, the name of its source after it, and then a number. So it is the ID of the row of the app, unless a person gave the row another one. A computer that has another app with the same name can give the app another ID, and the entry does not find the app there.
-- `by_hand`: the ID of the row in this save, for an app whose row has no other name by the rule below. The entry counts for a save that has this row.
+- `by_hand`: the ID of the row in this save, for an app whose row has no other name by the rule below. The entry counts for a save that has this row. On Windows it is also the ID of an app that Endstate installed from a link, and the next update then does not add this app.
 - Every other source: the name of the package there, with `cask:` in front of a Homebrew cask. This is also the package of an app that only another system installs: a save from Windows that is kept on Linux leaves such an app out as `winget` with its package there.
 
 One rule gives a row of a save its name in `leftOut`. It reads the row alone, so `capture --update`, `saves keep` and `saves refresh` write the same name for one row, on every system:
@@ -325,12 +325,52 @@ Each entry in the `apps` array must have:
 | `source` | string | No | For WinGet apps only: `winget` or `msstore` (case-insensitive; normalized lowercase) |
 | `refs` | object | No | Platform-specific package references. One that starts with `-` is invalid, and so are `all` for `chocolatey` and a path or an address for `brew` and after `cask:`. Without one for the current system, an app with `manual` is manual; any other app is skipped on Linux and macOS, and on Windows uses the first one in alphabetical order of the systems |
 | `refs.windows` | string | No | Windows package ID interpreted by the selected Windows driver |
+| `download` | object | No | The app as one file at an address: see [An App from a Link](#an-app-from-a-link) |
 
 **Note:** For backward compatibility, app entries with missing `id` are accepted but flagged as warnings.
 
 On Windows, omitted `driver` means `winget`. For WinGet, an explicit valid `source` is authoritative. When source is omitted, recognized Microsoft Store IDs infer `msstore` for backward compatibility and other refs infer `winget`. Source on a non-WinGet driver, or any value outside `winget`/`msstore`, is invalid.
 
 On Windows, omitted `driver` means `winget`. An explicit driver never falls back to another manager. A globally known driver unsupported on the host is a visible skipped item; an unknown driver fails manifest validation before package mutation.
+
+### An App from a Link
+
+An app that no package manager has can carry the address of its file. Only Windows can install it, and only after a person approved this one file: see "Apps from links" in the CLI contract.
+
+```jsonc
+{
+  "id": "example-tool",
+  "displayName": "Example Tool",
+  "download": {
+    "url": "https://downloads.example.com/tool-1.2.zip",
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "kind": "zip",
+    "version": "1.2",
+    "program": "tool/Tool.exe",
+    "signer": "Example Works"
+  },
+  "manual": {
+    "launch": "https://www.example.com/tool",
+    "verifyPath": "%LOCALAPPDATA%\\Programs\\Endstate Apps\\Example Tool-01234567\\tool\\Tool.exe"
+  }
+}
+```
+
+| Field of `download` | Rule |
+|---|---|
+| `url` | `https`, without user, query and fragment, to a public address, in ASCII. The name of the server has only letters, digits, `-`, `.` and `_`, also after its percent signs are decoded. A name in other letters stands there as `xn--`, and Endstate shows it like that |
+| `sha256` | The checksum of the file, 64 hexadecimal digits |
+| `kind` | `zip` |
+| `version` | Text for the person. `unknown` when nobody can say it |
+| `program` | The path of one `.exe` in the archive, relative to its top |
+| `signer` | The publisher in the signature of `program`: the common name (CN) of the certificate that signed it, letter for letter. Empty means that it is not signed |
+
+- All six fields are required. `manual.launch` is required too: a page where the person gets the app, by the rule of `url`, but with a query if it needs one.
+- `manual.verifyPath` is optional here. It has the program in the folder that Endstate chooses, so an engine without this feature finds the app when the person puts it there.
+- `manual.from` is only in a row without `download`. `capture` writes it for an app that came from a link when the save does not get the link. It has the `sha256` and the `program` of that link and no address. With it, a later update of the save knows which app the row means. It installs nothing.
+- An app with `download` has no other way to install. With `refs`, `driver`, `source` or `equivalents` beside it, the engine uses neither the link nor the package. No choices file and no config module gives such an app a package.
+- A `download` that breaks a rule, or that has a field or a `kind` that the engine does not know, never makes the manifest invalid. The app is then one to install by hand, and its row says why.
+- The engine compares all apps of the manifest and its includes that share an `id`, an address or a checksum, whatever `--only` names. When they differ only in the `id`, the name and `manual.verifyPath`, the first one counts. Otherwise none of them can be installed. An app without `download` that has the `id` of one with `download` counts as different, and installs as before.
 
 ### Driver-Aware Config Module Matches
 

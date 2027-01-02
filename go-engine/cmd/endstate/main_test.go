@@ -973,7 +973,7 @@ func TestACommandThatWritesAndHasNoDryRunRefusesIt(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"capture"}, {"capture", "--out", filepath.Join(t.TempDir(), "example.endstate")}, {"import", "--from", "unigetui"}, {"bootstrap"},
-		{"backup", "logout"}, {"account", "delete", "--confirm"}, {"schedule", "disable"},
+		{"backup", "logout"}, {"account", "delete", "--confirm"}, {"schedule", "disable"}, {"links", "remove", "1"},
 	} {
 		for _, flag := range []string{"--dry-run", "--dry-run=true"} {
 			line := append(slices.Clone(args), flag)
@@ -994,7 +994,7 @@ func TestACommandThatWritesAndHasNoDryRunRefusesIt(t *testing.T) {
 		t.Fatal(eerr)
 	}
 	for command, supported := range data.(commands.CapabilitiesData).Commands {
-		writes := slices.Contains([]string{"capture", "import", "bootstrap", "backup", "account", "schedule"}, command)
+		writes := slices.Contains([]string{"capture", "import", "bootstrap", "backup", "account", "schedule", "links"}, command)
 		if refused := unusableFlag(parseArgs([]string{command, "--dry-run"})) != ""; refused != writes || refused && slices.Contains(supported.Flags, "--dry-run") {
 			t.Errorf("%s --dry-run: refused %v, want %v", command, refused, writes)
 		}
@@ -1005,7 +1005,7 @@ func TestACommandThatWritesAndHasNoDryRunRefusesIt(t *testing.T) {
 // without it.
 func TestAnOptionTakesItsValueAfterAnEqualsSign(t *testing.T) {
 	for _, flag := range []string{
-		"--choices", "--driver", "--interval", "--time", "--root", "--state-root", "--events", "--manifest", "--bundle", "--out", "--name",
+		"--choices", "--links", "--driver", "--interval", "--time", "--root", "--state-root", "--events", "--manifest", "--bundle", "--out", "--name",
 		"--profile", "--last", "--run-id", "--export", "--restore-target", "--from", "--path", "--email", "--token", "--backup-id",
 		"--artifact-sha256", "--version-id", "--to", "--save-recovery-to",
 	} {
@@ -1666,6 +1666,68 @@ func TestSavesReachesTheCommand(t *testing.T) {
 	}
 }
 
+func TestLinksGetsTheNumberAndTheConfirmation(t *testing.T) {
+	orig := runLinksFn
+	defer func() { runLinksFn = orig }()
+	var got []commands.LinksFlags
+	runLinksFn = func(flags commands.LinksFlags) (interface{}, *envelope.Error) {
+		got = append(got, flags)
+		return &commands.LinksResult{}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	for _, args := range [][]string{{"links", "--json"}, {"links", "remove", "3"}, {"links", "--confirm", "remove", "3"}, {"links", "forget", "3"}} {
+		if code := runCLI(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%q: exit code %d, stderr %q", args, code, stderr.String())
+		}
+	}
+	remove := []string{"remove", "3"}
+	want := []commands.LinksFlags{{}, {Args: remove}, {Args: remove, Confirm: true}, {Args: []string{"forget", "3"}}}
+	if !reflect.DeepEqual(got, want) || !strings.Contains(stdout.String(), `"command":"links"`) {
+		t.Errorf("flags = %+v, answer %s", got, stdout.String())
+	}
+	for _, args := range [][]string{{"links", "remove", "3", "--confrim"}, {"links", "add", "https://example.com/a.zip", "--signer", "--id", "a"}, {"links", "add", "--id="}, {"links", "look", "a", "--program"}} {
+		if code := runCLI(args, &stdout, &stderr); code != 1 || len(got) != len(want) {
+			t.Errorf("%q reached the command", args)
+		}
+	}
+}
+
+// A program without a publisher has an empty one, and some terminals take an empty text out of a command.
+func TestLinksGetsWhatThePersonSaysOfANewApp(t *testing.T) {
+	orig := runLinksFn
+	defer func() { runLinksFn = orig }()
+	var got commands.LinksFlags
+	runLinksFn = func(flags commands.LinksFlags) (interface{}, *envelope.Error) {
+		got = flags
+		return &commands.LinksResult{}, nil
+	}
+	works, none := "Example Works", ""
+	whole := commands.LinksFlags{Args: []string{"add", "https://example.com/a.zip"}, ID: "tool", Name: "A=B", SHA256: "0a", Program: "a/Tool.exe", Page: "https://example.com/?p=1", Signer: &works}
+	unsigned := whole
+	unsigned.Signer = &none
+	apart := []string{"links", "add", "https://example.com/a.zip", "--id", "tool", "--name", "A=B", "--sha256", "0a", "--program", "a/Tool.exe", "--page", "https://example.com/?p=1", "--signer"}
+	for _, test := range []struct {
+		args []string
+		want commands.LinksFlags
+	}{
+		{append(slices.Clone(apart), works), whole},
+		{append(slices.Clone(apart), ""), unsigned},
+		{[]string{"links", "--signer=", "--page=https://example.com/?p=1", "--program=a/Tool.exe", "--sha256=0a", "--name=A=B", "--id=tool", "add", "https://example.com/a.zip"}, unsigned},
+		{[]string{"links", "look", "https://example.com/a.zip", "--program", "Tool.exe"}, commands.LinksFlags{Args: []string{"look", "https://example.com/a.zip"}, Program: "Tool.exe"}},
+		{[]string{"links", "answer", "3", "yes"}, commands.LinksFlags{Args: []string{"answer", "3", "yes"}}},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := runCLI(test.args, &stdout, &stderr); code != 0 || !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%q: exit code %d, flags %+v, want %+v", test.args, code, got, test.want)
+		}
+	}
+	for _, command := range []string{"apply", "capture", "plan"} {
+		if flag := unusableFlag(parseArgs([]string{command, "--sha256", "0a"})); flag != "--sha256" {
+			t.Errorf("%s takes --sha256", command)
+		}
+	}
+}
+
 // The desktop app shows the icons of a save, and a terminal does not.
 func TestPlansAndInspectionShowIconsOnlyInJSON(t *testing.T) {
 	plan, apply, profile := runPlanFn, runApplyFn, runProfileFn
@@ -1745,6 +1807,25 @@ func TestApplyTakesTheHashOfTheShownFile(t *testing.T) {
 }
 
 // apply and rebuild take the names of additions, also after an equals sign. An option without a name stops the run.
+func TestOnlyAnInstallationTakesApprovals(t *testing.T) {
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	keepRealRunsOut(t)
+	for _, command := range []string{"apply", "rebuild"} {
+		if p := parseArgs([]string{command, "--links", "approved.json"}); p.links != "approved.json" || unusableFlag(p) != "" {
+			t.Errorf("%s does not take --links: %+v", command, p)
+		}
+		if !strings.Contains(commandUsage(command), "[--links ") {
+			t.Errorf("the help of %s does not name --links", command)
+		}
+		if _, err := dispatch(parseArgs([]string{command, "--from", "setup.jsonc", "--dry-run", "--links"})); err == nil || !strings.Contains(err.Message, "--links requires a value") {
+			t.Errorf("%s --links without a file: %+v", command, err)
+		}
+	}
+	if p := parseArgs([]string{"capture", "--links", "approved.json"}); unusableFlag(p) != "--links" {
+		t.Error("capture takes --links")
+	}
+}
+
 func TestInstallAdded(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	data, err := commands.RunCapabilities()

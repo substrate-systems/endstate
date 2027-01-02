@@ -5,7 +5,7 @@ on:
       run:
         description: What to try
         type: choice
-        options: [transfer, settings-from-linux, windows-updates, jetbrains-first-start, added-tools]
+        options: [transfer, settings-from-linux, windows-updates, jetbrains-first-start, added-tools, links-on-windows, links-real]
         default: transfer
   schedule:
     - cron: '17 5 * * 0'
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   source:
-    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools' && inputs.run != 'links-on-windows' && inputs.run != 'links-real'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   apt:
-    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools'
+    if: inputs.run != 'settings-from-linux' && inputs.run != 'windows-updates' && inputs.run != 'jetbrains-first-start' && inputs.run != 'added-tools' && inputs.run != 'links-on-windows' && inputs.run != 'links-real'
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 15
@@ -299,3 +299,55 @@ jobs:
           bus=()
           if [ "$RUNNER_OS" = Linux ]; then bus=(dbus-run-session --); fi
           ${bus[@]+"${bus[@]}"} python3 scripts/smoke/added-tools.py setup "$RUNNER_TEMP/endstate" "$RUNNER_TEMP/added"
+
+  # Only by hand, and no required check, for the same reason. See docs/testing/links-on-windows.md.
+  links-on-windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'links-on-windows'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *setup
+      - name: Install apps from links on this Windows, and check signatures
+        shell: pwsh
+        run: ./scripts/smoke/links-on-windows.ps1
+
+  # Only by hand, and no required check, for the same reason. Real programs from the servers of their makers,
+  # so a server that does not answer fails it. See docs/testing/links-real.md.
+  links-real-first:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'links-real'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - name: Install real programs from their links, start them, and make the save
+        shell: pwsh
+        run: ./scripts/smoke/links-real.ps1 first "$env:RUNNER_TEMP/links-real"
+      # Only the save: names, pages and addresses, and nothing out of the archives.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: links-real
+          path: ${{ runner.temp }}/links-real/save.endstate
+          retention-days: 1
+          if-no-files-found: error
+
+  # It also runs after a fault of the first computer, because the save can be good then.
+  links-real-second:
+    needs: links-real-first
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run == 'links-real' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - *setup
+      - *windows
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: links-real
+          path: ${{ runner.temp }}/links-real
+      - name: Set the save up on a second computer, start each program, and undo it
+        shell: pwsh
+        run: ./scripts/smoke/links-real.ps1 second "$env:RUNNER_TEMP/links-real"

@@ -54,7 +54,7 @@ func documentProblems(text string, found map[string]bool) (problems []string) {
 		if usage == usageText {
 			usage = "--json --events"
 		}
-		if slices.Contains([]string{"backup", "account", "schedule", "profile", "saves"}, command) && len(words) > 1 && commandWord.MatchString(words[1]) &&
+		if slices.Contains([]string{"backup", "account", "schedule", "profile", "saves", "links"}, command) && len(words) > 1 && commandWord.MatchString(words[1]) &&
 			!regexp.MustCompile(`(?m)^  `+words[1]+`\b`).MatchString(usage) {
 			add("%q names no subcommand of %s", line, command)
 		}
