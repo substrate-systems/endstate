@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -26,16 +27,58 @@ import (
 
 // Codes of the warnings of a removal.
 const (
-	warningAppLeft        = "package_left"
-	warningAppRunning     = "app_running"
-	warningRemovalUnknown = "removal_unknown" // nobody knows yet whether the app is gone
-	warningRemovalFailed  = "removal_failed"
+	warningAppLeft         = "package_left"
+	warningAppRunning      = "app_running"
+	warningRemovalUnknown  = "removal_unknown" // nobody knows yet whether the app is gone
+	warningRemovalFailed   = "removal_failed"
+	warningUninstallerOpen = "uninstaller_open" // the app is gone, and its uninstaller waits all the same
 )
 
 const (
 	laterSetupWarning      = "Endstate added these apps. A later setup can use them too."
 	uninstallerDataWarning = "The uninstaller of an app can delete what the app kept on this computer, such as chats, sign-ins, files in its folder and its settings in the registry, also from before the setup."
+	// Homebrew does what the cask of an app says, and that can be a program of the app's maker.
+	caskDataWarning = "Homebrew can start the uninstaller of an app. It can delete what the app kept on this computer, also from before the setup."
 )
+
+// uninstallerNotice says what an uninstaller can delete before the first one starts. A preview says it too, but nobody
+// has to ask for one.
+type uninstallerNotice struct {
+	emitter *events.Emitter
+	said    bool
+}
+
+// before is for the one app whose uninstaller starts next. With events, the terminal belongs to them.
+func (n *uninstallerNotice) before(backend, ref, caveat string) {
+	if n == nil {
+		return
+	}
+	switch {
+	case n.emitter.Enabled():
+		if !n.said {
+			n.emitter.EmitPhase("restore")
+		}
+		n.emitter.EmitItem(ref, backend, "removing", "", caveat, "")
+	case !n.said:
+		fmt.Fprintln(os.Stderr, caveat)
+	}
+	n.said = true
+}
+
+// beforeCask is before for a package of Homebrew. A formula has no uninstaller.
+func (n *uninstallerNotice) beforeCask(backend, ref string) {
+	if backend == string(bootstrap.BackendBrew) && isCaskRef(ref) {
+		n.before(backend, ref, caskDataWarning)
+	}
+}
+
+// packagesWarning says what an undo of these packages can delete and what it leaves.
+func packagesWarning(refs []string) string {
+	if slices.ContainsFunc(refs, isCaskRef) {
+		return caskDataWarning + " " + untrackedDepsWarning
+	}
+	return untrackedDepsWarning
+}
 
 var (
 	// removalLook is how long a removal waits for an app to leave the list after its package manager ended.
@@ -114,7 +157,7 @@ func (flags RollbackFlags) checkRemoval() *envelope.Error {
 	case flags.RemoveApps == allOfRun && flags.RunID == "":
 		return envelope.NewError(envelope.ErrManifestValidationError, "--remove-apps all needs --run-id.")
 	case !flags.DryRun && !flags.Confirm:
-		return envelope.NewError(envelope.ErrConfirmationRequired, "Use --confirm to remove these apps, or --dry-run to read first what that can delete.")
+		return envelope.NewError(envelope.ErrConfirmationRequired, uninstallerDataWarning+" Use --confirm to remove these apps, or --dry-run to read first which ones are open.")
 	}
 	return nil
 }
@@ -205,13 +248,14 @@ func removeApps(flags RollbackFlags) (interface{}, *envelope.Error) {
 		res.Warning = "This run has no app that --remove-apps can remove."
 		return res, nil
 	}
+	caveat := uninstallerDataWarning + removalOfChocolatey(groups)
 	if flags.DryRun {
 		res.RemovedRefs = flattenRollbackGroupRefs(groups)
-		res.Warning = laterSetupWarning + " " + uninstallerDataWarning + removalOfChocolatey(groups) + " " + untrackedDepsWarning
+		res.Warning = laterSetupWarning + " " + caveat + " " + untrackedDepsWarning
 		res.Warnings = append(res.Warnings, openApps(groups)...)
 		return res, nil
 	}
-	r := &removal{res: res, runID: buildRunID("rollback")}
+	r := &removal{res: res, runID: buildRunID("rollback"), notice: flags.notice, caveat: caveat}
 	for _, group := range groups {
 		if failure := r.removeGroup(group); failure != nil {
 			res.Partial = true
@@ -231,7 +275,7 @@ func removeApps(flags RollbackFlags) (interface{}, *envelope.Error) {
 	}
 	res.Partial = len(res.FailedRefs) > 0
 	if len(res.RemovedRefs) > 0 {
-		res.Warning = untrackedDepsWarning
+		res.Warning = strings.TrimSpace(res.Warning + " " + untrackedDepsWarning)
 	} else if res.Partial {
 		first := slices.IndexFunc(res.Warnings, func(w CommandWarning) bool { return w.Code != warningAppLeft })
 		advice := "Close the app and try again, or remove it in the settings of Windows."
@@ -266,6 +310,8 @@ func removalOfChocolatey(groups []rollbackDriverGroup) string {
 type removal struct {
 	res         *RollbackResult
 	runID       string
+	notice      *uninstallerNotice
+	caveat      string
 	unavailable error    // of a package manager that is not there
 	goesOn      bool     // an uninstaller runs for which nobody waits any more
 	notStarted  []string // the apps after it
@@ -372,10 +418,14 @@ func (r *removal) remove(manager driver.SourceUninstaller, backend string, pkg p
 	if len(before) == 0 {
 		return true
 	}
+	r.res.Warning = r.caveat
+	r.notice.before(backend, pkg.Ref, r.caveat)
 	result, ended, err := followRemoval(manager, backend, pkg)
 	if !ended {
 		r.goesOn = true
 		if now, err := copiesOf(manager, pkg); err == nil && len(now) == 0 {
+			r.res.Warnings = append(r.res.Warnings, CommandWarning{Code: warningUninstallerOpen, Driver: backend, Ref: pkg.Ref,
+				Message: fmt.Sprintf("%s is gone, but its uninstaller is still open. If it shows a window, answer it there. Until it ends, Endstate starts no other installer.", pkg.Ref)})
 			return true
 		}
 		r.unknown(backend, pkg.Ref)

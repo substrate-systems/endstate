@@ -6,6 +6,8 @@ package commands
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/proclist"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
@@ -295,6 +298,133 @@ func TestWhatARemovalSays(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Nobody has to ask for a preview. So each removal itself says what an uninstaller can delete, before the first one
+// starts and in the answer, also when it fails.
+func TestEachRemovalSaysFirstWhatAnUninstallerCanDelete(t *testing.T) {
+	for name, test := range map[string]struct {
+		flags  RollbackFlags
+		starts []string
+		fails  bool
+	}{
+		"one app of Winget":     {RollbackFlags{RemoveApps: "winget:Example.Notes"}, []string{"Example.Notes"}, false},
+		"one app of Chocolatey": {RollbackFlags{RemoveApps: "chocolatey:example-tool"}, []string{"example-tool"}, false},
+		"several":               {RollbackFlags{RemoveApps: "winget:Example.Notes,chocolatey:example-tool"}, []string{"example-tool", "Example.Notes"}, false},
+		"all":                   {RollbackFlags{RunID: "run-2", RemoveApps: allOfRun}, []string{"example-tool", "other-tool", "Example.Notes", "Example.Paint"}, false},
+		"one that fails":        {RollbackFlags{RemoveApps: "winget:Example.Notes"}, []string{"Example.Notes"}, true},
+		"one that is gone":      {RollbackFlags{RemoveApps: "winget:Example.Gone"}, nil, false},
+	} {
+		for _, stream := range []string{"", "jsonl"} {
+			t.Run(name+" "+stream, func(t *testing.T) {
+				w := newWindowsWithApps(t)
+				if name == "one that is gone" {
+					seedDriverGeneration(t, "winget", "run-3", "Example.Gone")
+				}
+				// What the person could read when each uninstaller started.
+				terminal := filepath.Join(t.TempDir(), "stderr")
+				out, err := os.Create(terminal)
+				if err != nil {
+					t.Fatal(err)
+				}
+				old := os.Stderr
+				os.Stderr = out
+				t.Cleanup(func() { os.Stderr = old; _ = out.Close() })
+				read := func() string {
+					text, _ := os.ReadFile(terminal)
+					return string(text)
+				}
+				var first string
+				for _, manager := range []*remover{w.winget, w.choco} {
+					for _, ref := range test.starts {
+						manager.does[ref] = func(driver.UpdateWatch) *driver.UninstallResult {
+							if first == "" {
+								first = read()
+							}
+							if test.fails {
+								return &driver.UninstallResult{Status: driver.StatusFailed}
+							}
+							delete(manager.copies, ref)
+							return &driver.UninstallResult{Status: driver.StatusUninstalled}
+						}
+					}
+				}
+				test.flags.Confirm, test.flags.Events = true, stream
+				r, failure := rolledBack(t, test.flags)
+				if (failure != nil) != test.fails || r == nil || len(w.winget.calls)+len(w.choco.calls) != len(test.starts) {
+					t.Fatalf("%+v, %+v, started %v %v", r, failure, w.winget.calls, w.choco.calls)
+				}
+				starts := len(test.starts) > 0
+				if strings.Contains(first, uninstallerDataWarning) != starts || strings.Contains(r.Warning, uninstallerDataWarning) != starts {
+					t.Errorf("before the start it says %q, and the answer %q", first, r.Warning)
+				}
+				if starts && strings.Contains(first, `"status":"removing"`) != (stream != "") {
+					t.Errorf("with the events %q it says %q", stream, first)
+				}
+			})
+		}
+	}
+	// Without the yes, the refusal says it.
+	newWindowsWithApps(t)
+	if _, failure := rolledBack(t, RollbackFlags{RemoveApps: "winget:Example.Notes"}); failure == nil || !strings.Contains(failure.Message, uninstallerDataWarning) {
+		t.Errorf("without a yes: %+v", failure)
+	}
+}
+
+// An app can leave the list while its uninstaller still shows a window. Then no other installer can start.
+func TestAnAppThatIsGoneWhileItsUninstallerIsOpen(t *testing.T) {
+	w := newWindowsWithApps(t)
+	installerPatience = 30 * time.Millisecond
+	hold, ended := make(chan struct{}), make(chan struct{})
+	setup := 0
+	t.Cleanup(func() { w.programs.end(setup); close(hold); <-ended })
+	w.winget.does["Example.Notes"] = func(watch driver.UpdateWatch) *driver.UninstallResult {
+		defer close(ended)
+		delete(w.winget.copies, "Example.Notes")
+		watch.Prepare()
+		setup = w.programs.start(1, setupProgram)
+		watch.Start(setup)
+		<-hold
+		watch.End()
+		return &driver.UninstallResult{Status: driver.StatusUninstalled}
+	}
+	r, failure := rolledBack(t, RollbackFlags{RemoveApps: "winget:Example.Notes", Confirm: true})
+	if failure != nil || r.Partial || !slices.Equal(r.RemovedRefs, []string{"Example.Notes"}) || !slices.Equal(refsWith(r.Warnings, warningUninstallerOpen), []string{"winget:Example.Notes"}) {
+		t.Errorf("%+v, %+v", r, failure)
+	}
+	if _, failure := rolledBack(t, RollbackFlags{RemoveApps: "winget:Example.Paint", Confirm: true}); failure == nil || failure.Code != envelope.ErrInstallerRunning {
+		t.Errorf("the next removal: %+v", failure)
+	}
+}
+
+// An update that was cut off stays known through the removal of another app, also while its uninstaller runs.
+func TestARemovalKeepsTheUpdateThatWasCutOff(t *testing.T) {
+	w := newWindowsWithApps(t)
+	setup := w.programs.start(1, setupProgram)
+	left := aLeftFile(proclist.Process{ID: setup, Born: uint64(setup)}, time.Hour)
+	w.programs.end(setup)
+	leaveInstaller(t, left)
+	known := func(when string) {
+		t.Helper()
+		if cut := interruptedUpdate(); cut == nil || cut.Ref != left.Ref {
+			t.Errorf("%s it is %+v", when, cut)
+		}
+	}
+	known("before")
+	w.winget.does["Example.Notes"] = func(watch driver.UpdateWatch) *driver.UninstallResult {
+		watch.Prepare()
+		uninstaller := w.programs.start(1, setupProgram)
+		watch.Start(uninstaller)
+		known("during the removal")
+		w.programs.end(uninstaller)
+		watch.End()
+		delete(w.winget.copies, "Example.Notes")
+		return &driver.UninstallResult{Status: driver.StatusUninstalled}
+	}
+	if r, failure := rolledBack(t, RollbackFlags{RemoveApps: "winget:Example.Notes", Confirm: true}); failure != nil || len(r.RemovedRefs) != 1 {
+		t.Fatalf("%+v, %+v", r, failure)
+	}
+	known("after")
 }
 
 // The package manager can go away between the setup and the removal.

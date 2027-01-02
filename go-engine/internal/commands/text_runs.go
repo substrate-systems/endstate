@@ -148,6 +148,7 @@ type leftToDo struct {
 
 	run      bool     // the run changed something, or stopped and cannot say whether it did
 	apps     bool     // rollback undoes an app or a preference of it
+	stays    bool     // it added an app that rollback leaves
 	files    bool     // it wrote a file or a desktop setting, which revert undoes
 	lost     []string // apps that it added, which the history does not have
 	lostGone []string // the same for what --prune removed
@@ -169,6 +170,8 @@ func (p *page) undo(run string, left leftToDo) {
 		p.line("The ID of this run: " + run)
 		if left.apps {
 			p.command(undoTitle(runtime.GOOS), rollbackCommand(runtime.GOOS, run))
+		} else if left.stays {
+			p.line("An undo leaves the apps that the run added. Only endstate rollback --remove-apps removes the ones that you name. With --dry-run it says what that can delete.")
 		}
 	}
 	if left.files {
@@ -230,6 +233,8 @@ func (r *ApplyResult) body(p *page, stopped bool) (left leftToDo) {
 		case r.DryRun:
 		case a.added() && r.lost.apps[historyKey(a)]:
 			left.lost = append(left.lost, name)
+		case a.added() && startsUninstallers(a.Driver):
+			left.stays = true
 		case a.added():
 			left.apps = true
 		case a.Status == driver.StatusInstalled:
@@ -347,10 +352,10 @@ func (r *ApplyResult) body(p *page, stopped bool) (left leftToDo) {
 
 	end := ""
 	if r.DryRun {
-		end, left.again, left.apps, left.files, left.home = "Nothing was changed.", false, false, false, false
+		end, left.again, left.apps, left.stays, left.files, left.home = "Nothing was changed.", false, false, false, false, false
 	}
 	left.again = left.again || stopped && !r.DryRun
-	left.run = !r.DryRun && (left.apps || left.files || left.home || stopped || len(left.lost)+len(left.lostGone)+len(left.replaced) > 0)
+	left.run = !r.DryRun && (left.apps || left.stays || left.files || left.home || stopped || len(left.lost)+len(left.lostGone)+len(left.replaced) > 0)
 	p.closing(end, apps, preferences, saved)
 	return left
 }

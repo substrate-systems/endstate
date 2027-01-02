@@ -6,6 +6,7 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +35,7 @@ var rollbackDriverFn = func(name string) (driver.Driver, error) {
 // RollbackFlags holds the parsed CLI flags for the rollback command.
 type RollbackFlags struct {
 	selection *rollbackSelection
+	notice    *uninstallerNotice
 	reverting string
 	RunID     string
 	// To is the engine Provisioning Generation number to roll back to. Empty
@@ -53,7 +55,7 @@ type RollbackFlags struct {
 	// command then only removes them and undoes no run.
 	RemoveApps string
 	// Events controls streaming event output. Rollback sends events only when it
-	// waits for another run, because it is a single whole-set operation.
+	// waits for another run, and before an uninstaller of an app's maker starts.
 	Events string
 }
 
@@ -144,6 +146,7 @@ func runRollback(notes *commandNotes, flags RollbackFlags) (interface{}, *envelo
 		}
 	}
 	emitter := events.NewEmitter(buildRunID("rollback"), flags.Events == "jsonl")
+	flags.notice = &uninstallerNotice{emitter: emitter}
 	release, busy := usePackageManagers(emitter, "restore")
 	if busy != nil {
 		return nil, busy
@@ -493,9 +496,9 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 			preview := runSideRollbackLane("", lane, "", true)
 			res.RemovedRefs = append(res.RemovedRefs, preview.removed...)
 			appendCommandWarnings(res, preview.left)
-			if len(preview.removed) > 0 {
-				res.Warning = untrackedDepsWarning
-			}
+		}
+		if sideRefs := res.RemovedRefs[len(nativeRefs):]; len(sideRefs) > 0 {
+			res.Warning = packagesWarning(sideRefs)
 		}
 		if len(res.RemovedRefs) > 0 {
 			res.RemovedPackages = namedRollbackPackages(res.RemovedRefs, selection.pending)
@@ -728,6 +731,7 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 			if i == len(sideLanes)-1 && len(failed) == 0 && !nativeCommitted && newHomeRef == nil {
 				reverting = flags.reverting
 			}
+			lane.notice = flags.notice
 			out := runSideRollbackLane(rollbackRunID, lane, reverting, false)
 			removed = append(removed, out.removed...)
 			failed = append(failed, out.failed...)
@@ -750,7 +754,7 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 			return res, noPackageUninstalled(failed)
 		}
 		if len(removed)+len(failed) > 0 {
-			res.Warning = untrackedDepsWarning
+			res.Warning = packagesWarning(slices.Concat(removed, failed))
 		}
 		if refused {
 			res.Warning = passwordMissing + " " + res.Warning
@@ -784,6 +788,7 @@ type sideRollbackLane struct {
 	sideRollbackBackend
 	refs    []string
 	addedBy map[string]*provision.Generation
+	notice  *uninstallerNotice
 }
 
 // sideRollbackLanes collects refs added by each side backend in generation order.
@@ -896,6 +901,7 @@ func runSideRollbackLane(runID string, lane sideRollbackLane, reverting string, 
 			out.failed = append(out.failed, ref)
 			continue
 		}
+		lane.notice.beforeCask(lane.backend, ref)
 		res, uerr := un.Uninstall(refWithTap(ref, lane.addedBy[ref]))
 		out.refused = out.refused || res != nil && res.Refused
 		switch {
@@ -1164,6 +1170,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 		groupLeft := len(left)
 		_, addedBy := addedRefs(selected, group.backend, nil)
 		for _, pkg := range group.packages {
+			flags.notice.beforeCask(group.backend, pkg.Ref)
 			res, uerr := groupUninstaller.Uninstall(refWithTap(pkg.Ref, addedBy[pkg.Ref]))
 			if uerr != nil || res == nil {
 				groupFailed = append(groupFailed, pkg.Ref)
@@ -1234,9 +1241,9 @@ func driverRollbackWarning(groups []rollbackDriverGroup, refused bool) string {
 	case len(groups) == 0:
 		return ""
 	case refused:
-		return passwordMissing + " " + untrackedDepsWarning
+		return passwordMissing + " " + packagesWarning(flattenRollbackGroupRefs(groups))
 	}
-	return untrackedDepsWarning
+	return packagesWarning(flattenRollbackGroupRefs(groups))
 }
 
 func noPackageUninstalled(failed []string) *envelope.Error {

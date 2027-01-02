@@ -368,6 +368,12 @@ func TestThePrintedCommandsOfASaveDoWhatTheySay(t *testing.T) {
 							return -1
 						}, letters)
 						about := world.carries == everything || sentence != toUndoFiles && !(sentence == toDo && carried == "") && !(sentence == toInstallAll && carried == "AB")
+						if sentence == toUndoApps && !b.nix && !strings.ContainsAny(c.first, "en") {
+							about = false // the run added only apps, and an undo leaves them
+							if !strings.Contains(text, "An undo leaves the apps") {
+								t.Errorf("%s: nothing says that the apps stay, in\n%s", c.command, text)
+							}
+						}
 						if slices.Contains(sentences, sentence) != about {
 							t.Errorf("%s: the sentence %q comes: %v, in\n%s", c.command, sentence, !about, text)
 						}

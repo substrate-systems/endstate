@@ -11,6 +11,10 @@ A rollback that undoes a run, or goes back to a generation, SHALL NOT start an u
 - **WHEN** `--to` names a generation of a run that has later generations too
 - **THEN** the rollback SHALL NOT close that run
 
+#### Scenario: A run that only added such apps
+- **WHEN** the text of a setup tells how to undo it, and the run only added Winget or Chocolatey apps
+- **THEN** it SHALL offer no undo, and SHALL say that `--remove-apps` removes an app
+
 #### Scenario: The run before it
 - **WHEN** the newest run was undone and its apps stayed
 - **THEN** the next rollback SHALL be able to undo the run before it
@@ -56,6 +60,10 @@ The engine SHALL report and record a picked app as removed only when its package
 - **THEN** the app SHALL be in `failedRefs` with a `removal_unknown` warning, and the uninstaller SHALL go on
 - **AND** each app that was not started SHALL be in `failedRefs`
 
+#### Scenario: The app is gone and its uninstaller is still open
+- **WHEN** an uninstaller does not end within the time limit, and the app is no longer listed
+- **THEN** the app SHALL be in `removedRefs`, with an `uninstaller_open` warning
+
 #### Scenario: The next command comes while the uninstaller runs
 - **WHEN** an `apply`, a rollback or a second removal starts while an uninstaller runs for which the engine no longer waits
 - **THEN** the command SHALL fail with `INSTALLER_RUNNING` and SHALL have started nothing
@@ -63,6 +71,10 @@ The engine SHALL report and record a picked app as removed only when its package
 #### Scenario: An uninstaller is no update
 - **WHEN** the record names an uninstaller, whether it runs or has ended
 - **THEN** `scan` SHALL NOT report it as an interrupted update
+
+#### Scenario: An update was cut off before the removal
+- **WHEN** an update of one app was cut off, and the person then removes another app
+- **THEN** `scan` SHALL still report that update as interrupted, until the next update starts
 
 #### Scenario: Several copies of one app
 - **WHEN** Winget removes nothing because several versions are installed, or one of several copies is still there
@@ -137,3 +149,9 @@ Because per-package uninstall is non-atomic, rollback SHALL attempt every target
 
 - **WHEN** `rollback --remove-apps`, or its preview, names a package of Winget or Chocolatey
 - **THEN** the engine SHALL surface a caveat that the uninstaller of an app can delete what the app kept on the computer, in files and in the registry, also from before the setup
+
+#### Scenario: Nobody asked for a preview
+
+- **WHEN** a command starts the uninstaller of a Winget or Chocolatey app, or removes a Homebrew cask, which can start one
+- **THEN** the engine SHALL say before the first start what an uninstaller can delete: on `stderr`, or with `--events jsonl` in an `item` event with status `removing`
+- **AND** the `warning` of the answer SHALL say it too, also when the removal failed

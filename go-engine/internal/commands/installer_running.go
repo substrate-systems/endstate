@@ -57,6 +57,8 @@ type installerFile struct {
 	Asking bool `json:"asking,omitempty"`
 	// Action is removing for an uninstaller that `rollback --remove-apps` started.
 	Action string `json:"action,omitempty"`
+	// Earlier is an update that was cut off before this removal. It stays known until the next update.
+	Earlier *installerFile `json:"earlier,omitempty"`
 }
 
 // removing is the Action of a removal. An update has none.
@@ -90,10 +92,14 @@ func readInstallerFile() *installerFile {
 	}
 	raw, err := os.ReadFile(path)
 	var file installerFile
-	if err != nil || json.Unmarshal(raw, &file) != nil || file.Source == "" || file.Ref == "" || file.Process <= 0 || file.Since.IsZero() {
+	if err != nil || json.Unmarshal(raw, &file) != nil || !file.complete() {
 		return nil
 	}
 	return &file
+}
+
+func (f *installerFile) complete() bool {
+	return f.Source != "" && f.Ref != "" && f.Process > 0 && !f.Since.IsZero()
 }
 
 // writeBesideLock replaces a small file of the engine.
@@ -264,10 +270,21 @@ type InterruptedUpdate struct {
 	Since string `json:"since"`
 }
 
-// interruptedUpdate reads what a run left behind that did not come to its end.
-func interruptedUpdate() *InterruptedUpdate {
+// updateCutOff reads what an update left behind that did not come to its end. A removal since then keeps it.
+func updateCutOff() *installerFile {
 	file := readInstallerFile()
-	if file == nil || file.Asking || file.Action == removing || file.runs() {
+	if file != nil && file.Action == removing {
+		file = file.Earlier
+	}
+	if file == nil || !file.complete() || file.Asking || file.runs() {
+		return nil
+	}
+	return file
+}
+
+func interruptedUpdate() *InterruptedUpdate {
+	file := updateCutOff()
+	if file == nil {
 		return nil
 	}
 	return &InterruptedUpdate{AppName: AppName{file.Source, file.Ref}, Name: file.Name, Since: inUTC(file.Since)}
@@ -304,8 +321,9 @@ func (w *installerWatch) begin() {
 		return
 	}
 	w.file.Since = time.Now().UTC()
-	if interruptedUpdate() != nil {
-		w.earlier = readInstallerFile()
+	w.earlier = updateCutOff()
+	if w.file.Action == removing {
+		w.file.Earlier = w.earlier // the file can outlive this run
 	}
 	item := w.file.item()
 	w.timer = time.AfterFunc(installerPatience, func() { w.takesLong(item) })
@@ -414,7 +432,7 @@ func (w *installerWatch) close() {
 		return // no window opened and nothing started
 	}
 	w.leave()
-	if !w.started && w.earlier != nil {
+	if w.earlier != nil && (!w.started || w.file.Action == removing) {
 		_ = writeBesideLock(installerFilePath(), w.earlier)
 		return
 	}

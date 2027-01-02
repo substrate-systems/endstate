@@ -244,7 +244,7 @@ If a preference requires local hardware, choose a listed device on the destinati
 A rebuild that changed something ends with its run ID and the commands that undo it. If Endstate could not write its history, it says so and names what you would have to remove yourself. With `--json` the ID is `data.apply.stateRunId`. Check the item results for partial or skipped work.
 Use `endstate rollback --run-id <stateRunId> --enable-restore --dry-run` to preview undo for the latest outstanding run.
 Replace `--dry-run` with `--confirm` to undo that run.
-This undoes the preferences and the packages. On Windows, the apps of Winget and Chocolatey stay, because only their uninstallers know what they delete. The answer names each app. `endstate rollback --remove-apps winget:Example.Notes --dry-run` says what the removal can delete, and `--confirm` in place of `--dry-run` removes the app. If the rebuild also restored settings files or desktop settings, run `endstate revert` after it to undo those. To undo more than one run, start with the newest.
+This undoes the preferences and the packages. On Windows, the apps of Winget and Chocolatey stay, because only their uninstallers know what they delete. The answer names each app. `endstate rollback --remove-apps winget:Example.Notes --dry-run` says what the removal can delete, and `--confirm` in place of `--dry-run` removes the app. The removal says the same before it starts. If the rebuild also restored settings files or desktop settings, run `endstate revert` after it to undo those. To undo more than one run, start with the newest.
 
 ### Inspect a save
 
