@@ -371,7 +371,7 @@ Before `lock` runs, the app SHALL say that nobody can open the file without the 
 - **THEN** the person reads that the other computer needs an Endstate with `unlock`, so an older one must be updated first
 
 #### Scenario: Save together with documents
-- **WHEN** a locked save goes to a disk with photos and documents
+- **WHEN** a person locks a save in an app that also copies photos or documents, or shows them beside the save
 - **THEN** the screen says that anybody with the disk can open those files
 
 #### Scenario: Forgotten password

@@ -383,7 +383,7 @@ Only `lock` and `unlock` of the engine work with the password (see *Command: `lo
 - MUST offer a password only when `capabilities` names both `lock` and `unlock`. Without them, say for a locked file that Endstate must be updated, and not that the file is damaged. Its first line is `age-encryption.org/v1`.
 - MUST write the password as one line to the standard input of the engine. It MUST NOT put it into an argument, an environment variable, a log or a file.
 - MUST say before the locking that nobody can open the file without the password, and that Endstate cannot reset it. A password is always the choice of the person.
-- MUST say that a password on a save does not protect photos and documents beside it.
+- MUST say that a password on a save does not protect photos and documents beside it, when the GUI also copies photos or documents, or shows them beside the save.
 - MUST show each place of `detail.paths` of `SAVE_READABLE_COPY_LEFT`: a readable copy of the save can still be there.
 - MUST treat an end without an answer as a lack of memory, and not as a wrong password, unless the app ended the run. After it ended an `unlock`, it MUST look for the new file: when the file is there, it is complete, and it is a readable copy of the save.
 - MUST end a running `lock` or `unlock` with SIGTERM or a console event where the system has one, so that the engine can remove its unfinished file. After a kill, show the place that the engine said on stderr. Another `unlock` into the same folder removes that file only where the disk has file locks.

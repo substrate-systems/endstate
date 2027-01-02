@@ -60,7 +60,7 @@ The app says: "Settings of 3 programs can hold private text. We suggest a passwo
 
 ## 6. Photos and documents stay as they are
 
-The screen says: "The password does not protect the documents on this disk. Anybody who has the disk can open them. Keep it with you, and delete the copy after the move." Drive encryption is a hint only: [Windows Home cannot turn on BitLocker](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/), and such a disk may not open on another system.
+An app that also copies photos or documents, or shows them beside the save, says: "The password does not protect the documents on this disk. Anybody who has the disk can open them. Keep it with you, and delete the copy after the move." Drive encryption is a hint only: [Windows Home cannot turn on BitLocker](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/), and such a disk may not open on another system.
 
 **Best alternative:** lock the folder too. Time is not the main cost for a large photo folder: the disk is normally the slow part (not measured). But photos would open only with the password and a program, a forgotten one would lose them, and names, checks and going on after a break would need a second format.
 
