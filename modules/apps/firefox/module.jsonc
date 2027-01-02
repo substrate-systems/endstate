@@ -4,7 +4,27 @@
   "sensitivity": "none",
   "matches": {
     "winget": [
-      "Mozilla.Firefox"
+      "Mozilla.Firefox",
+      "Mozilla.Firefox.ach", "Mozilla.Firefox.af", "Mozilla.Firefox.an", "Mozilla.Firefox.ar", "Mozilla.Firefox.ast",
+      "Mozilla.Firefox.az", "Mozilla.Firefox.be", "Mozilla.Firefox.bg", "Mozilla.Firefox.bn", "Mozilla.Firefox.br",
+      "Mozilla.Firefox.bs", "Mozilla.Firefox.ca", "Mozilla.Firefox.ca-valencia", "Mozilla.Firefox.cak", "Mozilla.Firefox.cs",
+      "Mozilla.Firefox.cy", "Mozilla.Firefox.da", "Mozilla.Firefox.de", "Mozilla.Firefox.dsb", "Mozilla.Firefox.el",
+      "Mozilla.Firefox.en-CA", "Mozilla.Firefox.en-GB", "Mozilla.Firefox.eo", "Mozilla.Firefox.es-AR", "Mozilla.Firefox.es-CL",
+      "Mozilla.Firefox.es-ES", "Mozilla.Firefox.es-MX", "Mozilla.Firefox.et", "Mozilla.Firefox.eu", "Mozilla.Firefox.fa",
+      "Mozilla.Firefox.ff", "Mozilla.Firefox.fi", "Mozilla.Firefox.fr", "Mozilla.Firefox.fur", "Mozilla.Firefox.fy-NL",
+      "Mozilla.Firefox.ga-IE", "Mozilla.Firefox.gd", "Mozilla.Firefox.gl", "Mozilla.Firefox.gn", "Mozilla.Firefox.gu-IN",
+      "Mozilla.Firefox.he", "Mozilla.Firefox.hi-IN", "Mozilla.Firefox.hr", "Mozilla.Firefox.hsb", "Mozilla.Firefox.hu",
+      "Mozilla.Firefox.hy-AM", "Mozilla.Firefox.ia", "Mozilla.Firefox.id", "Mozilla.Firefox.is", "Mozilla.Firefox.it",
+      "Mozilla.Firefox.ja", "Mozilla.Firefox.ka", "Mozilla.Firefox.kab", "Mozilla.Firefox.kk", "Mozilla.Firefox.km",
+      "Mozilla.Firefox.kn", "Mozilla.Firefox.ko", "Mozilla.Firefox.lij", "Mozilla.Firefox.lt", "Mozilla.Firefox.lv",
+      "Mozilla.Firefox.mk", "Mozilla.Firefox.mr", "Mozilla.Firefox.ms", "Mozilla.Firefox.my", "Mozilla.Firefox.nb-NO",
+      "Mozilla.Firefox.ne-NP", "Mozilla.Firefox.nl", "Mozilla.Firefox.nn-NO", "Mozilla.Firefox.oc", "Mozilla.Firefox.pa-IN",
+      "Mozilla.Firefox.pl", "Mozilla.Firefox.pt-BR", "Mozilla.Firefox.pt-PT", "Mozilla.Firefox.rm", "Mozilla.Firefox.ro",
+      "Mozilla.Firefox.ru", "Mozilla.Firefox.sc", "Mozilla.Firefox.sco", "Mozilla.Firefox.si", "Mozilla.Firefox.sk",
+      "Mozilla.Firefox.sl", "Mozilla.Firefox.son", "Mozilla.Firefox.sq", "Mozilla.Firefox.sr", "Mozilla.Firefox.sv-SE",
+      "Mozilla.Firefox.szl", "Mozilla.Firefox.ta", "Mozilla.Firefox.te", "Mozilla.Firefox.tg", "Mozilla.Firefox.th",
+      "Mozilla.Firefox.tl", "Mozilla.Firefox.tr", "Mozilla.Firefox.trs", "Mozilla.Firefox.uk", "Mozilla.Firefox.ur",
+      "Mozilla.Firefox.uz", "Mozilla.Firefox.vi", "Mozilla.Firefox.xh", "Mozilla.Firefox.zh-CN", "Mozilla.Firefox.zh-TW"
     ],
     "exe": [
       "firefox.exe"
@@ -39,8 +59,7 @@
   "platforms": {
     "windows": {
       "class": "exact",
-      "install": { "ref": "Mozilla.Firefox", "driver": "winget" },
-      "note": "Windows lists Firefox Beta under the same name. If you had Firefox Beta, you get the released Firefox instead."
+      "install": { "ref": "Mozilla.Firefox", "driver": "winget" }
     },
     "linux": {
       "class": "exact",

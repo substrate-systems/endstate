@@ -695,6 +695,8 @@ type App struct {
 	// AnotherForm says for a person in which form the entry has the app and no package does. The app then waits for
 	// the person's choice.
 	AnotherForm string `json:"-"`
+	// EntryNote says for a person what the uninstall entry of this app does not show.
+	EntryNote string `json:"-"`
 	// NoPackage says for a person why the app does not get that package.
 	NoPackage string `json:"-"`
 	// ChoiceKey names the app in a choices file when Refs no longer show it.

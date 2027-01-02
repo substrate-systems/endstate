@@ -28,7 +28,8 @@ type moduleUsers struct {
 	listed   []modules.ListedProgram // the programs without a package and without a module
 	// publishers are those of the app of each module and of each app in named, as arp.PublisherKey writes them.
 	publishers map[string][]string
-	least      arp.Judgement // how sure of must be that an uninstall entry is the app of a module
+	notes      map[string]string // as in modules.EntryNotes
+	least      arp.Judgement     // how sure of must be that an uninstall entry is the app of a module
 	// The catalogue has answers for programs that no package names. It has none for Windows.
 	unpackaged bool
 	windows    map[string]*modules.Module
@@ -46,7 +47,7 @@ type moduleNames struct {
 	crossing   bool              // as in moduleUsers
 	major      string            // on another system, the number at the end of the module's ID, as in "example-3"
 	noModule   bool              // an app of the facts file, which only its exact name finds
-	languages  map[string]string // as in modules.LanguagePackages
+	languages  map[string]string // as in Module.LanguagePackages
 	explains   bool              // on another system, the module installs nothing and only says something about its app
 }
 
@@ -62,7 +63,7 @@ func newModuleUsers(catalog map[string]*modules.Module, settings []manifest.Port
 		}
 		n := moduleNames{same: []string{nameKey(moduleDirName(id)), nameKey(m.DisplayName)}}
 		if w := windows[id]; w != nil {
-			n.own = w.OwnWindowsPackage()
+			n.own, n.languages = w.OwnWindowsPackage(), w.LanguagePackages()
 			for _, pattern := range w.Matches.UninstallDisplayName {
 				if listed := modules.ListedName(pattern); listed != nil {
 					n.listed = append(n.listed, listed)
@@ -112,16 +113,11 @@ func (users moduleUsers) onAnotherSystem(goos string, catalog map[string]*module
 	return users
 }
 
-// withPublishers lets users know who makes each app, and which package each language of it has. Without it, only the key
-// of a store or of a web page speaks against an uninstall entry.
+// withPublishers lets users know who makes each app. Without it, only the key of a store or of a web page speaks against
+// an uninstall entry.
 func (users moduleUsers) withPublishers(root string) moduleUsers {
 	users.publishers = modules.Publishers(root)
-	for id, packages := range modules.LanguagePackages(root) {
-		if n, ok := users.names[id]; ok {
-			n.languages = packages
-			users.names[id] = n
-		}
-	}
+	users.notes = modules.EntryNotes(root)
 	return users
 }
 
@@ -409,7 +405,7 @@ var chocolateyVariant = regexp.MustCompile(`^(chocolatey:.+)\.(install|portable)
 // form is the package of the language that the uninstall entry app names, and what to ask when no package has that form.
 func (n moduleNames) form(app manifest.App) (pack, question string) {
 	language := arp.Language(app.DisplayName)
-	if len(n.languages) == 0 || language == "" {
+	if len(n.languages) == 0 || language == "" || language == "en-US" {
 		return "", ""
 	}
 	if pack = n.languages[language]; pack == "" {

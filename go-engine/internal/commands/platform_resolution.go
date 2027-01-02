@@ -409,6 +409,9 @@ func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 		}
 		apps[i].OwnPackage, apps[i].AnotherMaker = users.names[module].own, is < arp.Named
 		if !users.crossing {
+			if app.StandsFor == "" {
+				apps[i].EntryNote = users.notes[module]
+			}
 			if apps[i].LanguagePackage, apps[i].AnotherForm = users.names[module].form(app); apps[i].AnotherForm != "" {
 				is = min(is, arp.Named)
 			}
