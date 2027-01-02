@@ -37,6 +37,7 @@
 ## 3. Real Windows
 
 - [ ] 3.1 Install each package on a new Windows, restore the settings and start the app
+- [x] 3.2 Install the programs of the second table from made-up entries on hosted Windows computers, check them, and read the entries that their installers write
 
 ## 4. Before the merge
 
