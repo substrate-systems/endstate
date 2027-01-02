@@ -87,7 +87,7 @@ func mustBeOurs(place *os.File) error {
 	if !ours(int(own.Uid)) {
 		return errOtherPlace
 	}
-	// A disk that ignores owners names the account that asks. Who mounted it is the only answer then.
+	// A disk that ignores owners can name the account that asks. Who mounted it is the only answer then.
 	if by, err := mountedBy(place); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotPrivate, err)
 	} else if !ours(by) {

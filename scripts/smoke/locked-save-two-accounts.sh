@@ -210,18 +210,25 @@ refused "$THEIRS/open/out.endstate" "belongs to another account"
 
 phase "the second account opened a disk image over its folder"
 as_other mkdir -m 777 "$THEIRS/disk"
-as_other hdiutil create -size 20m -fs HFS+ -volname endstate-second "$THEIRS/disk.dmg"
-over_the_folder() {
-  as_other hdiutil attach -nobrowse -owners off -mountpoint "$THEIRS/disk" "$THEIRS/disk.dmg"
+over_the_folder() { # over_the_folder IMAGE: everybody can write into the disk
+  as_other hdiutil attach -nobrowse -owners off -mountpoint "$THEIRS/disk" "$THEIRS/$1.dmg"
+  as_other chmod 777 "$THEIRS/disk"
   mount | grep -F " on $THEIRS/disk " | tee "$WORK/mount.txt"
   grep -q noowners "$WORK/mount.txt" && grep -q -F "mounted by $OTHER" "$WORK/mount.txt" || fail "this is no disk without owners of the second account"
 }
-over_the_folder
+# Without owners, HFS+ names the account that opened the image, and APFS the one that asks.
+as_other hdiutil create -size 20m -fs HFS+ -volname endstate-second "$THEIRS/old.dmg"
+over_the_folder old
+refused "$THEIRS/disk/out.endstate" "belongs to another account"
+as_other hdiutil detach -force "$THEIRS/disk"
+as_other hdiutil create -size 20m -fs APFS -volname endstate-second "$THEIRS/disk.dmg"
+over_the_folder disk
+[ "$(stat -f %u "$THEIRS/disk")" = "$(id -u)" ] || fail "the disk names its owner, so this shows nothing about who opened it"
 refused "$THEIRS/disk/out.endstate" "another account connected the disk"
 as_other hdiutil detach -force "$THEIRS/disk"
 as_other cat "$THEIRS/disk.dmg" > "$WORK/disk.dmg"
 if grep -a -q -F "$SECRET" "$WORK/disk.dmg"; then fail "the image holds the save"; fi
-over_the_folder
+over_the_folder disk
 unlock "$WORK/no-look-at-the-place/endstate" "$THEIRS/disk/out.endstate" || { cat "$WORK/answer.json"; fail "without the check the save is not opened either, so this shows nothing"; }
 as_other cat "$THEIRS/disk/out.endstate" > "$WORK/read.zip" || true
 cmp "$SAVE" "$WORK/read.zip" || fail "the second account cannot read it without the check either, so this shows nothing"

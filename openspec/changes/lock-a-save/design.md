@@ -148,7 +148,7 @@ Neither command replaces an existing file. The disk itself refuses a taken name,
 |---|---|
 | It owns the target folder | The owner of the open folder must be this account or root. |
 | It owns a folder above it | It can move the target folder, but not get at the file in it. When the path leads elsewhere before the last name, `unlock` fails. |
-| It mounted the disk | The system names who did it, and that must be this account or root. A disk that ignores owners names the account that asks, so the owner of the folder alone says nothing there. |
+| It mounted the disk | The system names who did it, and that must be this account or root. A disk that ignores owners can name the account that asks: APFS does, and HFS+ names the one that mounted it. So the owner of the folder alone says nothing there. |
 | It may change the access list of the target folder | The folder of its own, as the next two paragraphs say. |
 | A link on the way | It is followed once, when the folder is opened. |
 | A mount that comes after the look | It is over the path, and not in the open folder. The temporary folder must be on the same disk. |

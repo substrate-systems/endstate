@@ -30,7 +30,8 @@ if ($Leg -eq 'log') {
     foreach ($job in $jobs) {
         # A log can come a moment after the end of its job.
         foreach ($try in 1..12) {
-            $text = (gh api "$api/jobs/$($job.id)/logs") -join "`n"
+            # The program of GitHub refuses a log with colours in it, so this asks the service itself.
+            $text = [string](Invoke-RestMethod "$env:GITHUB_API_URL/$api/jobs/$($job.id)/logs" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -SkipHttpErrorCheck)
             Assert-NoPassword $text "the output of $($job.name)"
             $whole = $text -match 'Locked save, leg \w+, finished\.'
             if ($whole) { break }
