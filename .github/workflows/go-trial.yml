@@ -1,0 +1,50 @@
+name: go-trial
+
+# The Go tests of one branch on Linux, before its pull request.
+on:
+  push:
+    branches: ['try/go-**']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - run: cd go-engine && go test -count=1 ./internal/commands -run 'TestExtract|TestStaying|TestTheAnswers|Crossing|TestTaken|TestPlacesOf|Capabilit|TestNoText|TestAFile|TestThePrinted|TestEachPrinted|TestTheOptions'
+      - if: always()
+        run: cd go-engine && go test -count=1 ./cmd/endstate ./internal/lockedsave
+      - if: always()
+        name: The real program
+        run: |
+          cd go-engine && go build -o "$RUNNER_TEMP/endstate-trial.exe" ./cmd/endstate && cd ..
+          export ENDSTATE_ROOT="$PWD"
+          E="$RUNNER_TEMP/endstate-trial.exe"; cd "$RUNNER_TEMP"; mkdir -p save/configs/filezilla save/configs/autohotkey save/configs/gone
+          printf '<site/>' > save/configs/filezilla/sitemanager.xml; printf '<layout/>' > save/configs/filezilla/layout.xml
+          printf 'x' > save/configs/gone/run.bat; printf 'one=1' > save/configs/gone/a.ini
+          cat > save/metadata.json <<'J'
+          {"schemaVersion":"1.0","capturedAt":"2026-01-02T03:04:05Z","machineName":"EXAMPLE","os":"windows"}
+          J
+          cat > save/manifest.jsonc <<'J'
+          {"version":1,"name":"example","captureOs":"windows","apps":[{"id":"filezilla","refs":{"windows":"TimKosse.FileZilla.Client"}}],"restore":[
+           {"type":"copy","source":"./configs/filezilla/layout.xml","target":"%APPDATA%\\FileZilla\\layout.xml","optional":true,"fromModule":"apps.filezilla"},
+           {"type":"copy","source":"./configs/filezilla/sitemanager.xml","target":"%APPDATA%\\FileZilla\\sitemanager.xml","optional":true,"fromModule":"apps.filezilla"},
+           {"type":"registry-set","key":"HKCU\\Software\\Example","valueName":"Colour","valueType":"REG_SZ","data":"red","fromModule":"apps.gone"}]}
+          J
+          set +e; "$E" plan --manifest save/manifest.jsonc; echo ---- DRY; "$E" extract-settings --from save --out out --dry-run --json; ls
+          echo ---- REAL; "$E" extract-settings --from save --out out --all; find out -type f; cat "out/READ ME.txt"; cat out/*/settings.txt
+          echo ---- REFUSED; "$E" extract-settings --from save --out out --json; "$E" extract-settings --from save --out out2 --only x; "$E" extract-settings --from save --out out2 stray; true
