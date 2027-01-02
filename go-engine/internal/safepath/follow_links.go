@@ -21,31 +21,34 @@ const maxLinks = 255 // as filepath.EvalSymlinks
 // the working directory, and can be written in any way. A share that dir itself lies on is
 // none, because dir was read there. It opens nothing on a share.
 //
+// A relative path below dir is looked for as filepath.Join gives it. Any other one counts as it is written
+// and as the clean path, so the caller can open either. An error says that nobody can tell where one of them leads.
+//
 // Everything that looks behind a path of a setup without being asked to asks this first.
 func LeadsToShare(dir, path string) (string, error) {
 	place, own, err := FollowLinks(dir, path)
-	if err != nil {
-		return "", err
-	}
-	if share := NetworkShare(place); share != "" && share != own {
+	if share := NetworkShare(place); err == nil && share != "" && share != own {
 		return place, nil
 	}
-	if dir != "" || runtime.GOOS == "windows" || !slices.Contains(pathNames(path), "..") {
-		return "", nil
+	if runtime.GOOS == "windows" || dir != "" && !filepath.IsAbs(path) || !slices.Contains(pathNames(path), "..") {
+		return "", err
 	}
-	// The path above is the clean one. Without a folder the caller can open path as it is written,
-	// and then the system follows a link before it takes the ".." behind it.
+	// The path above is the clean one. The system follows a link before it takes the ".." behind it.
 	if !filepath.IsAbs(path) {
-		folder, err := os.Getwd()
-		if err != nil {
-			return "", err
+		folder, wrong := os.Getwd()
+		if wrong != nil {
+			return "", wrong
 		}
 		path = folder + "/" + path
 	}
-	if place, err = follow("/", pathNames(path), ""); err != nil || NetworkShare(place) == "" {
-		return "", err
+	place, wrong := follow("/", pathNames(path), own)
+	if share := NetworkShare(place); wrong == nil && share != "" && share != own {
+		return place, nil
 	}
-	return place, nil
+	if wrong != nil && (err == nil || errors.Is(err, fs.ErrPermission)) {
+		err = wrong // a caller can know what no permission means, so the other error comes first
+	}
+	return "", err
 }
 
 // FollowLinks gives the place that path leads to when each link on the way is followed,

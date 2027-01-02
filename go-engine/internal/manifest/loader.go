@@ -227,19 +227,24 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 	m.Includes = nil
 
 	for _, inc := range includes {
-		share, err := safepath.LeadsToShare(basePath, inc)
+		inclPath := inc
+		if !filepath.IsAbs(inclPath) {
+			inclPath = filepath.Join(basePath, inclPath)
+		}
+		inclPath = filepath.Clean(inclPath)
+		checked := inclPath // what the engine opens
+		if safepath.NetworkShare(inc) != "" {
+			checked = inc // only its text says so outside Windows
+		}
+		share, err := safepath.LeadsToShare(basePath, checked)
 		if err != nil {
 			return fmt.Errorf("manifest: cannot follow the links of include %q: %w", inc, err)
 		}
 		if share != "" {
 			return fmt.Errorf("%w: include %q is on a network share; keep a copy next to the manifest", ErrValidation, inc)
 		}
-		inclPath := inc
-		if !filepath.IsAbs(inclPath) {
-			inclPath = filepath.Join(basePath, inclPath)
-		}
 
-		included, err := loadManifestInternal(filepath.Clean(inclPath), visited, parentVersion, false, nil, false)
+		included, err := loadManifestInternal(inclPath, visited, parentVersion, false, nil, false)
 		if err != nil {
 			return fmt.Errorf("manifest: failed to load include %q: %w", inc, err)
 		}
@@ -251,7 +256,7 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 			return fmt.Errorf("%w: use a different system capture as its own input", ErrValidation)
 		}
 		m.Hash += included.Hash
-		m.included = append(append(m.included, filepath.Clean(inclPath)), included.included...)
+		m.included = append(append(m.included, inclPath), included.included...)
 		// Merge: included apps are appended after the parent's own apps.
 		m.Apps = append(m.Apps, included.Apps...)
 		m.Settings = append(m.Settings, included.Settings...)

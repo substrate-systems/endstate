@@ -226,16 +226,17 @@ func shareBelow(start, rest string) (string, error) {
 	if !found {
 		return safepath.LeadsToShare("", start+rest)
 	}
-	// "~" is in the name of no computer, and a name of Windows can have it. What is behind such a name
-	// does not matter here, so an error neither.
-	if share, _ := safepath.LeadsToShare("", start+wildcard.ReplaceAllString(rest, "~")); share != "" {
-		return share, nil
+	// "~" is in the name of no computer, and a name of Windows can have it. A folder that this person may not
+	// open stops the search too, and each name below asks for it again.
+	share, err := safepath.LeadsToShare("", start+wildcard.ReplaceAllString(rest, "~"))
+	if share != "" || err != nil && !errors.Is(err, fs.ErrPermission) {
+		return share, err
 	}
 	folder := start + rest[:name]
-	if _, err := safepath.LeadsToShare("", cmp.Or(folder, ".")); err != nil {
-		return "", err
+	if share, err = safepath.LeadsToShare("", cmp.Or(folder, ".")); share != "" || err != nil {
+		return share, err
 	}
-	entries, _ := os.ReadDir(cmp.Or(folder, "."))
+	entries, _ := os.ReadDir(cmp.Or(folder, ".")) // what this cannot list, the search cannot list either
 	for _, entry := range entries {
 		if isNamed(entry.Name(), rest[name:end], runtime.GOOS == "windows") {
 			share, err := shareBelow(folder+entry.Name(), rest[end:])

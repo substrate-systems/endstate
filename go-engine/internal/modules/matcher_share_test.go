@@ -4,6 +4,8 @@
 package modules
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,7 +23,7 @@ func TestLeadsToShareFollowsWhatAWildcardStandsFor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, text := range map[string]string{"far 1": "//files.example/apps", "up 1": "/", "net 1": "/net", "loop 1": "loop 1", "near 1": "app 1"} {
+	for name, text := range map[string]string{"far 1": "//files.example/apps", "up 1": "/", "net 1": "/net", "loop 1": "loop 1", "near 1": "app 1", "far": "//files.example/apps"} {
 		if err := os.Symlink(text, filepath.Join(folder, name)); err != nil {
 			t.Fatal(err)
 		}
@@ -35,15 +37,20 @@ func TestLeadsToShareFollowsWhatAWildcardStandsFor(t *testing.T) {
 		"app */tool": "", "near */tool": "", "no */tool": "", "app ?": "", "shut */tool": "",
 		"far */tool": "//files.example/apps/tool", "*/tool": "//files.example/apps/tool",
 		"up */net/files.example/tool": "/net/files.example/tool", "net */files.example/to*": "/net/files.example/to~",
+		// What stands before the wildcard is opened also when the rest takes it back, or cannot be followed.
+		"far/*/../../app 1/tool": "//files.example/apps/~/../../app 1/tool", "far/*/../../loop 1/tool": "//files.example/apps/~/../../loop 1/tool",
+		"app */../far/a": "//files.example/apps/a", "app 1/*/../../shut 1/a/tool": "", "app 1/../shut 1/*/../../far/a": "//files.example/apps/a",
 		"net */*.example/tool": "/net/~.example/tool", "net */host[0-9].example/*": "/net/host~.example/~",
 	} {
-		got, err := LeadsToShare(filepath.Join(folder, path))
-		if err != nil || filepath.Clean(got) != filepath.Clean(want) {
+		got, err := LeadsToShare(folder + "/" + path)
+		if err != nil && !errors.Is(err, fs.ErrPermission) || filepath.Clean(got) != filepath.Clean(want) {
 			t.Errorf("%q leads to %q, %v; want %q", path, got, err, want)
 		}
 	}
-	if _, err := LeadsToShare(filepath.Join(folder, "loop *", "tool")); err == nil {
-		t.Error("a link that leads in a circle gives no error")
+	for _, path := range []string{"loop */tool", "app 1/*/../../loop 1/tool", "loop 1/*/../../app 1/tool", "app 1/../loop 1/*/tool"} {
+		if got, err := LeadsToShare(folder + "/" + path); err == nil {
+			t.Errorf("%q has a link that leads in a circle, and gives no error but %q", path, got)
+		}
 	}
 	if got, err := LeadsToShare("/net/files.example/app *"); err != nil || got == "" {
 		t.Errorf("a path below /net leads to %q, %v", got, err)

@@ -104,6 +104,11 @@ func TestDryRunLeavesAFileForHomeManagerOnAShare(t *testing.T) {
 			putFile(t, file, "{ ... }: { }")
 			return throughLink(t, file)
 		},
+		"behind a link, with a way back": func(t *testing.T) string {
+			folder := filepath.Dir(throughLink(t, filepath.Join(t.TempDir(), "folder", "tool")))
+			putFile(t, filepath.Join(filepath.Dir(folder), "tool"), "{ ... }: { }")
+			return folder + "/../tool"
+		},
 		"behind a circle": func(t *testing.T) string {
 			loop := filepath.Join(t.TempDir(), "loop")
 			if err := os.Symlink("loop", loop); err != nil {

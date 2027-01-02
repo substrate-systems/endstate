@@ -59,7 +59,7 @@ var errNoText = errors.New("the settings are no text")
 // keeps the file somewhere else. It looks at nothing on a network share. The error is fs.ErrNotExist only when
 // nothing is there.
 func readSettings(place string) ([]byte, error) {
-	if share, err := safepath.LeadsToShare("", place); err == nil && share != "" {
+	if share, err := safepath.LeadsToShare("", place); err != nil || share != "" {
 		return nil, errNotAFile
 	}
 	real, err := filepath.EvalSymlinks(place)
