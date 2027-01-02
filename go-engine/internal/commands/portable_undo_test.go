@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,6 +72,23 @@ func TestUndoKeepsAnEditedPreferenceAndClosesTheRun(t *testing.T) {
 		}
 		if _, e := RunRollback(RollbackFlags{RunID: run, EnableRestore: true, Confirm: true}); e == nil {
 			t.Fatal("the undone run stayed outstanding")
+		}
+	})
+}
+
+// A run of Windows can have preferences and apps. Its undo says too what stays.
+func TestUndoOfPreferencesSaysThatChocolateyStays(t *testing.T) {
+	withAppliedEditorRun(t, func(_, run string, _ *fakeBrewDriver) {
+		seedDriverGeneration(t, "chocolatey", run, "example-tool")
+		for _, flags := range []RollbackFlags{{DryRun: true}, {Confirm: true}} {
+			flags.RunID, flags.EnableRestore = run, true
+			raw, e := RunRollback(flags)
+			if e != nil {
+				t.Fatalf("%+v: %+v", flags, e)
+			}
+			if r := raw.(*RollbackResult); !slices.Contains(refsWith(r.Warnings, warningAppLeft), "chocolatey:example-tool") || !strings.Contains(r.Warning, "Chocolatey itself stays on this computer.") {
+				t.Errorf("%+v: %q, %+v", flags, r.Warning, r.Warnings)
+			}
 		}
 	})
 }

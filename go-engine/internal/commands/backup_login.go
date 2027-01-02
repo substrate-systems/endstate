@@ -38,18 +38,18 @@ func runBackupLogin(flags BackupFlags) (interface{}, *envelope.Error) {
 	if strings.TrimSpace(flags.Email) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup login requires --email <address>").
-			WithRemediation("Pass --email <address>; the passphrase is read from stdin.")
+			WithRemediation("Pass --email <address>. Endstate asks for the passphrase at a terminal.")
 	}
 
 	passphrase, err := loginPassphraseReader(os.Stdin)
 	if err != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup login: read passphrase: "+err.Error()).
-			WithRemediation("Pipe the passphrase to stdin or run from an interactive terminal.")
+		return nil, secretInputError(err, envelope.NewError(envelope.ErrInternalError, "backup login: read passphrase: "+err.Error()).
+			WithRemediation(waysToGive("passphrase")))
 	}
 	if passphrase == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup login: empty passphrase").
-			WithRemediation("Provide a non-empty passphrase via stdin.")
+			WithRemediation(waysToGive("passphrase"))
 	}
 
 	a := newBackupStack().Auth

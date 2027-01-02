@@ -14,6 +14,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
@@ -752,6 +753,9 @@ func (r *CaptureResult) String() string {
 			private = append(private, name)
 		}
 		p.names("Saved settings in which people can keep a login", private)
+	}
+	// A save without such an app gets the suggestion too: an empty list proves nothing. lock takes no plain list.
+	if manifest.IsBundlePath(r.OutputPath) {
 		p.line("This file opens without a password.")
 		p.command("Before you send it, or copy it to a stick or a cloud folder, lock a copy with", newCommand(runtime.GOOS, "lock").
 			with("--from", r.OutputPath).with("--out", strings.TrimSuffix(r.OutputPath, filepath.Ext(r.OutputPath))+"-locked.endstate"))

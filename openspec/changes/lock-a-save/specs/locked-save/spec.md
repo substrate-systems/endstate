@@ -21,21 +21,21 @@
 - **THEN** the command fails before it asks for the password, and the advice shows a name with the ending
 
 ### Requirement: The app leaves no ordinary save beside a locked one
-When a person chooses a password, the app SHALL capture into its own folder and lock from there. It SHALL NOT write an ordinary save to the chosen place at any time, also when the locking fails. It SHALL remove the readable capture after the locking, as soon as the kept copy and an upload have read it. After a failed locking the capture MAY stay for another try, until the person leaves the save, the app ends or the app starts again.
+When a person chooses a password, the app SHALL capture into its own folder and lock from there. It SHALL NOT write an ordinary save to the chosen place at any time, also when the locking fails. It SHALL remove the readable capture when the person leaves the save, when the app ends, and at its next start, and never while a run still reads it. Until then the capture MAY serve another file or another try.
 
 #### Scenario: Save with a password
 - **WHEN** a person saves to a USB stick and chooses a password
 - **THEN** the locked file is the only file that the app ever wrote to the stick
-- **AND** no readable capture of it is left in the folder of the app
+- **AND** no readable capture is left in the folder of the app after the person has left the save
 
 #### Scenario: Locking fails
 - **WHEN** the stick is full or is pulled out during the locking
 - **THEN** no ordinary save and no file that looks finished is on it
-- **AND** the readable capture is gone after the person has left the save
+- **AND** the person can try again with the same capture, which is gone after they have left the save
 
 #### Scenario: Together with documents
 - **WHEN** the save with a password goes to a disk with documents
-- **THEN** the app locks in its own folder and `files copy` carries the locked file
+- **THEN** `files copy --setup-record` writes the record of the disk into the capture, the app then locks it to the disk, and no ordinary save is on the disk at any time
 
 ### Requirement: An opened copy stays only after a setup
 The app SHALL unpack a locked save only into a local folder that holds nothing but opened saves, and SHALL keep the logs of its previews and runs there. It SHALL delete the unlocked ZIP after unpacking. It SHALL mark the folder before the first run that changes anything. It SHALL remove a folder without the mark when the person leaves the save, when the app ends, and at its next start. It SHALL NOT remove a marked folder by itself.
@@ -104,6 +104,7 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 #### Scenario: A terminal that would show the password
 - **WHEN** standard input on Windows is the pipe that Git Bash, MSYS2 or Cygwin put in the place of a terminal
 - **THEN** the command fails with `SAVE_PASSWORD_NOT_HIDDEN` without reading a password, and names another way
+- **AND** the same holds for the passphrases of `backup signup`, `login`, `claim` and `recover`
 
 #### Scenario: Leaving the question
 - **WHEN** a person presses Ctrl-C while the engine asks for the password
@@ -334,7 +335,7 @@ When `unlock` fails after it began to write and cannot remove its file, the erro
 - **THEN** the error is the same, and its text says that the file may be damaged
 
 ### Requirement: Commands that read a save refuse a locked one
-Every command that reads the content of a save, except `unlock` and `files`, SHALL fail with `SAVE_LOCKED` for a locked one, before it changes anything. This includes `schedule enable`. The text SHALL name `unlock`. It SHALL NOT say that the file is whole, because such a command reads only the first line. No command SHALL wait for a password that nobody was asked for.
+Every command that reads the content of a save, except `unlock`, SHALL fail with `SAVE_LOCKED` for a locked one, before it changes anything. This includes `schedule enable`. The text SHALL name `unlock`. It SHALL NOT say that the file is whole, because such a command reads only the first line. No command SHALL wait for a password that nobody was asked for.
 
 #### Scenario: Apply on a locked save
 - **WHEN** `apply --manifest <locked save>` runs
@@ -359,16 +360,15 @@ Every command that reads the content of a save, except `unlock` and `files`, SHA
 - **THEN** it fails with `SAVE_LOCKED` and writes nothing
 
 ### Requirement: Commands that only carry a file carry a locked save
-`backup push`, `backup estimate` and `files copy --setup` SHALL treat a locked save as a file and SHALL NOT change its bytes.
+`backup push` and `backup estimate` SHALL treat a locked save as a file and SHALL NOT change its bytes. `files copy` writes the record of the disk into the save, so it SHALL refuse a locked one before it copies the first file.
 
 #### Scenario: Upload and download
 - **WHEN** a locked save is pushed and pulled again
 - **THEN** the same bytes come back, and they still need the password
 
 #### Scenario: Locked setup beside documents
-- **WHEN** `files copy --setup <locked save>` runs
-- **THEN** the documents and the unchanged locked file arrive on the disk
-- **AND** the result says that the setup holds no record of the documents
+- **WHEN** `files copy` gets a locked save with `--setup` or `--setup-record`
+- **THEN** it fails with `SAVE_LOCKED`, the save did not change, and nothing is on the disk
 
 ### Requirement: The person learns the consequences
 Before `lock` runs, the app SHALL say that nobody can open the file without the password and that Endstate cannot reset it. `lock` SHALL say the same on standard error before it reads the password, at a terminal and from a pipe. After locking, the app and the result of `lock` SHALL say that the other computer needs an Endstate with the command `unlock`, and that an older one cannot read the file. The app MAY name the oldest version that has it.
@@ -401,9 +401,14 @@ Before `lock` runs, the app SHALL say that nobody can open the file without the 
 - **THEN** `privateContent[]` names them
 
 #### Scenario: A suggestion that can be declined
-- **WHEN** `privateContent[]` is not empty
-- **THEN** the app names the apps and suggests a password
+- **WHEN** a save is about to go to another place, also with an empty `privateContent[]`
+- **THEN** the app suggests a password, and can name the apps of the list
 - **AND** the person can go on without one
+
+#### Scenario: The suggestion at a terminal
+- **WHEN** `capture` has written a save and prints its result for a person
+- **THEN** it says that the file opens without a password, and gives the command that locks a copy
+- **AND** it says so also when `privateContent[]` is empty
 
 #### Scenario: A login that was found
 - **WHEN** a saved file holds an address with a login, also one that the person chose to keep

@@ -291,19 +291,35 @@ func removeApps(flags RollbackFlags) (interface{}, *envelope.Error) {
 // removalOfChocolatey says what becomes of the service that brought the apps. Other programs can need it, so it
 // goes only when the person picked it itself.
 func removalOfChocolatey(groups []rollbackDriverGroup) string {
-	brought := false
+	switch itself, brought := chocolateyIn(groups); {
+	case itself:
+		return " The removal of Chocolatey itself can also delete apps that came through it."
+	case brought:
+		return " " + chocolateyStays
+	}
+	return ""
+}
+
+const chocolateyStays = "Chocolatey itself stays on this computer."
+
+// chocolateyIn says whether Chocolatey itself is one of these apps, and whether it brought one of them.
+func chocolateyIn(groups []rollbackDriverGroup) (itself, brought bool) {
 	for _, group := range groups {
 		for _, pkg := range group.packages {
-			if strings.EqualFold(pkg.Ref, "Chocolatey.Chocolatey") || group.backend == string(bootstrap.BackendChocolatey) && strings.EqualFold(pkg.Ref, "chocolatey") {
-				return " The removal of Chocolatey itself can also delete apps that came through it."
-			}
+			itself = itself || strings.EqualFold(pkg.Ref, "Chocolatey.Chocolatey") || group.backend == string(bootstrap.BackendChocolatey) && strings.EqualFold(pkg.Ref, "chocolatey")
 			brought = brought || group.backend == string(bootstrap.BackendChocolatey)
 		}
 	}
-	if brought {
-		return " Chocolatey itself stays on this computer."
+	return itself, brought
+}
+
+// withChocolatey adds to what an undo says that Chocolatey stays with the apps that it brought. The setup can have
+// brought it, and no record says so. When it is one of the apps, its own warning names it.
+func withChocolatey(warning string, staying []*provision.Generation) string {
+	if itself, brought := chocolateyIn(groupRollbackGenerations(staying)); brought && !itself {
+		return strings.TrimSpace(warning + " " + chocolateyStays)
 	}
-	return ""
+	return warning
 }
 
 // removal is one run of removeApps.

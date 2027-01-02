@@ -4,10 +4,9 @@ An undo on Windows starts the uninstaller of each app that the run added. That p
 
 ## What Changes
 
-- **Changed default**: on Windows, `rollback` removes no app that came through Winget or Chocolatey. It names each one and closes the run. Settings, extensions, tools and apps from a maker's link go back as before.
+- **Changed default**: on Windows, `rollback` removes no app that came through Winget or Chocolatey. It names each one and closes the run. Settings, extensions and tools go back as before.
 - `rollback --remove-apps <source:ref[,...]|all>` removes the apps that the person picked, also after the run was undone. Its preview has the full caveat and says which apps are open.
 - Endstate never stops an uninstaller. It ends its own wait after a time limit, and says "removed" only after it looked.
-
 - Each command that starts such an uninstaller says first what it can delete, also without a preview. An undo on macOS says it too before it removes a Homebrew cask, because Homebrew can start the uninstaller of an app.
 
 What an undo removes on Linux and macOS stays as it is.
@@ -26,7 +25,11 @@ None.
 
 ## Impact
 
-The rollback command and its options, the Winget and Chocolatey drivers, the capabilities answer, the help, `readme.md` and the CLI contract.
+The rollback command and its options, the Winget and Chocolatey drivers, the capabilities answer, the help, `readme.md`, the CLI contract and the event contract.
+
+- **New warnings:** `app_running`, `removal_unknown`, `removal_failed` and `uninstaller_open`. `package_left` exists already and now also names these apps.
+- **New text before the first uninstaller:** on `stderr`, or with `--events jsonl` in an `item` event with the new status `removing`.
+- **New fields in `installer-running.json`:** `action` for a removal, and `earlier` for an update that was cut off before it.
 
 A script that relied on the removal still gets `success: true`. But `removedRefs` is missing, each app is in `warnings[]` as `package_left`, and the apps are still there. It needs a second call with `--remove-apps`.
 

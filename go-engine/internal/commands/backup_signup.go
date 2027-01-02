@@ -52,18 +52,18 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 	if strings.TrimSpace(flags.Email) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup signup requires --email <address>").
-			WithRemediation("Pass --email <address>; the passphrase is read from stdin.")
+			WithRemediation("Pass --email <address>. Endstate asks for the passphrase at a terminal.")
 	}
 
 	passphrase, recoveryPhrase, ierr := signupReader(os.Stdin)
 	if ierr != nil {
-		return nil, envelope.NewError(envelope.ErrInternalError, "backup signup: read stdin: "+ierr.Error()).
-			WithRemediation("Pipe the passphrase to stdin (and optionally a recovery phrase on the next line).")
+		return nil, secretInputError(ierr, envelope.NewError(envelope.ErrInternalError, "backup signup: read stdin: "+ierr.Error()).
+			WithRemediation(waysToGive("passphrase")+" A recovery phrase can follow on the next line."))
 	}
 	if strings.TrimSpace(passphrase) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup signup: empty passphrase").
-			WithRemediation("Provide a non-empty passphrase via stdin.")
+			WithRemediation(waysToGive("passphrase"))
 	}
 
 	// Decide between supplied vs generated mnemonic. If the caller did not
@@ -74,7 +74,7 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 	if !mnemonicSupplied && strings.TrimSpace(flags.SaveRecoveryTo) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup signup: --save-recovery-to <path> is required when no recovery phrase is supplied on stdin").
-			WithRemediation("Either pipe a 24-word BIP39 mnemonic on the second stdin line, or pass --save-recovery-to <path> so the engine can write the freshly generated mnemonic.")
+			WithRemediation("Pass --save-recovery-to <path> so the engine can write the freshly generated mnemonic, or give a 24-word BIP39 mnemonic as the second line on standard input, " + notTyped + ".")
 	}
 
 	var rkBytes [32]byte
@@ -85,7 +85,7 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 		rkBytes, perr = crypto.ParseRecoveryPhrase(recoveryPhrase)
 		if perr != nil {
 			return nil, envelope.NewError(envelope.ErrInternalError, "backup signup: parse recovery phrase: "+perr.Error()).
-				WithRemediation("Supply a valid 24-word BIP39 mnemonic on stdin (line 2). Order and spelling must match the standard wordlist.")
+				WithRemediation(waysToGive("recovery phrase of 24 words") + " It is line 2 there. Order and spelling must match the standard wordlist.")
 		}
 		mnemonic = strings.TrimSpace(recoveryPhrase)
 	} else {
@@ -151,7 +151,7 @@ func runBackupSignup(flags BackupFlags) (interface{}, *envelope.Error) {
 		if werr != nil {
 			return nil, envelope.NewError(envelope.ErrInternalError,
 				"backup signup: write recovery file: "+werr.Error()).
-				WithRemediation("Choose a path you can write to, or pipe a recovery phrase on stdin to skip writing.")
+				WithRemediation("Choose a path you can write to, or give a recovery phrase of your own, so that Endstate writes none.")
 		}
 		recoverySavedTo = path
 	}

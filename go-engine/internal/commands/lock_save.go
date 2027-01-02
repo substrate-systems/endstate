@@ -152,15 +152,21 @@ func passwordInputError(err error) *envelope.Error {
 	}
 	if errors.Is(err, lockedsave.ErrNoPassword) {
 		return envelope.NewError(envelope.ErrSavePasswordMissing, "No password came in.").
-			WithRemediation("Type the password at a terminal, or give it as one line on standard input.")
+			WithRemediation(waysToGive("password"))
 	}
 	if errors.Is(err, lockedsave.ErrPasswordShown) {
-		return envelope.NewError(envelope.ErrSavePasswordNotHidden, "This terminal would show the password while you type it.").
-			WithRemediation("Write winpty before the command, or use PowerShell or Windows Terminal.")
+		return wouldBeShown("password")
 	}
 	return envelope.NewError(envelope.ErrInternalError, "The password could not be read.").
 		WithDetail(map[string]string{"error": err.Error()}).
-		WithRemediation("Type the password at a terminal, or give it as one line on standard input.")
+		WithRemediation(waysToGive("password"))
+}
+
+// wouldBeShown is the answer in the terminal of Git Bash, which is no window of Windows: nothing can hide there what
+// a person types.
+func wouldBeShown(what string) *envelope.Error {
+	return envelope.NewError(envelope.ErrSavePasswordNotHidden, "This terminal would show the "+what+" while you type it, so Endstate did not ask for it.").
+		WithRemediation("Use PowerShell or Windows Terminal, write winpty before the command, or give the " + what + " on standard input, " + notTyped + ".")
 }
 
 // saveLockedError is the answer of every command that got a locked save and cannot use it.

@@ -1,0 +1,30 @@
+name: go-trial
+on:
+  push:
+    branches: ['try/go-249-*']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 160
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+      - if: runner.os == 'Linux'
+        run: cd go-engine && go test -race -count=1 -timeout 30m ./internal/lockedsave
+      - if: always()
+        shell: bash
+        run: cd go-engine && go vet ./... && go test -count=1 -timeout 110m $(go list ./... | grep -v /internal/validationharness)
+      - if: always()
+        shell: bash
+        run: cd go-engine && go test -count=1 -timeout 20m ./internal/validationharness

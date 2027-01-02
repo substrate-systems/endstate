@@ -47,9 +47,9 @@ The undo writes its rollback record with `revertsRunId` also when every app stay
 
 Each call of Winget or Chocolatey has 10 minutes from the start of its program. Endstate stops nothing after that, because an uninstaller that is stopped can leave half an app. It ends its own wait and starts no further uninstaller.
 
-A removal names its program in `installer-running.json`, as `install-updates` does, with the same code. When Endstate ends its wait, the file stays and names the uninstaller, or the program that waits for it. Every command that uses the package managers looks there first, so an `apply`, an undo or a second removal of the same app fails with `INSTALLER_RUNNING` and starts nothing until that program has ended. The file gets one new field, `action`, so that the sentence says "removed" and not "updated". An `apply` has no time limit, so it leaves no installer behind, except when somebody ends the run. That gap is older than this change and stays.
+A removal names its program in `installer-running.json`, as `install-updates` does, with the same code. When Endstate ends its wait, the file stays and names the uninstaller, or the program that waits for it. Every command that uses the package managers looks there first, so an `apply`, an undo or a second removal of the same app fails with `INSTALLER_RUNNING` and starts nothing until that program has ended. The file gets two new fields. With `action`, the sentence says "removed" and not "updated". `earlier` keeps an update that was cut off before the removal, so that the next update still knows of it. An `apply` has no time limit, so it leaves no installer behind, except when somebody ends the run. That gap is older than this change and stays.
 
-After a call ends, Endstate asks Winget or Chocolatey whether the app is there. Winget can return before the uninstaller has ended, so Endstate asks again for up to one minute. Only an app that is no longer listed is in `removedRefs` and in the history.
+After a call ends, Endstate asks Winget or Chocolatey whether the app is there. Winget can return before the uninstaller has ended, so Endstate asks again for up to one minute. Only an app that is no longer listed is in `removedRefs` and in the history. When its uninstaller is still open at the end of the wait, `warnings[]` has `code` `uninstaller_open` for it too, and other commands start nothing until that uninstaller has ended.
 
 An app that is still listed, or for which there is no answer, is in `failedRefs`. When the call reported no error, or the time was over, `warnings[]` has `code` `removal_unknown`: "Endstate does not know yet whether Example.Notes is gone. Its uninstaller may still be open and wait for you." Apps that were not started are in `failedRefs` too, and the message names them. The answer has `partial: true`. When no app was removed, it is also `ROLLBACK_FAILED`, as the contract has it today, with this sentence as its message.
 
@@ -65,7 +65,9 @@ Chocolatey then removes all announced packages in one call with one question of 
 
 It stays as it is, with the registry added: "The uninstaller of an app can delete what the app kept on this computer, such as chats, sign-ins, files in its folder and its settings in the registry, also from before the setup." It moves from the undo to the removal.
 
-When Chocolatey itself is picked, the caveat adds that its removal can also delete apps that came through it.
+Nobody has to ask for a preview. So each command that starts such an uninstaller says the caveat before the first one: on `stderr`, or with `--events jsonl` in an `item` event with status `removing` before each app. The undo of a Homebrew cask does it too. The event contract has the new status.
+
+When Chocolatey itself is picked, the caveat adds that its removal can also delete apps that came through it. When it is not one of the apps and one of them came through it, the removal and the undo say that Chocolatey itself stays.
 
 ### 7. Not done: the app that was being installed at a cut
 

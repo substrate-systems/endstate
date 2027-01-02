@@ -268,6 +268,23 @@ Saved settings: 3 in the save, 1 of them in part or with a note, 3 not in the sa
 To see what it sets up on a computer: endstate plan --manifest setup.endstate`)
 }
 
+// The engine knows no login in most saves, and that is no proof. So the file gets the suggestion all the same.
+func TestEveryCapturedSaveSuggestsAPassword(t *testing.T) {
+	got := (&CaptureResult{OutputPath: "setup.endstate", PrivateContent: []PrivateContent{}}).String()
+	for _, line := range []string{"\nThis file opens without a password.\n", "endstate lock --from setup.endstate --out setup-locked.endstate\n"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("no %q in\n%s", line, got)
+		}
+	}
+	if strings.Contains(got, "can keep a login") {
+		t.Errorf("a heading without an app in\n%s", got)
+	}
+	// lock takes no plain list.
+	if got := (&CaptureResult{OutputPath: "setup.jsonc"}).String(); strings.Contains(got, "endstate lock") {
+		t.Errorf("lock for a plain list in\n%s", got)
+	}
+}
+
 func TestVerifyIsReadable(t *testing.T) {
 	result := &VerifyResult{
 		Manifest: VerifyManifestRef{Path: "setup.jsonc", Name: "example"},

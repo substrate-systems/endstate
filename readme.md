@@ -323,10 +323,10 @@ Endstate asks for the password and shows nothing while you type. Ctrl-Z does not
 - The other computer needs an Endstate that has `unlock`. An older one cannot read the file.
 - `unlock` writes only where this computer keeps the new file from other accounts: into a folder of yours on its own disk, and not on a stick with FAT or exFAT or in a network folder. On Linux and macOS, `sudo` makes your own folders count as those of somebody else, so leave it out.
 - Ctrl-C or a closed window removes the unfinished file, and Ctrl-C also ends a script around the command. When a run is killed or the power goes during `unlock`, a readable copy can stay in the folder of the new file, below a name that starts with `.endstate-unlock-`. `unlock` tells you the place before it writes, wherever that can happen. Delete that copy. Another `unlock` into the same folder also removes it.
-- A script gives the password as one line on standard input. There is no option and no environment variable for it. Every character of the line counts:
-  - In the Windows Command Prompt (`cmd`), `echo words | endstate lock …` adds a space to the password, and quotation marks count too. Write `echo words| endstate lock …`.
+- A script gives the password as one line on standard input. There is no option and no environment variable for it. Do not type the password inside a command, as in `echo words | …`: the shell can keep it in its history, often in a file. Take it from your password manager, or from a file that only you can read: `endstate lock … < password.txt`, and in PowerShell `Get-Content password.txt | endstate lock …`. Every character of the line counts:
+  - In the Windows Command Prompt (`cmd`), `echo words | endstate lock …` adds a space to the password, and quotation marks count too.
   - A pipe in Windows PowerShell 5.1 turns letters outside ASCII, such as `ä`, into `?`. Use PowerShell 7, or type the password.
-- The terminal of Git Bash cannot hide what you type, so Endstate asks for no password there. Write `winpty` before the command, or use PowerShell.
+- The terminal of Git Bash cannot hide what you type, so Endstate asks for no password there. Use PowerShell or Windows Terminal, or write `winpty` before the command.
 - The locked file is an [`age`](https://age-encryption.org/v1) file, so other `age` programs open it with the password too.
 
 ### The daily run
@@ -490,13 +490,14 @@ can unlock the data. See contract §1 for the trust model.
 ### End-to-end workflow
 
 ```bash
-# 1. Create an account. Passphrase comes from stdin (line 1).
+# 1. Create an account. Endstate asks for a new passphrase, twice, and for a
+#    recovery phrase. Press only Enter there to get a new one.
 #    The 24-word BIP39 recovery mnemonic is generated client-side and
 #    written to --save-recovery-to before the network call. Save this
 #    file somewhere offline — it is the only second-factor recovery
 #    path if you forget your passphrase. If you lose both the
 #    passphrase and the recovery file, your data is unrecoverable.
-echo "<your-passphrase>" | endstate backup signup \
+endstate backup signup \
     --email you@example.com \
     --save-recovery-to ~/endstate-recovery.txt
 
@@ -507,12 +508,12 @@ endstate backup push --profile <path-to-profile> --name "primary"
 # 3. Pull on a different machine. After `backup login`, the engine
 #    caches the unwrapped DEK in the OS keychain so push/pull don't
 #    re-prompt.
-echo "<your-passphrase>" | endstate backup login --email you@example.com
+endstate backup login --email you@example.com
 endstate backup list --json
 endstate backup versions --backup-id <id> --json
 endstate backup pull --backup-id <id> --to ~/restored-profile
 
-# 4. Forgotten passphrase: stdin line 1 = recovery phrase, line 2 = new passphrase.
+# 4. Forgotten passphrase: Endstate asks for the recovery phrase, then for a new passphrase.
 endstate backup recover --email you@example.com
 
 # 5. Sign out — clears refresh token AND DEK from the keychain.
@@ -532,7 +533,10 @@ At a terminal, `backup signup`, `login`, `claim` and `recover` ask for each
 passphrase or phrase and do not show it while you type. They ask for a new
 passphrase twice. From a pipe they read the lines of the last column, each once.
 In the terminal of Git Bash these four commands stop and read nothing, because it
-would show what you type. Write `winpty` before the command there, or use PowerShell.
+would show what you type. Use PowerShell or Windows Terminal, write `winpty` before
+the command, or give the lines on standard input, from a file or a password manager.
+Do not type a passphrase or phrase inside a command, as in `echo words | …`: the shell
+can keep it in its history, often in a file.
 
 | Command | Purpose | Stdin |
 |---|---|---|

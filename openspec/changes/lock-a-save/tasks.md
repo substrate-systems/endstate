@@ -20,7 +20,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [x] 1.6 Test damage: change each byte of the header, one byte in each part, and swap two parts. Cut the file at each border and beside it. Add bytes at the end. After each case the folder is as before. These files use a low cost, so that a case takes no second.
 - [x] 1.7 Search the arguments, output, events, errors, debug output and files of every run for an invented password.
 - [x] 1.8 Test that `backup push` and `backup pull` return the same bytes of a locked setup.
-  `files copy --setup` and `files` belong to the change `carry-files`, which comes after this one. It has to handle a locked setup.
+  `files copy --setup` and `files` belong to the change `carry-files`, which comes after this one. It refuses a locked setup and writes the record before the lock.
 - [x] 1.9 Change the texts that stand against a password:
   - the change `endstate-file-extension`, first requirement
   - `openspec/specs/capture-bundle-zip.md`, INV-BUNDLE-5 and the non-goal "No encryption or signing", also in `openspec/changes/capture-bundle-zip/proposal.md`
@@ -49,7 +49,7 @@ Agent hours are estimates for writing, tests and their runs together. All slices
 - [x] 3.1 Add `lock`: the warning at a terminal and before a pipe is read, the question asked twice, at least 12 characters, NFC as in `unlock`, only the ending `.endstate`, and in the result the sentence that the other computer needs an Endstate with `unlock`. Open the result again before success. Test that a full disk or a stop in between leaves no file that looks finished.
 - [x] 3.2 Open the result with an independent age program on Windows, macOS and Linux.
   This is the run `locked-save` of the workflow `cross-os-transfer.yml`, started by hand. It passed on all three systems, with the second account on macOS. On macOS it uses `rage`, which shares no code with Endstate. On Linux and Windows it uses `age`, which is made with the same library. On Windows `age` gets the password through its plugin `batchpass` and not at its own question.
-- [x] 3.3 Keep a list of the apps in whose settings people write a login, and keep it equal to "What can still hold a login" by test, in both directions. Each module with the sensitivity `medium` or `high` counts too, without an entry of its own. Home Manager settings belong to no module, so they get a rule of their own. Add `privateContent[]` to `capture`, and name the apps in the answer at a terminal.
+- [x] 3.3 Keep a list of the apps in whose settings people write a login, and keep it equal to "What can still hold a login" by test, in both directions. Each module with the sensitivity `medium` or `high` counts too, without an entry of its own. Home Manager settings belong to no module, so they get a rule of their own. Add `privateContent[]` to `capture`, and name the apps in the answer at a terminal, which suggests a password after every save.
 - [x] 3.4 Let `saves keep` take the path of the locked file beside the ordinary capture.
 - [x] 3.5 Give the released older engine a locked save. Compare what it says with the sentence that stands after locking.
   An older engine says that it could not parse the manifest file, or that the file is no valid ZIP file. It does not say "damaged", so the sentence is now: "an older one cannot read the file".
