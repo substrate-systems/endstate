@@ -29,9 +29,9 @@ func TestEachListOfSecretsIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	none := func() ([]byte, error) { return nil, os.ErrNotExist }
-	seen := map[string]int{}
+	all, seen := SecretsOfCatalog(catalog), map[string]int{}
 	for id, module := range catalog {
-		secrets := SecretsOfASave(module)
+		secrets := all.Of(id)
 		check := func(declared *modules.SecretsDef, config *modules.ConfigDef) {
 			if declared == nil {
 				return
@@ -61,10 +61,10 @@ func TestEachListOfSecretsIsRead(t *testing.T) {
 				held("RegistryValues", value.Key, secrets.HoldsValue(value.Key, value.ValueName))
 			}
 			for _, folder := range declared.UnnamedFilesIn {
-				held("UnnamedFilesIn", folder, secrets.HoldsFile(folder+`\an-unnamed-file.txt`, none) && secrets.HoldsName("an-unnamed-file.txt", none))
+				held("UnnamedFilesIn", folder, secrets.HoldsFile(folder+`\an-unnamed-file.txt`, none) && secrets.HoldsUnplaced())
 			}
 			for _, rule := range declared.WithoutLogin {
-				held("WithoutLogin", rule.File, slices.ContainsFunc(secrets.rules.cleaned, func(known modules.FileWithoutLogin) bool { return known.File == rule.File }))
+				held("WithoutLogin", rule.File, slices.ContainsFunc(secrets.rules[0].cleaned, func(known modules.FileWithoutLogin) bool { return known.File == rule.File }))
 			}
 		}
 		check(module.Secrets, module.Config)
@@ -75,7 +75,7 @@ func TestEachListOfSecretsIsRead(t *testing.T) {
 			continue
 		}
 		for _, file := range module.Capture.Files {
-			if len(file.IncludeGlobs) == 0 && filepath.Ext(file.Source) != "" && !secrets.rules.holdsBack(modules.TargetPlace(file.Source)) {
+			if len(file.IncludeGlobs) == 0 && filepath.Ext(file.Source) != "" && !secrets.rules[0].holdsBack(modules.TargetPlace(file.Source)) {
 				seen["captured"]++
 				if secrets.HoldsFile(file.Source, none) {
 					t.Errorf("%s: a capture takes %s, and a save of it holds it back", id, file.Source)

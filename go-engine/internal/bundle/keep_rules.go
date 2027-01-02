@@ -48,9 +48,10 @@ type EarlierSettings struct {
 type saveRules struct {
 	module  *modules.Module
 	places  []savedPlace
-	secrets []string // with the values of their variables
-	unknown bool     // a secret has a variable without a value: a capture takes no file then
-	named   []string // the folders in which only what a capture names is known to hold no login
+	secrets []string       // with the values of their variables
+	matched secretPatterns // secrets, once they were asked for
+	unknown bool           // a secret has a variable without a value: a capture takes no file then
+	named   []string       // the folders in which only what a capture names is known to hold no login
 	cleaned []modules.FileWithoutLogin
 	scope   modules.RegistrySecretScope
 	at      func(authored string) string // the spelling of a place
@@ -201,7 +202,10 @@ func rest(folder, file string) (string, bool) {
 // file it is on this computer, and how many names it has, says nothing about a file of a save. A * in
 // file stands for a folder with a version.
 func (r *saveRules) holdsBack(file string) bool {
-	return r.unknown || readSecretPatterns(r.secrets).match(file) || strings.Contains(file, "*") && slices.ContainsFunc(r.secrets, func(pattern string) bool {
+	if r.matched == nil {
+		r.matched = readSecretPatterns(r.secrets)
+	}
+	return r.unknown || r.matched.match(file) || strings.Contains(file, "*") && slices.ContainsFunc(r.secrets, func(pattern string) bool {
 		text, _ := literalText(cleanPattern(pattern))
 		_, below := rest(file, strings.TrimRight(text, "/"))
 		return below

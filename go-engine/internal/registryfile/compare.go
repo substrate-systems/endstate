@@ -20,17 +20,19 @@ func SameValueName(a, b string) bool {
 }
 
 // EachWritten calls each for every key and value that a registry file writes, in the order of the file. A
-// value has the key that it is in. It calls nothing for a text that is no registry file.
-func EachWritten(file []byte, each func(key, name string, value bool)) {
+// value has the key that it is in. For a text that is no registry file it
+// calls nothing and gives the error.
+func EachWritten(file []byte, each func(key, name string, value bool)) error {
 	read, err := parseFile(file)
 	if err != nil {
-		return
+		return err
 	}
 	for _, entry := range read.entries {
 		if !entry.remove {
 			each(entry.key, entry.name, entry.value)
 		}
 	}
+	return nil
 }
 
 // Twice gives a name that Windows takes for another one in names. Windows cuts a listed name off at a zero

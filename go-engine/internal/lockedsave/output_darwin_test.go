@@ -159,3 +159,27 @@ func TestTheAccessListOfAnotherFolder(t *testing.T) {
 		t.Errorf("a folder that is not empty: %v", err)
 	}
 }
+
+// A command with more than one file keeps its folder in the same way, and leaves the list of another folder alone.
+func TestKeepFolderAndAccessLists(t *testing.T) {
+	around := t.TempDir()
+	run(t, "/bin/chmod", "+a", entry+" allow read,file_inherit,directory_inherit", around)
+	made := filepath.Join(around, "made")
+	if err := os.Mkdir(made, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !listed(t, made) {
+		t.Fatal("the folder passes nothing on, so this test shows nothing")
+	}
+	if _, err := KeepFolder(made, false); !errors.Is(err, ErrNotPrivate) || !listed(t, made) {
+		t.Errorf("a folder of the person with a list: %v, and the list is there: %v", err, listed(t, made))
+	}
+	if _, err := KeepFolder(made, true); err != nil || listed(t, made) {
+		t.Errorf("a new folder: %v, and the list is there: %v", err, listed(t, made))
+	}
+	inside := filepath.Join(made, "file")
+	write(t, inside, nil)
+	if listed(t, inside) {
+		t.Error("a file in the folder gets the list")
+	}
+}

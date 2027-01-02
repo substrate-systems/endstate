@@ -82,3 +82,52 @@ func TestALongPath(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A command with more than one file keeps its folder in the same way, and a folder of another account is refused.
+func TestKeepFolderAndOwners(t *testing.T) {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sid, want := range map[string]bool{user.User.Sid.String(): true, "S-1-5-18": true, "S-1-5-32-544": true, "S-1-5-32-545": false, "S-1-5-21-1-2-3-1001": false} {
+		owner, err := windows.StringToSid(sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mayOwn(owner, user.User.Sid); got != want {
+			t.Errorf("%s may own the folder: %v", sid, got)
+		}
+	}
+	for _, made := range []bool{false, true} {
+		folder := t.TempDir()
+		rights := func() string {
+			descriptor, err := windows.GetNamedSecurityInfo(folder, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return strings.Replace(descriptor.String(), "D:AI", "D:", 1) // which says only how the list was made
+		}
+		before := rights()
+		undo, err := KeepFolder(folder, made)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kept := rights(); kept == before {
+			t.Fatalf("the rights are as before, so this test shows nothing: %s", kept)
+		}
+		inside := filepath.Join(folder, "file")
+		write(t, inside, nil)
+		for _, path := range []string{folder, inside} {
+			descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := descriptor.String(); strings.Count(got, "(") != 3 || !strings.Contains(got, ";SY)") || !strings.Contains(got, ";BA)") {
+				t.Errorf("the rights of %s are %s", path, got)
+			}
+		}
+		if undo(); !made && rights() != before {
+			t.Errorf("the rights were %s, and are %s", before, rights())
+		}
+	}
+}

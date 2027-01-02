@@ -26,31 +26,46 @@ var suspendKeys = []int{unix.VSUSP, unix.VDSUSP}
 
 var errAccessList = fmt.Errorf("%w: its access list stays", ErrNotPrivate)
 
-// dropScript works in the folder whose numbers are $0, and not in one that is at its path by now: the folder
-// that a program is in cannot become another one. $1 is a name in it.
-const dropScript = `[ "$(/usr/bin/stat -f %d:%i .)" = "$0" ] || exit 1
-/bin/chmod -h -N "$1"
+// dropScript and lookScript work in the folder whose numbers are $0, and not in one that is at its path by now:
+// the folder that a program is in cannot become another one. $1 is a name in it.
+const (
+	dropScript = inThatFolder + `
+/bin/chmod -h -N "$1"` + lookScriptEnd
+	lookScript = inThatFolder + lookScriptEnd
+
+	inThatFolder  = `[ "$(/usr/bin/stat -f %d:%i .)" = "$0" ] || exit 1`
+	lookScriptEnd = `
 /bin/ls -lde "$1"`
+)
 
 // dropAccessList takes away the entries that name got from the folder around it: the open folder itself,
 // which is ".", or a file in it. The modes 0700 and 0600 do not stop them. A disk that knows no such entries
 // can refuse the call, and lists none.
 func dropAccessList(folder *os.File, name string) error {
+	listed, err := runIn(folder, dropScript, name)
+	if err == nil && listed {
+		err = &os.PathError{Op: "protect", Path: folder.Name(), Err: errAccessList}
+	}
+	return err
+}
+
+// hasAccessList reports whether the open folder has such entries, and changes none.
+func hasAccessList(folder *os.File) (bool, error) { return runIn(folder, lookScript, ".") }
+
+// runIn runs script, and reports whether name has entries after it.
+func runIn(folder *os.File, script, name string) (listed bool, err error) {
 	refuse := func(why error) error { return &os.PathError{Op: "protect", Path: folder.Name(), Err: why} }
 	var own unix.Stat_t
 	if err := again(func() error { return unix.Fstat(int(folder.Fd()), &own) }); err != nil {
-		return refuse(err)
+		return false, refuse(err)
 	}
-	command := exec.Command("/bin/sh", "-c", dropScript, fmt.Sprintf("%d:%d", uint32(own.Dev), own.Ino), name)
+	command := exec.Command("/bin/sh", "-c", script, fmt.Sprintf("%d:%d", uint32(own.Dev), own.Ino), name)
 	command.Dir = folder.Name()
 	list, err := command.Output()
 	if err != nil {
-		return refuse(errors.Join(errNotOwn, err))
+		return false, refuse(errors.Join(errNotOwn, err))
 	}
-	if strings.Contains(string(list), "\n 0: ") {
-		return refuse(errAccessList)
-	}
-	return nil
+	return strings.Contains(string(list), "\n 0: "), nil
 }
 
 var errOtherDisk = fmt.Errorf("%w: another account connected the disk of this folder", ErrNotPrivate)

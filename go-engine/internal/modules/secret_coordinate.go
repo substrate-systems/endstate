@@ -170,6 +170,11 @@ func ResolveRegistrySecretScope(mod *Module) (RegistrySecretScope, []RegistryCap
 	return scope, conflicts
 }
 
+// Empty reports whether the module has no registry secret.
+func (scope RegistrySecretScope) Empty() bool {
+	return !scope.invalid && len(scope.subtrees)+len(scope.values) == 0
+}
+
 // ExcludesKey reports whether every value under key is secret because key is
 // equal to or inside a secret subtree.
 func (scope RegistrySecretScope) ExcludesKey(key string) bool {
