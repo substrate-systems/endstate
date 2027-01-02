@@ -259,6 +259,35 @@ When multiple installed app versions are valid configuration targets, `apply`, `
 
 A restore filter limits everything that a restore writes. Restore entries that belong to no module, and the `homeManager` configuration of the manifest, run only when the filter contains the word `_manifest`, as in `--restore-filter apps.git,_manifest`. An entry belongs to the module that it names when that module has the same target in Endstate's own catalogue, or had it in a released version. So a filter also brings back the settings of an older save; the few that would do harm on the new computer stay behind, and a warning gives the reason. With `--only` too, only what both options select is written, and `_manifest` counts for both: `--only` without a filter brings nothing that needs the word. `plan` takes the filter as well and marks what a run with the same options writes. The result warns about entries that were left out for this reason. Without both options every entry runs; a filter that names nothing is an error. The filter does not limit what Endstate does about an earlier restore that was interrupted: it undoes the settings that it can undo by itself, and names the files that wait for `endstate revert`. `--restore-filter` and `--only` also take their value after an equals sign, as in `--restore-filter=apps.git`. With a filter or with `--only`, Endstate does not activate captured settings alone when that would remove files of your active Home Manager configuration.
 
+### Take documents and photos along on a disk
+
+`endstate files` copies your files to an external disk on the old computer and brings them into the matching folders on the new one, between Windows, Linux and macOS.
+
+```bash
+endstate files places                          # disks, copies on them, and the proposed disk
+endstate files scan                            # what comes along, what does not, and why
+endstate files copy --disk /media/Backup       # copy, then compare each file with its original
+endstate files copy --disk /media/Backup --setup my-computer.endstate   # and take the save along
+
+# On the new computer
+endstate files restore --from "/media/Backup/Endstate/Old laptop"
+endstate files undo                            # move what was brought into one folder
+```
+
+- `--disk` also takes a second disk inside the computer, but Endstate never proposes one. Such a copy does not help when the computer is lost or replaced as a whole. A second volume on the disk of the system is not a second disk: when that disk fails, the original and the copy are gone.
+- When Linux opens a disk of Windows only for reading, or not at all, Windows mostly left it in use. In Windows, turn off Fast Startup and choose Restart. Endstate does not mount or repair a disk.
+- The originals never change, and nothing on the new computer is replaced: if a name exists with other content, both files stay.
+- A run says `complete` only when every chosen file was read back and is equal to its original (SHA-256). It names the files that cannot come along, for example those that are only in the cloud.
+- `complete` also counts the files and places of earlier runs for the same copy: each run reads those files back too, and names what is not there any more. Run `copy` again with the named place to close it. A usual folder that lies on another drive and is not there now is named too, already in the first run. On Linux this includes an empty folder on which a drive is mounted that is off.
+- When the system cannot bring something to the disk, `copy`, `restore` and `undo` say `disk_not_flushed` and not `complete`. Then connect the disk again before the next `copy`, and restart the computer before the next `restore` or `undo`. Without that, the next run can say `complete` from the memory of the system. Do not erase the old computer or the disk before that.
+- Where the system cannot tell whether the bytes came from the disk, `copy` still compares every file but does not say `complete`. On Linux it can then ask to connect the disk again. On macOS it says `check_not_possible`. `restore` compares each file in any case, but on macOS nobody can say whether the bytes came from the disk.
+- When a cable is pulled or a run stops, the same command goes on. An `undo` goes on with the `--run-id` of its answer; without it, the next `undo` can take back an older `restore`.
+- Another disk can get the path of the one that you chose. With `--disk-id <id>`, the `id` that `files places --json` gives, `copy` and `restore` compare the disk right before they write, and write nothing when it is another one.
+- `--dry-run` shows what `copy`, `restore` and `undo` would do. `--only documents,pictures` chooses places, `--add <folder>` adds one, and Downloads come along only when you name them.
+- For a save with a password, use `--setup-record <file>` in the place of `--setup`. It only writes into the save which disk has the files, and puts no readable save on the disk. Then `lock` the save to the disk. Keep the save outside of the folders that you copy until then. A save that an earlier run with `--setup` put on the disk stays there without a password. See [A password on a save](#a-password-on-a-save).
+- **The files on the disk are not locked. Anybody who has the disk can read them.** A file that was copied stays there, also after you deleted it on the old computer. Before you give the disk away, erase the whole disk. To delete the folder `Endstate`, or a quick format, is not enough.
+- Owner, access rights and the tags of a Mac do not come along. Programs, mail and sign-ins are not part of it; `scan` lists the mail programs that it finds.
+
 ### Import from UniGetUI
 
 Already tracking your apps in [UniGetUI](https://github.com/marticliment/UniGetUI)? Export a bundle (or grab a local backup `.ubundle`) and turn it into an Endstate manifest:
@@ -287,6 +316,7 @@ The default output is `manifests/local/imported-unigetui.jsonc` (gitignored); ou
 | `apply` | Execute the plan (with optional `--dry-run`) |
 | `rebuild` | Rebuild a machine from a bundle/manifest in one step (install + restore + verify; live run needs `--confirm`) |
 | `import` | Import an external package list into a manifest (`--from unigetui`; winget packages in, non-winget reported) |
+| `files` | Take documents, photos and other files along on a disk (subcommands: places, scan, copy, restore, undo) |
 | `restore` | Restore configuration files from a manifest or a saved setup (requires `--enable-restore`) |
 | `export-config` | Export config files from system to export folder (inverse of restore) |
 | `validate-export` | Validate export integrity before restore |
@@ -450,7 +480,7 @@ Endstate prioritizes safety over speed:
 |---------|----------|
 | **Backup before overwrite** | Existing files are backed up before restoration |
 | **Non-destructive** | No deletions unless explicitly configured |
-| **Dry-run support** | `apply`, `rebuild`, `restore`, `revert`, `rollback`, `native` and `export-config` take `--dry-run` to preview changes; the other commands that write refuse it |
+| **Dry-run support** | `apply`, `rebuild`, `restore`, `revert`, `rollback`, `native`, `export-config` and `files` (`copy`, `restore`, `undo`) take `--dry-run` to preview changes; the other commands that write refuse it |
 | **No guessing** | A command refuses an option that Endstate does not know, such as a misspelt one, before it changes anything. Only `capabilities` and the daily `schedule run` go on without it |
 | **Explicit destructive ops** | Destructive operations require explicit flags |
 | **Atomic operations** | Failed operations roll back where possible |

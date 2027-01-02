@@ -4,7 +4,7 @@
 
 Only `unlock` decrypts. After it, `plan`, `apply` and all others work on an ordinary save. **Best alternative:** every command takes the password. No readable copy, but a password path in some ten commands and the app's reader. We limit the copy instead:
 
-- **Saving in the app:** it captures into its own folder and locks straight to the chosen place. No ordinary save is ever written there. The readable capture goes when the person leaves the save, at the end of the app, or after a crash at the next start, but not while a run still reads it. Until then it can serve another file or another try, because the page after a save leads back to it. For a disk with documents, `files copy --setup-record` first writes the record of the disk into the capture, and then the app locks it to the chosen place. That command is not there yet: the change `carry-files` brings it.
+- **Saving in the app:** it captures into its own folder and locks straight to the chosen place. No ordinary save is ever written there. The readable capture goes when the person leaves the save, at the end of the app, or after a crash at the next start, but not while a run still reads it. Until then it can serve another file or another try, because the page after a save leads back to it. For a disk with documents, `files copy --setup-record` first writes the record of the disk into the capture, and then the app locks it to the chosen place.
 - **Opening in the app:** each opened save gets a folder with its logs below `opened-saves` in the app's local data, which the usual sync services leave out. A backup of the whole computer copies it. The unlocked ZIP goes after unpacking. When no setup was started, the folder goes too: when the person leaves the save, at the end of the app, or after a crash at the next start.
 - **After a setup was started,** a readable copy stays, as with every ordinary save. A run, "Try again" or, on Linux, a later save can still need it. The result screen says where it is and has a button that removes it. The settings of the app list each such copy with the same button, also after a crash during a setup.
 - **At a terminal:** `unlock` names the readable copy and leaves it.
@@ -59,7 +59,7 @@ The passphrases of `backup signup`, `login`, `claim` and `recover` come in throu
 | `saves keep` | `SAVE_LOCKED` for `--from`. The app keeps the ordinary capture and names the locked file with `--locked`, so the history shows that one as the person's file. |
 | Kept saves, daily save | Stay unlocked on the old computer: they run without a person. |
 | `backup push`, `backup estimate` | Work as today: they carry any file unchanged. After a download it still needs its password. The app uploads the ordinary capture. |
-| `files copy` with `--setup` or `--setup-record` (not there yet, comes with `carry-files`) | `SAVE_LOCKED` before the first file: the record of the disk cannot go into it. The app writes the record before it locks. |
+| `files copy` with `--setup` or `--setup-record` | `SAVE_LOCKED` before the first file: the record of the disk cannot go into it. The app writes the record before it locks. |
 | App: open, double click, drag and drop | Asks for the password, then section 1. |
 
 ## 6. Photos and documents stay as they are
