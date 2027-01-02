@@ -594,9 +594,13 @@ func (r *PlanResult) next(p *page, setup string, settings bool) {
 		check.NoRestore = f.RestoreFilter == NoIDs
 		p.command("To check the setup", check.command(goos))
 	}
-	if added := readyAdditions(r.Additions); added != "" {
+	if added := readyAdditions(r.Additions, false); added != "" {
 		apply.InstallAdded = added
-		p.command("To install the extensions and tools too, or only those of them that you name", apply.command(goos))
+		p.command("To install the extensions too, or only those of them that you name", apply.command(goos))
+	}
+	if added := readyAdditions(r.Additions, true); added != "" {
+		apply.InstallAdded = added
+		p.command("To install the tools too. This gives each name in the line to the public shop, so take out the private ones", apply.command(goos))
 	}
 }
 

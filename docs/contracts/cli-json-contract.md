@@ -1367,7 +1367,7 @@ A save names the extensions of editors and the command-line tools that a person 
 | `no_tool` | `by_hand` | Endstate found no program of this kind, and the setup brings none |
 | `no_desktop_session` | `by_hand` | The editor needs a desktop, and nobody is signed in to one |
 | `no_version`, `not_confirmed`, `shop_no_answer` | `by_hand` | The list does not say where the tool came from, and the public shop does not have this name in this version, or gave no answer |
-| `shop_not_asked` | `can_install` | Only with `plan --target`. A run asks the shop first |
+| `shop_not_asked` | `can_install` | A tool of npm, pipx or uv that `--install-added` does not name yet. Endstate asks the shop about it only when it does, and installs it only when the shop has it in the saved version |
 | `list_unreadable` | `by_hand`, `failed` | The list of the program could not be read |
 | `too_slow`, `tool_failed`, `not_found_after` | `failed` | The program took too long, ended with an error, or said that it was done and its list does not have it |
 | `not_recorded` | `failed` | The history could not be written. Without it an undo would not know the addition, so it was not installed |
@@ -1376,12 +1376,12 @@ A save names the extensions of editors and the command-line tools that a person 
 
 - Without the option a run installs none.
 - A name that the save does not have, or an option without a value, is the error `MANIFEST_VALIDATION_ERROR` before anything starts.
-- `all` is everything that a preview shows as `can_install`. With `--only` it is only what belongs to an app that `--only` names.
+- `all` is everything that a preview with the same option shows as `can_install`. With `--only` it is only what belongs to an app that `--only` names.
 - An addition that fails stops no other one. When one that was asked for is `failed`, `not_in_shop` or `waiting_for_app`, the outcome is `partial`. `by_hand` and `refused` count only for an addition that the option names.
 - When this account cannot write in the global folder of npm, the tool goes into `~/.local`, and `message` says so. The settings of npm stay as they are.
 - The environment of a program has only what the program needs.
 
-**What leaves the computer.** A list of npm, pipx or uv does not prove that a tool came from the public shop. Before it is `can_install`, Endstate asks `registry.npmjs.org` or `pypi.org` for the name and the version, also in a preview. A name of a private package is in that question too. The warning `additions_shop_asked` says so. `plan --target` and a run without the option ask nobody.
+**What leaves the computer.** A list of npm, pipx or uv does not prove that a tool came from the public shop. So before Endstate installs one, it asks `registry.npmjs.org` or `pypi.org` for the name and the version. It asks only about the tools that `--install-added` names, or with `all` about each that can come, in a run and in a preview of one. A name of a private package is in that question too, and in a preview the warning `additions_shop_asked` says so. `plan` and a run or a preview without the option ask nobody: such a tool is `can_install` with the reason `shop_not_asked`.
 
 **Warnings**, all additive:
 
@@ -1392,7 +1392,7 @@ A save names the extensions of editors and the command-line tools that a person 
 | `additions_not_carried` | `capture` | What a save does not hold: global packages of pnpm, Yarn and Bun, packages that were put into a tool of pipx or uv, the features of a Cargo program and the extensions of other profiles of an editor |
 | `additions_refused` | `capture` | Names in no known form, which are not in the save |
 | `additions_limit` | `capture` | There are more than a save holds |
-| `additions_shop_asked` | `plan`, `apply` | A preview asked a public shop |
+| `additions_shop_asked` | `apply` | A preview with `--install-added` asked a public shop |
 | `additions_are_programs` | `plan`, `apply` | A preview has an addition that can be installed. It is a program of its maker and runs with the rights of the person |
 
 **The undo.** A run writes down each addition before it starts, and after it what the list has more than before, with the members of a pack of extensions. [`rollback`](#what-an-undo-does-with-the-additions) removes these.
@@ -3994,7 +3994,7 @@ Lists recorded Provisioning Generations, newest first. Read-only. Additive in sc
 }
 ```
 
-`backend` is the stable backend name (`"nix"`, `"winget"`, `"chocolatey"`, or `"brew"`). It is `"additions"` for the extensions and tools that `--install-added` brought. Such a generation has an additive `additions[]` with the `kind`, `name`, `version` and `place` of each, and `addedRefs` has them as `kind:name`. `native` is the backend-native generation number (the Nix generation) or empty for non-atomic drivers. `partial` identifies an incomplete apply that committed state. A Nix package batch remains atomic when a later configuration stage fails. Mixed-driver applies write a separate backend-scoped generation per driver and give those generations the same apply `runId`; refs never cross backend records. `addedRefs` lists only refs installed in that run (status `installed`); additive `addedPackages` retains `{ref,source}` coordinates for source-aware WinGet rollback while keeping `addedRefs` for compatibility. Already-present refs appear in `items` but not the added arrays. An item has the optional `tap` (additive in schema 1.x), such as `example/tools`, when Homebrew installed the package of a reference without a tap from another tap than its own. A generation is recorded when at least one package was installed in the run **or** a home-manager configuration was activated by the config stage. `rollback` (optional, omitted when false; additive in schema 1.x) is `true` when the generation was produced by a `rollback` rather than an `apply`; such generations snapshot the now-active set and have an empty `addedRefs`. `homeManager` (optional, omitted when absent; additive in schema 1.x) records a home-manager configuration activated by `apply --enable-restore`: `{ "flake": "<flakeref>", "generation": <hm generation number> }`.
+`backend` is the stable backend name (`"nix"`, `"winget"`, `"chocolatey"`, or `"brew"`). It is `"additions"` for the extensions and tools that `--install-added` brought. Such a generation has an additive `additions[]` with the `kind`, `name`, `version` and `place` of each (a run that ended in the middle can leave one without `version`, and one of pipx or uv without `place`), and `addedRefs` has them as `kind:name`. `native` is the backend-native generation number (the Nix generation) or empty for non-atomic drivers. `partial` identifies an incomplete apply that committed state. A Nix package batch remains atomic when a later configuration stage fails. Mixed-driver applies write a separate backend-scoped generation per driver and give those generations the same apply `runId`; refs never cross backend records. `addedRefs` lists only refs installed in that run (status `installed`); additive `addedPackages` retains `{ref,source}` coordinates for source-aware WinGet rollback while keeping `addedRefs` for compatibility. Already-present refs appear in `items` but not the added arrays. An item has the optional `tap` (additive in schema 1.x), such as `example/tools`, when Homebrew installed the package of a reference without a tap from another tap than its own. A generation is recorded when at least one package was installed in the run **or** a home-manager configuration was activated by the config stage. `rollback` (optional, omitted when false; additive in schema 1.x) is `true` when the generation was produced by a `rollback` rather than an `apply`; such generations snapshot the now-active set and have an empty `addedRefs`. `homeManager` (optional, omitted when absent; additive in schema 1.x) records a home-manager configuration activated by `apply --enable-restore`: `{ "flake": "<flakeref>", "generation": <hm generation number> }`.
 
 **The record grows with the run.** `apply` and `rebuild` write it directly after each installed app, before the `installed` event, and again after a prune and after an activated Home Manager configuration. With Nix this comes directly after the switch of the profile, before Endstate reads the new profile back. All of these go into one record per backend, which has `partial: true` until the run ends. Each write is brought to the disk before the run goes on. So whatever ends the engine in the middle, a closed terminal, a crash or a power cut, [`rollback`](#command-rollback) takes back what was installed until then. The exception is several Chocolatey packages under one question of Windows: they are written together when that one command ends, so after an end in its middle the record does not have them.
 
@@ -4198,7 +4198,7 @@ Their uninstallers come from the makers of the apps. Such a program decides alon
 | `left` | It stays, and the undo goes on. `another_version`: a tool of npm, pipx or uv has another version than after the run. `no_tool`: its program is not there |
 | `failed` | It is still there, or nobody can tell. The undo ends with `ROLLBACK_FAILED` before it removes an app, and the same undo can run again |
 | `put_back` | An extension that was there before the undo and is not of the run went away with another one. Endstate installed it again |
-| `not_put_back` | The same, and it is missing now. `command` is the line that brings it back, when there is one |
+| `not_put_back` | The same, and it is missing now. `command` is the line that brings it back, when there is one. An extension that did not come from the shop has none, and Endstate asks no shop about it |
 
 - The version of an extension does not count, because an editor updates its extensions by itself.
 - What a preview of the undo refuses, such as preferences without `--enable-restore`, is refused before the first removal.

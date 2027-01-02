@@ -27,7 +27,8 @@ func TestAPlaceThatTheEngineFoundIsNotExpanded(t *testing.T) {
 		t.Errorf("the target of a module is %+v (%v), the entry of a setup writes %+v (%v)", declared, ok, written, found)
 	}
 
-	// The files of a Flatpak go to the folder that another copy of the app reads.
+	// On Linux the files of a Flatpak go to the folder that another copy of the app reads.
+	placeOnHostOS(t, "linux")
 	demo := &modules.Module{ID: "apps.demo", Platforms: map[string]modules.PlatformVariant{"linux": {
 		Install: &modules.PlatformInstall{Driver: "flatpak", Ref: "org.example.Demo"}, Equivalents: map[string][]string{"apt": {"demo"}},
 	}}}

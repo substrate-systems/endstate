@@ -173,8 +173,8 @@ func (m *Module) CanonicalSnapshot() []byte {
 
 // TakeLoaded gives m what the loading of the catalogue adds to from after its definition is parsed.
 func (m *Module) TakeLoaded(from *Module) {
-	m.FilePath, m.ModuleDir, m.Tier, m.Former = from.FilePath, from.ModuleDir, from.Tier, from.Former
-	m.makers, m.packages = from.makers, from.packages
+	m.FilePath, m.ModuleDir, m.Tier, m.Former, m.LeaveOut = from.FilePath, from.ModuleDir, from.Tier, from.Former, from.LeaveOut
+	m.linuxPackageIdentity, m.programs, m.makers, m.packages = from.linuxPackageIdentity, from.programs, from.makers, from.packages
 }
 
 // ConfigDef contains the optional generation-aware schema-v2 declarations.

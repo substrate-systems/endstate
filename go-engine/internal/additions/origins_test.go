@@ -113,6 +113,35 @@ func TestOriginOfNPM(t *testing.T) {
 	})
 }
 
+// The same name is in two places, and only one of them says that it came from elsewhere.
+func TestElsewhereWinsOverUnknown(t *testing.T) {
+	for _, private := range []string{".local/share/uv/tools", "Library/Application Support/uv/tools"} {
+		h := testHost(t, "darwin", nil)
+		for _, place := range []string{".local/share/uv/tools", "Library/Application Support/uv/tools"} {
+			receipt := "[tool]\nrequirements = [{ name = \"example-tool\" }]\n"
+			if place == private {
+				receipt = "[tool]\nrequirements = [{ name = \"example-tool\", git = \"https://git.example.com/x\" }]\n"
+			}
+			put(t, receipt, h.home(filepath.FromSlash(place)), "example-tool", "uv-receipt.toml")
+		}
+		wantSource(t, h, FromOther)
+	}
+}
+
+// An npm that is in no folder of the search path, in a prefix that an earlier save knew.
+func TestOriginWithAnNPMInAnotherPrefix(t *testing.T) {
+	h := npmHost(t, nil)
+	wantSource(t, h, FromUnknown)
+	earlier := h.home("earlier")
+	if err := h.KeepPlace(NPM, earlier); err != nil {
+		t.Fatal(err)
+	}
+	put(t, "globalconfig="+h.home("earlier.npmrc"), h.listFolder(NPM, earlier), "npm", "npmrc")
+	wantSource(t, h, FromUnknown)
+	put(t, "registry="+private, h.home("earlier.npmrc"))
+	wantSource(t, h, FromOther)
+}
+
 func pipxHost(backend string) func(t *testing.T, env map[string]string) Host {
 	return func(t *testing.T, env map[string]string) Host {
 		t.Helper()

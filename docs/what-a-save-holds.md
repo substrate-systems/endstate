@@ -21,7 +21,8 @@ An app that no list here names has its settings saved and restored as its module
 A save names the extensions of VS Code, VSCodium, Cursor and Windsurf, and the tools that you installed with npm, pipx, uv, Cargo, Go and .NET. It holds the name and the version of each, and not the extension or the tool itself.
 It does not hold the address of a tool that came from another place than the public shop. It says only that there was one.
 To know that, Endstate reads the settings of npm, pip, uv, Cargo and Go. A setting that exists only as a variable in a terminal is not visible to a daily save, nor to a save that the app starts, so a private tool can then count as one that the public shop may have.
-A tool that you installed with `npm install -g --registry …` counts as one of these too, because npm does not keep that address. Endstate then asks the public shop about its name.
+A tool that you installed with `npm install -g --registry …` counts as one of these too, because npm does not keep that address.
+Before Endstate installs a tool of npm, pipx or uv, it asks the public shop whether it has the tool in the saved version. It asks only about the tools that you chose, so these tools start without a tick, and the name of a tool that you leave out goes nowhere. Leave a private tool out.
 An editor that uses a private extension shop does not say so in its list. Endstate takes its extensions for public ones and ticks them, and the new computer can get another extension with the same name.
 On the new computer you choose which ones Endstate installs. It installs extensions of VS Code, VSCodium and Cursor and the tools of npm, pipx and uv. For the others it names what you install yourself.
 On Windows, Endstate knows no package of pipx, so install pipx yourself before you set up its tools.

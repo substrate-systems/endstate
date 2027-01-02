@@ -505,6 +505,36 @@ func TestAPathThatLeadsToANetworkShareIsNotLookedAt(t *testing.T) {
 	}
 }
 
+// Each name in /net can be another computer, which the system connects at the first look.
+func TestAPathBelowNetIsNotLookedAt(t *testing.T) {
+	look := lookAt
+	t.Cleanup(func() { lookAt = look })
+	var looked []string
+	lookAt = func(path string) error { looked = append(looked, path); return nil }
+	folder := filepath.ToSlash(t.TempDir())
+	paths := []string{"/net/files.example/share/bash", "/net/files.example", "//net//files.example/bash", "/./net/files.example/bash", "/usr/../net/files.example/bash", "/Net/files.example/bash",
+		"/System/Volumes/Data/net/files.example/bash"}
+	if strings.HasPrefix(folder, "/") { // a path with a drive has another root
+		for name, target := range map[string]string{"far": "/net/files.example/share", "root": "/", "loop": "loop"} {
+			if err := os.Symlink(target, folder+"/"+name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		paths = append(paths, folder+"/far/bash", folder+"/root/net/files.example/bash", folder+"/root/../net/files.example/bash", folder+"/loop/bash")
+	}
+	for _, path := range paths {
+		if placesThere()(path) || len(looked) != 0 {
+			t.Errorf("%s: looked at %q", path, looked)
+		}
+	}
+	for _, path := range []string{"/net", "/network/file", "/usr/net/file", folder} {
+		looked = nil
+		if !placesThere()(path) || len(looked) != 1 {
+			t.Errorf("%s is not looked at: %q", path, looked)
+		}
+	}
+}
+
 // A home folder that was copied can hold links to what the new computer does not have.
 func TestALinkThatLeadsNowhereIsNotThere(t *testing.T) {
 	folder := filepath.ToSlash(t.TempDir())
