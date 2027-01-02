@@ -50,7 +50,7 @@ The app says: "Settings of 3 programs can hold private text. We suggest a passwo
 
 | Place | A locked save |
 |---|---|
-| `plan`, `apply`, `restore`, `rebuild`, `verify`, `scan` (compare), `capture --update`, `export-config`, `validate-export`, `profile validate`, `profile inspect`, icons | `SAVE_LOCKED`, nothing changes. |
+| `plan`, `apply`, `restore`, `rebuild`, `verify`, `scan` (compare), `capture --update`, `export-config`, `validate-export`, `profile validate`, `profile inspect`, icons, and the extensions and tools that a save names | `SAVE_LOCKED`, nothing changes. |
 | `schedule enable`, `schedule run` | `SAVE_LOCKED`. `enable` only looks whether the file exists today, so it gets its own check. The app never makes a locked file the baseline, and says after saving: "The scheduled checks do not use this file." |
 | `saves keep` | `SAVE_LOCKED`. The app keeps the ordinary capture and names the locked file as the person's file. |
 | Kept saves, daily save | Stay unlocked on the old computer: they run without a person. |

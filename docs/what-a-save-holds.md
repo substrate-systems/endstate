@@ -431,7 +431,7 @@ A save of an earlier version can hold more logins than a new one. Keep it privat
 
 ## What a password on a save covers
 
-A save opens without a password. `endstate lock` makes a copy that opens only with one, so that a lost stick or a cloud folder shows nothing of your settings.
+A save opens without a password. `endstate lock` makes a copy that opens only with one, so that a lost stick or a cloud folder shows nothing of your settings. The names of your apps, of their extensions and of your tools are behind the password too.
 
 - It protects that one file. The save that you locked, and each copy that you sent earlier, still opens without a password. So does the save that `endstate unlock` makes. Delete them when you no longer need them.
 - Endstate can have its own copies of the last saves of this computer, and `endstate saves list` shows them. They open without a password too, also when you locked the save that you took with you. They are in a folder that only your account and the administrators of the computer can read.

@@ -120,7 +120,19 @@ func TestAReaderBehindTheCommandKnowsALockedSave(t *testing.T) {
 			t.Fatal(err)
 		}
 		for reader, read := range map[string]func() *envelope.Error{
-			"plan":         func() *envelope.Error { _, err := RunPlan(PlanFlags{Manifest: path}); return err },
+			"plan": func() *envelope.Error { _, err := RunPlan(PlanFlags{Manifest: path}); return err },
+			"plan --target": func() *envelope.Error {
+				_, err := RunPlan(PlanFlags{Manifest: path, Target: "windows"})
+				return err
+			},
+			"apply --install-added": func() *envelope.Error {
+				_, err := RunApply(ApplyFlags{Manifest: path, DryRun: true, InstallAdded: "all"})
+				return err
+			},
+			"capture --update": func() *envelope.Error {
+				_, err := readSaveToUpdate(&CaptureFlags{Manifest: path, Update: true}, nil)
+				return err
+			},
 			"verify":       func() *envelope.Error { _, err := RunVerify(VerifyFlags{Manifest: path}); return err },
 			"rebuild":      func() *envelope.Error { _, err := RunRebuild(RebuildFlags{From: path, DryRun: true}); return err },
 			"loadManifest": func() *envelope.Error { _, err := loadManifest(path); return err },

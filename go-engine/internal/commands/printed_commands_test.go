@@ -6,9 +6,11 @@
 package commands
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -23,6 +25,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/distro"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
@@ -778,6 +781,30 @@ func filterOf(words []string) string {
 	return ""
 }
 
+// lockAsPrinted locks the save that a line names, as a person with a password does, and opens the copy again.
+func lockAsPrinted(t *testing.T, words []string) (problem string) {
+	t.Helper()
+	if len(words) != 4 || words[0] != "--from" || words[2] != "--out" {
+		return fmt.Sprintf("it has the options %q", words)
+	}
+	save, err := os.ReadFile(words[1])
+	if err != nil {
+		return err.Error()
+	}
+	again := filepath.Join(t.TempDir(), "again.endstate")
+	_, envErr := runLock(words[1], words[3], typed(t, inventedPassword, io.Discard), manifest.CheckBundle)
+	if envErr == nil {
+		_, envErr = runUnlock(words[3], again, typed(t, inventedPassword, io.Discard), manifest.CheckBundle, nil)
+	}
+	if envErr != nil {
+		return fmt.Sprintf("it ends with the error %s: %s", envErr.Code, envErr.Message)
+	}
+	if got, err := os.ReadFile(again); err != nil || !bytes.Equal(got, save) {
+		return fmt.Sprintf("the locked copy is of another save: %v", err)
+	}
+	return ""
+}
+
 // follow runs the command i of the text on the box after its case.
 func (c boxCase) follow(t *testing.T, run boxRun, i int) (problem, kind string) {
 	t.Helper()
@@ -787,6 +814,12 @@ func (c boxCase) follow(t *testing.T, run boxRun, i int) (problem, kind string) 
 	words := shellWords(t, printed.line)
 	verb := words[0]
 	kind = c.command + " then " + verb
+	if verb == "lock" {
+		if problem = lockAsPrinted(t, words[1:]); problem == "" && !b.look().same(after) {
+			problem = "it changed the computer"
+		}
+		return problem, kind
+	}
 
 	live := func(words []string) []string {
 		words = drop(words, "--dry-run", "--show-left-out")

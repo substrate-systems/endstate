@@ -299,6 +299,20 @@ func TestTheNoticeAboutALoginNamesTheFileThatWasRead(t *testing.T) {
 	}
 }
 
+// Settings files that were saved on Linux count for the suggestion of a password, as those of Windows do.
+func TestSettingsSavedOnLinuxCanHoldALogin(t *testing.T) {
+	for settings, want := range map[string]string{
+		`{"http.proxy": "https://ann:sample-word@proxy.example.test"}`: privateFound,
+		`{"editor.fontSize": 14}`:                                      privatePossible,
+	} {
+		home := homeOfLinux(t, map[string]string{".config/Code/User/settings.json": settings})
+		answer := answerFromSources(t, linuxSources{rpm: []string{"code"}}, home, CaptureFlags{})
+		if !slices.ContainsFunc(answer.PrivateContent, func(app PrivateContent) bool { return app.ModuleID == "apps.vscode" && app.Reason == want }) {
+			t.Errorf("%s: %+v, want %s of apps.vscode", settings, answer.PrivateContent, want)
+		}
+	}
+}
+
 // An app has one copy in use, for its preferences and its files together, and one sentence says what
 // stays behind.
 func TestASaveHasTheSettingsOfOneCopy(t *testing.T) {

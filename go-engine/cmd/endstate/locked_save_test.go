@@ -56,7 +56,7 @@ var lockedInputs = map[string]bool{
 }
 
 // inputNames are the values that name no file of a person.
-var inputNames = regexp.MustCompile(`^(--(choices|expect-manifest-hash|only|exclude|without-kept|restore-filter|restore-target|driver|name|target|approve|ref|run-id|last|to|id|stop-file|email|token|backup-id|version-id|interval|time|root|state-root|artifact-sha|save-changes|export|events)|path)$`)
+var inputNames = regexp.MustCompile(`^(--(choices|expect-manifest-hash|only|install-added|exclude|without-kept|restore-filter|restore-target|driver|name|target|approve|ref|run-id|last|to|id|stop-file|email|token|backup-id|version-id|interval|time|root|state-root|artifact-sha|save-changes|export|events)|path)$`)
 
 // documentedInputs gives the options with a value and the subcommands with one, as the help lists
 // them: "command option", with the subcommand between them where the help has one for each line.
@@ -184,17 +184,27 @@ func TestLockTakesNothingThatCanBeAPassword(t *testing.T) {
 	}
 }
 
-// inventedSave writes a save with nothing in it.
+// inventedContent are the files of inventedSave: an extension, a tool, and a settings file of Linux.
+var inventedContent = [][2]string{
+	{"manifest.jsonc", `{"version": 1, "name": "invented", "captureOs": "linux", "apps": [],
+  "additions": [{"kind": "vscode", "name": "secretive.linter", "source": "shop"}, {"kind": "uv", "name": "secretive-tool", "source": "unknown"}],
+  "missingSettings": {"all": ["apps.secretive-player"]}}`},
+	{"configs/secretive-editor/settings.json", `{"theme": "secretive colours"}`},
+}
+
+// inventedSave writes a small save. Its files are not compressed, so a search of its bytes finds them.
 func inventedSave(t *testing.T) string {
 	t.Helper()
 	var save bytes.Buffer
 	archive := zip.NewWriter(&save)
-	entry, err := archive.Create("manifest.jsonc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := entry.Write([]byte(`{"version": 1, "name": "invented", "apps": []}`)); err != nil {
-		t.Fatal(err)
+	for _, file := range inventedContent {
+		entry, err := archive.CreateHeader(&zip.FileHeader{Name: file[0], Method: zip.Store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write([]byte(file[1])); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
@@ -248,7 +258,7 @@ func TestLockAndUnlockTakeOnlyASave(t *testing.T) {
 }
 
 // The whole way through the program, with a real save. Everything that a run says and writes is
-// searched for the password.
+// searched for the password, and what it says and the locked file also for the content of the save.
 func TestThePasswordStaysOutOfEverything(t *testing.T) {
 	const password = "Zwölf blue ladders 88"
 	place := t.TempDir()
@@ -305,6 +315,13 @@ func TestThePasswordStaysOutOfEverything(t *testing.T) {
 
 	if strings.Contains(said.String(), "ladders") {
 		t.Errorf("a run says the password: %s", said.String())
+	}
+	locked, err := os.ReadFile(path("locked.endstate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if word := []byte("secretive"); !bytes.Contains(save, word) || bytes.Contains(locked, word) || bytes.Contains(said.Bytes(), word) {
+		t.Errorf("the locked file or a run says what is in the save: %s", said.String())
 	}
 	if slices.ContainsFunc(os.Environ(), func(row string) bool { return strings.Contains(row, "ladders") }) {
 		t.Error("the environment holds the password")
