@@ -21,17 +21,17 @@
 - **THEN** the command fails before it asks for the password, and the advice shows a name with the ending
 
 ### Requirement: The app leaves no ordinary save beside a locked one
-When a person chooses a password, the app SHALL capture into its own folder and lock from there. It SHALL NOT write an ordinary save to the chosen place at any time, also when the locking fails. It SHALL remove the readable capture after the locking, as soon as the kept copy and an upload have read it. After a failed locking the capture MAY stay for another try, until the person leaves the save, the app ends or the app starts again.
+When a person chooses a password, the app SHALL capture into its own folder and lock from there. It SHALL NOT write an ordinary save to the chosen place at any time, also when the locking fails. It SHALL remove the readable capture when the person leaves the save, when the app ends, and at its next start, and never while a run still reads it. Until then the capture MAY serve another file or another try.
 
 #### Scenario: Save with a password
 - **WHEN** a person saves to a USB stick and chooses a password
 - **THEN** the locked file is the only file that the app ever wrote to the stick
-- **AND** no readable capture of it is left in the folder of the app
+- **AND** no readable capture is left in the folder of the app after the person has left the save
 
 #### Scenario: Locking fails
 - **WHEN** the stick is full or is pulled out during the locking
 - **THEN** no ordinary save and no file that looks finished is on it
-- **AND** the readable capture is gone after the person has left the save
+- **AND** the person can try again with the same capture, which is gone after they have left the save
 
 #### Scenario: Together with documents
 - **WHEN** the save with a password goes to a disk with documents
