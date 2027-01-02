@@ -70,7 +70,7 @@ if ($Leg -ne 'source') { $undo += '--enable-restore' }
 $null = Invoke-Cli rollback @undo --dry-run
 if (!(Test-Path $preference)) { throw 'Preview removed settings.' }
 if ($IsWindows) {
-    # The installer can launch the editor. Its uninstaller waits while the editor holds the installation open.
+    # The installer can launch the editor. Its uninstaller can wait while the editor is open.
     $started = @(Get-Process -Name VSCodium -ErrorAction SilentlyContinue)
     foreach ($process in $started) {
         if ($process.MainWindowHandle) { $null = $process.CloseMainWindow() }
@@ -80,6 +80,12 @@ if ($IsWindows) {
     }
 }
 $rolled = Invoke-Cli rollback @undo --confirm
+if ($IsWindows) {
+    # An undo leaves the apps of Winget and names them. The person picks the ones to remove.
+    $left = @($rolled.warnings | Where-Object { $_.code -eq 'package_left' -and $_.ref -eq 'VSCodium.VSCodium' })
+    if ($rolled.removedRefs -or $left.Count -ne 1) { throw 'Rollback did not leave and name the editor.' }
+    $rolled = Invoke-Cli rollback --remove-apps winget:VSCodium.VSCodium --confirm
+}
 if ($rolled.removedRefs.Count -ne 1) { throw 'Rollback missed the editor.' }
 if ($Leg -ne 'source' -and (Test-Path $preference)) { throw 'Rollback left the preference behind.' }
 Write-Host "Verified editor capture, transfer and rollback on $Leg."

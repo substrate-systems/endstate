@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"errors"
 	"go/parser"
 	"go/token"
 	"strings"
@@ -68,6 +67,14 @@ func withDriverOnly(d driver.Driver, fn func()) {
 func seedWingetGen(t *testing.T, added ...string) {
 	t.Helper()
 	if err := provision.Write(&provision.Generation{Backend: "winget", AddedRefs: added}); err != nil {
+		t.Fatalf("seed generation: %v", err)
+	}
+}
+
+// seedBrewGen writes a Homebrew Provisioning Generation. An undo removes its apps on every system.
+func seedBrewGen(t *testing.T, added ...string) {
+	t.Helper()
+	if err := provision.Write(&provision.Generation{Backend: "brew", AddedRefs: added}); err != nil {
 		t.Fatalf("seed generation: %v", err)
 	}
 }
@@ -403,13 +410,13 @@ func TestRollbackStaysPackageOnly(t *testing.T) {
 // rollback-marked generation recording what was removed.
 func TestRollback_Driver_ToGeneration_UninstallsLaterAdditions(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A")      // gen 1
-	seedWingetGen(t, "B")      // gen 2
-	seedWingetGen(t, "C", "D") // gen 3
+	seedBrewGen(t, "A")      // gen 1
+	seedBrewGen(t, "B")      // gen 2
+	seedBrewGen(t, "C", "D") // gen 3
 
 	fr := &fakeUninstaller{}
 	var result *RollbackResult
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		raw, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
@@ -439,11 +446,11 @@ func TestRollback_Driver_ToGeneration_UninstallsLaterAdditions(t *testing.T) {
 // recent generation's additions.
 func TestRollback_Driver_Bare_RevertsMostRecent(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A") // gen 1
-	seedWingetGen(t, "B") // gen 2
+	seedBrewGen(t, "A") // gen 1
+	seedBrewGen(t, "B") // gen 2
 
 	fr := &fakeUninstaller{}
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		_, env := RunRollback(RollbackFlags{Confirm: true})
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
@@ -470,9 +477,9 @@ func TestRollback_Driver_NotUninstaller_Unsupported(t *testing.T) {
 // TestRollback_Driver_UnknownGeneration_NotFound: --to N with no such generation.
 func TestRollback_Driver_UnknownGeneration_NotFound(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A") // gen 1
+	seedBrewGen(t, "A") // gen 1
 	fr := &fakeUninstaller{}
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		_, env := RunRollback(RollbackFlags{To: "99", Confirm: true})
 		if env == nil || env.Code != envelope.ErrGenerationNotFound {
 			t.Fatalf("want GENERATION_NOT_FOUND, got %+v", env)
@@ -487,15 +494,15 @@ func TestRollback_Driver_UnknownGeneration_NotFound(t *testing.T) {
 // is marked partial and the failed ref is reported.
 func TestRollback_Driver_PartialFailure(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A")      // gen 1
-	seedWingetGen(t, "B", "C") // gen 2
+	seedBrewGen(t, "A")      // gen 1
+	seedBrewGen(t, "B", "C") // gen 2
 
 	fr := &fakeUninstaller{results: map[string]*driver.UninstallResult{
 		"B": {Status: driver.StatusFailed, Message: "in use by another package"},
 		"C": {Status: driver.StatusUninstalled},
 	}}
 	var result *RollbackResult
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		raw, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
@@ -518,14 +525,14 @@ func TestRollback_Driver_PartialFailure(t *testing.T) {
 // successful no-op (counted as removed, not failed).
 func TestRollback_Driver_AlreadyAbsent_CountsRemoved(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A") // gen 1
-	seedWingetGen(t, "B") // gen 2
+	seedBrewGen(t, "A") // gen 1
+	seedBrewGen(t, "B") // gen 2
 
 	fr := &fakeUninstaller{results: map[string]*driver.UninstallResult{
 		"B": {Status: driver.StatusAbsent},
 	}}
 	var result *RollbackResult
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		raw, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
@@ -541,13 +548,13 @@ func TestRollback_Driver_AlreadyAbsent_CountsRemoved(t *testing.T) {
 // fails, the command returns ROLLBACK_FAILED and writes no generation.
 func TestRollback_Driver_AllFailed_RollbackFailed(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A") // gen 1
-	seedWingetGen(t, "B") // gen 2
+	seedBrewGen(t, "A") // gen 1
+	seedBrewGen(t, "B") // gen 2
 
 	fr := &fakeUninstaller{results: map[string]*driver.UninstallResult{
 		"B": {Status: driver.StatusFailed},
 	}}
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		_, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env == nil || env.Code != envelope.ErrRollbackFailed {
 			t.Fatalf("want ROLLBACK_FAILED, got %+v", env)
@@ -562,11 +569,11 @@ func TestRollback_Driver_AllFailed_RollbackFailed(t *testing.T) {
 // uninstalls nothing, and writes no generation.
 func TestRollback_Driver_RequiresConfirm(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A") // gen 1
-	seedWingetGen(t, "B") // gen 2
+	seedBrewGen(t, "A") // gen 1
+	seedBrewGen(t, "B") // gen 2
 
 	fr := &fakeUninstaller{}
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		_, env := RunRollback(RollbackFlags{To: "1"})
 		if env == nil || !strings.Contains(env.Message, "--confirm") {
 			t.Fatalf("want refusal mentioning --confirm, got %+v", env)
@@ -584,12 +591,12 @@ func TestRollback_Driver_RequiresConfirm(t *testing.T) {
 // removed without uninstalling or appending a generation.
 func TestRollback_Driver_DryRun_PreviewsNoMutation(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A") // gen 1
-	seedWingetGen(t, "B") // gen 2
+	seedBrewGen(t, "A") // gen 1
+	seedBrewGen(t, "B") // gen 2
 
 	fr := &fakeUninstaller{}
 	var result *RollbackResult
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		raw, env := RunRollback(RollbackFlags{To: "1", DryRun: true})
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
@@ -611,11 +618,11 @@ func TestRollback_Driver_DryRun_PreviewsNoMutation(t *testing.T) {
 // no-op success with nothing removed.
 func TestRollback_Driver_NothingToRollback(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A") // gen 1 (the only/most-recent generation)
+	seedBrewGen(t, "A") // gen 1 (the only/most-recent generation)
 
 	fr := &fakeUninstaller{}
 	var result *RollbackResult
-	withDriverOnly(fr, func() {
+	withRollbackDrivers(t, fr, map[string]driver.Driver{"brew": fr}, func() {
 		raw, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
@@ -625,22 +632,6 @@ func TestRollback_Driver_NothingToRollback(t *testing.T) {
 	if len(fr.calls) != 0 || len(result.RemovedRefs) != 0 {
 		t.Errorf("nothing-to-roll-back should be a no-op: calls=%v removed=%v", fr.calls, result.RemovedRefs)
 	}
-}
-
-// TestRollback_Driver_MissingBinary_WingetUnavailable: an infrastructure error
-// from Uninstall surfaces WINGET_NOT_AVAILABLE.
-func TestRollback_Driver_MissingBinary_WingetUnavailable(t *testing.T) {
-	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedWingetGen(t, "A") // gen 1
-	seedWingetGen(t, "B") // gen 2
-
-	fr := &fakeUninstaller{uerr: errors.New("winget: executable file not found")}
-	withDriverOnly(fr, func() {
-		_, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
-		if env == nil || env.Code != envelope.ErrWingetNotAvailable {
-			t.Fatalf("want WINGET_NOT_AVAILABLE, got %+v", env)
-		}
-	})
 }
 
 // ---------------------------------------------------------------------------

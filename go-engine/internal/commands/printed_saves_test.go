@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -239,12 +240,13 @@ const (
 	toDo         = "To do it"
 	toRestore    = "To put back the settings too"
 	toCheck      = "To check the setup"
-	toUndoApps   = "To undo its apps and preferences"
 	toUndoFiles  = "To undo the files and desktop settings that it wrote"
 	toRetry      = "To try again"
 	toLook       = "To see what would change"
 	onlyApply    = "Only an apply sets the preferences, and it installs the apps too"
 )
+
+var toUndoApps = undoTitle(runtime.GOOS)
 
 // TestThePrintedCommandsOfASaveDoWhatTheySay types what the texts print for a save of a real
 // capture: as the archive, unpacked, and as a plain file beside its files.
@@ -327,6 +329,13 @@ func TestThePrintedCommandsOfASaveDoWhatTheySay(t *testing.T) {
 							t.Errorf("%s\nthen %s: %+v %v", c.command, printed.line, envErr, err)
 							continue
 						}
+						if printed.sentence == toUndoApps && !b.nix { // the apps of Winget stay
+							for _, app := range "AB" {
+								if strings.ContainsRune(c.first, app) {
+									letters += string(app)
+								}
+							}
+						}
 						if got, want := b.has(t), b.finds(letters, world.carries); !slices.Equal(got, want) {
 							t.Errorf("%s\nthen %s\nleaves %q\nand not %q\n%s", c.command, printed.line, got, want, Text(result, false))
 						}
@@ -335,6 +344,9 @@ func TestThePrintedCommandsOfASaveDoWhatTheySay(t *testing.T) {
 							var undone []string
 							for _, run := range history {
 								undone = append(undone, strings.Fields(run)[0]+" [] true")
+							}
+							if !b.nix { // nothing of the apps is undone, so one record closes the run
+								undone = undone[:1]
 							}
 							history = append(undone, history...)
 						} else {

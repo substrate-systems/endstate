@@ -181,7 +181,7 @@ func TestChange_TakesOnlyTheNameOfAPackage(t *testing.T) {
 			t.Errorf("%q can be removed", ref)
 		}
 		d.Together([]string{"a", ref})
-		_, _ = d.changeAsAdministrator("install", "a")
+		_, _ = d.changeAsAdministrator(driver.UpdateWatch{}, "install", "a")
 		expect(t, "questions", calls(rights), []string{"install a" + quiet})
 	}
 	for _, ref := range []string{"example-tool", "Example.Tool", "7zip.install", "_a", "all-in-one"} {
@@ -201,7 +201,7 @@ func TestTogether_ALongListIsCut(t *testing.T) {
 	}
 	d.Together(refs)
 	for _, ref := range refs {
-		if _, err := d.changeAsAdministrator("install", ref); err != nil {
+		if _, err := d.changeAsAdministrator(driver.UpdateWatch{}, "install", ref); err != nil {
 			t.Fatal(err)
 		}
 	}

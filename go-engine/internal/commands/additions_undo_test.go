@@ -102,8 +102,10 @@ func TestUndoOfAdditionsComesBeforeTheApps(t *testing.T) {
 	if w.extensions["example.linter"] != "" || w.extensions["example.mine"] == "" || w.toolIsThere("example-tool") || !w.toolIsThere("newer-tool") {
 		t.Errorf("extensions %v", w.extensions)
 	}
-	if !slices.Equal(apps.calls, []string{"Microsoft.VisualStudioCode"}) {
-		t.Errorf("apps = %v", apps.calls)
+	if len(apps.calls)+len(r.RemovedRefs) != 0 || !slices.ContainsFunc(r.Warnings, func(w CommandWarning) bool {
+		return w.Code == warningAppLeft && w.Ref == "Microsoft.VisualStudioCode"
+	}) {
+		t.Errorf("the undo removed %v, or does not say that the app stays: %+v", apps.calls, r)
 	}
 	if _, failure = rollBack(t, apps, RollbackFlags{Confirm: true}); failure == nil || failure.Code != envelope.ErrGenerationNotFound {
 		t.Errorf("the run is undone, and a second undo says %v", failure)
@@ -159,11 +161,14 @@ func TestAnAdditionThatStaysKeepsItsApp(t *testing.T) {
 	w.has("example.linter", "1.0.0")
 	w.hasTool("example-tool", "9.0.0")
 	w.kept["example.linter"] = true
-	if err := provision.Write(&provision.Generation{Backend: "winget", RunID: "run-1", AddedRefs: []string{"Microsoft.VisualStudioCode"}}); err != nil {
+	if err := provision.Write(&provision.Generation{Backend: "brew", RunID: "run-1", AddedRefs: []string{"visual-studio-code"}}); err != nil {
 		t.Fatal(err)
 	}
 	w.seedAdditions("run-1", "vscode:example.linter@1.0.0", "uv:example-tool@9.0.0")
 	apps := &fakeUninstaller{}
+	origin := rollbackDriverFn
+	rollbackDriverFn = func(string) (driver.Driver, error) { return apps, nil }
+	t.Cleanup(func() { rollbackDriverFn = origin })
 	r, failure := rollBack(t, apps, RollbackFlags{Confirm: true})
 	if failure == nil || failure.Code != envelope.ErrRollbackFailed || len(apps.calls) != 0 {
 		t.Fatalf("failure %v, apps %v", failure, apps.calls)

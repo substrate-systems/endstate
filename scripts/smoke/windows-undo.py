@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Set a computer up on Windows with real apps, undo the setup, and look at what is there.
 
-    windows-undo.py whole    <engine>   the undo of a complete setup
+    windows-undo.py whole    <engine>   the undo of a complete setup, then a removal of one app, then one of an open app
     windows-undo.py cut      <engine>   the setup ends by force after its first app
     windows-undo.py removed  <engine>   the person removed an app and a tool before the undo
-    windows-undo.py open     <engine>   two of the apps are open during the undo
+    windows-undo.py waits    <engine>   an uninstaller waits for longer than Endstate does
 
-It looks at the folders, the uninstall list of Windows and Winget, not at the answer of the engine. It installs apps
+An undo leaves every app and takes back the rest. Only the app that the person picks then goes. It looks at the folders, the uninstall list of Windows and Winget, not at the answer of the engine. It installs apps
 and removes them, so it runs only on a computer that GitHub throws away. Every check runs, also after one failed.
 """
 
@@ -84,7 +84,7 @@ def endstate(engine, *args, seconds=1200):
     except ValueError:
         sys.exit(f"no answer from {args[0]}: {done.stdout[-3000:]}\n{done.stderr[-3000:]}")
     data = envelope.get("data") or {}
-    words = {name: data[name] for name in ("removedRefs", "failedRefs", "removedPackages", "partial", "warning", "warnings", "settings", "additions", "results", "stateRunId", "summary") if name in data}
+    words = {name: data[name] for name in ("removedRefs", "failedRefs", "removedPackages", "partial", "newGeneration", "warning", "warnings", "settings", "additions", "results", "stateRunId", "summary") if name in data}
     print("  answer:", json.dumps({"success": envelope.get("success"), "error": envelope.get("error"), **words})[:6000], flush=True)
     return envelope
 
@@ -159,6 +159,7 @@ def write(path, data):
     path.write_bytes(data)
 
 
+FOLDERS = {}  # where each app keeps its files
 mine = []  # what the person makes with the apps after the setup
 
 
@@ -231,53 +232,151 @@ def setup_ran(engine, scenario, args):
     return known[0]["runId"] if known else ""
 
 
-def look(title, before, scenario, came):
-    print(f"--- {title}", flush=True)
-    for app, (ref, _) in APPS.items():
-        if app in came:
-            check(f"{app}: no program is left", not programs(app), ", ".join(map(str, programs(app))))
-            check(f"{app}: Winget no longer lists it", not listed(ref))
-        else:
-            say("info", f"{app}: there now", ", ".join(map(str, programs(app))) or "no")
-    earlier = package_folder(EARLIER)
-    check("the earlier app is there and starts", bool(earlier) and any(run(p, "--version").returncode == 0 for p in earlier.rglob("rg.exe")))
-    now = uninstall_list()
-    gone = [name for key, name in before.items() if key not in now]
-    more = [name for key, name in now.items() if key not in before]
-    check("the uninstall list lost nothing that was there before", not gone, ", ".join(gone))
-    (say if scenario == "cut" else lambda _, what, detail: check(what, not more, detail))("info", "the uninstall list has nothing more than before", ", ".join(more))
-    if scenario != "cut":
-        check("the extension is gone", not editor_has_extension())
-        check("the tool is gone", not npm_has_tool())
-    for path in mine:
-        say("info", "made by the person", f"{'there' if path.exists() else 'GONE '} {path}")
-    if mine:
-        say("info", "made by the person", f"{'there' if session_exists() else 'GONE '} {SESSION}")
+def warned(answer, code):
+    """The references that the answer names with this code."""
+    return sorted(w.get("ref") or "" for w in ((answer or {}).get("data") or {}).get("warnings") or [] if w.get("code") == code)
+
+
+def removed(answer):
+    return sorted(((answer or {}).get("data") or {}).get("removedRefs") or [])
 
 
 def settings_are_back():
     for path, data in BEFORE.items():
         found = read(path)
-        if path.parent.name == "tdata":  # the uninstaller of this app deletes the folder, and the undo says so before
-            say("info", "the earlier data of the chat app", "there" if found else "GONE")
-            continue
         check(f"the earlier file is back byte for byte: {path.parent.name}/{path.name}", found == data, repr(found) if found != data else "")
     check("the file that the setup brought is gone", not NEW_FILE.exists())
 
 
-def undo(engine, run_id, scenario, wait=1200):
-    """Undoes the apps and then the settings, as the app of Endstate does."""
-    live = endstate(engine, "rollback", "--run-id", run_id, "--enable-restore", "--confirm", seconds=wait)
-    if live is None:
-        say("info", "the undo of the apps did not end in time")
-    endstate(engine, "revert")
-    return live
+def undo(engine, run_id, *options):
+    """Undoes the run and then its files, as the app of Endstate does."""
+    answer = endstate(engine, "rollback", "--run-id", run_id, "--enable-restore", *(options or ["--confirm"]))
+    endstate(engine, "revert", *options)
+    return answer
+
+
+def same(title, before, after, but=()):
+    """Every app, file and entry from before is there, without the named ones."""
+    for app, places in before["apps"].items():
+        if app not in but:
+            check(f"{title}: {app} is there as before", after["apps"][app] == places, ", ".join(after["apps"][app]) or "GONE")
+    lost = [name for key, name in before["listed"].items() if key not in after["listed"]]
+    check(f"{title}: the uninstall list lost no other app", len(lost) <= len(but), ", ".join(lost))
+    check(f"{title}: the earlier app is there", after["earlier"] == before["earlier"] and bool(after["earlier"]))
+
+
+def my_files(title, but=()):
+    """The person's files are there. Those of a removed app can go, and the answer says so before."""
+    ours = [str(package).lower() for app in but for package in FOLDERS[app]]
+    for path in mine:
+        if any(str(path).lower().startswith(folder) for folder in ours):
+            say("info", f"{title}: a file of the person with the removed app", f"{'there' if path.exists() else 'GONE '} {path}")
+        else:
+            check(f"{title}: the person's file is there: {path}", path.exists())
+
+
+def pick(engine, app, *options, seconds=1200):
+    return endstate(engine, "rollback", "--remove-apps", "winget:" + APPS[app][0], *options, seconds=seconds)
+
+
+def remove_one(engine, app, gone):
+    """Picks one app after the undo, and looks that no other one goes."""
+    ref = APPS[app][0]
+    at_first = snapshot()
+    preview = pick(engine, app, "--dry-run")
+    check(f"the preview names only {app}", removed(preview) == [ref])
+    check("the preview says what an uninstaller can delete", "can delete" in preview["data"].get("warning", ""))
+    check("the preview of the removal changed nothing", snapshot() == at_first)
+    live = pick(engine, app, "--confirm")
+    now = snapshot()
+    check(f"{app} is removed and said to be", live["success"] and removed(live) == [ref])
+    check(f"{app}: no program is left, and Winget no longer lists it", not now["apps"][app] and not listed(ref))
+    same(f"after the removal of {app}", at_first, now, [app])
+    my_files(f"after the removal of {app}", [*gone, app])
+    again = pick(engine, app, "--confirm")
+    check("the same pick again is refused", not again["success"] and again["error"]["code"] == "MANIFEST_VALIDATION_ERROR")
+    check("and it changes nothing", snapshot() == now)
+
+
+def remove_open(engine, app):
+    """An open app refuses nothing. Its uninstaller closes it, or the app stays and the answer says so."""
+    program = programs(app)[0]
+    child = subprocess.Popen([str(program)])
+    time.sleep(20)
+    say("info", "the app is open", str(child.poll() is None))
+    preview = pick(engine, app, "--dry-run")
+    check("the preview says that the app is open", warned(preview, "app_running") == [APPS[app][0]])
+    begun = time.monotonic()
+    live = pick(engine, app, "--confirm")
+    say("info", "the removal of the open app took", f"{time.monotonic() - begun:.0f} seconds")
+    said, there = removed(live) == [APPS[app][0]], listed(APPS[app][0])
+    check("the answer about the open app is true", said != there, f"said removed: {said}, listed: {there}")
+    child.kill()
+
+
+WAITS = """import pathlib, subprocess, sys, time
+while not pathlib.Path(sys.argv[1]).exists():
+    time.sleep(1)
+subprocess.run(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+"""
+
+
+def make_it_wait(name):
+    """Puts a program that waits in front of the uninstaller of an app. It gives the file that lets it go on."""
+    write(WORK / "waits.py", WAITS.encode())
+    go, command = WORK / "go-on", WORK / "uninstall-command"
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL) as root:
+        for index in range(winreg.QueryInfoKey(root)[0]):
+            with winreg.OpenKey(root, winreg.EnumKey(root, index), 0, winreg.KEY_READ | winreg.KEY_WRITE) as entry:
+                try:
+                    if not winreg.QueryValueEx(entry, "DisplayName")[0].startswith(name):
+                        continue
+                    quiet = winreg.QueryValueEx(entry, "QuietUninstallString")[0]
+                except OSError:
+                    continue
+                write(command, quiet.encode())
+                winreg.SetValueEx(entry, "QuietUninstallString", 0, winreg.REG_SZ, f'"{sys.executable}" "{WORK / "waits.py"}" "{go}" "{command}"')
+                return go
+    sys.exit(f"{name} has no quiet uninstaller")
+
+
+def remove_waiting(engine, setup):
+    go = make_it_wait("Obsidian")
+    vault, terminal = APPS["vault"][0], APPS["terminal"][0]
+    at_first = snapshot()
+    begun = time.monotonic()
+    live = endstate(engine, "rollback", "--remove-apps", f"winget:{vault},winget:{terminal}", "--confirm", seconds=1500)
+    say("info", "the removal answered after", f"{time.monotonic() - begun:.0f} seconds")
+    check("the removal answered while the uninstaller waits", live is not None and not go.exists())
+    check("it says that nobody knows yet, and names both apps", live is not None and live["error"]["code"] == "ROLLBACK_FAILED" and warned(live, "removal_unknown") == [vault]
+          and sorted(live["data"]["failedRefs"]) == sorted([vault, terminal]) and terminal in live["error"]["message"])
+    check("nothing is gone", snapshot() == at_first)
+    for what, args in (("a second removal of the same app", ["rollback", "--remove-apps", "winget:" + vault, "--confirm"]),
+                       ("a removal of another app", ["rollback", "--remove-apps", "winget:" + terminal, "--confirm"]),
+                       ("a setup", ["apply", "--manifest", setup, "--no-bootstrap"])):
+        answer = endstate(engine, *args)
+        check(f"{what} starts nothing beside it", answer["error"] is not None and answer["error"]["code"] == "INSTALLER_RUNNING" and "removed" in answer["error"]["message"])
+    check("still nothing is gone", snapshot() == at_first)
+    go.touch()
+    for _ in range(60):
+        time.sleep(5)
+        if not programs("vault") and not listed(vault):
+            break
+    time.sleep(20)
+    check("the uninstaller went on and removed the app", not programs("vault") and not listed(vault))
+    now = snapshot()
+    same("after the uninstaller ended", at_first, now, ["vault"])
+    my_files("after the uninstaller ended", ["vault"])
+    later = pick(engine, "vault", "--confirm")
+    check("the next pick records that the app is gone", later["success"] and removed(later) == [vault])
+    check("and it changes nothing", snapshot() == now)
+    remove_one(engine, "terminal", ["vault"])
 
 
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or not WINDOWS:
         sys.exit("This installs and removes apps. It runs only on a Windows that GitHub throws away afterwards.")
-    if len(sys.argv) != 3 or sys.argv[1] not in ("whole", "cut", "removed", "open"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("whole", "cut", "removed", "waits"):
         sys.exit(__doc__)
     scenario, engine = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
 
@@ -289,9 +388,9 @@ def main():
         sys.exit("the earlier app did not come")
     for path, data in BEFORE.items():
         write(path, data)
-    before = uninstall_list()
 
-    args = ["apply", "--manifest", setup_file(), "--no-bootstrap", "--enable-restore", "--install-added", "all"]
+    setup = setup_file()
+    args = ["apply", "--manifest", setup, "--no-bootstrap", "--enable-restore", "--install-added", "all"]
     run_id = setup_ran(engine, scenario, args)
     came = [app for app in APPS if programs(app)]
     say("info", "apps after the setup", ", ".join(came))
@@ -301,45 +400,45 @@ def main():
         check("the setting and the file came", b"17" in (read(ROAMING / "Code/User/settings.json") or b"") and b"GitHub" in (read(ROAMING / "bat/config") or b"") and NEW_FILE.exists())
     else:
         came = came[:1]  # the engine promises only what it recorded
-    if scenario != "removed":
-        make_my_files()
-
-    opened = []
+    for app, (ref, _) in APPS.items():
+        found = [program.parent for program in programs(app)[:1]]
+        FOLDERS[app] = found + [ROAMING / {"notes": "Notepad++", "vault": "obsidian", "chat": "Telegram Desktop"}.get(app, ref)]
+    make_my_files()
     if scenario == "removed":
         run("winget", "uninstall", "--id", APPS["terminal"][0], "--exact", "--silent", "--accept-source-agreements", "--disable-interactivity")
         run(shutil.which("npm"), "uninstall", "--global", "semver")
         check("the person removed the app and the tool", not programs("terminal") and not npm_has_tool())
-    if scenario == "open":
-        opened = [subprocess.Popen([str(programs(app)[0])]) for app in ("editor", "notes")]
-        time.sleep(20)
-        say("info", "open apps", ", ".join(str(child.poll() is None) for child in opened))
+        mine[:] = [path for path in mine if path.exists()]
 
     at_first = snapshot()
-    preview = endstate(engine, "rollback", "--run-id", run_id, "--enable-restore", "--dry-run")
-    endstate(engine, "revert", "--dry-run")
+    left = sorted(APPS[app][0] for app in came)
+    preview = undo(engine, run_id, "--dry-run")
     check("the preview changed nothing", snapshot() == at_first)
-    named = (preview["data"] or {}).get("removedRefs") or []
-    check("the preview names each app of the setup and no other", sorted(named) == sorted(APPS[app][0] for app in came), ", ".join(named))
-
-    live = undo(engine, run_id, scenario, 420 if scenario == "open" else 1200)
-    look("directly after the undo", before, scenario, came)
-    if scenario == "open":
-        said = live is not None and live["success"]
-        say("info", "the undo said that it succeeded with open apps", str(said))
-        for image in ("Code.exe", "notepad++.exe", "winget.exe", "endstate.exe"):
-            run("taskkill", "/F", "/IM", image)
-        time.sleep(30)
-        look("once the apps are closed", before, scenario, [])
-        if not said:
-            failures.clear()
-            undo(engine, run_id, scenario)
-            look("after the undo ran again", before, scenario, came)
+    check("the preview names each app of the setup as one that stays", warned(preview, "package_left") == left and not removed(preview))
+    live = undo(engine, run_id)
+    now = snapshot()
+    check("the undo succeeded and names the same apps", live["success"] and warned(live, "package_left") == left and not removed(live))
+    same("after the undo", at_first, now)
+    my_files("after the undo")
+    check("the person's settings in the registry are there", now["session"])
+    if scenario != "cut":
+        check("the extension and the tool are gone", not now["extension"] and not now["tool"])
     settings_are_back()
+    undo(engine, run_id)
+    check("a second undo changes nothing", snapshot() == now)
 
-    at_first = snapshot()
-    undo(engine, run_id, scenario)
-    time.sleep(10)
-    check("a second undo changes nothing", snapshot() == at_first)
+    if scenario == "whole":
+        remove_one(engine, "terminal", [])
+        remove_open(engine, "notes")
+    elif scenario == "cut" and came:
+        remove_one(engine, came[0], [])
+    elif scenario == "removed":
+        now = snapshot()
+        gone = pick(engine, "terminal", "--confirm")
+        check("a pick records the app that the person removed", gone["success"] and removed(gone) == [APPS["terminal"][0]])
+        check("and it changes nothing", snapshot() == now)
+    elif scenario == "waits":
+        remove_waiting(engine, setup)
 
     print("===", scenario, "failed: " + "; ".join(failures) if failures else "every check is good", flush=True)
     sys.exit(1 if failures else 0)

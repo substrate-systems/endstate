@@ -200,7 +200,9 @@ func TestInvalidRollbackArgumentsCannotUndoLatest(t *testing.T) {
 	t.Setenv("ENDSTATE_STATE_ROOT", root)
 	t.Setenv("HOME", root)
 	t.Setenv("USERPROFILE", root)
-	for _, args := range [][]string{{"--run-id", ""}, {"--to", " "}, {"--run-id"}, {"--run-id="}, {"--run-id", "run", "--to", "1"}, {"--events", "--dry-run", "--confirm"}, {"--root", "--dry-run", "--confirm"}} {
+	for _, args := range [][]string{{"--run-id", ""}, {"--to", " "}, {"--run-id"}, {"--run-id="}, {"--run-id", "run", "--to", "1"}, {"--events", "--dry-run", "--confirm"}, {"--root", "--dry-run", "--confirm"},
+		{"--remove-apps"}, {"--remove-apps", ""}, {"--remove-apps", "--confirm"}, {"--remove-apps", "all", "--confirm"}, {"--remove-apps", "winget:A", "--remove-apps", "winget:B"},
+		{"--remove-apps", "winget:A", "--to", "1", "--confirm"}, {"--remove-apps", "winget:A", "--enable-restore", "--confirm"}} {
 		_, e := dispatch(parseArgs(append([]string{"rollback"}, args...)))
 		if e == nil || e.Code != envelope.ErrManifestValidationError {
 			t.Fatalf("selector %q: %+v", args, e)

@@ -18,7 +18,10 @@ func TestSourceScopedWingetCommands(t *testing.T) {
 		verb string
 	}{
 		{"install", func(d *WingetDriver) error { _, err := d.InstallSource("9NBLGGH4NNS1", "msstore"); return err }, "install"},
-		{"uninstall", func(d *WingetDriver) error { _, err := d.UninstallSource("9NBLGGH4NNS1", "msstore"); return err }, "uninstall"},
+		{"uninstall", func(d *WingetDriver) error {
+			_, err := d.UninstallSource("9NBLGGH4NNS1", "msstore", driver.UpdateWatch{})
+			return err
+		}, "uninstall"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
