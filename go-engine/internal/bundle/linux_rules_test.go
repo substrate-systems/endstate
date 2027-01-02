@@ -153,6 +153,9 @@ func TestWhatWindowsCanStore(t *testing.T) {
 // A save on Linux opens on Windows too, so it has no name that Windows cannot store and no two
 // that differ only in case. It names each file that it leaves out for this.
 func TestASaveOnLinuxOpensOnWindows(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("two names that differ only in case are one file there")
+	}
 	home := homeForLinux(t)
 	catalog, _, err := modules.GetCatalogWithDiagnostics("../../..")
 	if err != nil {
