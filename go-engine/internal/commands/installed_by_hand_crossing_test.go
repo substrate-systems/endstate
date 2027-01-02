@@ -328,10 +328,10 @@ func TestTheLanguagePackagesAreTheirApp(t *testing.T) {
 		if result, _ := (portable.Catalog{"apps.firefox": &kept}).Inspect(t.TempDir(), modules.PlatformLinux, linux, setting); result.Class != modules.ClassExact {
 			t.Errorf("the preference of %s on Linux: %+v", ref, result)
 		}
-		// A new save on Windows finds the module by the package.
+		// A new save on Windows finds the module by the package, beside those of the programs on this computer.
 		matched, _, packages := matchApplyModuleOwnership(modules.FilterCatalogForPlatform(catalog, modules.PlatformWindows), []manifest.App{app})
-		if !firefox.Owns(app) || len(matched) != 1 || matched[0].ID != "apps.firefox" || !slices.Equal(packages["winget:"+ref], []string{"apps.firefox"}) {
-			t.Errorf("%s belongs to %v, %v", ref, matched, packages["winget:"+ref])
+		if !firefox.Owns(app) || !slices.ContainsFunc(matched, func(m *modules.Module) bool { return m.ID == firefox.ID }) || !slices.Equal(packages["winget:"+ref], []string{"apps.firefox"}) {
+			t.Errorf("%s belongs to %v", ref, packages["winget:"+ref])
 		}
 	}
 	// Nothing about an uninstall entry stands on a row that has none.
