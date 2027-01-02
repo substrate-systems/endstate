@@ -93,6 +93,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "KeePassXCTeam.KeePassXC", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.keepassxc.KeePassXC", "driver": "flatpak" },

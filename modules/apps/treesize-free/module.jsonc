@@ -13,6 +13,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "JAMSoftware.TreeSize.Free", "driver": "winget" }
+    },
     "darwin": {
       "class": "unsupported",
       "note": "Stays on Windows. TreeSize Free is for Windows only. On a Mac, System Settings shows under General and Storage what fills the drive."

@@ -34,6 +34,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "GuinpinSoft.MakeMKV", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.makemkv.MakeMKV", "driver": "flatpak" },

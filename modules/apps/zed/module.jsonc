@@ -949,6 +949,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "ZedIndustries.Zed", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "dev.zed.Zed", "driver": "flatpak" },

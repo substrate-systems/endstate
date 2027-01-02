@@ -37,6 +37,10 @@
     }
   },
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Mozilla.Firefox", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": {

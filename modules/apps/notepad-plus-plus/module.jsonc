@@ -20,6 +20,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Notepad++.Notepad++", "driver": "winget" }
+    },
     "darwin": {
       "class": "unsupported",
       "note": "Stays on Windows. Notepad++ is for Windows only."

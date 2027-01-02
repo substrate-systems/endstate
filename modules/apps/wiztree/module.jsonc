@@ -17,6 +17,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "AntibodySoftware.WizTree", "driver": "winget" }
+    },
     "darwin": {
       "class": "unsupported",
       "note": "Not installed. Endstate has no macOS version of WizTree. On a Mac, System Settings shows under General and Storage what fills the drive."

@@ -18,6 +18,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Meltytech.Shotcut", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.shotcut.Shotcut", "driver": "flatpak" },

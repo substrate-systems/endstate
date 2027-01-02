@@ -50,6 +50,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "7zip.7zip", "driver": "winget" }
+    },
     "linux": {
       "class": "lossy",
       "note": "The Linux package installs the 7-Zip command-line tool. The Windows File Manager and its settings are unavailable.",

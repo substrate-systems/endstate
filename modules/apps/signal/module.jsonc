@@ -28,6 +28,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "OpenWhisperSystems.Signal", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.signal.Signal", "driver": "flatpak" },

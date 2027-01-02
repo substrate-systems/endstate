@@ -417,6 +417,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "KDE.Krita", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "driver": "flatpak", "ref": "org.kde.krita" },

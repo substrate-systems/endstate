@@ -13,6 +13,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Guru3D.Afterburner", "driver": "winget" }
+    },
     "darwin": {
       "class": "unsupported",
       "note": "Stays on Windows. It sets the graphics card of a Windows computer. A Mac has no such settings."

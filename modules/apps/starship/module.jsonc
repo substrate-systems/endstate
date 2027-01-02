@@ -23,6 +23,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Starship.Starship", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "starship" },

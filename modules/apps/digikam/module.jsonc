@@ -19,6 +19,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "KDE.digiKam", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.kde.digikam", "driver": "flatpak" },

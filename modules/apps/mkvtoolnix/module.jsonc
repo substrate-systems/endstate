@@ -404,6 +404,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "MoritzBunkus.MKVToolNix", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.bunkus.mkvtoolnix-gui", "driver": "flatpak" },

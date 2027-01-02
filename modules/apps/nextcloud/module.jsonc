@@ -20,6 +20,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Nextcloud.NextcloudDesktop", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.nextcloud.desktopclient.nextcloud", "driver": "flatpak" },

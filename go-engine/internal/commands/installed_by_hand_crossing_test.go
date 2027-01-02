@@ -366,7 +366,7 @@ func TestANameAloneNeverInstalls(t *testing.T) {
 	}{
 		"linux": {200, "ardour ghidra gradle handbrake maven poetry vorta weechat",
 			"aws-cli ghostty gpg4win moonlight npm pipx pycharm python-3-14 remmina tmux"},
-		"windows": {12, "antidupl equalizer-apo ghidra gradle maven staxrip", "fences gimp-3"},
+		"windows": {80, "antidupl equalizer-apo ghidra gradle maven staxrip", "fences gimp-3"},
 	} {
 		t.Run(target, func(t *testing.T) {
 			// Each module is one entry, with the first of its names that brings the app.
