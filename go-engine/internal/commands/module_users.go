@@ -372,9 +372,10 @@ func exactKey(name string) string {
 }
 
 // ownPackage is the module whose own package app can get, or "": app is the row for the settings of that
-// module, or its uninstall entry is that very app. A manual app that a person wrote stays manual.
+// module, or its uninstall entry is that very app. A manual app that a person wrote stays manual, and an app with
+// a link comes from nowhere else.
 func (users moduleUsers) ownPackage(app manifest.App) string {
-	if len(modules.AppIdentities(app)) > 0 || app.StandsFor == "" && (app.Manual != nil || app.Fingerprint == nil) {
+	if app.Download != nil || len(modules.AppIdentities(app)) > 0 || app.StandsFor == "" && (app.Manual != nil || app.Fingerprint == nil) {
 		return ""
 	}
 	if users.crossing && app.StandsFor == "" {

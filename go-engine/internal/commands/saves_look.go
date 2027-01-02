@@ -78,7 +78,7 @@ func (l *savesLook) take(reading *installedReading) {
 func entryOf(app capturedApp) manifest.App {
 	return manifest.App{
 		ID: app.ID, Refs: app.Refs, Driver: app.Driver, Source: app.Source, Version: app.Version, DisplayName: app.Name,
-		Fingerprint: app.Fingerprint, SeenVersion: app.SeenVersion, SeenSource: app.SeenSource, Equivalents: app.Equivalents, Manual: app.Manual,
+		Fingerprint: app.Fingerprint, SeenVersion: app.SeenVersion, SeenSource: app.SeenSource, Equivalents: app.Equivalents, Manual: app.Manual, Download: app.Download,
 	}
 }
 

@@ -102,7 +102,7 @@ func (p *page) fileWord() {
 }
 
 func (f ApplyFlags) command(goos string) *nextCommand {
-	return newCommand(goos, "apply").with("--manifest", f.Manifest).with("--choices", f.Choices).with("--only", f.Only).with("--install-added", f.InstallAdded).
+	return newCommand(goos, "apply").with("--manifest", f.Manifest).with("--choices", f.Choices).with("--links", f.Links).with("--only", f.Only).with("--install-added", f.InstallAdded).
 		on("--enable-restore", f.EnableRestore).with("--restore-filter", f.RestoreFilter).with("--restore-target", f.RestoreTargets...).with("--export", f.Export).
 		on("--prune", f.Prune).on("--repin", f.Repin).on("--confirm", f.Confirm).
 		on("--bootstrap-backends", f.BootstrapBackends).on("--no-bootstrap", f.NoBootstrap).
@@ -141,7 +141,7 @@ func (f ApplyFlags) restore() RestoreFlags {
 }
 
 func (f RebuildFlags) command(goos string) *nextCommand {
-	return newCommand(goos, "rebuild").with("--from", f.From).with("--choices", f.Choices).with("--only", f.Only).with("--install-added", f.InstallAdded).
+	return newCommand(goos, "rebuild").with("--from", f.From).with("--choices", f.Choices).with("--links", f.Links).with("--only", f.Only).with("--install-added", f.InstallAdded).
 		with("--restore-filter", f.RestoreFilter).with("--restore-target", f.RestoreTargets...).on("--no-restore", f.NoRestore).
 		on("--confirm", f.Confirm).on("--bootstrap-backends", f.BootstrapBackends).on("--no-bootstrap", f.NoBootstrap).
 		on("--dry-run", f.DryRun).with("--events", f.Events)
@@ -162,7 +162,7 @@ func (f RebuildFlags) restoring() RebuildFlags {
 
 // packages is the apply that installs what the rebuild installs.
 func (f RebuildFlags) packages() ApplyFlags {
-	return ApplyFlags{Manifest: f.From, Choices: f.Choices, Only: f.Only, RestoreFilter: f.RestoreFilter,
+	return ApplyFlags{Manifest: f.From, Choices: f.Choices, Links: f.Links, Only: f.Only, RestoreFilter: f.RestoreFilter,
 		BootstrapBackends: f.BootstrapBackends, NoBootstrap: f.NoBootstrap, Events: f.Events}
 }
 
@@ -205,6 +205,12 @@ func rollbackCommand(goos, run string) *nextCommand {
 
 func revertCommand(goos string) *nextCommand { return newCommand(goos, "revert") }
 
+// linksLine is a command about the apps from links, for a sentence. Its words need no quotation marks.
+func linksLine(words ...string) string {
+	line, _ := newCommand(hostOSFn(), append([]string{"links"}, words...)...).line()
+	return line
+}
+
 func nativePreviewCommand(goos, ref string) *nextCommand {
 	return newCommand(goos, "native").with("--ref", ref).on("--dry-run", true)
 }
@@ -227,7 +233,18 @@ type lostHistory struct {
 	removed bool            // what --prune removed
 }
 
-func historyKey(a ApplyAction) string { return a.Driver + "\x00" + derefRef(a.Ref) }
+func historyKey(a ApplyAction) string {
+	backend, ref := a.inHistory()
+	return backend + "\x00" + ref
+}
+
+// inHistory gives the backend and the ref with which the history names the app.
+func (a ApplyAction) inHistory() (backend, ref string) {
+	if a.Link != nil {
+		return linksBackend, a.ID
+	}
+	return a.Driver, derefRef(a.Ref)
+}
 
 // added says that the run brought the app. An app that was there and changed its version stays.
 func (a ApplyAction) added() bool {
@@ -242,8 +259,9 @@ func (r *ApplyResult) compareWithHistory(run string) {
 		all = nil
 	}
 	recorded := func(a ApplyAction) bool {
+		backend, ref := a.inHistory()
 		return slices.ContainsFunc(all, func(g *provision.Generation) bool {
-			return g.RunID == run && (a.Driver == "" || a.Driver == g.Backend) && slices.Contains(g.AddedRefs, derefRef(a.Ref))
+			return g.RunID == run && (backend == "" || backend == g.Backend) && slices.Contains(g.AddedRefs, ref)
 		})
 	}
 	for _, a := range r.Actions {

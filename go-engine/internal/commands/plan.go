@@ -303,6 +303,13 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		}()
 	}
 
+	if unfinished := lookAtLinks(mf.Apps, hostOSFn(), linksHere); unfinished != nil {
+		defer func() {
+			if envErr == nil {
+				appendCommandWarnings(result, unfinished)
+			}
+		}()
+	}
 	crossing = crossingLanes(restoreOn(whole, catalog, placementGOOS()), flags.RestoreFilter, only)
 
 	// --- 2a. Realizer path (whole-set, e.g. Nix on linux/darwin) ---

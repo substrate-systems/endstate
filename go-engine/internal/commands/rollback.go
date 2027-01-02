@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/applinks"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -78,6 +79,9 @@ type RollbackResult struct {
 	FailedRefs  []string `json:"failedRefs,omitempty"`  // refs whose uninstall failed
 	Partial     bool     `json:"partial,omitempty"`     // true when any targeted uninstall failed
 	Warning     string   `json:"warning,omitempty"`     // best-effort caveat (untracked dependencies)
+
+	// Links says what became of each app from a link that the runs brought.
+	Links []applinks.App `json:"links,omitempty"`
 
 	// RemovedPackages names each package the rollback removes (on --dry-run,
 	// would remove) by the app that asked for it and by its package ref.
@@ -228,6 +232,11 @@ func (flags *RollbackFlags) selectRollback() *envelope.Error {
 			for _, pkg := range rollbackRecords(backend, g.RemovedPackages, g.RemovedRefs) {
 				removed[identity{backend, pkg}] = true
 			}
+			if backend == linksBackend { // an undo is over for an app that stays too
+				for _, item := range g.Items {
+					removed[identity{backend, provision.PackageRecord{Ref: item.Ref}}] = true
+				}
+			}
 			continue
 		}
 		if done[g.RunID] {
@@ -295,7 +304,7 @@ func rollbackRecords(backend string, records []provision.PackageRecord, refs []s
 	return records
 }
 
-func rollbackPackages(notes *commandNotes, flags RollbackFlags) (interface{}, *envelope.Error) {
+func rollbackOthers(notes *commandNotes, flags RollbackFlags) (interface{}, *envelope.Error) {
 	if r, rerr := newRealizerFn(); rerr == nil {
 		return runRealizerRollback(notes, flags, r)
 	}
@@ -1122,9 +1131,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	}
 
 	if !flags.Confirm {
-		return nil, envelope.NewError(envelope.ErrInternalError,
-			"rollback requires --confirm to acknowledge that it uninstalls packages").
-			WithRemediation("Re-run with --confirm, or use --dry-run to preview what would be removed.")
+		return nil, rollbackUnconfirmed()
 	}
 
 	// Resolve and process each backend independently. A failed or unavailable
@@ -1259,6 +1266,12 @@ func driverRollbackWarning(groups []rollbackDriverGroup, refused bool) string {
 		warning += " Chocolatey itself stays on this computer."
 	}
 	return warning
+}
+
+func rollbackUnconfirmed() *envelope.Error {
+	return envelope.NewError(envelope.ErrInternalError,
+		"rollback requires --confirm to acknowledge that it uninstalls packages").
+		WithRemediation("Re-run with --confirm, or use --dry-run to preview what would be removed.")
 }
 
 func noPackageUninstalled(failed []string) *envelope.Error {

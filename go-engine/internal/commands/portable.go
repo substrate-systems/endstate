@@ -55,8 +55,10 @@ func lockStateDir(root string) (func(), *envelope.Error) {
 		return nil, failed
 	}
 	lock := flock.New(path)
-	if ok, err := lock.TryLock(); err != nil || !ok {
+	if ok, err := lock.TryLock(); err != nil {
 		return nil, failed
+	} else if !ok {
+		return nil, envelope.NewError(envelope.ErrInternalError, "Another command of Endstate is at work and holds the lock of the machine state. Nothing was changed. Run this command again when the other one has ended.")
 	}
 	return func() { _ = lock.Close() }, nil
 }
@@ -1001,7 +1003,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 			return fail(e)
 		}
 		if res.Partial {
-			return fail(envelope.NewError(envelope.ErrRollbackFailed, "Some packages could not be removed: "+strings.Join(res.FailedRefs, ", ")+". Close these apps and what uses them, or uninstall them yourself, then undo again."))
+			return fail(envelope.NewError(envelope.ErrRollbackFailed, "Some packages could not be removed: "+strings.Join(res.left(), ", ")+". Close these apps and what uses them, or uninstall them yourself, then undo again."))
 		}
 	}
 	if len(held) > 0 {
