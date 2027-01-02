@@ -4096,7 +4096,7 @@ The command takes only these options, `--json`, `--help` and `--debug-cli`.
 
 The text output of `plan` without `--target`, `apply` and `rebuild` gives this command with its paths when settings of the save do not come. Their JSON answers do not have it. A client builds the command itself.
 
-**Errors:** `SAVE_LOCKED` for a save with a password. `SAVE_OUTPUT_EXISTS` when `--out` has content or is a file or a link. `MANIFEST_VALIDATION_ERROR` for a missing option, a module of `--also` without settings in the save, and an `--out` in a folder that does not exist, in the save, or where programs read their settings. `MANIFEST_NOT_FOUND` and `MANIFEST_PARSE_ERROR` for the save, as in `plan`. `PERMISSION_DENIED` when the person may not look or write into `--out`. `MANIFEST_WRITE_FAILED` for a folder that other accounts could read, a failed write or a full disk. When a part could not be removed after that, `message` says where it is.
+**Errors:** `SAVE_LOCKED` for a save with a password. `SAVE_OUTPUT_EXISTS` when `--out` has content or is a file or a link. `MANIFEST_VALIDATION_ERROR` for a missing option, a module of `--also` without settings in the save, a `--choices` file that cannot be used, and an `--out` in a folder that does not exist, in the save, or where programs read their settings. `MANIFEST_NOT_FOUND` and `MANIFEST_PARSE_ERROR` for the save, as in `plan`. `PERMISSION_DENIED` when the person may not look or write into `--out`. `MANIFEST_WRITE_FAILED` for a folder that other accounts could read, a failed write or a full disk. When a part could not be removed after that, `message` says where it is.
 
 ## Secrets of `backup signup`, `login`, `claim` and `recover`
 

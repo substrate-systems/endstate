@@ -209,7 +209,7 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		rows, warnings := restoreEntryRows(&listed, by, selection)
 		p.RestoreEntries, p.selection = rows, selection
 		appendCommandWarnings(p, warnings)
-		p.Staying = withNames(chosenStaying(withoutPlaced(stayingOn(whole, catalog, placementGOOS()), placedByPlan(whole, selection)), flags.RestoreFilter, only), wholeCatalog, whole.Apps)
+		p.Staying = withNames(chosenStaying(withoutPlaced(stayingOn(whole, catalog, placementGOOS()), placedByPlan(whole, selection)), flags.RestoreFilter, only), wholeCatalog, beforeOnly.Apps)
 		if selection != nil {
 			appendCommandWarnings(p, selection.entries.leftOutWarnings(restoreOn(whole, owners, placementGOOS()), whole.ConfigCaptures))
 		}

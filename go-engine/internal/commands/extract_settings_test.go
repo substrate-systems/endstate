@@ -739,8 +739,10 @@ func TestExtractNamesWhatWaitsForAnInstall(t *testing.T) {
 					t.Logf("apply ends with %s", failure.Message)
 				}
 			}
+			// Viewer has no row that Nix would install in this fixture, so plan itself says that it does not come.
+			comes := map[bool]int{true: 2, false: 1}[there]
 			result, _ := extractAt(t, ExtractSettingsFlags{From: from})
-			if len(result.Restorable) != 2 || strings.Contains(result.String(), "wait for their program (2)") == there || strings.Contains(result.String(), "Endstate restores these here") != there {
+			if len(result.Restorable) != comes || len(result.Programs) != 2-comes || strings.Contains(result.String(), "wait for their program (1)") == there || strings.Contains(result.String(), "Endstate restores these here") != there {
 				t.Fatalf("%+v\n%s", result, result)
 			}
 			for _, program := range result.Restorable {
@@ -755,7 +757,7 @@ func TestExtractNamesWhatWaitsForAnInstall(t *testing.T) {
 					t.Fatal(failure)
 				}
 				dry := answer.(*ExtractSettingsResult)
-				if !reflect.DeepEqual(dry.Programs, wrote.Programs) || !reflect.DeepEqual(dry.Restorable, wrote.Restorable) || !reflect.DeepEqual(dry.NotWritten, wrote.NotWritten) || len(wrote.Restorable) != 1 {
+				if !reflect.DeepEqual(dry.Programs, wrote.Programs) || !reflect.DeepEqual(dry.Restorable, wrote.Restorable) || !reflect.DeepEqual(dry.NotWritten, wrote.NotWritten) || len(wrote.Restorable) != comes-1 {
 					t.Errorf("--also %s gives %+v before the click and %+v after it", program.ModuleID, dry, wrote)
 				}
 				at := slices.IndexFunc(wrote.Programs, func(p ExtractedProgram) bool { return p.ModuleID == program.ModuleID })
