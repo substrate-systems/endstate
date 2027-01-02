@@ -18,6 +18,7 @@ const (
 	UnpackedPrefix      = "endstate-apply-" // a folder of ExtractBundle
 	StagingPrefix       = "endstate-capture-bundle-"
 	LegacyStagingPrefix = "endstate-legacy-capture-"
+	LookPrefix          = "endstate-look-" // a folder of LookFolder
 )
 
 // UnpackPlace is the path of the unpack folder, which holds the files of a save while a command works
@@ -49,6 +50,9 @@ func IsUnpacked(folder string) bool {
 	place, err := filepath.EvalSymlinks(UnpackPlace())
 	return err == nil && filepath.Dir(folder) == place && strings.HasPrefix(filepath.Base(folder), UnpackedPrefix)
 }
+
+// LookFolder makes a folder for the look at one file out of an archive that nobody installed.
+func LookFolder() (string, error) { return makeUnpacked(LookPrefix) }
 
 // makeUnpacked makes a folder of this process in the unpack folder.
 func makeUnpacked(prefix string) (string, error) {

@@ -82,6 +82,7 @@ type CaptureFlags struct {
 	linuxUnreadSettings []string
 
 	exclusion        captureExclusion // what Exclude means for this run
+	links            *linkedApps      // the apps of this computer that came from a link
 	owners           *settingsOwners  // who has the settings of a module, on Windows
 	linuxInventory   map[string][]string
 	linuxSections    map[string]map[string]string
@@ -470,6 +471,7 @@ type capturedApp struct {
 	Source           string                       `json:"source,omitempty"`
 	Fingerprint      *manifest.InstallFingerprint `json:"fingerprint,omitempty"`
 	Manual           *manifest.ManualApp          `json:"manual,omitempty"`
+	Download         *manifest.Download           `json:"download,omitempty"`    // only of a save: no source gives one
 	SeenVersion      string                       `json:"seenVersion,omitempty"` // see saw
 	SeenSource       string                       `json:"seenSource,omitempty"`
 	detectedID       string                       // see asDetected
@@ -489,6 +491,7 @@ type capturedApp struct {
 	blind            bool                         // its source does not say which uninstall entries it has
 	exact            string                       // exactName, once forgetSeen took out its source
 	likeness         string                       // why an update followed a new uninstall entry
+	linked           bool                         // the record of apps from links has it
 	leftEarlier      bool                         // an update found it left out by the earlier save, and no option of this run names it
 }
 
@@ -877,6 +880,10 @@ type cleanApp struct {
 	Source      string                       `json:"source,omitempty"`
 	Version     string                       `json:"version,omitempty"`
 	Fingerprint *manifest.InstallFingerprint `json:"fingerprint,omitempty"`
+	// Only an app from a link has these. Without its name, a setup would look for its folder at another place.
+	Name     string              `json:"displayName,omitempty"`
+	Manual   *manifest.ManualApp `json:"manual,omitempty"`
+	Download *manifest.Download  `json:"download,omitempty"`
 }
 
 // captureManifestOutput is the manifest structure written to disk.
@@ -1016,6 +1023,8 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	// One insertion point then scopes duplicate warnings, pin warnings, item
 	// events, counts, the manifest write, and module matching alike.
 	totalDetected, onComputer := len(captured), asDetected(captured)
+	links := readLinkedApps()
+	flags.links = links
 	// --- 4. If --update and --manifest: read the existing manifest ---
 	earlier, update := &manifest.Manifest{}, (*saveUpdate)(nil)
 	if flags.updates() {
@@ -1028,25 +1037,30 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 		totalFound += len(captured) - totalDetected
 		totalDetected = len(captured)
 	}
-	selection, selectedApps, onlyErr := validateCaptureOnlyWithSettings(flags.Only, captured, update.withTokens(nil), nil)
+	linked := links.candidates(&flags, captured, earlier)
+	totalFound, totalDetected = totalFound+len(linked), totalDetected+len(linked)
+	packages := onComputer
+	onComputer = slices.Concat(onComputer, linked)
+	selection, selectedApps, onlyErr := validateCaptureOnlyWithSettings(flags.Only, slices.Concat(captured, linked), update.withTokens(nil), nil)
 	if onlyErr != nil {
 		return nil, flags.sayUnowned(onlyErr)
 	}
-	captured = selectedApps
+	captured, chosen := splitLinked(selectedApps)
 	// Deselected apps count as skipped so totalFound == included + skipped still
 	// holds. totalFound stays pre-filter: it reports what is on the machine, which
 	// is what makes the subset visible as a subset.
-	skipped += totalDetected - len(captured)
+	skipped += totalDetected - len(selectedApps)
 	if update != nil {
-		captured = update.join(selectedApps)
+		captured = update.join(captured)
 	}
+	captured = links.join(captured, chosen)
 
 	// After the merge, so --exclude also takes out what only the earlier capture
 	// has. The warnings and the item events below then skip an excluded app.
 	merged := captured
 	beside := update.beside()
-	everything := slices.Concat(merged, beside)
-	flags.owners = newSettingsOwners(flags, selection, merged, beside, onComputer, copies, earlier)
+	everything := withoutLinked(slices.Concat(merged, beside))
+	flags.owners = newSettingsOwners(flags, selection, withoutLinked(merged), beside, packages, copies, earlier)
 	captured, excludeErr := leaveOut(&flags, onComputer, merged, nil, earlier, update)
 	if excludeErr != nil {
 		return nil, excludeErr
@@ -1061,7 +1075,8 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	defer looks.end()
 	skipped += len(selectedApps) - len(reported)
 
-	warnings = append(warnings, possibleDuplicateWarnings(reported)...)
+	warnings = append(warnings, possibleDuplicateWarnings(withoutLinked(reported))...)
+	warnings = append(warnings, links.warnings(captured, chosen, flags.exclusion)...)
 	if flags.Pin {
 		storeCount := 0
 		for _, app := range reported {
@@ -1079,8 +1094,11 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 
 	// --- 5. Emit item events for each included app ---
 	for _, app := range reported {
-		ref := app.Refs["windows"]
-		emitDetected(emitter, app, ref, effectiveCaptureDriver(app.Driver), app.Name)
+		ref, driver := app.Refs["windows"], effectiveCaptureDriver(app.Driver)
+		if app.linked {
+			ref, driver = app.ID, "manual"
+		}
+		emitDetected(emitter, app, ref, driver, cmp.Or(app.Name, app.ID))
 	}
 
 	included := len(captured)
@@ -1096,6 +1114,9 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 				Driver:  app.Driver,
 				Source:  app.Source,
 				Version: app.Version,
+			}
+			if app.linked { // an address without a login and a place that is the same for everybody
+				sorted[i].Name, sorted[i].Manual, sorted[i].Download = app.Name, app.Manual, app.Download
 			}
 			if !flags.Portable {
 				sorted[i].Fingerprint = app.Fingerprint
@@ -1134,6 +1155,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 	if update != nil {
 		var unsure []CommandWarning
 		found, unsure = update.record(storeApps)
+		found = append(found, matching(linked, flags.exclusion.names)...)
 		flags.ownerless = append(flags.ownerless, update.ownerless...)
 		warnings = append(warnings, unsure...)
 	}
@@ -1155,7 +1177,7 @@ func RunCapture(flags CaptureFlags) (interface{}, *envelope.Error) {
 
 	warnings = append(warnings, capturePortable(flags, everything, &outManifest, earlier.Settings, copies)...)
 	warnings = append(warnings, flags.owners.warnNotRead(flags, warnings)...)
-	added, keepPlaces := captureAdditions(flags, selection, selectedApps, earlier, &outManifest)
+	added, keepPlaces := captureAdditions(flags, selection, withoutLinked(selectedApps), earlier, &outManifest)
 	warnings = append(warnings, added...)
 	homeFiles, logins := homeWithoutLogins(onlyHomeFiles(earlier.HomeManager)) // a save of Windows has no Home Manager
 	warnings = slices.Concat(warnings, logins, droppedHomeFiles(homeFiles, nil, nil))
@@ -1411,6 +1433,9 @@ func buildAppsIncluded(apps []capturedApp, displayNameMap map[string]string) []C
 			Source:     effectiveCapturedSource(ca),
 			ID:         wingetID,
 			ManifestID: ca.ID,
+		}
+		if ca.linked {
+			entry.Source = "manual"
 		}
 		name := displayNameMap[wingetEvidenceKey(wingetID)]
 		if name == "" {

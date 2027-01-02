@@ -514,7 +514,7 @@ func checkNames(goos string, files []*zip.File, folder string) error {
 		}
 		if goos == "windows" {
 			for _, name := range strings.Split(filepath.ToSlash(entry), "/") {
-				if !isWindowsName(name) {
+				if !IsWindowsName(name) {
 					return &NameError{Name: name, Reason: NameNotOnWindows}
 				}
 			}
@@ -531,9 +531,9 @@ func checkNames(goos string, files []*zip.File, folder string) error {
 	return nil
 }
 
-// isWindowsName says that a file of Windows can have name. IsLocal knows the devices of this Windows, and
+// IsWindowsName says that a file of Windows can have name. IsLocal knows the devices of this Windows, and
 // elsewhere it knows none.
-func isWindowsName(name string) bool {
+func IsWindowsName(name string) bool {
 	return filepath.IsLocal(name) && !strings.ContainsAny(name, `<>:"|?*`) &&
 		!strings.ContainsFunc(name, func(r rune) bool { return r < ' ' })
 }
@@ -624,6 +624,12 @@ func (s *spaceWriter) check(size uint64) error {
 	}
 	s.left = min(free-needed, spaceStep)
 	return nil
+}
+
+// FreeSpace gives the bytes that this user can still write in folder.
+func FreeSpace(folder string) (uint64, error) {
+	free, _, err := freeSpace(folder)
+	return free, err
 }
 
 // Space keeps the reserve of a disk free for all files and folders that are copied to it together.

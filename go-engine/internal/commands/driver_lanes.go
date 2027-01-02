@@ -296,8 +296,11 @@ func driverLanePlan(mf *manifest.Manifest, overrides map[string]driverLaneOverri
 // Without look it counts as absent, and nothing on this computer or on a network share
 // is read. With look a path on a network share stays unread too.
 func manualPlanAction(app manifest.App, look bool, mac macLook) (planner.PlanAction, error) {
-	action := planner.PlanAction{Type: "app", ID: app.ID, Driver: "manual", DisplayName: resolveItemDisplayName("", app, app.ID)}
-	path, exists := app.Manual.VerifyPath, false
+	action := planner.PlanAction{Type: "app", ID: app.ID, Driver: "manual", DisplayName: resolveItemDisplayName("", app, app.ID), Link: app.Link}
+	if app.Link != nil && app.Link.State != manifest.LinkNotSupported {
+		return planLinkedRow(app, action), nil
+	}
+	path, exists := app.VerifyPath(), false
 	if look {
 		var onShare bool
 		var err error
@@ -309,7 +312,7 @@ func manualPlanAction(app manifest.App, look bool, mac macLook) (planner.PlanAct
 		}
 		if onShare {
 			action.CurrentStatus, action.PlannedAction = driver.StatusSkipped, "skip"
-			action.Reason, action.Message = restore.ReasonNetworkPathNotChecked, networkPathNotCheckedMessage(path)
+			action.Reason, action.Message = restore.ReasonNetworkPathNotChecked, networkPathNotCheckedMessage(path, app.Link)
 			return action, nil
 		}
 	}
@@ -317,6 +320,9 @@ func manualPlanAction(app manifest.App, look bool, mac macLook) (planner.PlanAct
 		action.CurrentStatus, action.PlannedAction = "present", "skip"
 	} else {
 		action.CurrentStatus, action.PlannedAction, action.Message = "missing", "install", "Not found at "+path
+		if app.Link != nil {
+			action.Message = app.Link.Message + pageOf(app.Link)
+		}
 	}
 	return action, nil
 }
@@ -354,8 +360,11 @@ func packageDriverReadOnlyOverrides(mf *manifest.Manifest, emitter *events.Emitt
 // installedByHand reports an app that the person installs on goos: Endstate knows
 // where to look for it and has no package for it there. Every lane of every command asks
 // here first, whatever driver the app names for another system. While placement is off,
-// goos is empty and stands for this computer.
+// goos is empty and stands for this computer. An app with a download is always one of them.
 func installedByHand(app manifest.App, goos string) bool {
+	if app.Download != nil {
+		return true
+	}
 	if app.Manual == nil || app.Manual.VerifyPath == "" {
 		return false
 	}

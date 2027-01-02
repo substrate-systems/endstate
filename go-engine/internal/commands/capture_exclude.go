@@ -137,11 +137,15 @@ func asDetected(apps []capturedApp) []capturedApp {
 
 // reported are the detected apps that the save holds.
 func reported(detected, saved []capturedApp) []capturedApp {
-	ids := map[string]bool{}
-	for _, app := range saved {
-		ids[app.detectedID] = true
+	type detectedApp struct {
+		id     string
+		linked bool // a package can have the ID of an app from a link
 	}
-	return matching(detected, func(app capturedApp) bool { return ids[app.detectedID] })
+	ids := map[detectedApp]bool{}
+	for _, app := range saved {
+		ids[detectedApp{app.detectedID, app.linked}] = true
+	}
+	return matching(detected, func(app capturedApp) bool { return ids[detectedApp{app.detectedID, app.linked}] })
 }
 
 // leaveOut applies --exclude to saved, the apps that this capture would save, and to the

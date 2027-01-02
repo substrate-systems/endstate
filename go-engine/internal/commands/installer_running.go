@@ -150,7 +150,7 @@ func clearLeft(prefixes ...string) {
 		}
 	}
 	look(leftFilesFolderFn(), prefixes...)
-	look(bundle.UnpackPlace(), bundle.UnpackedPrefix, bundle.StagingPrefix, bundle.LegacyStagingPrefix, migration.StagePrefix, setPreviewPrefix)
+	look(bundle.UnpackPlace(), bundle.UnpackedPrefix, bundle.StagingPrefix, bundle.LegacyStagingPrefix, bundle.LookPrefix, migration.StagePrefix, setPreviewPrefix)
 	if beside := fileBesideLock(""); beside != "" {
 		look(beside, safepath.TemporaryPrefix)
 	}

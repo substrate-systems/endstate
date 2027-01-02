@@ -57,7 +57,10 @@ type FeaturesInfo struct {
 	ProfileArchives bool `json:"profileArchives"`
 	// Additions says that a save names the extensions and command-line tools that a person added, that plan and
 	// apply answer for each, and that --install-added installs them.
-	Additions      bool                  `json:"additions"`
+	Additions bool `json:"additions"`
+	// Links says that a client can offer a person to approve an app from a link, with --links of apply and
+	// rebuild. The state of its row says whether this computer can install it.
+	Links          bool                  `json:"links"`
 	HostedBackup   HostedBackupFeature   `json:"hostedBackup"`
 	Schedule       ScheduleFeature       `json:"schedule"`
 	LinuxDiscovery LinuxDiscoveryFeature `json:"linuxDiscovery"`
@@ -163,7 +166,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"apply": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--choices", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--install-added", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
+				Flags:     []string{"--manifest", "--choices", "--links", "--expect-manifest-hash", "--dry-run", "--show-left-out", "--enable-restore", "--restore-filter", "--restore-target", "--only", "--install-added", "--bootstrap-backends", "--no-bootstrap", "--json", "--events"},
 			},
 			"verify": {
 				Supported: true,
@@ -221,6 +224,10 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Supported: true,
 				Flags:     []string{"--from", "--out", "--json"},
 			},
+			"links": {
+				Supported: runtime.GOOS == "windows",
+				Flags:     []string{"--id", "--name", "--sha256", "--program", "--signer", "--page", "--confirm", "--json"},
+			},
 			"profile": {
 				Supported: true,
 				Flags:     []string{"--json"},
@@ -256,7 +263,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			"rollback": {Supported: true, Flags: []string{"--to", "--run-id", "--remove-apps", "--enable-restore", "--dry-run", "--confirm", "--events", "--json"}},
 			"rebuild": {
 				Supported: true,
-				Flags:     []string{"--from", "--choices", "--dry-run", "--confirm", "--no-restore", "--restore-filter", "--restore-target", "--bootstrap-backends", "--no-bootstrap", "--json", "--events", "--only", "--install-added"},
+				Flags:     []string{"--from", "--choices", "--links", "--dry-run", "--confirm", "--no-restore", "--restore-filter", "--restore-target", "--bootstrap-backends", "--no-bootstrap", "--json", "--events", "--only", "--install-added"},
 			},
 			"import": {
 				Supported: true,
@@ -276,6 +283,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			ProfileInspection: true,
 			ProfileArchives:   true,
 			Additions:         true,
+			Links:             true,
 			HostedBackup: HostedBackupFeature{
 				Supported:        true,
 				MinSchemaVersion: "1.0",
