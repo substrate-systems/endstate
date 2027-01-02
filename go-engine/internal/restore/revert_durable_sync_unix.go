@@ -54,7 +54,7 @@ func syncDurableLegacyUnixPath(path string, wantDirectory bool) error {
 	if (wantDirectory && kind != unix.S_IFDIR) || (!wantDirectory && kind != unix.S_IFREG) {
 		return fmt.Errorf("durability path %q has unexpected file type", path)
 	}
-	if err := checkpoint.Flush(func() error { return unix.Fsync(descriptor) }); err != nil {
+	if err := checkpoint.Flush(path, func() error { return unix.Fsync(descriptor) }); err != nil {
 		return err
 	}
 	checkpoint.Reached("synced", path)

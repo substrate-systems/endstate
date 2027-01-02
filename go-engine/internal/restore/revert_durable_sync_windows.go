@@ -61,7 +61,7 @@ func syncDurableLegacyWindowsPath(path string, wantDirectory bool) error {
 	if isDirectory != wantDirectory {
 		return fmt.Errorf("durability path %q has unexpected file type", path)
 	}
-	if err := checkpoint.Flush(func() error { return windows.FlushFileBuffers(handle) }); err != nil {
+	if err := checkpoint.Flush(path, func() error { return windows.FlushFileBuffers(handle) }); err != nil {
 		return err
 	}
 	checkpoint.Reached("synced", path)

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/durable"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/state"
@@ -76,7 +77,7 @@ func WriteTo(dir string, g *Generation) error {
 	*g = record // only now the number belongs to g
 	// The record is there for everybody already. A disk that cannot bring its folder to a safe state
 	// must not let the run say that the history was not saved.
-	_ = safepath.SyncDirectory(dir)
+	_ = durable.SyncDirectory(dir)
 	if g.Backend == "nix" {
 		for _, item := range g.Items {
 			r := item.Resolution

@@ -324,7 +324,7 @@ func atomicWrite(prefix, destination string, mode os.FileMode, write func(*os.Fi
 		if err := write(temporary); err != nil {
 			return err
 		}
-		return checkpoint.Flush(temporary.Sync)
+		return checkpoint.Flush(temporary.Name(), temporary.Sync)
 	})
 }
 
