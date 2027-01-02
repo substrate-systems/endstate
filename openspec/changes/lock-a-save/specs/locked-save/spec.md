@@ -21,22 +21,24 @@
 - **THEN** the command fails before it asks for the password, and the advice shows a name with the ending
 
 ### Requirement: The app leaves no ordinary save beside a locked one
-When a person chooses a password, the app SHALL capture into its own folder and lock from there. It SHALL NOT write an ordinary save to the chosen place at any time, also when the locking fails.
+When a person chooses a password, the app SHALL capture into its own folder and lock from there. It SHALL NOT write an ordinary save to the chosen place at any time, also when the locking fails. It SHALL remove the readable capture after the locking, as soon as the kept copy and an upload have read it. After a failed locking the capture MAY stay for another try, until the person leaves the save, the app ends or the app starts again.
 
 #### Scenario: Save with a password
 - **WHEN** a person saves to a USB stick and chooses a password
 - **THEN** the locked file is the only file that the app ever wrote to the stick
+- **AND** no readable capture of it is left in the folder of the app
 
 #### Scenario: Locking fails
 - **WHEN** the stick is full or is pulled out during the locking
 - **THEN** no ordinary save and no file that looks finished is on it
+- **AND** the readable capture is gone after the person has left the save
 
 #### Scenario: Together with documents
 - **WHEN** the save with a password goes to a disk with documents
 - **THEN** the app locks in its own folder and `files copy` carries the locked file
 
 ### Requirement: An opened copy stays only after a setup
-The app SHALL unpack a locked save only into a local folder that holds nothing but opened saves, and SHALL keep the logs of its previews and runs there. It SHALL delete the unlocked ZIP after unpacking. It SHALL mark the folder before the first run that changes anything. It SHALL remove a folder without the mark when the person leaves, and at its next start. It SHALL NOT remove a marked folder by itself.
+The app SHALL unpack a locked save only into a local folder that holds nothing but opened saves, and SHALL keep the logs of its previews and runs there. It SHALL delete the unlocked ZIP after unpacking. It SHALL mark the folder before the first run that changes anything. It SHALL remove a folder without the mark when the person leaves the save, when the app ends, and at its next start. It SHALL NOT remove a marked folder by itself.
 
 #### Scenario: A person only looks
 - **WHEN** a person opens a locked save and leaves without starting a setup, or the app stops before one
@@ -188,7 +190,7 @@ A locked save SHALL be a binary `age-encryption.org/v1` file with one scrypt rec
 - **THEN** it fails with `SAVE_NOT_LOCKED` before it asks for a password
 
 ### Requirement: The unlocked file belongs to the person alone
-On a file system that knows permissions, only the person, and on Windows also the system and its administrators, SHALL be able to read the file that `unlock` writes and its temporary file. On Linux and macOS a disk without file locks cannot say whether a run still uses a temporary file. Everywhere else the next `unlock` into the same folder SHALL remove a temporary file that an interrupted one left, and no other file.
+Only the person, and on Windows also the system and its administrators, SHALL be able to read the file that `unlock` writes and its temporary file. The next `unlock` into the same folder SHALL remove a temporary file that an interrupted one left, and no other file.
 
 #### Scenario: Another account on the computer
 - **WHEN** `unlock` has written a save into a folder that other accounts can read
@@ -199,24 +201,45 @@ On a file system that knows permissions, only the person, and on Windows also th
 - **THEN** the file of `unlock` has none of them before its first byte is written
 
 #### Scenario: Power cut while writing
-- **WHEN** an `unlock` was interrupted and another one runs into the same folder of a disk that knows file locks
+- **WHEN** an `unlock` was interrupted and another one runs into the same folder
 - **THEN** the temporary file of the first is gone
 - **AND** the temporary file of an `unlock` that is still running stays
 
-### Requirement: The unlocked file goes only to a place of the person or of the system
-On Linux and macOS, `unlock` SHALL write only into a folder that its own account or root owns, on a disk that its own account or root mounted. In every other place it SHALL fail before it asks for a password and before it writes anything, and name a way on. Every step after that look SHALL use the folder that was looked at, wherever its path leads by then.
+### Requirement: The unlocked file goes only where the system keeps it from others
+`unlock` SHALL write only where its own account owns what it makes, nobody else has a right to it, and a disk of this computer keeps both. It SHALL ask this of the open file or folder that it made, not of the path, and ask again before the first byte. In every other place, and on Linux and macOS in a folder that neither its own account nor root owns, it SHALL fail with `MANIFEST_WRITE_FAILED` before it asks for a password, leave nothing, and name a way on.
+
+#### Scenario: A stick
+- **WHEN** the folder is on a stick with FAT or exFAT
+- **THEN** `unlock` refuses it
+- **AND** on Linux it writes the file there when the stick is mounted so that only the person gets in
+
+#### Scenario: A disk without owners
+- **WHEN** macOS ignores the owners on the disk of the folder, as it does for most external disks and disk images, also for an image of the person
+- **THEN** `unlock` refuses it
+
+#### Scenario: A network folder
+- **WHEN** the folder is on another computer, also when the person connected it
+- **THEN** `unlock` refuses it
+
+#### Scenario: A disk that refuses a mode
+- **WHEN** a disk, for example one of Windows below Linux, refuses or ignores the mode that closes a folder to others
+- **THEN** `unlock` refuses it
+
+#### Scenario: A link to such a place
+- **WHEN** a link, a junction or a mount leads from a folder of the person to such a place
+- **THEN** `unlock` refuses it in the same way
 
 #### Scenario: The folder belongs to another account
-- **WHEN** another account owns the folder of `--out`, and lets everybody write into it
-- **THEN** `unlock` fails with `MANIFEST_WRITE_FAILED`, writes nothing, and names a folder of one's own as the way on
+- **WHEN** another account owns the folder of `--out` on Linux or macOS, and lets everybody write into it
+- **THEN** `unlock` refuses it
 
 #### Scenario: Another account put a disk over the folder
-- **WHEN** another account opened a disk image that ignores owners over the folder of `--out` on macOS, or a FUSE disk on Linux
-- **THEN** `unlock` fails in the same way, whatever owner the folder shows
+- **WHEN** another account opened a disk image over the folder of `--out` on macOS, or the folder is on a FUSE disk on Linux
+- **THEN** `unlock` refuses it, whatever owner the folder shows
 
 #### Scenario: Places of ordinary people
-- **WHEN** the folder is one of the person, `/Users/Shared` or `/tmp`, or is on a stick, on a disk image of the person, or on a network folder that the person connected
-- **THEN** this rule does not stop `unlock`
+- **WHEN** the folder is the home folder, Documents, `%LOCALAPPDATA%`, `/Users/Shared` or `/tmp` on the disk of the computer
+- **THEN** `unlock` writes the file there
 
 #### Scenario: The path leads elsewhere during the run
 - **WHEN** somebody moves the folder, or changes a link on the way to it, before the file has its last name
@@ -227,24 +250,12 @@ On Linux and macOS, `unlock` SHALL write only into a folder that its own account
 - **THEN** it fails with `MANIFEST_WRITE_FAILED`, and says to leave `sudo` out
 
 ### Requirement: The folder of the unfinished file belongs to the person alone
-On Linux and macOS no other account SHALL own or be able to change the folder in which `unlock` makes a file with a name, from before the file is made until it has its last name. Where `unlock` cannot make sure of that, it SHALL fail and name another folder as the way on. A disk that knows no owners is the only exception, and only the system SHALL say which disk is one.
+On Linux and macOS no other account SHALL own or be able to change the folder in which `unlock` makes a file with a name, from before the file is made until it has its last name. Where `unlock` cannot make sure of that, it SHALL fail and name another folder as the way on.
 
 #### Scenario: A folder that passes on the right to take new folders
 - **WHEN** the folder on macOS lets another account become the owner of each new folder in it, or change the rights of it
 - **AND** that account does so before `unlock` makes its file
 - **THEN** `unlock` makes the file in a folder that only the person can open, or fails and leaves none
-
-#### Scenario: A network folder that gives the files to another account
-- **WHEN** the server of a network folder gives each new file, or those of root, to another account, and `unlock` needs a temporary file with a name there
-- **THEN** `unlock` fails with `MANIFEST_WRITE_FAILED` before the first byte, and names another folder as the way on
-
-#### Scenario: A disk that knows no owners
-- **WHEN** the system says that the disk is FAT or exFAT, or that it ignores who owns a file
-- **THEN** `unlock` writes the file there, whatever owner the disk shows
-
-#### Scenario: A disk that refuses a mode
-- **WHEN** a network folder, or a disk of Windows below Linux, refuses to close the temporary folder to others
-- **THEN** `unlock` goes on, because the server or the system decides who reads there
 
 #### Scenario: Another account changes the target folder during the run
 - **WHEN** another account may rename entries in the target folder, and puts a link or a folder in the place of the temporary folder of `unlock`
@@ -293,7 +304,7 @@ When a run of `lock` or `unlock` ends in a way that the engine can notice, it SH
 #### Scenario: Killed elsewhere
 - **WHEN** `unlock` is killed while it writes to another disk
 - **THEN** the person has read the place of the unfinished file before
-- **AND** the next `unlock` into the same folder removes it where the disk knows file locks
+- **AND** the next `unlock` into the same folder removes it
 
 ### Requirement: A readable copy that stays is named
 When `unlock` fails after it began to write and cannot remove its file, the error SHALL name each place where a readable copy can still be, beside the reason of the failure. A removal that failed for any reason SHALL count, also when the file was not found.

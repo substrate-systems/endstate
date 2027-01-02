@@ -5,7 +5,6 @@ package lockedsave
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,46 +35,32 @@ func TestTheUnfinishedFileIsInNoFolder(t *testing.T) {
 	}
 }
 
-func TestADiskThatGivesEverythingOneOwner(t *testing.T) {
-	for _, disk := range []unix.Statfs_t{{Type: unix.MSDOS_SUPER_MAGIC}, {Type: unix.EXFAT_SUPER_MAGIC}} {
-		if !givesOneOwner(&disk) {
-			t.Errorf("%#x knows owners", disk.Type)
+func TestWhichDisksKeepRights(t *testing.T) {
+	for _, disk := range []struct {
+		name  string
+		kind  uint32
+		major uint32
+		want  error
+	}{
+		{"ext4", unix.EXT4_SUPER_MAGIC, 259, nil},
+		{"btrfs", unix.BTRFS_SUPER_MAGIC, 0, nil},
+		{"zfs", zfs, 0, nil},
+		{"tmpfs", unix.TMPFS_MAGIC, 0, nil},
+		{"the disk of a container", unix.OVERLAYFS_SUPER_MAGIC, 0, nil},
+		{"a disk that this test does not know", 0x1234567, 8, nil},
+		{"FAT that lets in only this person", unix.MSDOS_SUPER_MAGIC, 8, nil}, // the mode said so before
+		{"nfs", unix.NFS_SUPER_MAGIC, 0, errDisk},
+		{"smb", unix.SMB2_SUPER_MAGIC, 0, errDisk},
+		{"a folder of Windows", 0x01021997, 0, errDisk}, // 9p
+		{"a network folder that this test does not know", 0x1234567, 0, errDisk},
+		{"sshfs", unix.FUSE_SUPER_MAGIC, 0, errDisk},
+		{"ntfs-3g", unix.FUSE_SUPER_MAGIC, 8, errDisk},
+	} {
+		about := unix.Statfs_t{}
+		about.Type = int64(disk.kind)
+		if err := keepsRights(&unix.Stat_t{Dev: unix.Mkdev(disk.major, 1)}, &about); err != disk.want {
+			t.Errorf("%s: %v, want %v", disk.name, err, disk.want)
 		}
-	}
-	for _, disk := range []unix.Statfs_t{{Type: unix.EXT4_SUPER_MAGIC}, {Type: unix.NFS_SUPER_MAGIC}, {Type: unix.SMB2_SUPER_MAGIC}, {Type: unix.FUSE_SUPER_MAGIC}} {
-		if givesOneOwner(&disk) {
-			t.Errorf("%#x gives everything one owner", disk.Type)
-		}
-	}
-}
-
-func TestWhoMountedADisk(t *testing.T) {
-	const mounts = `30 1 0:30 / / rw,relatime shared:1 - ext4 /dev/disk rw
-7 30 0:57 / /home/second/a rw,nosuid,nodev,relatime shared:5 - fuse.sshfs server:/a rw,user_id=5,group_id=5
-77 30 0:60 / /home/second/with\040room rw,nosuid,nodev,relatime shared:9 master:2 - fuse.sshfs server:/b rw,user_id=1001,group_id=1001,allow_other
-78 30 0:61 / /mnt/shared rw,relatime - virtiofs shared rw
-`
-	for number, want := range map[string]int{"7": 5, "77": 1001, "78": 0, "30": 0} {
-		if user, err := fuseUser("pos:\t0\nflags:\t012200000\nmnt_id:\t"+number+"\nino:\t2\n", mounts); err != nil || user != want {
-			t.Errorf("%s: %d, %v, want %d", number, user, err, want)
-		}
-	}
-	for _, about := range []string{"", "pos:\t0\n", "mnt_id:\t8\n"} {
-		if user, err := fuseUser(about, mounts); err == nil {
-			t.Errorf("%q: %d, and the disk is not there", about, user)
-		}
-	}
-
-	// The system writes both texts in this form.
-	place, err := holdPlace(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer place.Close()
-	about, aboutErr := os.ReadFile(fmt.Sprintf("/proc/self/fdinfo/%d", place.Fd()))
-	now, mountsErr := os.ReadFile("/proc/self/mountinfo")
-	if _, err := fuseUser(string(about), string(now)); errors.Join(err, aboutErr, mountsErr) != nil {
-		t.Errorf("%v\n%s", errors.Join(err, aboutErr, mountsErr), about)
 	}
 }
 

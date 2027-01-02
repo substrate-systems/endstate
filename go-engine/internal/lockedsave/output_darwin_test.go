@@ -83,42 +83,31 @@ func TestAnEntryThatComesBackBeforeTheFile(t *testing.T) {
 	}
 }
 
-func TestADiskThatGivesEverythingOneOwner(t *testing.T) {
+func TestWhichDisksKeepRights(t *testing.T) {
+	me := uint32(os.Geteuid())
 	for _, disk := range []struct {
-		kind    string
-		flags   uint32
-		want    bool
-		noModes bool
+		kind  string
+		flags uint32
+		owner uint32
+		want  error
 	}{
-		{"apfs", unix.MNT_LOCAL, false, false},
-		{"apfs", unix.MNT_LOCAL | unix.MNT_IGNORE_OWNERSHIP, true, true},
-		{"hfs", unix.MNT_LOCAL, false, false},
-		{"msdos", unix.MNT_LOCAL, true, true},
-		{"exfat", unix.MNT_LOCAL, true, true},
-		{"smbfs", 0, false, true},
-		{"nfs", 0, false, true},
+		{"apfs", unix.MNT_LOCAL, 0, nil},
+		{"apfs", unix.MNT_LOCAL, me, nil},
+		{"hfs", unix.MNT_LOCAL, 0, nil},
+		{"apfs", unix.MNT_LOCAL, me + 1, errOtherDisk},
+		{"apfs", unix.MNT_LOCAL | unix.MNT_IGNORE_OWNERSHIP, me, errDisk},
+		{"msdos", unix.MNT_LOCAL, 0, errDisk},
+		{"exfat", unix.MNT_LOCAL, 0, errDisk},
+		{"smbfs", 0, me, errDisk},
+		{"nfs", 0, 0, errDisk},
 	} {
-		about := unix.Statfs_t{Flags: disk.flags}
+		about := unix.Statfs_t{Flags: disk.flags, Owner: disk.owner}
 		for i := range disk.kind {
 			about.Fstypename[i] = disk.kind[i]
 		}
-		if givesOneOwner(&about) != disk.want {
-			t.Errorf("%s with %#x gives everything one owner: %v", disk.kind, disk.flags, !disk.want)
+		if err := keepsRights(nil, &about); err != disk.want {
+			t.Errorf("%s with %#x of %d: %v, want %v", disk.kind, disk.flags, disk.owner, err, disk.want)
 		}
-		if givesNoModes(&about) != disk.noModes {
-			t.Errorf("%s with %#x gives no modes: %v", disk.kind, disk.flags, !disk.noModes)
-		}
-	}
-}
-
-func TestTheSystemMountedTheDiskOfThisFolder(t *testing.T) {
-	place, err := holdPlace(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer place.Close()
-	if by, err := mounter(place); err != nil || by != 0 {
-		t.Errorf("%d mounted it: %v", by, err)
 	}
 }
 
@@ -166,11 +155,7 @@ func TestTheAccessListOfAnotherFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	disk, err := diskNumber(folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := keepFolder(folder, disk); !errors.Is(err, errNotOwn) || !listed(t, other) {
+	if err := keepFolder(folder); !errors.Is(err, errNotOwn) || !listed(t, other) {
 		t.Errorf("a folder that is not empty: %v", err)
 	}
 }

@@ -115,6 +115,9 @@ func (o *output) removeLeftovers() error {
 // errTaken says that another run removed the new file before this one could hold it.
 var errTaken = errors.New("the temporary file was removed")
 
+// errDisk says that the rights of a file there do not count, or that another computer keeps them.
+var errDisk = fmt.Errorf("%w: its disk keeps no rights of files, or is not one of this computer", ErrNotPrivate)
+
 // errNoLink says that the disk gives no name to a file that was made without one.
 var errNoLink = errors.New("a nameless file gets no name here")
 
@@ -125,37 +128,61 @@ func (o *output) open() error {
 	if !o.named {
 		o.release = holding(o.stop)
 	}
+	made, err := o.makeFile()
+	if err != nil {
+		return err
+	}
+	o.lock.Lock()
+	o.held = made
+	if !made.nameless && !made.dies {
+		o.names = []string{made.path}
+	}
+	stopped := o.stopped
+	o.lock.Unlock()
+	if stopped {
+		return ErrStopped
+	}
+	if o.private && !o.nameless && o.tell != nil {
+		if err := o.tell(o.path); err != nil {
+			return fmt.Errorf("%w: %w", ErrNotTold, err)
+		}
+	}
+	checkpoint.Reached("opened", o.path)
+	return nil
+}
+
+// makeFile makes it under a free name. A private one comes back only when others cannot read it.
+func (o *output) makeFile() (held, error) {
 	for attempt := 0; ; attempt++ {
 		random := make([]byte, 16)
 		if _, err := rand.Read(random); err != nil {
-			return err
+			return held{}, err
 		}
 		path := filepath.Join(filepath.Dir(o.destination), o.prefix+hex.EncodeToString(random)+".tmp")
 		made, err := createHeld(o.around, path, o.private, vanishing && !o.named)
-		if errors.Is(err, errTaken) && attempt < 10 {
-			continue
+		if !errors.Is(err, errTaken) || attempt == 10 {
+			return made, err
 		}
-		if err != nil {
-			return err
-		}
-		o.lock.Lock()
-		o.held = made
-		if !made.nameless && !made.dies {
-			o.names = []string{made.path}
-		}
-		stopped := o.stopped
-		o.lock.Unlock()
-		if stopped {
-			return ErrStopped
-		}
-		if o.private && !o.nameless && o.tell != nil {
-			if err := o.tell(o.path); err != nil {
-				return fmt.Errorf("%w: %w", ErrNotTold, err)
-			}
-		}
-		checkpoint.Reached("opened", o.path)
-		return nil
 	}
+}
+
+// tryPrivate makes the file of Unlock with nothing in it and removes it. So a place that does not keep it
+// from others is refused before the question for a password.
+func tryPrivate(destination string) error {
+	o, err := newOutput(destination, "unlock", true, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _, _ = o.inside.Close(), o.around.Close() }() // also when there is none
+	if o.held, err = o.makeFile(); err != nil {
+		return err
+	}
+	_ = o.file.Close()
+	if !o.dies {
+		err = removeFile(&o.held, o.path)
+	}
+	o.removeFolder()
+	return err
 }
 
 func (o *output) Write(p []byte) (int, error) {

@@ -4,11 +4,8 @@
 package lockedsave
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"strconv"
-	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -52,55 +49,26 @@ func refuseMemoryCopies() { _ = unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0) }
 // dropAccessList has nothing to do: the mode of a new file limits what its folder passes on.
 func dropAccessList(*os.File, string) error { return nil }
 
-// givesOneOwner names the disks that say nothing about an account. Others can give everything one owner too,
-// for example a network folder, but the system does not tell which of them do.
-func givesOneOwner(disk *unix.Statfs_t) bool {
-	return disk.Type == unix.MSDOS_SUPER_MAGIC || disk.Type == unix.EXFAT_SUPER_MAGIC
-}
+// zfs has no name in package unix.
+const zfs = 0x2fc12fc1
 
-// givesNoModes is true for each disk: nobody but root can lock a folder against its owner here. So only a disk
-// that sets no modes refuses one, for example a disk of Windows, or one that a server decides about.
-func givesNoModes(*unix.Statfs_t) bool { return true }
-
-// mounter is the account that mounted the disk. Only root can do that here, except with FUSE. When a service
-// of the desktop mounts something for an account, the system says root and does not know who asked.
-func mounter(place *os.File) (int, error) {
-	var disk unix.Statfs_t
-	if err := again(func() error { return unix.Fstatfs(int(place.Fd()), &disk) }); err != nil {
-		return 0, err
+// keepsRights refuses a disk on which the owner and the mode of a file do not keep other accounts out. No
+// device of this computer is behind a network folder, or behind a folder that a virtual machine or Linux on
+// Windows shows. A few disks of this computer have none either. With FUSE a program of some account says who
+// gets in, and the system does not tell whether its files are on another computer. Only root can mount
+// anything else, so nobody has to ask who did it. But when a service of the desktop mounts a disk for an
+// account, the system says root, and does not know who asked.
+func keepsRights(made *unix.Stat_t, disk *unix.Statfs_t) error {
+	switch uint32(disk.Type) {
+	case unix.FUSE_SUPER_MAGIC:
+		return errDisk
+	case unix.BTRFS_SUPER_MAGIC, unix.BCACHEFS_SUPER_MAGIC, zfs, unix.OVERLAYFS_SUPER_MAGIC, unix.ECRYPTFS_SUPER_MAGIC, unix.TMPFS_MAGIC, unix.RAMFS_MAGIC:
+		return nil
 	}
-	if disk.Type != unix.FUSE_SUPER_MAGIC {
-		return 0, nil
+	if unix.Major(uint64(made.Dev)) == 0 {
+		return errDisk
 	}
-	about, err := os.ReadFile(fmt.Sprintf("/proc/self/fdinfo/%d", place.Fd()))
-	if err != nil {
-		return 0, err
-	}
-	mounts, err := os.ReadFile("/proc/self/mountinfo")
-	if err != nil {
-		return 0, err
-	}
-	return fuseUser(string(about), string(mounts))
-}
-
-// fuseUser finds the mount of an open folder by its number, and the account in the options of its disk. FUSE
-// names none only where no account but root can mount it: that is how a virtual machine shares a folder.
-func fuseUser(about, mounts string) (int, error) {
-	_, number, _ := strings.Cut(about, "mnt_id:")
-	number, _, _ = strings.Cut(strings.TrimSpace(number), "\n")
-	for line := range strings.Lines(mounts) {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || fields[0] != number {
-			continue
-		}
-		for option := range strings.SplitSeq(fields[len(fields)-1], ",") {
-			if user, named := strings.CutPrefix(option, "user_id="); named {
-				return strconv.Atoi(user)
-			}
-		}
-		return 0, nil
-	}
-	return 0, errors.New("the system does not say who connected the disk")
+	return nil
 }
 
 // searchOnly opens a folder that may be used and not listed.

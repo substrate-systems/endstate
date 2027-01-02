@@ -384,9 +384,13 @@ Only `lock` and `unlock` of the engine work with the password (see *Command: `lo
 - MUST write the password as one line to the standard input of the engine. It MUST NOT put it into an argument, an environment variable, a log or a file.
 - MUST say before the locking that nobody can open the file without the password, and that Endstate cannot reset it. A password is always the choice of the person.
 - MUST say that a password on a save does not protect photos and documents beside it, when the GUI also copies photos or documents, or shows them beside the save.
+- MUST capture into its own folder, and never into the place that the person chose. Only `lock` writes there.
+- MUST remove the readable capture after the locking, as soon as `saves keep` and an upload have read it. After a failed `lock` it can stay for another try, and then goes when the person leaves the save, when the app ends, or at the next start.
+- MUST unlock into its own folder in the local data of the app.
+- MUST remove the opened copy when the person leaves the save, when the app ends, and at the next start. Only when a setup used it does it stay. The GUI then MUST show where it is, with a way to remove it.
 - MUST show each place of `detail.paths` of `SAVE_READABLE_COPY_LEFT`: a readable copy of the save can still be there.
 - MUST treat an end without an answer as a lack of memory, and not as a wrong password, unless the app ended the run. After it ended an `unlock`, it MUST look for the new file: when the file is there, it is complete, and it is a readable copy of the save.
-- MUST end a running `lock` or `unlock` with SIGTERM or a console event where the system has one, so that the engine can remove its unfinished file. After a kill, show the place that the engine said on stderr. Another `unlock` into the same folder removes that file only where the disk has file locks.
+- MUST end a running `lock` or `unlock` with SIGTERM or a console event where the system has one, so that the engine can remove its unfinished file. After a kill, show the place that the engine said on stderr. Another `unlock` into the same folder removes that file.
 
 ### Backend Bootstrap Consent
 

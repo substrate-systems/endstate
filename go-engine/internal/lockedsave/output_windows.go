@@ -5,6 +5,7 @@ package lockedsave
 
 import (
 	"crypto/rand"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,10 +33,30 @@ func canMakeFile(folder string) error {
 // holdPlace has nothing to hold: createHeld gives the file its rights in the same step in which it makes it.
 func holdPlace(string) (*os.File, error) { return nil, nil }
 
+// What a test cannot have: a disk of another kind.
+var diskKeeps = keepsRights
+
+// keepsRights refuses a disk on which the rights of the open file do not keep other accounts out: one that
+// keeps no rights, as FAT and exFAT, and a network folder, where another computer decides.
+func keepsRights(file windows.Handle) error {
+	var disk uint32
+	if err := windows.GetVolumeInformationByHandle(file, nil, 0, nil, nil, &disk, nil, 0); err != nil {
+		return fmt.Errorf("%w: %w", errDisk, err)
+	}
+	if disk&windows.FILE_PERSISTENT_ACLS == 0 {
+		return errDisk
+	}
+	const byVolume = 1 // VOLUME_NAME_GUID of Windows. Only a disk of this computer has such a name.
+	if _, err := windows.GetFinalPathNameByHandle(file, nil, 0, byVolume); err != nil {
+		return fmt.Errorf("%w: %w", errDisk, err)
+	}
+	return nil
+}
+
 // createHeld makes a new file that nobody else can open or remove until it is closed. A private one
-// takes no rights from its folder: only this person, the system and the administrators have any. A
-// disk that knows no rights ignores this. With mayVanish, Windows removes the file when it is closed or
-// the program ends, until giveName keeps it. A disk that cannot do that gets an ordinary file.
+// takes no rights from its folder: only this person, the system and the administrators have any. On a disk
+// where that does not hold, it is refused. With mayVanish, Windows removes the file when it is closed or the
+// program ends, until giveName keeps it. A disk that cannot do that gets an ordinary file.
 func createHeld(_ *os.File, path string, private, mayVanish bool) (held, error) {
 	name, err := nameOf(path)
 	if err != nil {
@@ -59,6 +80,14 @@ func createHeld(_ *os.File, path string, private, mayVanish bool) (held, error) 
 		return held{}, &os.PathError{Op: "open", Path: path, Err: err}
 	}
 	made := held{file: os.NewFile(uintptr(handle), path), path: path}
+	if private {
+		if err := diskKeeps(handle); err != nil {
+			_ = removeAtEnd(handle, true) // wherever the file is
+			_ = made.file.Close()
+			_ = os.Remove(path) // on a disk that cannot do that
+			return held{}, &os.PathError{Op: "protect", Path: path, Err: err}
+		}
+	}
 	made.dies = mayVanish && removeAtEnd(handle, true) == nil
 	return made, nil
 }

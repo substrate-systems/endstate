@@ -195,7 +195,7 @@ func TestAPersonReadsPlainWords(t *testing.T) {
 		"not allowed to read":                          &os.PathError{Op: "open", Path: "/disk/save", Err: os.ErrPermission},
 		"could not be read":                            &os.PathError{Op: "read", Path: "/disk/save", Err: technical},
 		"could not be written":                         &os.LinkError{Op: "link", Old: "/disk/a", New: "/disk/b", Err: technical},
-		"Choose another folder for --out, for example": &os.PathError{Op: "protect", Path: "/disk/a", Err: fmt.Errorf("%w: %w", lockedsave.ErrNotPrivate, technical)},
+		"one of your own on the disk of this computer": &os.PathError{Op: "protect", Path: "/disk/a", Err: fmt.Errorf("%w: %w", lockedsave.ErrNotPrivate, technical)},
 		"not allowed to write into the folder of the new file. A readable copy": &lockedsave.LeftError{Paths: []string{"/disk/a"}, Cause: refused},
 	} {
 		got := lockedSaveError(err, "/disk/save")

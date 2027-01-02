@@ -4,6 +4,7 @@
 package lockedsave
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,6 +50,25 @@ func TestOnlyThePersonReadsTheUnlockedFile(t *testing.T) {
 	person := strings.Contains(got, user.User.Sid.String()) || strings.Contains(got, ";LA)") // a short form for one account
 	if !strings.HasPrefix(got, "D:P") || strings.Count(got, "(") != 3 || !strings.Contains(got, ";SY)") || !strings.Contains(got, ";BA)") || !person {
 		t.Errorf("the rights are %s", got)
+	}
+}
+
+// Such a place is refused before the person types a password, and nothing stays. A locked copy can go there.
+func TestADiskWithoutRights(t *testing.T) { onEachDisk(t, aDiskWithoutRights) }
+
+func aDiskWithoutRights(t *testing.T) {
+	locked, folder := lockedFile(t, []byte("content")), t.TempDir()
+	t.Cleanup(func() { diskKeeps = keepsRights })
+	diskKeeps = func(windows.Handle) error { return errDisk }
+	out := filepath.Join(folder, "out.endstate")
+	for _, err := range []error{CanUnlock(locked, out), Unlock(locked, out, password, anySave, nil)} {
+		if !errors.Is(err, ErrNotPrivate) || len(names(t, folder)) != 0 {
+			t.Errorf("%v, left %v", err, names(t, folder))
+		}
+	}
+	plain := filepath.Join(filepath.Dir(locked), "a.endstate")
+	if err := lock(plain, out, password, lowCost, anySave); err != nil {
+		t.Errorf("lock: %v", err)
 	}
 }
 

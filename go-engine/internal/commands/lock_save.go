@@ -263,7 +263,7 @@ func lockedSaveError(err error, from string) *envelope.Error {
 
 // ownFolder says which folder takes a readable copy. For root the folders of a person belong to somebody else.
 func ownFolder(root bool) string {
-	text := "Choose another folder for --out, for example one of your own on the disk of this computer."
+	text := "Choose another folder for --out: one of your own on the disk of this computer, and not on a stick or in a network folder."
 	if root {
 		text += " If you used sudo, start the command without it."
 	}

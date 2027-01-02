@@ -32,9 +32,7 @@ var (
 // What a test cannot have: another account, and a disk of another kind.
 var (
 	account   = os.Geteuid
-	oneOwner  = givesOneOwner
-	noModes   = givesNoModes
-	mountedBy = mounter
+	diskKeeps = keepsRights
 )
 
 // canMakeFile says before the question for a password why no file can come into folder.
@@ -47,13 +45,11 @@ func canMakeFile(folder string) error {
 
 var (
 	errOtherPlace = fmt.Errorf("%w: the folder belongs to another account", ErrNotPrivate)
-	errOtherDisk  = fmt.Errorf("%w: another account connected the disk of this folder", ErrNotPrivate)
 	errOtherPath  = fmt.Errorf("%w: its path leads to another folder now", ErrNotPrivate)
 )
 
-// holdPlace opens the folder for a private file, and refuses one that is not of this account or of root, or
-// that is on a disk which another account mounted. Whoever owns such a place can take all that comes into
-// it, and a disk of another account tells about owners what that account wants. Every later step starts at
+// holdPlace opens the folder for a private file, and refuses one that is not of this account or of root:
+// its owner can take away all that comes into it, and put something else there. Every later step starts at
 // the open folder. So a link, a mount or another folder that comes to its path later changes nothing.
 func holdPlace(folder string) (*os.File, error) {
 	number, path := -1, folder+"/." // the dot brings in a disk that the system mounts only when somebody uses it
@@ -71,29 +67,16 @@ func holdPlace(folder string) (*os.File, error) {
 		return nil, &os.PathError{Op: "open", Path: folder, Err: err}
 	}
 	place := os.NewFile(uintptr(number), folder)
-	if err := mustBeOurs(place); err != nil {
+	var own unix.Stat_t
+	err = again(func() error { return unix.Fstat(number, &own) })
+	if err == nil && own.Uid != 0 && int(own.Uid) != account() {
+		err = errOtherPlace
+	}
+	if err != nil {
 		_ = place.Close()
 		return nil, &os.PathError{Op: "protect", Path: folder, Err: err}
 	}
 	return place, nil
-}
-
-func mustBeOurs(place *os.File) error {
-	ours := func(user int) bool { return user == 0 || user == account() }
-	var own unix.Stat_t
-	if err := again(func() error { return unix.Fstat(int(place.Fd()), &own) }); err != nil {
-		return err
-	}
-	if !ours(int(own.Uid)) {
-		return errOtherPlace
-	}
-	// A disk that ignores owners can name the account that asks. Who mounted it is the only answer then.
-	if by, err := mountedBy(place); err != nil {
-		return fmt.Errorf("%w: %w", ErrNotPrivate, err)
-	} else if !ours(by) {
-		return errOtherDisk
-	}
-	return nil
 }
 
 // from is where path is for a call that starts in around, the open folder that it is in.
@@ -116,6 +99,12 @@ func createHeld(around *os.File, path string, private, mayVanish bool) (held, er
 	folder, name := from(around, path)
 	if mayVanish {
 		if file := createNameless(folder, filepath.Dir(name), mode); file != nil {
+			if private {
+				if err := mustBePrivate(file); err != nil {
+					_ = file.Close()
+					return held{}, err
+				}
+			}
 			made := held{file: file, path: pathOf(file), nameless: true, dies: true}
 			checkpoint.Reached("created", made.path)
 			return made, nil
@@ -146,18 +135,16 @@ var (
 	// errNotOwn says that the folder at the path of the new one is none that this run made.
 	errNotOwn = fmt.Errorf("%w: another program changed the temporary folder", ErrNotPrivate)
 	errOwner  = fmt.Errorf("%w: what this account makes there belongs to another one", ErrNotPrivate)
+	errOpen   = fmt.Errorf("%w: what this account makes there is open to others", ErrNotPrivate)
 )
 
 // create makes the file. From the making of its folder on, every step goes through that open folder.
 func (h *held) create(around *os.File, mode os.FileMode) error {
 	if h.folder != "" {
 		place, own := from(around, h.folder)
-		disk, err := diskNumber(around)
-		if err == nil {
-			h.inside, err = openFolder(place, own, h.folder)
-		}
-		if err == nil {
-			err = keepFolder(h.inside, disk)
+		var err error
+		if h.inside, err = openFolder(place, own, h.folder); err == nil {
+			err = keepFolder(h.inside)
 		}
 		if err != nil {
 			var there unix.Stat_t
@@ -191,70 +178,52 @@ func (h *held) create(around *os.File, mode os.FileMode) error {
 	if err := dropAccess(h.inside, name); err != nil {
 		return err
 	}
-	return mustOwn(h.file)
+	return mustBePrivate(h.file)
 }
 
-// keepFolder makes the open folder one that no other account owns or can change, and that stays so. disk is
-// the number of the disk on which this run made it. An account that got rights from the folder around it can
-// take this one, and then change its list and its mode at any moment. But it cannot give the folder back. So
-// the owner is the last look: when the list was empty before it, and the folder is still of this account,
-// nobody else has a right or can get one.
-func keepFolder(folder *os.File, disk uint64) error {
-	refuse := func(why error) error { return &os.PathError{Op: "protect", Path: folder.Name(), Err: why} }
+// keepFolder closes the open folder to other accounts. One that got rights from the folder around it can take
+// this one, and change its list and its mode at any moment. But it cannot give the folder back. So the look
+// is the last step: when the folder is still of this account after its list was emptied, nobody else has a
+// right or can get one.
+func keepFolder(folder *os.File) error {
 	if others, _ := folder.Readdirnames(1); len(others) > 0 {
-		return refuse(errNotOwn) // the rights of another folder of the person are not ours to change
+		// The rights of another folder of the person are not ours to change.
+		return &os.PathError{Op: "protect", Path: folder.Name(), Err: errNotOwn}
 	}
-	// Another account can put a disk of its own over the folder. That disk would name any owner, or none.
-	if own, err := diskNumber(folder); err != nil {
-		return err
-	} else if own != disk {
-		return refuse(errNotOwn)
-	}
-	if err := dropAccess(folder, "."); err != nil {
-		return err
-	}
-	if err := mustOwn(folder); err != nil {
-		return err
-	}
-	// A disk that sets no mode may refuse its owner. It is one that this account or root mounted, and there
-	// the server or the system decides who reads, as on a disk that takes the mode and ignores it.
-	if err := closeToOthers(folder); err != nil && !noSuchCall(err) && !(errors.Is(err, fs.ErrPermission) && isDisk(folder, noModes)) {
-		return refuse(err)
-	}
-	if err := dropAccess(folder, "."); err != nil {
-		return err
-	}
-	return mustOwn(folder)
-}
-
-// mustOwn refuses a folder or a file of another account. What root makes belongs to root, so a run as root
-// passes too, but not into a network folder that gives the files of root to another account.
-func mustOwn(file *os.File) error {
-	var own unix.Stat_t
-	err := again(func() error { return unix.Fstat(int(file.Fd()), &own) })
-	if err == nil && own.Uid != uint32(account()) && !isDisk(file, oneOwner) {
-		err = errOwner
-	}
-	if err != nil {
-		return &os.PathError{Op: "protect", Path: file.Name(), Err: err}
+	for range 2 { // the second time undoes what was under way in the first
+		if err := dropAccess(folder, "."); err != nil {
+			return err
+		}
+		_ = closeToOthers(folder) // what this did, or a disk that refuses it, the look shows
+		if err := mustBePrivate(folder); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-// isDisk asks the system about the disk. What the folder says is no answer: another account may have
-// changed it. A disk about which there is no answer is none of the kind.
-func isDisk(file *os.File, ofKind func(*unix.Statfs_t) bool) bool {
+// mustBePrivate looks at an open folder or file that this run made, and not at the way there: it belongs to
+// this account, it is closed to all others, and its disk keeps both. What root makes belongs to root.
+func mustBePrivate(made *os.File) error {
+	var own unix.Stat_t
 	var disk unix.Statfs_t
-	err := again(func() error { return unix.Fstatfs(int(file.Fd()), &disk) })
-	return err == nil && ofKind(&disk)
-}
-
-func diskNumber(folder *os.File) (uint64, error) {
-	var at unix.Stat_t
-	if err := again(func() error { return unix.Fstat(int(folder.Fd()), &at) }); err != nil {
-		return 0, &os.PathError{Op: "protect", Path: folder.Name(), Err: err}
+	err := again(func() error { return unix.Fstat(int(made.Fd()), &own) })
+	if err == nil {
+		err = again(func() error { return unix.Fstatfs(int(made.Fd()), &disk) })
 	}
-	return uint64(at.Dev), nil
+	switch {
+	case err != nil:
+	case int(own.Uid) != account():
+		err = errOwner
+	case own.Mode&0o077 != 0:
+		err = errOpen
+	default:
+		err = diskKeeps(&own, &disk)
+	}
+	if err != nil {
+		return &os.PathError{Op: "protect", Path: made.Name(), Err: err}
+	}
+	return nil
 }
 
 // openFolder takes hold of the folder with that name, and not of one that a link there leads to.

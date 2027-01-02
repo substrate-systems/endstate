@@ -53,25 +53,21 @@ func dropAccessList(folder *os.File, name string) error {
 	return nil
 }
 
-// givesOneOwner names the disks that say nothing about an account: FAT and exFAT, and each one that the
-// system mounted so that it ignores who owns a file.
-func givesOneOwner(disk *unix.Statfs_t) bool {
+var errOtherDisk = fmt.Errorf("%w: another account connected the disk of this folder", ErrNotPrivate)
+
+// keepsRights refuses a disk on which the owner and the mode of a file do not keep other accounts out: a
+// network folder, and one that ignores who owns a file. FAT and exFAT know no owner, and name the account
+// that asks. Any account can also mount a disk image here. Its owner can read all that is in the image,
+// whatever the disk says about the files. For a disk that somebody plugs in, the system names root.
+func keepsRights(_ *unix.Stat_t, disk *unix.Statfs_t) error {
 	kind := unix.ByteSliceToString(disk.Fstypename[:])
-	return disk.Flags&unix.MNT_IGNORE_OWNERSHIP != 0 || kind == "msdos" || kind == "exfat"
-}
-
-// givesNoModes names the disks where the owner of a folder may be refused a mode: a server decides there, or
-// nobody owns anything. On a disk of this computer such a refusal means that somebody locked the folder.
-func givesNoModes(disk *unix.Statfs_t) bool {
-	return disk.Flags&unix.MNT_LOCAL == 0 || givesOneOwner(disk)
-}
-
-// mounter is the account that mounted the disk. Any account can do that here, over a folder of its own. For
-// a disk that somebody plugs in it is root, for a disk image or a network folder who opened it.
-func mounter(place *os.File) (int, error) {
-	var disk unix.Statfs_t
-	err := again(func() error { return unix.Fstatfs(int(place.Fd()), &disk) })
-	return int(disk.Owner), err
+	switch {
+	case disk.Owner != 0 && int(disk.Owner) != account():
+		return errOtherDisk
+	case disk.Flags&unix.MNT_LOCAL == 0, disk.Flags&unix.MNT_IGNORE_OWNERSHIP != 0, kind == "msdos", kind == "exfat":
+		return errDisk
+	}
+	return nil
 }
 
 // searchOnly is O_SEARCH of this system: it opens a folder that may be used and not listed.
