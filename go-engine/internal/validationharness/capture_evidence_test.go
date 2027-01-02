@@ -52,6 +52,20 @@ func TestCaptureContractEnvelopeAndEventsRejectVacuityForeignOwnershipAndInflati
 		{"name of another app for exclude", func(value map[string]any, _ []map[string]any) {
 			value["appsIncluded"].([]any)[0].(map[string]any)["excludeId"] = "winget:Foreign.Parsec"
 		}, "appsIncluded"},
+		{"no list of private content", func(value map[string]any, _ []map[string]any) { value["privateContent"] = nil }, "privateContent"},
+		{"private content of another module", func(value map[string]any, _ []map[string]any) {
+			value["privateContent"].([]any)[0].(map[string]any)["moduleId"] = "apps.foreign"
+		}, "privateContent"},
+		{"private content for no known reason", func(value map[string]any, _ []map[string]any) {
+			value["privateContent"].([]any)[0].(map[string]any)["reason"] = "future"
+		}, "privateContent"},
+		{"private content with a foreign field", func(value map[string]any, _ []map[string]any) {
+			value["privateContent"].([]any)[0].(map[string]any)["future"] = true
+		}, "privateContent"},
+		{"private content twice", func(value map[string]any, _ []map[string]any) {
+			found := value["privateContent"].([]any)
+			value["privateContent"] = append(found, found[0])
+		}, "privateContent"},
 		{"wrong declared payload", func(value map[string]any, _ []map[string]any) {
 			value["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)["files"] = []any{"apps/parsec/foreign.txt"}
 		}, "configCapture"},
@@ -176,6 +190,7 @@ func captureContractEvidenceFixture(t *testing.T, runtime *scenarioRuntime) ([]b
 			"filteredRuntimes": float64(0), "included": float64(1), "totalFound": float64(1), "sensitiveExcludedCount": float64(0), "filteredStoreApps": float64(0), "skipped": float64(0),
 		},
 		"captureWarnings": []any{},
+		"privateContent":  []any{map[string]any{"moduleId": runtime.Module.ID, "displayName": runtime.Module.DisplayName, "reason": "can_hold_login"}},
 		"warnings":        []any{captureContractWarning()},
 		"configCapture": map[string]any{"modules": []any{map[string]any{
 			"id": runtime.Module.ID, "displayName": runtime.Module.DisplayName, "entries": float64(0), "files": []any{target.Destination},

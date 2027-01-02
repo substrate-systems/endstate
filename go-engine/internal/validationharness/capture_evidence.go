@@ -4,6 +4,7 @@
 package validationharness
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/commands"
 )
 
 const (
@@ -24,7 +26,7 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 	}
 	var data map[string]json.RawMessage
 	fields := []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
-		"configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "warnings", "configCapture", "manifest"}
+		"configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "privateContent", "warnings", "configCapture", "manifest"}
 	if runtime.CapturePlan.generationPlan != nil {
 		fields = append(fields, "bundleSchemaVersion", "manifestVersion")
 	}
@@ -52,6 +54,9 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 	if !rawStringArrayEquals(data["configsIncluded"], []string{captureContractModuleName(runtime)}) || !rawStringArrayEquals(data["configsSkipped"], []string{}) ||
 		!rawStringArrayEquals(data["configsCaptureErrors"], []string{}) || !rawStringArrayEquals(data["captureWarnings"], []string{}) {
 		return fail(CodeEnvelopeContract, "capture", "configsIncluded", "capture module outcome is not one successful config")
+	}
+	if !privateContentOfOnly(data["privateContent"], runtime.Module.ID) {
+		return fail(CodeEnvelopeContract, "capture", "privateContent", "private content names more than the captured module")
 	}
 	var sanitized, isExample bool
 	if json.Unmarshal(data["sanitized"], &sanitized) != nil || sanitized || json.Unmarshal(data["isExample"], &isExample) != nil || isExample {
@@ -271,6 +276,19 @@ func validateCaptureContractEvents(events []map[string]any, runtime *scenarioRun
 }
 
 func portableCapturePath(value string) string { return strings.ReplaceAll(value, `\`, "/") }
+
+// privateContentOfOnly accepts an empty list, for a module whose files hold no text that a person types, and else
+// this module alone with one of the two reasons of the contract.
+func privateContentOfOnly(raw json.RawMessage, moduleID string) bool {
+	var found []commands.PrivateContent
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&found) != nil || found == nil || len(found) > 1 {
+		return false
+	}
+	return len(found) == 0 || found[0].ModuleID == moduleID && found[0].DisplayName != "" &&
+		(found[0].Reason == "login_found" || found[0].Reason == "can_hold_login")
+}
 
 func rawStringArrayEquals(raw json.RawMessage, want []string) bool {
 	var got []string

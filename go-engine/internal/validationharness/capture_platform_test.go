@@ -129,6 +129,7 @@ func TestFlatPlatformCaptureContractBindsSourceAndKeepsCaptureOnlyProof(t *testi
 	module["paths"], module["filesCaptured"], module["status"] = []string{}, 0, "skipped"
 	module["reason"] = bundle.CaptureReasonNotFound
 	data["configsIncluded"], data["configsSkipped"], data["captureWarnings"] = []string{}, []string{captureContractModuleName(runtime)}, captureContractOptionalWarnings(runtime)
+	data["privateContent"] = []any{}
 	summary := data["configCapture"].(map[string]any)
 	declared := summary["modules"].([]any)[0].(map[string]any)
 	declared["entries"], declared["files"] = 0, []string{}
