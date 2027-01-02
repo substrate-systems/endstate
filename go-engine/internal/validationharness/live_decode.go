@@ -621,7 +621,7 @@ func liveResolutionReason(value *planner.ResolutionReason) bool {
 		planner.ReasonJournalIntentFailed, planner.ReasonCommitFailed, planner.ReasonTargetValidationFailed,
 		planner.ReasonJournalCompletionFailed, planner.ReasonSettingsStrategyUnavailable, planner.ReasonHomeManagerImportRequired,
 		planner.ReasonHomeFilesWouldBeRemoved, planner.ReasonDesktopChangeRefused, planner.ReasonSettingConflict, planner.ReasonAlreadyUpToDate,
-		planner.ReasonOtherVersionChosen, planner.ReasonOnlyAnotherFolderFits, planner.ReasonFirstStartNeeded, planner.ReasonAppNotInSetup:
+		planner.ReasonOtherVersionChosen, planner.ReasonOnlyAnotherFolderFits, planner.ReasonFirstStartNeeded, planner.ReasonAppNotInSetup, planner.ReasonLinkedAppProtected:
 		return true
 	default:
 		return false

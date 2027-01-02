@@ -132,6 +132,8 @@ type VerifyItem struct {
 	Expected string `json:"expected,omitempty"`
 	// Mapping is set when the catalogue gave the app its install on this OS.
 	Mapping *PlatformMapping `json:"mapping,omitempty"`
+	// Link is of an app with a download.
+	Link *manifest.LinkRow `json:"link,omitempty"`
 	// Copy is manifest.App.Copy of the app that this item checked.
 	Copy manifest.InstalledCopy `json:"-"`
 }
@@ -247,6 +249,13 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		wholeCatalog = placementCatalog
 	}
 	selection.only = placement.holdSettings(selection.only, mf.Apps, wholeCatalog, owners)
+	if unfinished := lookAtLinks(mf.Apps, hostOSFn(), linksHere); unfinished != nil {
+		defer func() {
+			if envErr == nil {
+				appendCommandWarnings(result, unfinished)
+			}
+		}()
+	}
 	if selection.only != nil || len(selection.filter) > 0 {
 		mf.Verify = selection.checks(mf.Verify, wholeCatalog)
 	}
@@ -331,25 +340,9 @@ func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		}
 
 		if route.isManual {
-			expanded, exists, _, verifyPathErr := lookForManualApp(app, false, mac)
-			if verifyPathErr != nil {
-				return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
-			}
-			item := VerifyItem{
-				Type:   "app",
-				ID:     app.ID,
-				Driver: "manual",
-				Name:   app.DisplayName,
-			}
-			if exists {
-				item.Status = "pass"
-				item.Message = fmt.Sprintf("Verified at %s", expanded)
-				emitter.EmitItem(app.ID, "manual", "present", "", item.Message, app.DisplayName)
-			} else {
-				item.Status = "fail"
-				item.Reason = driver.ReasonMissing
-				item.Message = fmt.Sprintf("Missing at %s", expanded)
-				emitter.EmitItem(app.ID, "manual", "failed", driver.ReasonMissing, item.Message, app.DisplayName)
+			item, verifyErr := verifyManualApp(app, app.DisplayName, mac, emitter)
+			if verifyErr != nil {
+				return nil, verifyErr
 			}
 			results = append(results, item)
 			continue

@@ -181,7 +181,7 @@ func (p Preferences) findSkips(catalog map[string]*Module, byIdentity map[string
 			_, name, _ = strings.Cut(ids[0], ":")
 		}
 		add(&s.apps[i], ids, name, PackageIdentity(goos, app.Driver, app.Refs[goos]),
-			strings.TrimSpace(app.Refs[goos]) != "" || app.Manual != nil && app.OwnPackage == "", choice, options)
+			strings.TrimSpace(app.Refs[goos]) != "" || app.ByHand() && app.OwnPackage == "", choice, options)
 		s.apps[i].name = cmp.Or(s.apps[i].name, app.ID)
 		s.apps[i].selected = p.SkipScope == nil || selected[app.ID]
 	}

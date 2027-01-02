@@ -13,6 +13,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
@@ -46,7 +47,7 @@ func Text(result interface{}, failed bool) string {
 		}
 	}
 	switch r := result.(type) {
-	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData:
+	case *PlanResult, *CaptureResult, *VerifyResult, *DoctorResult, *BootstrapData, VersionData, *LinksResult, *LinkLook:
 		return fmt.Sprint(r)
 	}
 	return ""
@@ -365,13 +366,19 @@ func (r *PlanResult) String() string {
 	p.unread(r.Unread)
 
 	setup := r.waitsFor()
-	var install, byHand, waits, out, unknown, other, notChosen []textRow
+	var install, links, byHand, waits, out, unknown, other, notChosen []textRow
 	var present []string
 	var outShared, unknownShared byReason // the apps of which only the reason is to say
 	for _, a := range r.Actions {
-		name := label(cmp.Or(a.DisplayName, a.Ref, a.ID), a.ID)
+		name := nameOf(a.Link, cmp.Or(a.DisplayName, a.Ref, a.ID), a.ID)
 		status, list, here := "", &out, false
+		var about []string // what the person needs for a decision
 		switch {
+		case a.PlannedAction == "install" && a.Link != nil && a.Link.State == manifest.LinkCanInstall:
+			status, list = "waits for your approval", &links
+			about = linkLines(a.ID, a.DisplayName, a.Link)
+		case a.PlannedAction == "install" && a.Link != nil && a.Link.State != manifest.LinkNotSupported:
+			status = "not installed"
 		case a.PlannedAction == "install" && a.Driver == "manual":
 			status, list = "you install it", &byHand
 			if a.Message != "" {
@@ -418,9 +425,10 @@ func (r *PlanResult) String() string {
 			present = append(present, name)
 			continue
 		}
-		*list = append(*list, append(textRow{name}, more...))
+		*list = append(*list, append(append(textRow{name}, about...), more...))
 	}
 	p.list("Will be installed", install)
+	p.list("Come from a link, and nobody checked them", links)
 	p.list("You install these yourself", byHand)
 	p.inline("Here already", present)
 	p.list("Here, but in another version than in the setup", other)
@@ -451,6 +459,7 @@ func (r *PlanResult) String() string {
 	apps.always(len(present), "here already")
 	apps.add(len(other), "in another version")
 	apps.add(len(waits), "waiting for the setup")
+	apps.add(len(links), "waiting for your approval")
 	apps.add(len(byHand), "for you to install")
 	apps.always(len(out)+outShared.count(), "not installed")
 	apps.add(len(unknown)+unknownShared.count(), "that could not be checked")
@@ -816,7 +825,7 @@ func (r *VerifyResult) body(p *page) (failed, differs int) {
 	var pass []string
 	var fail, skip []textRow
 	for _, item := range r.Results {
-		name := label(cmp.Or(item.Name, item.ID, item.Ref, item.Type), item.ID)
+		name := nameOf(item.Link, cmp.Or(item.Name, item.ID, item.Ref, item.Type), item.ID)
 		if success(item.Status, item.Reason, false) {
 			pass = append(pass, name)
 			continue

@@ -77,7 +77,7 @@ type RestoreResult struct {
 	Source              string   `json:"source"`
 	Target              string   `json:"target"`
 	Status              string   `json:"status"`           // restored, skipped_up_to_date, skipped_missing_source, failed
-	Reason              string   `json:"reason,omitempty"` // ReasonNetworkPathNotChecked, target_collision or empty
+	Reason              string   `json:"reason,omitempty"` // ReasonNetworkPathNotChecked, target_collision, linked_app_protected or empty
 	BackupPath          string   `json:"backupPath,omitempty"`
 	BackupCreated       bool     `json:"backupCreated"`
 	TargetExistedBefore bool     `json:"targetExistedBefore"`
@@ -162,6 +162,12 @@ func expandedOnShare(source string, dirs []string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// PreviewLeavesTarget reports whether a preview leaves the target of action on its network share, so
+// whoever compares that target takes its text.
+func PreviewLeavesTarget(action RestoreAction, opts RestoreOptions) bool {
+	return previewLeavesTarget(action, opts)
 }
 
 // previewLeavesTarget is previewLeavesSource for the target. A restore refuses a target

@@ -207,7 +207,7 @@ func (r *ApplyResult) body(p *page, stopped bool) (left leftToDo) {
 		if a.Ref != nil {
 			ref = *a.Ref
 		}
-		name := label(cmp.Or(a.Name, ref, a.ID), a.ID)
+		name := nameOf(a.Link, cmp.Or(a.Name, ref, a.ID), a.ID)
 		reason := placed(a.Message, a.Reason, a.Mapping)
 		if a.RebootRequired {
 			restart = append(restart, name)
@@ -243,7 +243,9 @@ func (r *ApplyResult) body(p *page, stopped bool) (left leftToDo) {
 		case ok && a.Status == driver.StatusPresent:
 			present = append(present, name)
 		case ok:
-			name = label(cmp.Or(a.Name, ref, a.ID), a.ID, a.Driver, a.OtherSource, a.Version)
+			if a.Link == nil {
+				name = label(cmp.Or(a.Name, ref, a.ID), a.ID, a.Driver, a.OtherSource, a.Version)
+			}
 			install = append(install, append(textRow{name}, mappingLines(a.Mapping, "")...))
 		case a.Status == driver.StatusFailed:
 			if a.AddedOnFailure {

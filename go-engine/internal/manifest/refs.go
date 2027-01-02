@@ -11,8 +11,8 @@ import (
 // ResolveRef returns the package reference for an app on the given operating
 // system. It prefers app.Refs[goos]; if that key is absent or blank it falls
 // back to the first non-empty ref by the name of its system, so every command
-// reads the same one. A manual app has no such fallback: without a ref for goos
-// it stays manual. Returns "" when no ref applies.
+// reads the same one. An app with ByHand has no such fallback: without a ref for
+// goos it stays manual. Returns "" when no ref applies.
 //
 // This is the single, platform-aware ref resolver shared by the planner and the
 // command handlers. On Windows with a refs["windows"] entry it is identical to
@@ -21,7 +21,7 @@ func ResolveRef(app App, goos string) string {
 	if ref, ok := app.Refs[goos]; ok && ref != "" {
 		return ref
 	}
-	if app.Manual != nil {
+	if app.ByHand() {
 		return ""
 	}
 	for _, system := range slices.Sorted(maps.Keys(app.Refs)) {

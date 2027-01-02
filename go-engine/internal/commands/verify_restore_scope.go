@@ -112,7 +112,7 @@ func scopeVerifies(entries []manifest.VerifyEntry, flags VerifyFlags) ([]manifes
 			}
 			skipped = append(skipped, VerifyItem{
 				Type: entry.Type, Status: driver.StatusSkipped,
-				Reason: restore.ReasonNetworkPathNotChecked, Message: networkPathNotCheckedMessage(path),
+				Reason: restore.ReasonNetworkPathNotChecked, Message: networkPathNotCheckedMessage(path, nil),
 			})
 		}
 		entries = local
