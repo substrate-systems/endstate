@@ -25,6 +25,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Anki.Anki", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "net.ankiweb.Anki", "driver": "flatpak" },

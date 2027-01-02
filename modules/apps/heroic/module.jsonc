@@ -15,6 +15,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "HeroicGamesLauncher.HeroicGamesLauncher", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.heroicgameslauncher.hgl", "driver": "flatpak" },

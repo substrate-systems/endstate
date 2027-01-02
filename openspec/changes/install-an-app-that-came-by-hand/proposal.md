@@ -7,6 +7,7 @@ Settings also stay behind when somebody removes an app. So a settings folder mus
 ## What Changes
 
 - **An uninstall entry that is the app itself installs the app.** On Windows, the app gets the package that its module names, and installs as any other app of the save. The entry has the name that the module, the package or the installer gives the app. A version, an architecture and a language code in the name do not count.
+- **The app comes in its language.** Firefox has a Winget package for each of 101 languages, and the name of its entry has the language code. So "Mozilla Firefox (x64 de)" brings `Mozilla.Firefox.de`, and "Mozilla Firefox (x64 en-GB)" brings `Mozilla.Firefox.en-GB`. For a language without a package, such as "bo", the row asks, and says that the package is the English one. The packages are data, in `languagePackages` of `catalog/app-facts.json`. No other module that names its package for Windows has one for each language.
 - **A name alone never installs.** The entry also has to show the maker: a publisher that the catalogue knows for the app. An entry with the right name and another publisher, with none, or with one that nobody described gives an offer with the question "Is this the app that you had?". This holds on Windows and on Linux, for each module and for each program of the facts. No other evidence of a save counts as much.
 - **A store and a web page come first.** The key of the entry shows that Steam, GOG or a browser installed the program. Such an entry never installs an app, whatever its name and publisher say.
 - **Every other entry gets what it gets today.** Another edition, an add-on, a driver or a tray program has a row without a package. Nothing is offered and nothing installs.
@@ -39,7 +40,7 @@ Letter case, signs, spaces, the start of a web address, a mail address and the l
 - **Checked against the entry or the installer**: 40 much used programs. For 18 of them `AppsAndFeaturesEntries` states the publisher: Acrobat Reader, Android Studio, Audacity, Bitwarden, Everything, Firefox, GIMP, Git, Greenshot, iTunes, KeePass, Nextcloud, Node.js, OBS Studio, ONLYOFFICE, PowerToys, Shotcut and VeraCrypt. For 22 the public installer or build script does: 7-Zip, Anki, Blender, Brave, calibre, HandBrake, Inkscape, KeePassXC, Krita, MPC-HC, Notepad++, PuTTY, qBittorrent, ShareX, Signal, Telegram, Thunderbird, VirtualBox, VLC, VS Code, WinSCP and Wireshark.
 - The list also has the publisher of the entry for each of the 57 programs whose manifest was at hand and states it.
 - **Checked with Winget's `Publisher` only**: every other name, also those of Chrome, Discord, LibreOffice, Python, Slack, Spotify, Steam, WinRAR and Zoom. A wrong name makes a question of an install. It can also keep Endstate from seeing that the app is here.
-- **The installer writes no publisher**: Anki 25.09, Ardour and HandBrake. `capture` keeps no entry without a publisher, so only a setup that a person wrote can have such an entry. It gives an offer, as each entry without a publisher does. Anki 26.05 and later write one. The entry of Anki 25.09 has the name "Anki Launcher", and the module lists it.
+- **The installer writes no publisher**: Anki 25.09, Ardour, HandBrake and Pidgin. `capture` keeps no entry without a publisher, so only a setup that a person wrote can have such an entry. It gives an offer, as each entry without a publisher does. Anki 26.05 and later write one. The entry of Anki 25.09 has the name "Anki Launcher", and the module lists it.
 - **Makers with a new name**: the Winget index holds each publisher that the manifests of a package have in any version. It has the package of nearly every module that installs on Linux, and for many of them several publishers. The index writes them without digits, brackets and some legal forms. Apart from that, the catalogue has all of them, except the one of HandBrake, whose installer writes none. Anki got "Anki" from the index. Kodi 21 writes "Kodi Foundation" (https://github.com/xbmc/xbmc/blob/Omega/version.txt), and its manifests still say "XBMC Foundation", so the index alone does not show each new name.
 - **On Linux without an entry**: Ghidra and Gradle, which have no installer, npm, Ghostty, Remmina and tmux, which no entry finds, Maven, Poetry, Vorta and WeeChat, for which no source shows a publisher, and Ardour and HandBrake, whose installers write none. Their entry gives an offer.
 - **On Windows without an entry**: AntiDupl, Equalizer APO, Ghidra, Gradle, Maven and StaxRip. Their entry gives an offer there. Before, it installed the app. The script of the Equalizer APO installer could not be opened. Macrium Reflect has none either, and no entry brings it.
@@ -76,7 +77,97 @@ The rule reaches each module that names one Windows package itself (`platforms.w
 | `syncthing` | Winget `Syncthing.Syncthing` | Syncthing | nothing |
 | `zotero` | Winget `DigitalScholar.Zotero` | Zotero | offer |
 
-On Linux these 21 give:
+These 70 programs are ones that many people download from the page of the maker. Each comes from Winget:
+
+| Module | Package | Names that install it | Settings alone |
+|---|---|---|---|
+| `7zip` | `7zip.7zip` | 7-Zip | nothing |
+| `alacritty` | `Alacritty.Alacritty` | Alacritty | nothing |
+| `anki` | `Anki.Anki` | Anki, Anki Launcher | nothing |
+| `anydesk` | `AnyDesk.AnyDesk` | AnyDesk | nothing |
+| `audacity` | `Audacity.Audacity` | Audacity | nothing |
+| `brave` | `Brave.Brave` | Brave | nothing |
+| `calibre` | `calibre.calibre` | calibre | nothing |
+| `claude-code` | `Anthropic.ClaudeCode` | Claude Code | offer |
+| `claude-desktop` | `Anthropic.Claude` | Claude | nothing |
+| `cursor` | `Anysphere.Cursor` | Cursor, Cursor (User) | nothing |
+| `darktable` | `darktable.darktable` | darktable | nothing |
+| `digikam` | `KDE.digiKam` | digiKam | nothing |
+| `discord` | `Discord.Discord` | Discord | nothing |
+| `faststone-image-viewer` | `FastStone.Viewer` | FastStone Image Viewer | nothing |
+| `firefox` | `Mozilla.Firefox` | Mozilla Firefox | nothing |
+| `foobar2000` | `PeterPawlowski.foobar2000` | foobar2000 | nothing |
+| `github-cli` | `GitHub.cli` | GitHub CLI | nothing |
+| `google-chrome` | `Google.Chrome` | Google Chrome | nothing |
+| `heroic` | `HeroicGamesLauncher.HeroicGamesLauncher` | Heroic, Heroic Games Launcher | nothing |
+| `inkscape` | `Inkscape.Inkscape` | Inkscape | nothing |
+| `irfanview` | `IrfanSkiljan.IrfanView` | IrfanView | nothing |
+| `itunes` | `Apple.iTunes` | iTunes | nothing |
+| `kdenlive` | `KDE.Kdenlive` | Kdenlive | nothing |
+| `keepassxc` | `KeePassXCTeam.KeePassXC` | KeePassXC | nothing |
+| `kodi` | `XBMCFoundation.Kodi` | Kodi | nothing |
+| `krita` | `KDE.Krita` | Krita, also with the commit of its build | nothing |
+| `libreoffice` | `TheDocumentFoundation.LibreOffice` | LibreOffice | nothing |
+| `mailbird` | `Mailbird.Mailbird` | Mailbird | nothing |
+| `mailspring` | `Foundry376.Mailspring` | Mailspring | nothing |
+| `makemkv` | `GuinpinSoft.MakeMKV` | MakeMKV | nothing |
+| `mediainfo` | `MediaArea.MediaInfo.GUI` | MediaInfo | nothing |
+| `mkvtoolnix` | `MoritzBunkus.MKVToolNix` | MKVToolNix | nothing |
+| `mp3tag` | `FlorianHeidenreich.Mp3tag` | Mp3tag | nothing |
+| `mpc-be` | `MPC-BE.MPC-BE` | MPC-BE | nothing |
+| `mpc-hc` | `clsid2.mpc-hc` | MPC-HC | nothing |
+| `msi-afterburner` | `Guru3D.Afterburner` | MSI Afterburner | nothing |
+| `mullvad-browser` | `MullvadVPN.MullvadBrowser` | Mullvad Browser | nothing |
+| `musescore` | `Musescore.Musescore` | MuseScore Studio, MuseScore | nothing |
+| `nextcloud` | `Nextcloud.NextcloudDesktop` | Nextcloud | nothing |
+| `notepad-plus-plus` | `Notepad++.Notepad++` | Notepad++ | nothing |
+| `obsidian` | `Obsidian.Obsidian` | Obsidian | nothing |
+| `onlyoffice-desktop` | `ONLYOFFICE.DesktopEditors` | ONLYOFFICE, ONLYOFFICE Desktop Editors | nothing |
+| `openshot` | `OpenShot.OpenShot` | OpenShot Video Editor, OpenShot | nothing |
+| `paint-net` | `dotPDN.PaintDotNet` | paint.net | nothing |
+| `pdf-xchange-editor` | `TrackerSoftware.PDF-XChangeEditor` | PDF-XChange Editor | nothing |
+| `peazip` | `Giorgiotani.Peazip` | PeaZip | nothing |
+| `pidgin` | `Pidgin.Pidgin` | Pidgin | offer |
+| `playnite` | `Playnite.Playnite` | Playnite | offer |
+| `potplayer` | `Daum.PotPlayer` | PotPlayer | nothing |
+| `prism-launcher` | `PrismLauncher.PrismLauncher` | Prism Launcher, PrismLauncher | nothing |
+| `putty` | `PuTTY.PuTTY` | PuTTY, PuTTY release | nothing |
+| `revo-uninstaller` | `RevoUninstaller.RevoUninstaller` | Revo Uninstaller | nothing |
+| `shotcut` | `Meltytech.Shotcut` | Shotcut | nothing |
+| `signal` | `OpenWhisperSystems.Signal` | Signal | nothing |
+| `slack` | `SlackTechnologies.Slack` | Slack | nothing |
+| `smplayer` | `SMPlayer.SMPlayer` | SMPlayer | nothing |
+| `spotify` | `Spotify.Spotify` | Spotify | nothing |
+| `starship` | `Starship.Starship` | Starship, starship | offer |
+| `steam` | `Valve.Steam` | Steam | nothing |
+| `sumatra-pdf` | `SumatraPDF.SumatraPDF` | SumatraPDF | nothing |
+| `tabby` | `Eugeny.Tabby` | Tabby | nothing |
+| `vscode` | `Microsoft.VisualStudioCode` | Microsoft Visual Studio Code, Microsoft Visual Studio Code (User) | nothing |
+| `vscodium` | `VSCodium.VSCodium` | VSCodium, VSCodium (User) | nothing |
+| `warp-terminal` | `Warp.Warp` | Warp | nothing |
+| `winamp` | `Winamp.Winamp` | Winamp | nothing |
+| `winrar` | `RARLab.WinRAR` | WinRAR | offer |
+| `wiztree` | `AntibodySoftware.WizTree` | WizTree | nothing |
+| `xnviewmp` | `XnSoft.XnViewMP` | XnView MP, XnViewMP | offer |
+| `zed` | `ZedIndustries.Zed` | Zed | nothing |
+| `zoom` | `Zoom.Zoom` | Zoom Workplace, Zoom | nothing |
+
+Each module of this table names exactly one Winget package, the package is in the Winget repository, and the catalogue knows the publisher. Visual Studio Code, VSCodium, Cursor, PuTTY, OpenShot, ONLYOFFICE and Krita also have a pattern for the whole name that their installer writes, such as "Microsoft Visual Studio Code (User)".
+
+A module of a common program stays outside when its uninstall entry does not say which program it is. Its entry then gives a row by hand, as before:
+
+- **Another channel or edition writes the same name and publisher, or no source shows that it does not**: VLC, qBittorrent, Thunderbird, Blender, Everything, OBS Studio, Telegram, ShareX, Bitwarden, WinSCP, Neovim, Joplin, WezTerm, Greenshot, Ferdium, RawTherapee, Godot, Android Studio, Arduino IDE, FreeCAD, Node.js, CCleaner, Acrobat Reader, KeePass, GIMP, WPS Office, Sublime Text, MediaMonkey, Python, Scribus and Betterbird. Firefox is in the table although Firefox Beta writes the same entry: the same name, publisher and key, and a version without a sign of the beta. A save cannot tell them apart, so the entry of Firefox Beta brings the released Firefox, and the note of the module says so.
+- **Another program of the same maker has the name of the module**: Plex, the player, is not Plex Media Server.
+- **Two modules fit the entry**: Git and Git Bash.
+- **The name has more in it than the program**: ConEmu and Transmission write a build into it.
+- **The package is another kind of program now**: eM Client, ImageGlass and Logseq.
+- **No package or no known publisher**: MusicBee and HandBrake. LosslessCut has only a portable package.
+- **A licence agreement to accept first**: Typora.
+- **The download of the package is gone**: the address in the Winget package of AIMP gave no file when this list was made.
+- **The installation did not end**: TreeSize Free, in a trial on a hosted Windows computer.
+- **Drivers and tools for the hardware**: they stay outside. MSI Afterburner is the only exception.
+
+On Linux the 21 modules of the first table give:
 
 | On Linux | Modules |
 |---|---|
@@ -89,7 +180,7 @@ On Linux these 21 give:
 
 A package of Ghidra, Gradle or Maven in the save installs without a question, as any other package.
 
-On Linux the rule also reaches each module without `platforms.windows.install` that recognises its app by exactly one Winget package, or by exactly one Chocolatey package and none of Winget. Krita is one. On Windows such a module stays outside the rule, as before. For these modules:
+On Linux the rule also reaches each module without `platforms.windows.install` that recognises its app by exactly one Winget package, or by exactly one Chocolatey package and none of Winget. VLC is one. On Windows such a module stays outside the rule, as before. For these modules:
 
 - The entry also has to fit a name that the module lists for the uninstall list, when it lists one. So "Plex", the player, is not Plex Media Server.
 - When several modules fit the entry, all of them have to name the same package. Git is such a case.
@@ -142,7 +233,7 @@ The page about 3ds Max is about its versions up to 2024, because the newer one c
 - **The same name from another maker**: the row offers the app of the module, because the publisher can also be one that the catalogue does not know yet. The settings wait for the answer too. The person can also name the module in `--only`, or use `restore`, to bring the settings without the app.
 - **An app with a changed publisher**: when a maker changes its name, new entries give a question until the catalogue has the new name. An installed copy with a new name and a new key does not count as the app here, unless the save holds the same new name.
 - **An app that the person left out, with a changed publisher**: `scan` and `capture --update` do not call it the left-out app. They say that it can be that app, as before.
-- **A hand-installed app without a publisher in a new save**: `capture` keeps only entries of the uninstall list that have a publisher. So a new save has no row for a hand-installed HandBrake, Ardour or Anki 25.09.
+- **A hand-installed app without a publisher in a new save**: `capture` keeps only entries of the uninstall list that have a publisher. So a new save has no row for a hand-installed HandBrake, Ardour, Pidgin or Anki 25.09.
 - **A store that hides**: a store other than Steam and GOG can write the entry of the maker itself. Such an entry installs the app.
 - **A program that nobody described**: a program without a package, a module and an entry in the facts still has the row of an unknown app.
 - **Older saves**: a save from before Endstate kept apps of the uninstall list has only settings of such apps. It gives offers, not installations.
@@ -155,8 +246,10 @@ The page about 3ds Max is about its versions up to 2024, because the newer one c
 - **A left-out Chocolatey variant**: when a save leaves out `mpv.install`, an uninstall entry of mpv still brings mpv from Winget.
 - **A file that includes a save**: `leftOut` of the included save does not count in it. When such a file has `captureOS` `windows` itself, it installs a left-out app that still has its uninstall entry.
 - **A package of another system**: a save can have the Linux package of an app and leave out its Windows package. On Windows that row still installs the app, as before this change.
-- **Names of installers**: only FileZilla, PowerToys and Ableton Live have a pattern for the name that their installer writes. An installer of another module that writes an unknown name brings nothing.
+- **For all users or for one**: Visual Studio Code, VSCodium and Cursor have an installer for all users and one for a single user. An entry of either brings the one for a single user, because the Winget package takes that one.
+- **What comes with it**: the installer of MSI Afterburner also installs RivaTuner Statistics Server. The note of the module says so.
+- **Names of installers**: only some modules, such as FileZilla, PowerToys, Ableton Live, PuTTY and Visual Studio Code, have a pattern for the whole name that their installer writes. An installer of another module that writes an unknown name brings nothing.
 - **An add-on beside settings**: most modules take an entry that begins with the name of their app as their own, as before. When a save has the settings of the app and only such an entry, the settings belong to that entry and give no offer.
 - **A copy without an uninstall entry**: a program that somebody only unpacked here, such as Ghidra, is not seen. The offer would install a second copy.
 - **The desktop app**: a person can allow Chocolatey there, and an offer of the same app has the right title, from the app release that takes this engine. An earlier app release has an earlier engine, without this change.
-- **Not run on Windows yet**: the tests use stand-ins for the package managers and the uninstall list. The run on a real new Windows computer is an open task.
+- **What ran on Windows**: the tests use stand-ins for the package managers and the uninstall list. On hosted Windows computers, made-up uninstall entries of the programs of the second table, except MuseScore and Prism Launcher, brought the programs through Winget. `verify` then passed, and a second `apply` installed nothing. The entries that the installers wrote bring the same programs again on a new computer, except the one of Pidgin, which has no publisher. Spotify did not install there, because its installer refuses an administrator. The run on a real new Windows computer, with the settings and a start of each program, is an open task.

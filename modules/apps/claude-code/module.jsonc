@@ -24,6 +24,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Anthropic.ClaudeCode", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "note": "The Linux package requires approval for nonfree software.",

@@ -429,6 +429,36 @@
     "winget:namazso.PawnIO": ["namazso"],
     "winget:uvncbvba.UltraVNC": ["uvnc bvba"]
   },
+  "languagePackages": {
+    "apps.firefox": {
+      "en-US": "winget:Mozilla.Firefox", "ach": "winget:Mozilla.Firefox.ach", "af": "winget:Mozilla.Firefox.af", "an": "winget:Mozilla.Firefox.an",
+      "ar": "winget:Mozilla.Firefox.ar", "ast": "winget:Mozilla.Firefox.ast", "az": "winget:Mozilla.Firefox.az", "be": "winget:Mozilla.Firefox.be",
+      "bg": "winget:Mozilla.Firefox.bg", "bn": "winget:Mozilla.Firefox.bn", "br": "winget:Mozilla.Firefox.br", "bs": "winget:Mozilla.Firefox.bs",
+      "ca": "winget:Mozilla.Firefox.ca", "ca-valencia": "winget:Mozilla.Firefox.ca-valencia", "cak": "winget:Mozilla.Firefox.cak", "cs": "winget:Mozilla.Firefox.cs",
+      "cy": "winget:Mozilla.Firefox.cy", "da": "winget:Mozilla.Firefox.da", "de": "winget:Mozilla.Firefox.de", "dsb": "winget:Mozilla.Firefox.dsb",
+      "el": "winget:Mozilla.Firefox.el", "en-CA": "winget:Mozilla.Firefox.en-CA", "en-GB": "winget:Mozilla.Firefox.en-GB", "eo": "winget:Mozilla.Firefox.eo",
+      "es-AR": "winget:Mozilla.Firefox.es-AR", "es-CL": "winget:Mozilla.Firefox.es-CL", "es-ES": "winget:Mozilla.Firefox.es-ES", "es-MX": "winget:Mozilla.Firefox.es-MX",
+      "et": "winget:Mozilla.Firefox.et", "eu": "winget:Mozilla.Firefox.eu", "fa": "winget:Mozilla.Firefox.fa", "ff": "winget:Mozilla.Firefox.ff",
+      "fi": "winget:Mozilla.Firefox.fi", "fr": "winget:Mozilla.Firefox.fr", "fur": "winget:Mozilla.Firefox.fur", "fy-NL": "winget:Mozilla.Firefox.fy-NL",
+      "ga-IE": "winget:Mozilla.Firefox.ga-IE", "gd": "winget:Mozilla.Firefox.gd", "gl": "winget:Mozilla.Firefox.gl", "gn": "winget:Mozilla.Firefox.gn",
+      "gu-IN": "winget:Mozilla.Firefox.gu-IN", "he": "winget:Mozilla.Firefox.he", "hi-IN": "winget:Mozilla.Firefox.hi-IN", "hr": "winget:Mozilla.Firefox.hr",
+      "hsb": "winget:Mozilla.Firefox.hsb", "hu": "winget:Mozilla.Firefox.hu", "hy-AM": "winget:Mozilla.Firefox.hy-AM", "ia": "winget:Mozilla.Firefox.ia",
+      "id": "winget:Mozilla.Firefox.id", "is": "winget:Mozilla.Firefox.is", "it": "winget:Mozilla.Firefox.it", "ja": "winget:Mozilla.Firefox.ja",
+      "ka": "winget:Mozilla.Firefox.ka", "kab": "winget:Mozilla.Firefox.kab", "kk": "winget:Mozilla.Firefox.kk", "km": "winget:Mozilla.Firefox.km",
+      "kn": "winget:Mozilla.Firefox.kn", "ko": "winget:Mozilla.Firefox.ko", "lij": "winget:Mozilla.Firefox.lij", "lt": "winget:Mozilla.Firefox.lt",
+      "lv": "winget:Mozilla.Firefox.lv", "mk": "winget:Mozilla.Firefox.mk", "mr": "winget:Mozilla.Firefox.mr", "ms": "winget:Mozilla.Firefox.ms",
+      "my": "winget:Mozilla.Firefox.my", "nb-NO": "winget:Mozilla.Firefox.nb-NO", "ne-NP": "winget:Mozilla.Firefox.ne-NP", "nl": "winget:Mozilla.Firefox.nl",
+      "nn-NO": "winget:Mozilla.Firefox.nn-NO", "oc": "winget:Mozilla.Firefox.oc", "pa-IN": "winget:Mozilla.Firefox.pa-IN", "pl": "winget:Mozilla.Firefox.pl",
+      "pt-BR": "winget:Mozilla.Firefox.pt-BR", "pt-PT": "winget:Mozilla.Firefox.pt-PT", "rm": "winget:Mozilla.Firefox.rm", "ro": "winget:Mozilla.Firefox.ro",
+      "ru": "winget:Mozilla.Firefox.ru", "sc": "winget:Mozilla.Firefox.sc", "sco": "winget:Mozilla.Firefox.sco", "si": "winget:Mozilla.Firefox.si",
+      "sk": "winget:Mozilla.Firefox.sk", "sl": "winget:Mozilla.Firefox.sl", "son": "winget:Mozilla.Firefox.son", "sq": "winget:Mozilla.Firefox.sq",
+      "sr": "winget:Mozilla.Firefox.sr", "sv-SE": "winget:Mozilla.Firefox.sv-SE", "szl": "winget:Mozilla.Firefox.szl", "ta": "winget:Mozilla.Firefox.ta",
+      "te": "winget:Mozilla.Firefox.te", "tg": "winget:Mozilla.Firefox.tg", "th": "winget:Mozilla.Firefox.th", "tl": "winget:Mozilla.Firefox.tl",
+      "tr": "winget:Mozilla.Firefox.tr", "trs": "winget:Mozilla.Firefox.trs", "uk": "winget:Mozilla.Firefox.uk", "ur": "winget:Mozilla.Firefox.ur",
+      "uz": "winget:Mozilla.Firefox.uz", "vi": "winget:Mozilla.Firefox.vi", "xh": "winget:Mozilla.Firefox.xh", "zh-CN": "winget:Mozilla.Firefox.zh-CN",
+      "zh-TW": "winget:Mozilla.Firefox.zh-TW"
+    }
+  },
   "apps": [
     {
       "from": ["winget:Chocolatey.Chocolatey", "chocolatey:chocolatey"], "name": "Chocolatey", "what": "Package manager",

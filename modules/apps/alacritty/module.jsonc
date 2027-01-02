@@ -61,6 +61,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Alacritty.Alacritty", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "driver": "packagekit", "ref": "alacritty" },

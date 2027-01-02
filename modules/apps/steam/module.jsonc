@@ -16,6 +16,10 @@
   "capture": { "files": [] },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Valve.Steam", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.valvesoftware.Steam", "driver": "flatpak" },

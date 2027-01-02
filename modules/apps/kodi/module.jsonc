@@ -18,6 +18,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "XBMCFoundation.Kodi", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "tv.kodi.Kodi", "driver": "flatpak" },

@@ -194,8 +194,8 @@ var (
 	versionInName      = regexp.MustCompile(`(?i)\b(version\s*|v)?\d+(\.\d+)+\S*`)
 	numberInName       = regexp.MustCompile(`\bv?\d+(\.\d+)*\b`)
 	languageInName     = regexp.MustCompile(`\b[a-z]{2,3}-[A-Z]{2}\b`)
-	shortLanguage      = regexp.MustCompile(`\(((?i:x64|x86|arm64)) [a-z]{2,3}\)`)         // as in "Example (x64 de)"
-	wholeNumberInName  = regexp.MustCompile(`(?i)(\s(version\s*|v)?\d+([-+]\S*)?)+(\s|$)`) // not at the start, where it is a part of the name
+	shortLanguage      = regexp.MustCompile(`\(((?i:x64|x86|arm64)) ([a-z]{2,3}(?:-[a-z]{5,8})?)\)`) // as in "Example (x64 de)"
+	wholeNumberInName  = regexp.MustCompile(`(?i)(\s(version\s*|v)?\d+([-+]\S*)?)+(\s|$)`)           // not at the start, where it is a part of the name
 	emptyInName        = regexp.MustCompile(`\([\s,]*\)`)
 	noLetter           = regexp.MustCompile(`[^\pL\pN+#]+`)
 )
@@ -319,6 +319,14 @@ func NameKey(name string) string {
 		}
 		return -1
 	}, name)
+}
+
+// Language is the code in the name of an entry, such as "de" or "en-GB", or "".
+func Language(name string) string {
+	if found := shortLanguage.FindStringSubmatch(name); found != nil {
+		return found[2]
+	}
+	return languageInName.FindString(name)
 }
 
 func withoutLanguage(name string) string {

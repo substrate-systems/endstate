@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -1524,16 +1525,33 @@ func heldActionClaims(action configrestore.Action) []heldClaim {
 
 func heldFileClaims(path string, backing bool) []heldClaim {
 	var held []heldClaim
-	for _, claim := range homeTargetClaims(path) {
+	for _, claim := range append(homeTargetClaims(path), placeClaims(path)...) {
 		held = append(held, heldClaim{claim, backing})
 	}
 	return held
 }
 
+// placeClaims names a place by the identity of its folders. Windows takes many spellings of one path,
+// and the list of them is open: device forms, short names, a share of this computer itself. It gives
+// nothing for a place that Windows does not tell, and then the text alone names it.
+func placeClaims(path string) []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	names, err := safepath.IdentityNames(path)
+	if err != nil {
+		return nil
+	}
+	for index := range names {
+		names[index] = "file\x00" + names[index]
+	}
+	return names
+}
+
 // claimSpellings gives a claim, and for a file also its other known spellings.
 func claimSpellings(claim string) []string {
 	if path, file := strings.CutPrefix(claim, "file\x00"); file {
-		return append(homeTargetClaims(path), claim)
+		return slices.Concat(homeTargetClaims(path), placeClaims(path), []string{claim})
 	}
 	return []string{claim}
 }

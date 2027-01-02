@@ -18,6 +18,10 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "calibre.calibre", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "com.calibre_ebook.calibre", "driver": "flatpak" },

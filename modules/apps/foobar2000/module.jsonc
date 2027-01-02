@@ -14,6 +14,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "PeterPawlowski.foobar2000", "driver": "winget" }
+    },
     "darwin": {
       "class": "exact",
       "install": { "driver": "brew", "ref": "cask:foobar2000" }

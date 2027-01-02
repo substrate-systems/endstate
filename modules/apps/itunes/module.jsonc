@@ -14,6 +14,10 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Apple.iTunes", "driver": "winget" }
+    },
     "darwin": {
       "class": "unsupported",
       "note": "Not installed. The apps Music, TV and Podcasts, which come with macOS, took the place of iTunes."

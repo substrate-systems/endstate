@@ -37,6 +37,11 @@
     }
   },
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Mozilla.Firefox", "driver": "winget" },
+      "note": "Windows lists Firefox Beta under the same name. If you had Firefox Beta, you get the released Firefox instead."
+    },
     "linux": {
       "class": "exact",
       "install": {

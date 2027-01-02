@@ -602,7 +602,7 @@ func hostApp(app manifest.App, mod *Module, goos string) manifest.App {
 	for key, ref := range app.Refs {
 		refs[key] = ref
 	}
-	refs[goos] = p.Install.Ref
+	refs[goos] = installOf(app, p).Ref
 	app.Refs = refs
 	app.Driver = p.Install.Driver
 	app.Manual = nil
@@ -620,6 +620,15 @@ func hostApp(app manifest.App, mod *Module, goos string) manifest.App {
 		}
 	}
 	return app
+}
+
+// installOf is the install of p for app: the package of its language, when the app has one.
+func installOf(app manifest.App, p *PlatformVariant) *PlatformInstall {
+	install := *p.Install
+	if _, ref, found := strings.Cut(app.LanguagePackage, ":"); found {
+		install.Ref = ref
+	}
+	return &install
 }
 
 // hostPlatform is a module's entry for goos. On Windows a module without a
