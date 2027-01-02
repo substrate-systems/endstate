@@ -5,6 +5,7 @@ package validationmode
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -168,11 +169,24 @@ func (value *PackageDriver) Uninstall(ref string) (*driver.UninstallResult, erro
 	return value.uninstall()
 }
 
-func (value *PackageDriver) UninstallSource(ref, source string) (*driver.UninstallResult, error) {
+func (value *PackageDriver) UninstallSource(ref, source string, _ driver.UpdateWatch) (*driver.UninstallResult, error) {
 	if err := value.checkSource(ref, source); err != nil {
 		return nil, err
 	}
 	return value.uninstall()
+}
+
+// Copies implements driver.SourceUninstaller.
+func (value *PackageDriver) Copies(_ context.Context, ref, source string) ([]string, error) {
+	if err := value.checkSource(ref, source); err != nil {
+		return nil, err
+	}
+	value.mu.Lock()
+	defer value.mu.Unlock()
+	if !value.state.Present {
+		return nil, nil
+	}
+	return []string{value.state.Version}, nil
 }
 
 func (value *PackageDriver) uninstall() (*driver.UninstallResult, error) {

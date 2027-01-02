@@ -146,6 +146,7 @@ type updateFacts struct {
 	catalog       map[string]*modules.Module
 	processes     configrestore.ProcessObserver
 	restarts      map[string]bool // the apps that certainly wait for a restart
+	closable      bool            // a program of the Windows services does not count, because nobody can close it
 }
 
 func readUpdateFacts(ctx context.Context, rows []AvailableUpdate) (updateFacts, *envelope.Error) {
@@ -367,7 +368,7 @@ func (f *updateFacts) open(source, ref string, state driver.AppState, entry arp.
 	err := configrestore.PreflightAppClosure(context.Background(), true, programs, f.processes)
 	var failure *configrestore.Error
 	if open := errors.As(err, &failure) && failure.Code == configrestore.CodeAppRunning; open || err == nil {
-		if !open && fromIcon && runsBelow(folder) {
+		if !open && fromIcon && runsBelow(folder, f.closable) {
 			return nil // the icon can be of a program that only starts the app
 		}
 		return &open
@@ -377,13 +378,16 @@ func (f *updateFacts) open(source, ref string, state driver.AppState, entry arp.
 
 // runsBelow says whether a program in the folder or below it runs, also when nobody can compare the folder: it
 // is missing, or it has a variable or a short name. A program without a readable path does not count, because
-// each Windows has some.
-func runsBelow(folder string) bool {
+// each Windows has some. With closable, a program of the Windows services does not count either.
+func runsBelow(folder string, closable bool) bool {
 	if folder == "" || strings.ContainsAny(folder, "%~") {
 		return true
 	}
 	list, err := processListFn()
 	return err != nil || slices.ContainsFunc(list, func(p proclist.Process) bool {
+		if closable && p.Service {
+			return false
+		}
 		path := processPathFn(p.ID)
 		return len(path) > len(folder) && strings.EqualFold(path[:len(folder)], folder)
 	})

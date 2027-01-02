@@ -56,7 +56,7 @@ var lockedInputs = map[string]bool{
 }
 
 // inputNames are the values that name no file of a person.
-var inputNames = regexp.MustCompile(`^(--(choices|expect-manifest-hash|only|install-added|exclude|without-kept|restore-filter|restore-target|driver|name|target|approve|ref|run-id|last|to|id|stop-file|email|token|backup-id|version-id|interval|time|root|state-root|artifact-sha|save-changes|export|events)|path)$`)
+var inputNames = regexp.MustCompile(`^(--(choices|expect-manifest-hash|only|install-added|remove-apps|exclude|without-kept|restore-filter|restore-target|driver|name|target|approve|ref|run-id|last|to|id|stop-file|email|token|backup-id|version-id|interval|time|root|state-root|artifact-sha|save-changes|export|events)|path)$`)
 
 // documentedInputs gives the options with a value and the subcommands with one, as the help lists
 // them: "command option", with the subcommand between them where the help has one for each line.

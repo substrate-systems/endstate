@@ -51,6 +51,9 @@ func withRollbackDrivers(t *testing.T, defaultDriver driver.Driver, named map[st
 	t.Helper()
 	origResolve := rollbackDriverFn
 	rollbackDriverFn = func(name string) (driver.Driver, error) {
+		if defaultDriver != nil && strings.EqualFold(name, defaultDriver.Name()) {
+			return defaultDriver, nil
+		}
 		d, ok := named[strings.ToLower(name)]
 		if !ok {
 			return nil, errors.New("recorded backend unavailable: " + name)
@@ -63,14 +66,14 @@ func withRollbackDrivers(t *testing.T, defaultDriver driver.Driver, named map[st
 
 func TestRollback_Driver_ExplicitTargetRoutesEachRecordedBackend(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedDriverGeneration(t, "winget", "old", "Old.App")         // gen 1, retained
-	seedDriverGeneration(t, "winget", "apply-mixed", "Git.Git") // gen 2
-	seedDriverGeneration(t, "chocolatey", "apply-mixed", "jq")  // gen 3
+	seedDriverGeneration(t, "brew", "old", "Old.App")         // gen 1, retained
+	seedDriverGeneration(t, "brew", "apply-mixed", "Git.Git") // gen 2
+	seedDriverGeneration(t, "flatpak", "apply-mixed", "jq")   // gen 3
 
-	winget := &namedFakeUninstaller{name: "winget"}
-	choco := &namedFakeUninstaller{name: "chocolatey"}
+	brew := &namedFakeUninstaller{name: "brew"}
+	flatpak := &namedFakeUninstaller{name: "flatpak"}
 	var result *RollbackResult
-	withRollbackDrivers(t, winget, map[string]driver.Driver{"chocolatey": choco}, func() {
+	withRollbackDrivers(t, brew, map[string]driver.Driver{"flatpak": flatpak}, func() {
 		raw, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
@@ -78,11 +81,11 @@ func TestRollback_Driver_ExplicitTargetRoutesEachRecordedBackend(t *testing.T) {
 		result = raw.(*RollbackResult)
 	})
 
-	if got := strings.Join(winget.calls, ","); got != "Git.Git" {
-		t.Errorf("winget calls = %q, want Git.Git", got)
+	if got := strings.Join(brew.calls, ","); got != "Git.Git" {
+		t.Errorf("brew calls = %q, want Git.Git", got)
 	}
-	if got := strings.Join(choco.calls, ","); got != "jq" {
-		t.Errorf("chocolatey calls = %q, want jq", got)
+	if got := strings.Join(flatpak.calls, ","); got != "jq" {
+		t.Errorf("flatpaklatey calls = %q, want jq", got)
 	}
 	if result.Partial || !sameSet(result.RemovedRefs, []string{"Git.Git", "jq"}) {
 		t.Errorf("mixed result = %+v, want both refs removed", result)
@@ -108,43 +111,43 @@ func TestRollback_Driver_ExplicitTargetRoutesEachRecordedBackend(t *testing.T) {
 	for _, g := range rollbackGens {
 		removedByBackend[g.Backend] = g.RemovedRefs
 	}
-	if got := strings.Join(removedByBackend["winget"], ","); got != "Git.Git" {
-		t.Errorf("winget rollback generation refs = %q", got)
+	if got := strings.Join(removedByBackend["brew"], ","); got != "Git.Git" {
+		t.Errorf("brew rollback generation refs = %q", got)
 	}
-	if got := strings.Join(removedByBackend["chocolatey"], ","); got != "jq" {
-		t.Errorf("chocolatey rollback generation refs = %q", got)
+	if got := strings.Join(removedByBackend["flatpak"], ","); got != "jq" {
+		t.Errorf("flatpaklatey rollback generation refs = %q", got)
 	}
 }
 
 func TestRollback_Driver_BareTargetsNewestMixedRun(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedDriverGeneration(t, "winget", "apply-old", "Old.App")
-	seedDriverGeneration(t, "winget", "apply-new", "Git.Git")
-	seedDriverGeneration(t, "chocolatey", "apply-new", "jq")
+	seedDriverGeneration(t, "brew", "apply-old", "Old.App")
+	seedDriverGeneration(t, "brew", "apply-new", "Git.Git")
+	seedDriverGeneration(t, "flatpak", "apply-new", "jq")
 
-	winget := &namedFakeUninstaller{name: "winget"}
-	choco := &namedFakeUninstaller{name: "chocolatey"}
-	withRollbackDrivers(t, winget, map[string]driver.Driver{"chocolatey": choco}, func() {
+	brew := &namedFakeUninstaller{name: "brew"}
+	flatpak := &namedFakeUninstaller{name: "flatpak"}
+	withRollbackDrivers(t, brew, map[string]driver.Driver{"flatpak": flatpak}, func() {
 		_, env := RunRollback(RollbackFlags{Confirm: true})
 		if env != nil {
 			t.Fatalf("unexpected envelope error: %+v", env)
 		}
 	})
 
-	if got := strings.Join(winget.calls, ","); got != "Git.Git" {
-		t.Errorf("winget calls = %q, want only newest run's Git.Git", got)
+	if got := strings.Join(brew.calls, ","); got != "Git.Git" {
+		t.Errorf("brew calls = %q, want only newest run's Git.Git", got)
 	}
-	if got := strings.Join(choco.calls, ","); got != "jq" {
-		t.Errorf("chocolatey calls = %q, want newest run's jq", got)
+	if got := strings.Join(flatpak.calls, ","); got != "jq" {
+		t.Errorf("flatpaklatey calls = %q, want newest run's jq", got)
 	}
 }
 
-func TestRollback_Driver_ChocolateyOnlyDoesNotRequireDefaultDriver(t *testing.T) {
+func TestRollback_Driver_OneLaneDoesNotRequireDefaultDriver(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedDriverGeneration(t, "winget", "old", "Old.App")
-	seedDriverGeneration(t, "chocolatey", "new", "jq")
+	seedDriverGeneration(t, "brew", "old", "Old.App")
+	seedDriverGeneration(t, "flatpak", "new", "jq")
 
-	choco := &namedFakeUninstaller{name: "chocolatey"}
+	flatpak := &namedFakeUninstaller{name: "flatpak"}
 	defaultConstructed := false
 	origR, origD, origResolve := newRealizerFn, newDriverFn, rollbackDriverFn
 	newRealizerFn = func() (realizer.Realizer, error) { return nil, ErrNoRealizer }
@@ -153,10 +156,10 @@ func TestRollback_Driver_ChocolateyOnlyDoesNotRequireDefaultDriver(t *testing.T)
 		return nil, ErrNoBackend
 	}
 	rollbackDriverFn = func(name string) (driver.Driver, error) {
-		if name != "chocolatey" {
+		if name != "flatpak" {
 			return nil, errors.New("unexpected recorded backend: " + name)
 		}
-		return choco, nil
+		return flatpak, nil
 	}
 	defer func() { newRealizerFn, newDriverFn, rollbackDriverFn = origR, origD, origResolve }()
 
@@ -165,26 +168,26 @@ func TestRollback_Driver_ChocolateyOnlyDoesNotRequireDefaultDriver(t *testing.T)
 		t.Fatalf("unexpected envelope error: %+v", env)
 	}
 	if defaultConstructed {
-		t.Fatal("Chocolatey-only rollback must not construct the default Winget driver")
+		t.Fatal("Flatpak-only rollback must not construct the default Homebrew driver")
 	}
-	if got := strings.Join(choco.calls, ","); got != "jq" {
-		t.Fatalf("Chocolatey calls = %q, want jq", got)
+	if got := strings.Join(flatpak.calls, ","); got != "jq" {
+		t.Fatalf("Flatpak calls = %q, want jq", got)
 	}
 	result := raw.(*RollbackResult)
-	if result.Backend != "chocolatey" || strings.Join(result.RemovedRefs, ",") != "jq" {
-		t.Fatalf("result = %+v, want Chocolatey-only rollback", result)
+	if result.Backend != "flatpak" || strings.Join(result.RemovedRefs, ",") != "jq" {
+		t.Fatalf("result = %+v, want Flatpak-only rollback", result)
 	}
 }
 
 func TestRollback_Driver_UnavailableBackendIsPartialWithoutFallback(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedDriverGeneration(t, "winget", "old", "Old.App")
-	seedDriverGeneration(t, "winget", "mixed", "Git.Git")
-	seedDriverGeneration(t, "chocolatey", "mixed", "jq")
+	seedDriverGeneration(t, "brew", "old", "Old.App")
+	seedDriverGeneration(t, "brew", "mixed", "Git.Git")
+	seedDriverGeneration(t, "flatpak", "mixed", "jq")
 
-	winget := &namedFakeUninstaller{name: "winget"}
+	brew := &namedFakeUninstaller{name: "brew"}
 	var result *RollbackResult
-	withRollbackDrivers(t, winget, nil, func() {
+	withRollbackDrivers(t, brew, nil, func() {
 		raw, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env != nil {
 			t.Fatalf("one unavailable lane must aggregate, got %+v", env)
@@ -192,8 +195,8 @@ func TestRollback_Driver_UnavailableBackendIsPartialWithoutFallback(t *testing.T
 		result = raw.(*RollbackResult)
 	})
 
-	if got := strings.Join(winget.calls, ","); got != "Git.Git" {
-		t.Errorf("default winget received %q, want only its own ref (no fallback)", got)
+	if got := strings.Join(brew.calls, ","); got != "Git.Git" {
+		t.Errorf("default brew received %q, want only its own ref (no fallback)", got)
 	}
 	if !result.Partial || strings.Join(result.RemovedRefs, ",") != "Git.Git" || strings.Join(result.FailedRefs, ",") != "jq" {
 		t.Errorf("result = %+v, want removed Git.Git and failed jq", result)
@@ -202,9 +205,9 @@ func TestRollback_Driver_UnavailableBackendIsPartialWithoutFallback(t *testing.T
 
 func TestRollback_Driver_DryRunDoesNotResolveNamedDrivers(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedDriverGeneration(t, "winget", "old", "Old.App")
-	seedDriverGeneration(t, "winget", "mixed", "Git.Git")
-	seedDriverGeneration(t, "chocolatey", "mixed", "jq")
+	seedDriverGeneration(t, "brew", "old", "Old.App")
+	seedDriverGeneration(t, "brew", "mixed", "Git.Git")
+	seedDriverGeneration(t, "flatpak", "mixed", "jq")
 
 	origR, origD, origResolve := newRealizerFn, newDriverFn, rollbackDriverFn
 	newRealizerFn = func() (realizer.Realizer, error) { return nil, ErrNoRealizer }
@@ -224,11 +227,11 @@ func TestRollback_Driver_DryRunDoesNotResolveNamedDrivers(t *testing.T) {
 
 func TestRollback_Driver_AllUnavailableReturnsRollbackFailed(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
-	seedDriverGeneration(t, "winget", "old", "Old.App")
-	seedDriverGeneration(t, "chocolatey", "new", "jq")
+	seedDriverGeneration(t, "brew", "old", "Old.App")
+	seedDriverGeneration(t, "flatpak", "new", "jq")
 
-	winget := &namedFakeUninstaller{name: "winget"}
-	withRollbackDrivers(t, winget, nil, func() {
+	brew := &namedFakeUninstaller{name: "brew"}
+	withRollbackDrivers(t, brew, nil, func() {
 		_, env := RunRollback(RollbackFlags{To: "1", Confirm: true})
 		if env == nil || env.Code != envelope.ErrRollbackFailed {
 			t.Fatalf("want ROLLBACK_FAILED, got %+v", env)
@@ -239,14 +242,14 @@ func TestRollback_Driver_AllUnavailableReturnsRollbackFailed(t *testing.T) {
 func TestRollback_Driver_RetriesOnlyThePackageLeftBehind(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	const run = "apply-packages"
-	seedDriverGeneration(t, "winget", run, "Example.One")
-	seedDriverGeneration(t, "chocolatey", run, "Example.Two")
-	winget := &namedFakeUninstaller{name: "winget"}
-	choco := &namedFakeUninstaller{name: "chocolatey", results: map[string]*driver.UninstallResult{
+	seedDriverGeneration(t, "brew", run, "Example.One")
+	seedDriverGeneration(t, "flatpak", run, "Example.Two")
+	brew := &namedFakeUninstaller{name: "brew"}
+	flatpak := &namedFakeUninstaller{name: "flatpak", results: map[string]*driver.UninstallResult{
 		"Example.Two": {Status: driver.StatusFailed},
 	}}
 
-	withRollbackDrivers(t, winget, map[string]driver.Driver{"winget": winget, "chocolatey": choco}, func() {
+	withRollbackDrivers(t, brew, map[string]driver.Driver{"brew": brew, "flatpak": flatpak}, func() {
 		rollback := func(flags RollbackFlags) *RollbackResult {
 			t.Helper()
 			raw, err := RunRollback(flags)
@@ -262,18 +265,18 @@ func TestRollback_Driver_RetriesOnlyThePackageLeftBehind(t *testing.T) {
 			t.Fatalf("first rollback = %+v, want one removal and one named failure", first)
 		}
 
-		delete(choco.results, "Example.Two")
-		winget.calls, choco.calls = nil, nil
+		delete(flatpak.results, "Example.Two")
+		brew.calls, flatpak.calls = nil, nil
 		second := rollback(flags)
 		if second.Partial || len(second.FailedRefs) != 0 ||
-			!slices.Equal(second.RemovedRefs, []string{"Example.Two"}) || len(winget.calls) != 0 || !slices.Equal(choco.calls, second.RemovedRefs) {
-			t.Fatalf("retry = %+v, Winget calls = %v, Chocolatey calls = %v, want only Example.Two", second, winget.calls, choco.calls)
+			!slices.Equal(second.RemovedRefs, []string{"Example.Two"}) || len(brew.calls) != 0 || !slices.Equal(flatpak.calls, second.RemovedRefs) {
+			t.Fatalf("retry = %+v, Homebrew calls = %v, Flatpak calls = %v, want only Example.Two", second, brew.calls, flatpak.calls)
 		}
 
-		choco.calls = nil
+		flatpak.calls = nil
 		empty := rollback(RollbackFlags{To: "1", Confirm: true})
-		if len(winget.calls)+len(choco.calls) != 0 || empty.Warning != "There is nothing to roll back." {
-			t.Fatalf("empty rollback = %+v, Winget calls = %v, Chocolatey calls = %v", empty, winget.calls, choco.calls)
+		if len(brew.calls)+len(flatpak.calls) != 0 || empty.Warning != "There is nothing to roll back." {
+			t.Fatalf("empty rollback = %+v, Homebrew calls = %v, Flatpak calls = %v", empty, brew.calls, flatpak.calls)
 		}
 	})
 }

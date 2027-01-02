@@ -5,6 +5,7 @@ package commands
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,6 +53,17 @@ func (m folderManager) Install(ref string) (*driver.InstallResult, error) {
 
 func (m folderManager) Uninstall(ref string) (*driver.UninstallResult, error) {
 	return &driver.UninstallResult{Status: driver.StatusUninstalled}, os.Remove(filepath.Join(m.folder, ref))
+}
+
+func (m folderManager) UninstallSource(ref, _ string, _ driver.UpdateWatch) (*driver.UninstallResult, error) {
+	return m.Uninstall(ref)
+}
+
+func (m folderManager) Copies(_ context.Context, ref, _ string) ([]string, error) {
+	if fileExists(filepath.Join(m.folder, ref)) {
+		return []string{"1.0"}, nil
+	}
+	return nil, nil
 }
 
 // has waits for a file.
@@ -192,7 +204,11 @@ func TestASetupThatIsKilledCanBeUndone(t *testing.T) {
 	}
 	write(t, filepath.Join(run.folder, "Vendor.Two"), "")
 	withDriverFn(run.folderManager, func() {
-		if _, err := RunRollback(RollbackFlags{Confirm: true}); err != nil {
+		records, err := provision.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := RunRollback(RollbackFlags{RunID: records[0].RunID, RemoveApps: allOfRun, Confirm: true}); err != nil {
 			t.Fatal(err)
 		}
 	})

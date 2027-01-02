@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -26,10 +25,6 @@ import (
 // in a Provisioning Generation, so a best-effort rollback may leave them behind.
 const untrackedDepsWarning = "What a package manager added along with an app can stay installed. Endstate keeps no list of it."
 
-// uninstallerDataWarning is for the package managers that start the uninstaller of the app's maker. It decides
-// alone what it deletes, and Endstate cannot see before what that is.
-const uninstallerDataWarning = "The uninstaller of an app can delete what the app kept on this computer, such as chats, sign-ins and files in its folder, also from before the setup."
-
 // rollbackDriverFn is the named-driver construction seam used only after a
 // rollback target has been resolved. Keeping it lazy means dry-run can preview
 // recorded generations even when one of their package managers is unavailable.
@@ -40,6 +35,7 @@ var rollbackDriverFn = func(name string) (driver.Driver, error) {
 // RollbackFlags holds the parsed CLI flags for the rollback command.
 type RollbackFlags struct {
 	selection *rollbackSelection
+	notice    *uninstallerNotice
 	reverting string
 	RunID     string
 	// To is the engine Provisioning Generation number to roll back to. Empty
@@ -55,8 +51,11 @@ type RollbackFlags struct {
 	// `apply --enable-restore`. Without it, rollback is package-only. Config
 	// rollback requires an explicit --to <generation>.
 	EnableRestore bool
+	// RemoveApps picks apps of Winget and Chocolatey, each as source:ref, or "all" for those of RunID. The
+	// command then only removes them and undoes no run.
+	RemoveApps string
 	// Events controls streaming event output. Rollback sends events only when it
-	// waits for another run, because it is a single whole-set operation.
+	// waits for another run, and before an uninstaller of an app's maker starts.
 	Events string
 }
 
@@ -127,6 +126,8 @@ type RollbackHomeResult struct {
 //     the newest apply RunID), group addedRefs by their recorded backend, and
 //     uninstall each group through that backend (non-atomic, failure-tolerant).
 //
+// The apps of Winget and Chocolatey stay in both: only RemoveApps removes them (see removeApps).
+//
 // Dispatch: a host with a realizer uses the native path exclusively; otherwise
 // the best-effort path resolves history first and constructs only the recorded
 // drivers it needs. This lets a named backend roll back independently of the
@@ -139,7 +140,13 @@ func runRollback(notes *commandNotes, flags RollbackFlags) (interface{}, *envelo
 	if flags.RunID != "" && flags.To != "" {
 		return nil, envelope.NewError(envelope.ErrManifestValidationError, "Choose either a run or a generation.")
 	}
+	if flags.RemoveApps != "" {
+		if refused := flags.checkRemoval(); refused != nil {
+			return nil, refused
+		}
+	}
 	emitter := events.NewEmitter(buildRunID("rollback"), flags.Events == "jsonl")
+	flags.notice = &uninstallerNotice{emitter: emitter}
 	release, busy := usePackageManagers(emitter, "restore")
 	if busy != nil {
 		return nil, busy
@@ -158,6 +165,9 @@ func runRollback(notes *commandNotes, flags RollbackFlags) (interface{}, *envelo
 		}
 		defer unlock()
 	}
+	if flags.RemoveApps != "" {
+		return removeApps(flags)
+	}
 	if err := flags.selectRollback(); err != nil {
 		return nil, err
 	}
@@ -171,6 +181,8 @@ type rollbackSelection struct {
 	target     *provision.Generation
 	pending    []*provision.Generation
 	checkpoint *provision.Generation
+	// begun has the runs with a generation at or before the target. A rollback to it undoes only a part of them.
+	begun map[string]bool
 }
 
 // Preview and execution must interpret the same selector against the same history.
@@ -182,7 +194,7 @@ func (flags *RollbackFlags) selectRollback() *envelope.Error {
 	if err != nil {
 		return envelope.NewError(envelope.ErrInternalError, "Cannot read provisioning history.")
 	}
-	s := &rollbackSelection{}
+	s := &rollbackSelection{begun: map[string]bool{}}
 	if flags.To != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(flags.To))
 		if err != nil || n <= 0 {
@@ -196,6 +208,11 @@ func (flags *RollbackFlags) selectRollback() *envelope.Error {
 		}
 		if s.target == nil {
 			return envelope.NewError(envelope.ErrGenerationNotFound, fmt.Sprintf("No Provisioning Generation numbered %d.", n))
+		}
+		for _, g := range all {
+			if g.Number <= n {
+				s.begun[g.RunID] = true
+			}
 		}
 	}
 	type identity struct {
@@ -479,9 +496,9 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 			preview := runSideRollbackLane("", lane, "", true)
 			res.RemovedRefs = append(res.RemovedRefs, preview.removed...)
 			appendCommandWarnings(res, preview.left)
-			if len(preview.removed) > 0 {
-				res.Warning = untrackedDepsWarning
-			}
+		}
+		if sideRefs := res.RemovedRefs[len(nativeRefs):]; len(sideRefs) > 0 {
+			res.Warning = packagesWarning(sideRefs)
 		}
 		if len(res.RemovedRefs) > 0 {
 			res.RemovedPackages = namedRollbackPackages(res.RemovedRefs, selection.pending)
@@ -714,6 +731,7 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 			if i == len(sideLanes)-1 && len(failed) == 0 && !nativeCommitted && newHomeRef == nil {
 				reverting = flags.reverting
 			}
+			lane.notice = flags.notice
 			out := runSideRollbackLane(rollbackRunID, lane, reverting, false)
 			removed = append(removed, out.removed...)
 			failed = append(failed, out.failed...)
@@ -736,7 +754,7 @@ func runRealizerRollback(notes *commandNotes, flags RollbackFlags, r realizer.Re
 			return res, noPackageUninstalled(failed)
 		}
 		if len(removed)+len(failed) > 0 {
-			res.Warning = untrackedDepsWarning
+			res.Warning = packagesWarning(slices.Concat(removed, failed))
 		}
 		if refused {
 			res.Warning = passwordMissing + " " + res.Warning
@@ -770,6 +788,7 @@ type sideRollbackLane struct {
 	sideRollbackBackend
 	refs    []string
 	addedBy map[string]*provision.Generation
+	notice  *uninstallerNotice
 }
 
 // sideRollbackLanes collects refs added by each side backend in generation order.
@@ -882,6 +901,7 @@ func runSideRollbackLane(runID string, lane sideRollbackLane, reverting string, 
 			out.failed = append(out.failed, ref)
 			continue
 		}
+		lane.notice.beforeCask(lane.backend, ref)
 		res, uerr := un.Uninstall(refWithTap(ref, lane.addedBy[ref]))
 		out.refused = out.refused || res != nil && res.Refused
 		switch {
@@ -1087,12 +1107,14 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 		targetGen = selected[len(selected)-1].Number - 1
 	}
 
-	groups := groupRollbackGenerations(selected)
-	backend := rollbackResultBackend(groups, d)
+	backend := rollbackResultBackend(groupRollbackGenerations(selected), d)
+	rest, staying := splitStayingApps(selected)
+	left := appsStay(staying)
+	groups := groupRollbackGenerations(rest)
 	removeRefs := flattenRollbackGroupRefs(groups)
 
 	// Nothing recorded after the target → already at/before it; a no-op success.
-	if len(removeRefs) == 0 {
+	if len(removeRefs) == 0 && len(left) == 0 {
 		// Preserve the legacy no-history/default-driver gate for mutating commands,
 		// but only after history and the rollback target have been resolved. Dry-run
 		// remains history-only and never constructs a package driver.
@@ -1106,13 +1128,14 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 				return nil, rollbackUnsupported()
 			}
 			d, un = defaultDriver, defaultUninstaller
-			backend = rollbackResultBackend(groups, d)
+			backend = rollbackResultBackend(nil, d)
 		}
 		return &RollbackResult{DryRun: flags.DryRun, Backend: backend, TargetGeneration: targetGen, Warning: "There is nothing to roll back."}, nil
 	}
 
 	if flags.DryRun {
 		return &RollbackResult{
+			Warnings:         left,
 			DryRun:           true,
 			Backend:          backend,
 			TargetGeneration: targetGen,
@@ -1123,25 +1146,19 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 
 	if !flags.Confirm {
 		return nil, envelope.NewError(envelope.ErrInternalError,
-			"rollback requires --confirm to acknowledge that it uninstalls packages").
+			"rollback requires --confirm to acknowledge what it takes back").
 			WithRemediation("Re-run with --confirm, or use --dry-run to preview what would be removed.")
 	}
 
 	// Resolve and process each backend independently. A failed or unavailable
-	// backend contributes failed refs while later groups continue. The sole legacy
-	// exception is a single Winget lane whose infrastructure disappears: preserve
-	// WINGET_NOT_AVAILABLE for that established wire behavior.
+	// backend contributes failed refs while later groups continue.
 	var removed, failed []string
-	var left []CommandWarning
 	refused := false
 	runID := buildRunID("rollback")
 	newGen := 0
 	for _, group := range groups {
 		groupUninstaller, rerr := resolveRollbackUninstaller(group.backend, d, un)
 		if rerr != nil {
-			if len(groups) == 1 && group.backend == "winget" {
-				return nil, wingetRollbackUnavailable(rerr)
-			}
 			for _, pkg := range group.packages {
 				failed = append(failed, pkg.Ref)
 			}
@@ -1150,32 +1167,12 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 
 		var groupRemoved, groupFailed []string
 		var groupRemovedPackages []provision.PackageRecord
-		if together, ok := groupUninstaller.(driver.GroupChanger); ok {
-			var refs []string
-			for _, pkg := range group.packages {
-				refs = append(refs, pkg.Ref)
-			}
-			together.Together(refs)
-		}
 		groupLeft := len(left)
 		_, addedBy := addedRefs(selected, group.backend, nil)
 		for _, pkg := range group.packages {
-			var res *driver.UninstallResult
-			var uerr error
-			if sourceUninstaller, ok := groupUninstaller.(driver.SourceUninstaller); ok && group.backend == "winget" {
-				res, uerr = sourceUninstaller.UninstallSource(pkg.Ref, packagesource.ResolveWinget(pkg.Ref, pkg.Source))
-			} else {
-				res, uerr = groupUninstaller.Uninstall(refWithTap(pkg.Ref, addedBy[pkg.Ref]))
-			}
-			if uerr != nil {
-				// What went before winget did is still recorded and listed below.
-				if len(groups) == 1 && group.backend == "winget" && len(groupRemoved) == 0 {
-					return nil, wingetRollbackUnavailable(uerr)
-				}
-				groupFailed = append(groupFailed, pkg.Ref)
-				continue
-			}
-			if res == nil {
+			flags.notice.beforeCask(group.backend, pkg.Ref)
+			res, uerr := groupUninstaller.Uninstall(refWithTap(pkg.Ref, addedBy[pkg.Ref]))
+			if uerr != nil || res == nil {
 				groupFailed = append(groupFailed, pkg.Ref)
 				continue
 			}
@@ -1194,7 +1191,7 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 		removed = append(removed, groupRemoved...)
 		failed = append(failed, groupFailed...)
 		var reverting string
-		if group.backend == groups[len(groups)-1].backend && len(failed) == 0 {
+		if group.backend == groups[len(groups)-1].backend && len(failed) == 0 && len(staying) == 0 {
 			reverting = flags.reverting
 		}
 		// An undo that only left packages still has to retire this run from history.
@@ -1208,7 +1205,16 @@ func runDriverRollback(flags RollbackFlags, d driver.Driver, un driver.Uninstall
 	if len(removed) == 0 && len(failed) > 0 {
 		envErr = noPackageUninstalled(failed)
 		if refused {
-			envErr = envErr.WithRemediation(rightsRefused(groups) + undoAgain)
+			envErr = envErr.WithRemediation(passwordMissing + undoAgain)
+		}
+	}
+	if len(failed) == 0 && len(staying) > 0 {
+		// The apps stay, and this undo of the run is over. So the run before it can be undone next.
+		number, err := closeRuns(runID, flags, staying)
+		if err != nil {
+			envErr = provenanceWriteError(err)
+		} else if number != 0 {
+			newGen = number
 		}
 	}
 	return &RollbackResult{
@@ -1229,36 +1235,15 @@ const (
 	undoAgain       = " Undo again and agree when it asks."
 )
 
-// rightsRefused says who asked. Chocolatey is on Windows alone, and Homebrew here on a Mac.
-func rightsRefused(groups []rollbackDriverGroup) string {
-	if slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool { return g.backend == "brew" }) {
-		return passwordMissing
-	}
-	return "Windows asked for an administrator's permission and did not get it."
-}
-
-// driverRollbackWarning says what an undo leaves on the computer. Chocolatey is the service that brought
-// the apps, and other programs can need it, so it goes only by hand.
+// driverRollbackWarning says what an undo that removes packages leaves on the computer.
 func driverRollbackWarning(groups []rollbackDriverGroup, refused bool) string {
-	warning := untrackedDepsWarning
-	if refused {
-		warning = rightsRefused(groups) + " " + warning
+	switch {
+	case len(groups) == 0:
+		return ""
+	case refused:
+		return passwordMissing + " " + packagesWarning(flattenRollbackGroupRefs(groups))
 	}
-	if slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool {
-		return g.backend == "winget" || g.backend == string(bootstrap.BackendChocolatey)
-	}) {
-		warning += " " + uninstallerDataWarning
-	}
-	// A save can have Chocolatey as an app of its own. Then this undo removes it too.
-	asApp := slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool {
-		return g.backend == "winget" && slices.ContainsFunc(g.packages, func(p provision.PackageRecord) bool {
-			return strings.EqualFold(p.Ref, "Chocolatey.Chocolatey")
-		})
-	})
-	if !asApp && slices.ContainsFunc(groups, func(g rollbackDriverGroup) bool { return g.backend == string(bootstrap.BackendChocolatey) }) {
-		warning += " Chocolatey itself stays on this computer."
-	}
-	return warning
+	return packagesWarning(flattenRollbackGroupRefs(groups))
 }
 
 func noPackageUninstalled(failed []string) *envelope.Error {
@@ -1280,7 +1265,7 @@ func groupRollbackGenerations(gens []*provision.Generation) []rollbackDriverGrou
 		if g.Backend == settingsBackend {
 			continue
 		}
-		backend := strings.ToLower(strings.TrimSpace(g.Backend))
+		backend := recordedBackend(g)
 		idx, ok := indices[backend]
 		if !ok {
 			idx = len(groups)

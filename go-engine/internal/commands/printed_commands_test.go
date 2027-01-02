@@ -40,7 +40,7 @@ var optionOf = map[string]struct {
 	"--manifest": {"Manifest", true}, "--from": {"From", true}, "--choices": {"Choices", true}, "--only": {"Only", true}, "--install-added": {"InstallAdded", true},
 	"--restore-filter": {"RestoreFilter", true}, "--restore-target": {"RestoreTargets", true}, "--export": {"Export", true},
 	"--expect-manifest-hash": {"ExpectManifestHash", true}, "--events": {"Events", true}, "--target": {"Target", true},
-	"--run-id": {"RunID", true}, "--out": {"Out", true}, "--exclude": {"Exclude", true}, "--name": {"Name", true},
+	"--run-id": {"RunID", true}, "--remove-apps": {"RemoveApps", true}, "--out": {"Out", true}, "--exclude": {"Exclude", true}, "--name": {"Name", true},
 	"--enable-restore": {"EnableRestore", false}, "--no-restore": {"NoRestore", false}, "--dry-run": {"DryRun", false},
 	"--confirm": {"Confirm", false}, "--prune": {"Prune", false}, "--repin": {"Repin", false}, "--show-left-out": {"ShowLeftOut", false},
 	"--bootstrap-backends": {"BootstrapBackends", false}, "--no-bootstrap": {"NoBootstrap", false},
@@ -859,6 +859,9 @@ func (c boxCase) follow(t *testing.T, run boxRun, i int) (problem, kind string) 
 	switch verb {
 	case "rollback":
 		want := boxState{maps.Clone(before.apps), after.files}
+		if c.world == boxLanes { // the apps of Winget stay
+			want.apps = maps.Clone(after.apps)
+		}
 		if version := after.apps["here"]; version != "" { // nobody goes back to an earlier version
 			want.apps["here"] = version
 		}

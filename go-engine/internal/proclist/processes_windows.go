@@ -39,7 +39,7 @@ func entries(at unsafe.Pointer) (list []Process) {
 		if entry.UniqueProcessID != 0 && entry.NumberOfThreads > 0 {
 			list = append(list, Process{
 				ID: int(entry.UniqueProcessID), Parent: int(entry.InheritedFromUniqueProcessID),
-				Born: uint64(entry.CreateTime), Name: entry.ImageName.String(),
+				Born: uint64(entry.CreateTime), Name: entry.ImageName.String(), Service: entry.SessionID == 0,
 			})
 		}
 		if entry.NextEntryOffset == 0 {

@@ -42,8 +42,8 @@ var (
 
 var errInstallerRuns = errors.New("an installer is still running")
 
-// installerFile is the installer that `install-updates` waits for. The run writes it beside the lock.
-// It outlives a run that somebody ended, so that no other installer starts beside this one.
+// installerFile is the installer that `install-updates`, or the uninstaller that `rollback --remove-apps`, waits for.
+// The run writes it beside the lock. It outlives a run that ended first, so that nothing else starts beside it.
 type installerFile struct {
 	Source  string    `json:"source"`
 	Ref     string    `json:"ref"`
@@ -55,6 +55,21 @@ type installerFile struct {
 	// Asking says that Process is the run itself, in front of a permission window that it opened.
 	// Nothing has started then.
 	Asking bool `json:"asking,omitempty"`
+	// Action is removing for an uninstaller that `rollback --remove-apps` started.
+	Action string `json:"action,omitempty"`
+	// Earlier is an update that was cut off before this removal. It stays known until the next update.
+	Earlier *installerFile `json:"earlier,omitempty"`
+}
+
+// removing is the Action of a removal. An update has none.
+const removing = "remove"
+
+// doing is what the program does with the app.
+func (f *installerFile) doing() string {
+	if f.Action == removing {
+		return "removed"
+	}
+	return "updated"
 }
 
 // fileBesideLock gives the path of a small file of the engine, or "" when there is no folder for it.
@@ -77,10 +92,14 @@ func readInstallerFile() *installerFile {
 	}
 	raw, err := os.ReadFile(path)
 	var file installerFile
-	if err != nil || json.Unmarshal(raw, &file) != nil || file.Source == "" || file.Ref == "" || file.Process <= 0 || file.Since.IsZero() {
+	if err != nil || json.Unmarshal(raw, &file) != nil || !file.complete() {
 		return nil
 	}
 	return &file
+}
+
+func (f *installerFile) complete() bool {
+	return f.Source != "" && f.Ref != "" && f.Process > 0 && !f.Since.IsZero()
 }
 
 // writeBesideLock replaces a small file of the engine.
@@ -239,7 +258,7 @@ func (f *installerFile) failure() *envelope.Error {
 	if f.Source != "flatpak" { // it has no window
 		advice += " If Windows asks for permission or an installer shows a window, answer it there."
 	}
-	return envelope.NewError(envelope.ErrInstallerRunning, f.title()+" is still being updated.").WithDetail(detail).WithRemediation(advice)
+	return envelope.NewError(envelope.ErrInstallerRunning, f.title()+" is still being "+f.doing()+".").WithDetail(detail).WithRemediation(advice)
 }
 
 func inUTC(at time.Time) string { return at.UTC().Format(time.RFC3339) }
@@ -251,10 +270,21 @@ type InterruptedUpdate struct {
 	Since string `json:"since"`
 }
 
-// interruptedUpdate reads what a run left behind that did not come to its end.
-func interruptedUpdate() *InterruptedUpdate {
+// updateCutOff reads what an update left behind that did not come to its end. A removal since then keeps it.
+func updateCutOff() *installerFile {
 	file := readInstallerFile()
-	if file == nil || file.Asking || file.runs() {
+	if file != nil && file.Action == removing {
+		file = file.Earlier
+	}
+	if file == nil || !file.complete() || file.Asking || file.runs() {
+		return nil
+	}
+	return file
+}
+
+func interruptedUpdate() *InterruptedUpdate {
+	file := updateCutOff()
+	if file == nil {
 		return nil
 	}
 	return &InterruptedUpdate{AppName: AppName{file.Source, file.Ref}, Name: file.Name, Since: inUTC(file.Since)}
@@ -291,8 +321,9 @@ func (w *installerWatch) begin() {
 		return
 	}
 	w.file.Since = time.Now().UTC()
-	if interruptedUpdate() != nil {
-		w.earlier = readInstallerFile()
+	w.earlier = updateCutOff()
+	if w.file.Action == removing {
+		w.file.Earlier = w.earlier // the file can outlive this run
 	}
 	item := w.file.item()
 	w.timer = time.AfterFunc(installerPatience, func() { w.takesLong(item) })
@@ -386,16 +417,22 @@ func (w *installerWatch) onEnded() {
 	}
 }
 
+// leave ends the wait for a program that goes on. The file stays, so every command that uses the package managers
+// finds the program there until it has ended.
+func (w *installerWatch) leave() {
+	w.speaks.Lock()
+	w.over = true
+	w.speaks.Unlock()
+	w.timer.Stop()
+}
+
 // close ends the watch after the last program of the app.
 func (w *installerWatch) close() {
 	if w.timer == nil {
 		return // no window opened and nothing started
 	}
-	w.speaks.Lock()
-	w.over = true
-	w.speaks.Unlock()
-	w.timer.Stop()
-	if !w.started && w.earlier != nil {
+	w.leave()
+	if w.earlier != nil && (!w.started || w.file.Action == removing) {
 		_ = writeBesideLock(installerFilePath(), w.earlier)
 		return
 	}

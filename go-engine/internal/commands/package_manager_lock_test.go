@@ -167,6 +167,7 @@ func inUse(path string) bool {
 type watchedDriver struct {
 	used func(what string)
 	have map[string]bool
+	gone bool // it removed an app
 }
 
 func (d *watchedDriver) Name() string { return "winget" }
@@ -197,6 +198,18 @@ func (d *watchedDriver) Uninstall(string) (*driver.UninstallResult, error) {
 func (d *watchedDriver) EnumerateInstalled() ([]driver.InstalledPackage, error) {
 	d.used("list")
 	return []driver.InstalledPackage{{Ref: "Vendor.One", DisplayName: "One", Version: "1.0", Source: "winget", InventoryRelationshipKnown: true}}, nil
+}
+
+func (d *watchedDriver) UninstallSource(ref, _ string, _ driver.UpdateWatch) (*driver.UninstallResult, error) {
+	d.gone = true
+	return d.Uninstall(ref)
+}
+func (d *watchedDriver) Copies(context.Context, string, string) ([]string, error) {
+	d.used("list")
+	if d.gone {
+		return nil, nil
+	}
+	return []string{"1.0"}, nil
 }
 
 type eventLines chan map[string]interface{}
@@ -333,7 +346,7 @@ func commandsThatWait(t *testing.T) []waitingCommand {
 			return RunRestore(RestoreFlags{Manifest: input, EnableRestore: true, Events: "jsonl"})
 		}},
 		{"rollback", "restore", func() (interface{}, *envelope.Error) {
-			return RunRollback(RollbackFlags{Confirm: true, Events: "jsonl"})
+			return RunRollback(RollbackFlags{RemoveApps: "winget:Vendor.One", Confirm: true, Events: "jsonl"})
 		}},
 	}
 }
@@ -407,8 +420,8 @@ func TestEveryCommandWaitsForAnotherRunAndThenHoldsThePackageManagers(t *testing
 			if command.name == "restore" && len(after) > 0 && after[0] == "phase restore" {
 				after = after[1:] // it looks once whether somebody still reads the events
 			}
-			if command.name == "rollback" { // it does the same, and sends no other events
-				if !slices.Equal(after, []string{"phase restore"}) {
+			if command.name == "rollback" { // it does the same, and names the app before its uninstaller starts
+				if !slices.Equal(after, []string{"phase restore", "item"}) {
 					t.Errorf("events after the wait = %q", after)
 				}
 				after = nil

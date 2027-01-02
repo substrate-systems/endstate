@@ -414,7 +414,7 @@ func TestValidationModeFindingPoisonsEveryPackageMutator(t *testing.T) {
 			return err
 		}},
 		{name: "uninstall source", source: "winget", run: func(drv driver.Driver) error {
-			_, err := drv.(driver.SourceUninstaller).UninstallSource("Notepad++.Notepad++", "winget")
+			_, err := drv.(driver.SourceUninstaller).UninstallSource("Notepad++.Notepad++", "winget", driver.UpdateWatch{})
 			return err
 		}},
 		{name: "install version", run: func(drv driver.Driver) error {

@@ -55,7 +55,7 @@ func (c *ChocolateyDriver) isAdministrator() bool {
 
 // changeAsAdministrator runs one action of Chocolatey for ref, and for the packages of Together with it,
 // when Windows has to ask the person first. An answer that is no yes counts for the rest of the run.
-func (c *ChocolateyDriver) changeAsAdministrator(action, ref string, options ...string) (changed, error) {
+func (c *ChocolateyDriver) changeAsAdministrator(watch driver.UpdateWatch, action, ref string, options ...string) (changed, error) {
 	key := strings.ToLower(ref)
 	if done, ok := c.changed[key]; ok {
 		delete(c.changed, key)
@@ -79,7 +79,7 @@ func (c *ChocolateyDriver) changeAsAdministrator(action, ref string, options ...
 		})
 	}
 	args := slices.Concat([]string{action}, refs, []string{"--yes", "--no-progress", "--limit-output"}, options)
-	code, err := c.change(driver.UpdateWatch{}, args)
+	code, err := c.change(watch, args)
 	if errors.Is(err, errRefused) || errors.Is(err, errBlocked) {
 		c.refused = err
 	}
@@ -99,7 +99,7 @@ func (c *ChocolateyDriver) changeAsAdministrator(action, ref string, options ...
 // installAsAdministrator reads the outcome from the records of Chocolatey: the program gives no output,
 // and one exit code can stand for several packages.
 func (c *ChocolateyDriver) installAsAdministrator(action, ref, version string, options []string) (*driver.InstallResult, error) {
-	done, err := c.changeAsAdministrator(action, ref, options...)
+	done, err := c.changeAsAdministrator(driver.UpdateWatch{}, action, ref, options...)
 	switch {
 	case errors.Is(err, errRefused):
 		return &driver.InstallResult{Status: driver.StatusFailed, Reason: driver.ReasonCancelledByUser, Message: notInstalledRefused}, nil
@@ -124,7 +124,7 @@ func (c *ChocolateyDriver) installAsAdministrator(action, ref, version string, o
 	return result, nil
 }
 
-func (c *ChocolateyDriver) uninstallAsAdministrator(ref string) (*driver.UninstallResult, error) {
+func (c *ChocolateyDriver) uninstallAsAdministrator(ref string, watch driver.UpdateWatch) (*driver.UninstallResult, error) {
 	now, err := c.Installed(context.Background(), ref)
 	if err != nil {
 		return nil, err
@@ -133,7 +133,7 @@ func (c *ChocolateyDriver) uninstallAsAdministrator(ref string) (*driver.Uninsta
 	if len(now) == 0 && !isDone {
 		return &driver.UninstallResult{Status: driver.StatusAbsent, Message: "Package was not installed"}, nil
 	}
-	done, err := c.changeAsAdministrator("uninstall", ref)
+	done, err := c.changeAsAdministrator(watch, "uninstall", ref)
 	switch {
 	case errors.Is(err, errRefused):
 		return &driver.UninstallResult{Status: driver.StatusFailed, Message: notRemovedRefused, Refused: true}, nil
