@@ -297,7 +297,7 @@ func needsHostResolution(mf *manifest.Manifest, goos string) bool {
 		return true
 	}
 	for _, app := range mf.Apps {
-		if (app.Manual == nil || app.OwnPackage != "") && strings.TrimSpace(app.Refs[goos]) == "" {
+		if (!app.ByHand() || app.OwnPackage != "") && strings.TrimSpace(app.Refs[goos]) == "" {
 			return true
 		}
 	}
@@ -508,7 +508,7 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 func holdsForeignPackages(mf *manifest.Manifest, goos string) bool {
 	hostApps := false
 	for _, app := range mf.Apps {
-		if app.Manual != nil {
+		if app.ByHand() {
 			continue
 		}
 		if strings.TrimSpace(app.Refs[goos]) != "" {
@@ -975,6 +975,9 @@ func projectTransfer(m *manifest.Manifest, host string) {
 		projected := manifest.App{ID: a.ID, DisplayName: a.DisplayName, Driver: a.Driver, Refs: map[string]string{m.CaptureOS: a.Refs[m.CaptureOS]}}
 		if m.CaptureOS == modules.PlatformWindows && a.Manual == nil {
 			projected.Fingerprint = a.Fingerprint // it finds the package of an app installed by hand
+		}
+		if a.Download != nil { // it keeps its row, which says that the app is for Windows
+			projected.Manual, projected.Download = a.Manual, a.Download
 		}
 		out.Apps = append(out.Apps, projected)
 	}

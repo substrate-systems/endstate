@@ -124,6 +124,16 @@ func TestTheFirstLookOpensNoShareThatPlanLeaves(t *testing.T) {
 		"manual.verifyPath": func(_, place string) parts {
 			return parts{"apps": list(parts{"id": "tool", "manual": parts{"verifyPath": place + "/tool"}})}
 		},
+		"verifyPath of an app from a link": func(_, place string) parts {
+			return parts{"apps": list(parts{"id": "tool", "manual": parts{"verifyPath": place + "/tool"}, "download": parts{
+				"url": "https://downloads.example.com/tool.zip", "sha256": sumOf("tool"), "kind": "zip", "version": "1.2", "program": "Tool.exe", "signer": ""}})}
+		},
+		"verifyPath of an app whose link cannot be used": func(_, place string) parts {
+			return parts{"apps": list(parts{"id": "tool", "manual": parts{"verifyPath": place + "/tool"}, "download": parts{"kind": "other"}})}
+		},
+		"verifyPath of an app that a link brought": func(_, place string) parts {
+			return parts{"apps": list(parts{"id": "tool", "manual": parts{"verifyPath": place + "/tool", "from": parts{"sha256": sumOf("tool"), "program": "Tool.exe"}}})}
+		},
 		"source of copy":           restoreFrom("copy", "settings.json"),
 		"source of copy, a folder": restoreFrom("copy", "set"),
 		"source of merge-json":     restoreFrom("merge-json", "settings.json"),

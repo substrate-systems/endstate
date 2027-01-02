@@ -23,6 +23,7 @@ var fixedAdvice = regexp.MustCompile("^(" + strings.Join([]string{
 	`backup delete-version --backup-id <id> --version-id <id> --confirm`,
 	`(saves|schedule) --help`, `updates --json`,
 	`schedule (set --save-changes on|enable)'`, `schedule run has no option`, `schedule discard-upload --artifact-sha256 <sha> --confirm`, `saves (list|refresh)'`, `scan --manifest <file>`, `capture --out <file>`,
+	`links$`, `links (remove|forget) %d( --confirm)?$`, `links answer %d yes$`, `links' to see the numbers\.$`, // the command has no option of a run, and a number needs no quotation marks
 	`unlock --from <file> --out <new file>.endstate$`,
 	`import --from unigetui".\n`,                                     // the first line of an imported setup says where it comes from
 	`rollback --remove-apps removes the ones that you name`,          // the option; the person chooses the apps

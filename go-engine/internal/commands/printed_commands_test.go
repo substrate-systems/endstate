@@ -37,7 +37,7 @@ var optionOf = map[string]struct {
 	field string
 	value bool
 }{
-	"--manifest": {"Manifest", true}, "--from": {"From", true}, "--choices": {"Choices", true}, "--only": {"Only", true}, "--install-added": {"InstallAdded", true},
+	"--manifest": {"Manifest", true}, "--from": {"From", true}, "--choices": {"Choices", true}, "--links": {"Links", true}, "--only": {"Only", true}, "--install-added": {"InstallAdded", true},
 	"--restore-filter": {"RestoreFilter", true}, "--restore-target": {"RestoreTargets", true}, "--export": {"Export", true},
 	"--expect-manifest-hash": {"ExpectManifestHash", true}, "--events": {"Events", true}, "--target": {"Target", true},
 	"--run-id": {"RunID", true}, "--remove-apps": {"RemoveApps", true}, "--out": {"Out", true}, "--exclude": {"Exclude", true}, "--name": {"Name", true},

@@ -20,6 +20,8 @@ import (
 // RebuildFlags holds the parsed CLI flags for the rebuild command.
 type RebuildFlags struct {
 	Choices string
+	// Links is as for ApplyFlags.
+	Links string
 	// From is the required input: a local .endstate (or legacy .zip) capture bundle or a .jsonc
 	// manifest path. URL input is rejected in v0.
 	From string
@@ -308,7 +310,7 @@ func notUnpacked(path string, err error) *envelope.Error {
 }
 
 func rebuildApplyFlags(flags RebuildFlags, manifestPath string) ApplyFlags {
-	return ApplyFlags{Choices: flags.Choices,
+	return ApplyFlags{Choices: flags.Choices, Links: flags.Links,
 		Manifest:          manifestPath,
 		DryRun:            flags.DryRun,
 		EnableRestore:     !flags.NoRestore,

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/applinks"
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -81,6 +82,7 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	}
 	placement.emit(emitter, "plan")
 
+	lookAtLinks(mf.Apps, goos, applinks.Another) // a new computer has nothing unfinished
 	result, err := planOnNewComputer(flags, mf, emitter)
 	if err != nil {
 		return nil, err
