@@ -46,12 +46,12 @@ func runBackupRecover(flags BackupFlags) (interface{}, *envelope.Error) {
 	if strings.TrimSpace(phrase) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup recover: empty recovery key").
-			WithRemediation("Provide the 24-word BIP39 recovery phrase via stdin (line 1).")
+			WithRemediation(waysToGive("recovery phrase of 24 words"))
 	}
 	if strings.TrimSpace(newPass) == "" {
 		return nil, envelope.NewError(envelope.ErrInternalError,
 			"backup recover: empty new passphrase").
-			WithRemediation("Provide the new passphrase on the second line of stdin (after the recovery phrase).")
+			WithRemediation("Type the new passphrase at a terminal, or give it as the second line on standard input, " + notTyped + ".")
 	}
 
 	rkBytes, perr := crypto.ParseRecoveryPhrase(phrase)

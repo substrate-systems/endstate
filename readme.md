@@ -490,13 +490,14 @@ can unlock the data. See contract §1 for the trust model.
 ### End-to-end workflow
 
 ```bash
-# 1. Create an account. Passphrase comes from stdin (line 1).
+# 1. Create an account. Endstate asks for a new passphrase, twice, and for a
+#    recovery phrase. Press only Enter there to get a new one.
 #    The 24-word BIP39 recovery mnemonic is generated client-side and
 #    written to --save-recovery-to before the network call. Save this
 #    file somewhere offline — it is the only second-factor recovery
 #    path if you forget your passphrase. If you lose both the
 #    passphrase and the recovery file, your data is unrecoverable.
-echo "<your-passphrase>" | endstate backup signup \
+endstate backup signup \
     --email you@example.com \
     --save-recovery-to ~/endstate-recovery.txt
 
@@ -507,12 +508,12 @@ endstate backup push --profile <path-to-profile> --name "primary"
 # 3. Pull on a different machine. After `backup login`, the engine
 #    caches the unwrapped DEK in the OS keychain so push/pull don't
 #    re-prompt.
-echo "<your-passphrase>" | endstate backup login --email you@example.com
+endstate backup login --email you@example.com
 endstate backup list --json
 endstate backup versions --backup-id <id> --json
 endstate backup pull --backup-id <id> --to ~/restored-profile
 
-# 4. Forgotten passphrase: stdin line 1 = recovery phrase, line 2 = new passphrase.
+# 4. Forgotten passphrase: Endstate asks for the recovery phrase, then for a new passphrase.
 endstate backup recover --email you@example.com
 
 # 5. Sign out — clears refresh token AND DEK from the keychain.
@@ -533,7 +534,9 @@ passphrase or phrase and do not show it while you type. They ask for a new
 passphrase twice. From a pipe they read the lines of the last column, each once.
 In the terminal of Git Bash these four commands stop and read nothing, because it
 would show what you type. Use PowerShell or Windows Terminal, write `winpty` before
-the command, or give the lines on standard input.
+the command, or give the lines on standard input, from a file or a password manager.
+Do not type a passphrase or phrase inside a command, as in `echo words | …`: the shell
+can keep it in its history, often in a file.
 
 | Command | Purpose | Stdin |
 |---|---|---|

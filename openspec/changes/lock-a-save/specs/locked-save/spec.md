@@ -335,7 +335,7 @@ When `unlock` fails after it began to write and cannot remove its file, the erro
 - **THEN** the error is the same, and its text says that the file may be damaged
 
 ### Requirement: Commands that read a save refuse a locked one
-Every command that reads the content of a save, except `unlock` and `files`, SHALL fail with `SAVE_LOCKED` for a locked one, before it changes anything. This includes `schedule enable`. The text SHALL name `unlock`. It SHALL NOT say that the file is whole, because such a command reads only the first line. No command SHALL wait for a password that nobody was asked for.
+Every command that reads the content of a save, except `unlock`, SHALL fail with `SAVE_LOCKED` for a locked one, before it changes anything. This includes `schedule enable`. The text SHALL name `unlock`. It SHALL NOT say that the file is whole, because such a command reads only the first line. No command SHALL wait for a password that nobody was asked for.
 
 #### Scenario: Apply on a locked save
 - **WHEN** `apply --manifest <locked save>` runs

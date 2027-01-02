@@ -4021,7 +4021,8 @@ These commands read every passphrase and recovery phrase from standard input, on
 
 - **At a terminal**, the engine asks for each on stderr and does not show what the person types. It asks for a new passphrase twice. When the two are not the same, it says so and asks for both again, until they are the same or the person ends the command with Ctrl-C. It asks once for a passphrase or a recovery phrase that exists already.
 - **From a pipe or a file**, the engine reads the lines as they are, asks nothing and wants no line twice. This is the way for the desktop app and for scripts.
-- The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine and would show what the person types. There the commands read nothing and fail with `SAVE_PASSWORD_NOT_HIDDEN`, and `remediation` names another way: PowerShell or Windows Terminal, `winpty` before the command, or standard input.
+- The terminal of Git Bash, MSYS2 and Cygwin on Windows is a pipe for the engine and would show what the person types. There the commands read nothing and fail with `SAVE_PASSWORD_NOT_HIDDEN`, and `remediation` names another way: PowerShell or Windows Terminal, `winpty` before the command, or standard input from a file or a password manager.
+- A shell can keep a passphrase or a recovery phrase that is typed inside a command in its history, which is often a file. Answer the question of Endstate, or give a file or the output of a password manager.
 
 ## Command: `report`
 

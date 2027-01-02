@@ -25,7 +25,7 @@ func TestATerminalThatShowsThePassphraseGetsAnAdvice(t *testing.T) {
 			t.Errorf("%s: %+v", command, got)
 			continue
 		}
-		for _, way := range []string{"PowerShell", "Windows Terminal", "standard input"} {
+		for _, way := range []string{"PowerShell", "Windows Terminal", "standard input, from a file or a password manager"} {
 			if !strings.Contains(got.Remediation, way) {
 				t.Errorf("%s does not name %s: %s", command, way, got.Remediation)
 			}
