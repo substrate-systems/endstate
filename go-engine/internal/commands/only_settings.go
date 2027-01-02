@@ -105,11 +105,11 @@ func (chosen *onlySettings) heldBack() map[string]CommandWarning {
 		return said
 	}
 	for id, row := range chosen.held {
-		message := fmt.Sprintf("These settings come only when somebody says which app takes the place of %s here.", row.app)
+		code, message := answerNeeded, fmt.Sprintf("These settings come only when somebody says which app takes the place of %s here.", row.app)
 		if !row.isAsked() {
-			message = fmt.Sprintf("These settings do not come, because the choices leave out %s.", row.app)
+			code, message = row.reason, fmt.Sprintf("These settings do not come, because the choices leave out %s.", row.app)
 		}
-		said[id] = CommandWarning{Code: answerNeeded, ModuleID: id, Message: message}
+		said[id] = CommandWarning{Code: code, ModuleID: id, Message: message}
 	}
 	return said
 }
