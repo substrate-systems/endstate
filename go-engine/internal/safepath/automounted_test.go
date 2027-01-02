@@ -60,3 +60,20 @@ func TestTheHomeFolderCanLieBelowNet(t *testing.T) {
 		}
 	}
 }
+
+// The system connects a name below each of these folders at the first look at it. The folder itself is local.
+func TestThePlacesWhereTheSystemConnectsAComputer(t *testing.T) {
+	t.Setenv("HOME", "/people/ann")
+	t.Setenv("USERPROFILE", "/people/ann")
+	for path, want := range map[string]string{
+		"/net/files.example/a": `\net\files.example`, "/afs/cell.example/a": `\afs\cell.example`, "/cifs/files.example": `\cifs\files.example`,
+		"/System/Volumes/Data/net/files.example/a": `\net\files.example`, "/.nofollow/net/files.example/a": `\net\files.example`,
+		"/.nofollow/System/Volumes/Data/net/files.example/a": `\net\files.example`, "/\u017fystem/Volumes/Data/net/files.example/a": `\net\files.example`,
+		"/net": "", "/afs/": "", "/cifs/.": "", "/.nofollow/net": "", "/net/../etc/a": "", "/network/a": "", "/srv/net/a": "",
+		"/System/Volumes/Data/Users/ann": "", "/.nofollow/Users/ann": "", "net/a": "",
+	} {
+		if got := NetworkShare(path); got != want {
+			t.Errorf("%s is on %q, want %q", path, got, want)
+		}
+	}
+}

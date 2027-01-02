@@ -285,7 +285,7 @@ func TestHomeManagerDoesNotInventEvidenceOutsideFrozenSettings(t *testing.T) {
 			case "flake":
 				mf.HomeManager.Flake = "path:/example#profile"
 			}
-			home, err := prepareHomeManager(flags, mf, &expectationHomeBackend{output: root})
+			home, err := prepareHomeManager(flags, mf, &expectationHomeBackend{output: root}, nil)
 			if err != nil || home == nil || home.fileExpectations != nil {
 				t.Fatalf("input without frozen settings gained evidence: %+v %v", home, err)
 			}

@@ -142,12 +142,13 @@ func TestLeadsToShareThroughLinks(t *testing.T) {
 					t.Errorf("%q from %s leads to %q, %v; want %q", spelled, dir, got, err, want)
 				}
 			}
+			alone := want
 			if path == "share/../own/a" {
 				// Without a folder the path can be opened as it is written, and that looks behind the link.
-				want = "/" + base + "/own/a"
+				alone = share + "/../own/a"
 			}
-			if got, err := LeadsToShare("", dir+"/"+path); err != nil || got != want {
-				t.Errorf("%q leads to %q, %v; want %q", dir+"/"+path, got, err, want)
+			if got, err := LeadsToShare("", dir+"/"+path); err != nil || got != alone {
+				t.Errorf("%q leads to %q, %v; want %q", dir+"/"+path, got, err, alone)
 			}
 		}
 	}

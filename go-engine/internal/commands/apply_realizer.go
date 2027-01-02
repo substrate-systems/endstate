@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -26,6 +27,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer/nix"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/state"
 )
 
@@ -294,8 +296,11 @@ type preparedHomeManager struct {
 	// checkIncomplete is set when evaluation alone cannot list every target:
 	// a recursive declaration, or no parent configuration metadata.
 	checkIncomplete bool
-	// notEvaluated is set in a dry run when the setup brings its own configuration.
+	// notEvaluated is set in a dry run when the setup brings its own configuration, or a file for it
+	// was not read.
 	notEvaluated bool
+	// unread is the section of the setup when a dry run did not read each file that it names.
+	unread *manifest.HomeManagerConfig
 }
 
 // bringsHomeConfiguration says whether the setup has Nix code of its own for Home Manager.
@@ -305,7 +310,35 @@ func bringsHomeConfiguration(home *manifest.HomeManagerConfig) bool {
 	return home != nil && (home.Flake != "" || home.Config != "")
 }
 
-func prepareHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realizer) (*preparedHomeManager, *envelope.Error) {
+// withoutUncheckedHomeSources gives the setup without the files for Home Manager when a dry run does not
+// look at one of them, because it leads to a network share or nobody can tell. unread is then the section as it was.
+func withoutUncheckedHomeSources(flags ApplyFlags, mf *manifest.Manifest) (_ *manifest.Manifest, unread *manifest.HomeManagerConfig) {
+	home := mf.HomeManager
+	if !flags.DryRun || !flags.EnableRestore || currentValidationMode != nil || home == nil {
+		return mf, nil
+	}
+	settings := manifest.HomeManagerSettings{}
+	if home.Settings != nil {
+		settings = *home.Settings
+	}
+	sources := slices.Collect(maps.Values(settings.Files))
+	if home.Config != "" {
+		sources = append(sources, home.Config)
+	}
+	if !slices.ContainsFunc(sources, func(source string) bool {
+		share, err := safepath.LeadsToShare(flags.folder(), nix.HomeSource(flags.folder(), source))
+		return err != nil || share != ""
+	}) {
+		return mf, nil
+	}
+	settings.Files = nil
+	setup, rest := *mf, *home
+	rest.Settings, rest.Config = &settings, ""
+	setup.HomeManager = &rest
+	return &setup, home
+}
+
+func prepareHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realizer, unread *manifest.HomeManagerConfig) (*preparedHomeManager, *envelope.Error) {
 	if _, ok := r.(realizer.HomeActivator); !ok {
 		return nil, nil
 	}
@@ -313,12 +346,15 @@ func prepareHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Real
 	if err != nil || flake == "" {
 		return nil, err
 	}
-	home := &preparedHomeManager{flake: flake, source: source, generated: source != nix.GeneratedHome{}}
+	home := &preparedHomeManager{flake: flake, source: source, generated: source != nix.GeneratedHome{}, unread: unread}
+	if unread != nil {
+		home.source, home.flatTargets = nix.GeneratedHome{}, nix.DeclaredFiles(unread.Settings)
+	}
 	if ownershipErr := home.observeOwnership(r); ownershipErr != nil {
 		return nil, homeOwnershipError(ownershipErr)
 	}
-	flags.previewHomes.ask(source, home.ownershipAction != nil)
-	if flags.DryRun && bringsHomeConfiguration(mf.HomeManager) {
+	flags.previewHomes.ask(home.source, home.ownershipAction != nil)
+	if unread != nil || flags.DryRun && bringsHomeConfiguration(mf.HomeManager) {
 		home.notEvaluated = home.ownershipAction == nil
 		return home, nil
 	}

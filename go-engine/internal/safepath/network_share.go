@@ -11,7 +11,7 @@ import (
 )
 
 // NetworkShare returns the server and share of a Windows network path, the computer of a path
-// below /net, or "" for a path on this computer. It reads only the text, so a path gets the same
+// below a folder of automounts, or "" for a path on this computer. It reads only the text, so a path gets the same
 // answer on every system. A device path that is not a drive or a volume of this
 // computer counts as a share of its own, because its text does not say what it reaches.
 // So does one with "..", which Windows can take back past the drive.
@@ -55,27 +55,36 @@ func windowsShare(path string) string {
 	return server + `\` + share
 }
 
-// automounted names the first computer of a path below /net, other than except. Linux and macOS can connect each name there
-// at the first look at it. /net itself is a folder of this computer. A ".." after such a name does
-// not take the look back.
+// automounts are the folders in which Linux and macOS can connect each name at the first look at it. Each
+// name there is a computer, for /afs a cell. The folders themselves are on this computer.
+var automounts = []string{`\net`, `\afs`, `\cifs`}
+
+// rootAgain are names under which macOS has its top folder once more.
+var rootAgain = []string{`\System\Volumes\Data`, `\.nofollow`}
+
+// automounted gives the first folder of automounts on a path with the computer below it, other than
+// except. A ".." after such a name does not take the look back.
 func automounted(path, except string) string {
-	path = strings.ToLower(strings.ReplaceAll(path, "/", `\`))
+	path = strings.ReplaceAll(path, "/", `\`)
 	if !strings.HasPrefix(path, `\`) {
 		return ""
 	}
 	place := ""
+	is := func(folder string) bool { return strings.EqualFold(place, folder) }
 	for _, name := range strings.Split(path, `\`) {
 		switch {
 		case name == "" || name == ".":
 		case name == "..":
 			place = place[:max(strings.LastIndex(place, `\`), 0)]
-		case place == `\net` || place == `\system\volumes\data\net`: // the second is how macOS spells it
-			if `\net\`+name != except {
-				return `\net\` + name
-			}
-			place += `\` + name
 		default:
+			mount := slices.ContainsFunc(automounts, is)
 			place += `\` + name
+			if mount && !is(except) {
+				return strings.ToLower(place)
+			}
+			if slices.ContainsFunc(rootAgain, is) {
+				place = ""
+			}
 		}
 	}
 	return ""
@@ -84,7 +93,7 @@ func automounted(path, except string) string {
 // realHome follows the links of the home folder.
 var realHome = filepath.EvalSymlinks
 
-// homeHost is the computer below /net on which the home folder of the person lies, or "". The
+// homeHost is the computer below one of automounts on which the home folder of the person lies, or "". The
 // system uses that one all the time, so it counts as this computer.
 func homeHost() string {
 	home, err := os.UserHomeDir()

@@ -29,7 +29,8 @@ import (
 )
 
 func prepareApplyHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realizer, session *configRestoreExecutionSession) (*preparedHomeManager, *envelope.Error) {
-	home, envErr := prepareHomeManager(flags, mf, r)
+	mf, unread := withoutUncheckedHomeSources(flags, mf)
+	home, envErr := prepareHomeManager(flags, mf, r, unread)
 	if envErr != nil || !flags.EnableRestore || session == nil {
 		return home, envErr
 	}
@@ -287,6 +288,9 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	}
 	flags.previewHomes.add(source)
 	ref := source.Ref()
+	if home.unread != nil {
+		source = nix.GeneratedHome{} // nobody is to import one without all its files
+	}
 	if advanced || home.ownershipAction != nil {
 		if flags.DryRun {
 			for _, index := range indices {
@@ -450,7 +454,11 @@ func (home *preparedHomeManager) settleCapturedImport(set *planner.PlanSet, sour
 		markConfigRestoreFailure(set, planner.ReasonAlreadyUpToDate, planner.StatusSkipped)
 		return false
 	}
-	markCapturedImportRequired(set, source.Module())
+	if source == (nix.GeneratedHome{}) {
+		markConfigRestoreFailure(set, planner.ReasonHomeManagerImportRequired, planner.StatusSkipped)
+	} else {
+		markCapturedImportRequired(set, source.Module())
+	}
 	return true
 }
 

@@ -93,3 +93,59 @@ func TestDryRunStillChecksHomeManagerSettings(t *testing.T) {
 		t.Errorf("prepared=%d built=%v home=%+v warnings=%+v", backend.prepared, backend.built, result.HomeManager, result.Warnings)
 	}
 }
+
+// A dry run does not look at a file for Home Manager on a network share, and says that it did not check the
+// configuration. It looks at none that nobody can follow either. What needs no such file is still found.
+func TestDryRunLeavesAFileForHomeManagerOnAShare(t *testing.T) {
+	for name, place := range map[string]func(t *testing.T) string{
+		"below /net": func(*testing.T) string { return "/net/files.example/share/tool" },
+		"behind a link": func(t *testing.T) string {
+			file := filepath.Join(t.TempDir(), "tool")
+			putFile(t, file, "{ ... }: { }")
+			return throughLink(t, file)
+		},
+		"behind a circle": func(t *testing.T) string {
+			loop := filepath.Join(t.TempDir(), "loop")
+			if err := os.Symlink("loop", loop); err != nil {
+				t.Fatal(err)
+			}
+			return filepath.Join(loop, "tool")
+		},
+	} {
+		for _, kind := range []string{"files", "config"} {
+			for _, foreign := range []bool{false, true} {
+				t.Run(name+" "+kind+map[bool]string{true: " of a person with a configuration"}[foreign], func(t *testing.T) {
+					path, _, _, _, backend := capturedStrategyFixture(t, capturedFixtureOptions{})
+					source := place(t)
+					home := map[string]any{"config": source}
+					if kind == "files" {
+						home = map[string]any{"settings": map[string]any{"files": map[string]any{".tool": source}}}
+					}
+					declareInManifest(t, path, map[string]any{"homeManager": home})
+					if foreign {
+						backend.homeObservation.Generation, backend.active = 7, t.TempDir()
+					}
+					raw, err := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, NoBootstrap: true, DryRun: true})
+					if err != nil {
+						t.Fatal(err)
+					}
+					result := raw.(*ApplyResult)
+					if backend.prepared != 0 || result.HomeManager == nil {
+						t.Fatalf("prepared=%d home=%+v", backend.prepared, result.HomeManager)
+					}
+					if foreign {
+						if action := result.HomeManager.OwnershipAction; action == nil || action.ModulePath != "" {
+							t.Errorf("the answer names a module without all its files: %+v", action)
+						}
+						assertResolution(t, resolutionFor(t, result.ConfigResultFields, "apps.ripgrep"), planner.StatusSkipped, planner.ReasonHomeManagerImportRequired)
+						return
+					}
+					if result.HomeManager.Reason != homeManagerNotEvaluated || warningByCode(result.Warnings, homeManagerNotEvaluated) == nil {
+						t.Errorf("home=%+v warnings=%+v", result.HomeManager, result.Warnings)
+					}
+					assertResolution(t, resolutionFor(t, result.ConfigResultFields, "apps.ripgrep"), planner.StatusPlanned, "")
+				})
+			}
+		}
+	}
+}

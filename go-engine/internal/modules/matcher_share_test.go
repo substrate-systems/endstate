@@ -34,7 +34,8 @@ func TestLeadsToShareFollowsWhatAWildcardStandsFor(t *testing.T) {
 	for path, want := range map[string]string{
 		"app */tool": "", "near */tool": "", "no */tool": "", "app ?": "", "shut */tool": "",
 		"far */tool": "//files.example/apps/tool", "*/tool": "//files.example/apps/tool",
-		"up */net/files.example/tool": "/net/files.example/tool", "net */files.example/to*": "/net/files.example",
+		"up */net/files.example/tool": "/net/files.example/tool", "net */files.example/to*": "/net/files.example/to~",
+		"net */*.example/tool": "/net/~.example/tool", "net */host[0-9].example/*": "/net/host~.example/~",
 	} {
 		got, err := LeadsToShare(filepath.Join(folder, path))
 		if err != nil || filepath.Clean(got) != filepath.Clean(want) {
@@ -47,9 +48,23 @@ func TestLeadsToShareFollowsWhatAWildcardStandsFor(t *testing.T) {
 	if got, err := LeadsToShare("/net/files.example/app *"); err != nil || got == "" {
 		t.Errorf("a path below /net leads to %q, %v", got, err)
 	}
+	for _, path := range []string{"/net/*.example/tool", "/net/host[0-9].example/tool", "/net/music?/app *", "/afs/*/tool"} {
+		if got, err := LeadsToShare(path); err != nil || got == "" {
+			t.Errorf("%s leads to %q, %v", path, got, err)
+		}
+	}
 	if _, err := os.Stat("/net"); err == nil {
 		if got, err := LeadsToShare("/ne?/files.example/tool"); err != nil || got != "/net/files.example/tool" {
 			t.Errorf("a wildcard for /net leads to %q, %v", got, err)
+		}
+	}
+}
+
+// A wildcard in the name of the computer is one on a share too, on every system.
+func TestLeadsToShareSeesAWildcardInTheNameOfTheComputer(t *testing.T) {
+	for _, path := range []string{`\\*.example\share\tool`, `\\host[0-9].example\share\app *`, `\\?\UNC\host?.example\share\tool`, "//music?.example/share/tool"} {
+		if got, err := LeadsToShare(path); err != nil || got == "" {
+			t.Errorf("%s leads to %q, %v", path, got, err)
 		}
 	}
 }

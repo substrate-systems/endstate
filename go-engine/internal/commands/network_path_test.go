@@ -215,7 +215,10 @@ func TestVerifySharePathTriesTheEndingsOfACommand(t *testing.T) {
 	}
 	versions := filepath.Join(dir, "apps", "Studio *", "studio.exe")
 	t.Setenv("PATHEXT", ".COM;.exe")
-	tool := filepath.Join(dir, "tool")
+	tool, loop := filepath.Join(dir, "tool"), filepath.Join(dir, "loop", "tool")
+	if err := os.Symlink("loop", filepath.Join(dir, "loop")); err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		entry manifest.VerifyEntry
 		want  string
@@ -227,6 +230,7 @@ func TestVerifySharePathTriesTheEndingsOfACommand(t *testing.T) {
 		{manifest.VerifyEntry{Type: "file-exists", Path: tool + ".exe"}, tool + ".exe"},
 		{manifest.VerifyEntry{Type: "file-exists", Path: versions}, versions},
 		{manifest.VerifyEntry{Type: "registry-key-exists", Path: tool + ".exe"}, ""},
+		{manifest.VerifyEntry{Type: "file-exists", Path: loop}, loop},
 	} {
 		if got := verifySharePath(test.entry); got != test.want {
 			t.Errorf("path of %+v = %q, want %q", test.entry, got, test.want)

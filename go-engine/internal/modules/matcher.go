@@ -215,7 +215,7 @@ func FindOnHost(path string) (found string, exists bool) {
 var wildcard = regexp.MustCompile(`[*?]|\[0-9\]`)
 
 // LeadsToShare is safepath.LeadsToShare for a path that FindOnHost takes: it also follows each name that
-// a wildcard stands for, and lists no folder on a share.
+// a wildcard stands for, and lists no folder on a share. A wildcard can stand for a computer too.
 func LeadsToShare(path string) (string, error) {
 	volume := filepath.VolumeName(path)
 	return shareBelow(volume, path[len(volume):])
@@ -226,9 +226,14 @@ func shareBelow(start, rest string) (string, error) {
 	if !found {
 		return safepath.LeadsToShare("", start+rest)
 	}
+	// "~" is in the name of no computer, and a name of Windows can have it. What is behind such a name
+	// does not matter here, so an error neither.
+	if share, _ := safepath.LeadsToShare("", start+wildcard.ReplaceAllString(rest, "~")); share != "" {
+		return share, nil
+	}
 	folder := start + rest[:name]
-	if share, err := safepath.LeadsToShare("", cmp.Or(folder, ".")); err != nil || share != "" {
-		return share, err
+	if _, err := safepath.LeadsToShare("", cmp.Or(folder, ".")); err != nil {
+		return "", err
 	}
 	entries, _ := os.ReadDir(cmp.Or(folder, "."))
 	for _, entry := range entries {
