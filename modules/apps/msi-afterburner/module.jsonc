@@ -15,7 +15,8 @@
   "platforms": {
     "windows": {
       "class": "exact",
-      "install": { "ref": "Guru3D.Afterburner", "driver": "winget" }
+      "install": { "ref": "Guru3D.Afterburner", "driver": "winget" },
+      "note": "Its setup also installs RivaTuner Statistics Server."
     },
     "darwin": {
       "class": "unsupported",

@@ -33,6 +33,7 @@
 - [x] 2.20 Know the app again by the saved key and its name, on this computer, in `scan` and in `capture --update`
 - [x] 2.21 Answer on Linux for every module of the catalogue, with a test that finds one without
 - [x] 2.22 Name the Windows package of 68 more common programs, with true names, other editions and other makers in the tests, and the reason for each common program that stays outside
+- [x] 2.23 Install an app in the language of its entry, and ask when no package has that language
 
 ## 3. Real Windows
 

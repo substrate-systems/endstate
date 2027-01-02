@@ -234,6 +234,73 @@ func planOfEntriesFor(t *testing.T, target, root string, entries ...manifest.Ins
 	return rows
 }
 
+// What installs without a question is the app in the language that the person had.
+func TestAnAppComesInItsLanguage(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	entry := func(form string) manifest.InstallFingerprint {
+		return manifest.InstallFingerprint{Key: "Mozilla Firefox" + form + "|Mozilla Firefox" + form, Publisher: "Mozilla", Version: "162.0"}
+	}
+	packs := map[string]string{
+		"": "", " (x64 en-US)": "", " 50.0 (x86 en-US)": "",
+		" (x64 en-GB)": ".en-GB", " (x64 de)": ".de", " 50.0 (x86 de)": ".de", " (arm64 pt-BR)": ".pt-BR", " (x64 ast)": ".ast", " (x64 ca-valencia)": ".ca-valencia",
+	}
+	for form, language := range packs {
+		name := "Mozilla Firefox" + form
+		row := one(t, planOfEntriesFor(t, modules.PlatformWindows, root, entry(form)), name)
+		if row.Status != "to_install" || row.Driver != "winget" || row.Ref != "Mozilla.Firefox"+language || row.Mapping == nil || row.Mapping.Class != modules.ClassExact || !strings.Contains(row.Mapping.Note, "Firefox Beta") {
+			t.Errorf("%s does not bring Mozilla.Firefox%s: %+v %+v", name, language, row, row.Mapping)
+		}
+		linux := one(t, planOfEntriesFor(t, modules.PlatformLinux, root, entry(form)), name)
+		if english := one(t, planOfEntriesFor(t, modules.PlatformLinux, root, entry(" (x64 en-US)")), "Mozilla Firefox (x64 en-US)"); linux.Status != "to_install" || linux.Ref != english.Ref {
+			t.Errorf("%s does not bring Firefox on Linux: %+v", name, linux)
+		}
+	}
+	for _, form := range []string{" (x64 bo)", " (x64 qq-QQ)"} { // without a package
+		row := one(t, planOfEntriesFor(t, modules.PlatformWindows, root, entry(form)), "Mozilla Firefox"+form)
+		if row.Status != driver.StatusSkipped || row.Mapping == nil || len(row.Mapping.Suggestions) != 1 || row.Mapping.Suggestions[0].Install.Ref != "Mozilla.Firefox" ||
+			!strings.Contains(row.Mapping.Note, "another language ("+strings.Trim(form, " ()x64")) || !strings.Contains(row.Mapping.Note, "the English one only when you choose it") {
+			t.Errorf("%s does not ask whether the English one comes: %+v %+v", form, row, row.Mapping)
+		}
+	}
+	// Without a known publisher, the question is for the package of the language.
+	nameless := entry(" (x64 de)")
+	nameless.Publisher = ""
+	if row := one(t, planOfEntriesFor(t, modules.PlatformWindows, root, nameless), "Mozilla Firefox (x64 de)"); row.Status != driver.StatusSkipped || len(row.Mapping.Suggestions) != 1 || row.Mapping.Suggestions[0].Install.Ref != "Mozilla.Firefox.de" {
+		t.Errorf("without a publisher: %+v %+v", row, row.Mapping)
+	}
+	// The setup can have the app in one language already, or leave it out, as the package of any of them.
+	british := manifest.App{ID: "british", DisplayName: "Mozilla Firefox (x64 en-GB)", Fingerprint: &manifest.InstallFingerprint{Key: "k", Publisher: "Mozilla"}}
+	for _, ref := range []string{"Mozilla.Firefox", "Mozilla.Firefox.de"} {
+		onEmptyComputer(t, readableCatalog(t), func(pc *emptyComputer) {
+			resolveRepoRootFn = func() string { return root }
+			save := manifest.Manifest{Version: 1, CaptureOS: modules.PlatformWindows, Apps: []manifest.App{{ID: "packaged", Refs: map[string]string{modules.PlatformWindows: ref}}, british}}
+			if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save)}), "british"); row.Status != driver.StatusSkipped || !strings.Contains(row.Mapping.Note, "already has this app as winget:"+ref) {
+				t.Errorf("beside %s: %+v %+v", ref, row, row.Mapping)
+			}
+			save.Apps, save.LeftOut = []manifest.App{british}, []manifest.LeftOutApp{{Source: "winget", Ref: ref}}
+			if row := one(t, pc.plan(PlanFlags{Manifest: pc.write("saved.jsonc", save)}), "british"); row.Status != driver.StatusSkipped || !strings.Contains(row.Mapping.Note, "leaves out ") || !strings.Contains(row.Mapping.Note, ref) {
+				t.Errorf("%s is left out: %+v %+v", ref, row, row.Mapping)
+			}
+		})
+	}
+}
+
+// Each package of a language belongs to one app and one code that the name of an entry can have.
+func TestTheLanguagePackagesFitTheirApp(t *testing.T) {
+	catalog := readableCatalog(t)
+	for id, packages := range modules.LanguagePackages(filepath.Join("..", "..", "..")) {
+		own := catalog[id].OwnWindowsPackage()
+		if own == "" || packages["en-US"] != own {
+			t.Errorf("the English package of %s is %q, want %q", id, packages["en-US"], own)
+		}
+		for language, pack := range packages {
+			if language != "en-US" && pack != own+"."+language || arp.Language("Example (x64 "+language+")") != language {
+				t.Errorf("%s: %q has the package %q", id, language, pack)
+			}
+		}
+	}
+}
+
 // Windows has programs that no package manager knows. The catalogue knows many of them by their
 // uninstall entry, so each one gets an install, a replacement or a sentence.
 func TestAProgramThatNoPackageNamesGetsAnAnswerOnLinux(t *testing.T) {

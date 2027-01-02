@@ -8,6 +8,7 @@ package catalogids
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -162,7 +163,10 @@ func collectAnswers(repo string, add func(source, id string, use Use)) error {
 	if err := readJSONC(filepath.Join(repo, "catalog", "alternatives.json"), &alternatives); err != nil {
 		return err
 	}
-	var facts struct{ Apps []answer }
+	var facts struct {
+		Apps             []answer
+		LanguagePackages map[string]map[string]string
+	}
 	if err := readJSONC(filepath.Join(repo, "catalog", "app-facts.json"), &facts); err != nil {
 		return err
 	}
@@ -186,6 +190,9 @@ func collectAnswers(repo string, add func(source, id string, use Use)) error {
 			name = ""
 		}
 		from("catalog/app-facts.json: "+a.Name, name, a.From)
+	}
+	for id, packages := range facts.LanguagePackages {
+		from("catalog/app-facts.json: languagePackages of "+id, "", slices.Sorted(maps.Values(packages)))
 	}
 	return nil
 }

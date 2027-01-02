@@ -43,10 +43,11 @@ type moduleNames struct {
 	own    string           // the package that it names itself for Windows
 	// recognised says that own is only the package that the module recognises its app by.
 	recognised bool
-	crossing   bool   // as in moduleUsers
-	major      string // on another system, the number at the end of the module's ID, as in "example-3"
-	noModule   bool   // an app of the facts file, which only its exact name finds
-	explains   bool   // on another system, the module installs nothing and only says something about its app
+	crossing   bool              // as in moduleUsers
+	major      string            // on another system, the number at the end of the module's ID, as in "example-3"
+	noModule   bool              // an app of the facts file, which only its exact name finds
+	languages  map[string]string // as in modules.LanguagePackages
+	explains   bool              // on another system, the module installs nothing and only says something about its app
 }
 
 // newModuleUsers reads catalog. settings are saved preferences, and each of them says
@@ -111,10 +112,16 @@ func (users moduleUsers) onAnotherSystem(goos string, catalog map[string]*module
 	return users
 }
 
-// withPublishers lets users know who makes each app. Without it, only the key of a store or of a web page speaks against
-// an uninstall entry.
+// withPublishers lets users know who makes each app, and which package each language of it has. Without it, only the key
+// of a store or of a web page speaks against an uninstall entry.
 func (users moduleUsers) withPublishers(root string) moduleUsers {
 	users.publishers = modules.Publishers(root)
+	for id, packages := range modules.LanguagePackages(root) {
+		if n, ok := users.names[id]; ok {
+			n.languages = packages
+			users.names[id] = n
+		}
+	}
 	return users
 }
 
@@ -399,10 +406,27 @@ func (users moduleUsers) ownPackage(app manifest.App) string {
 // chocolateyVariant is the end of the package that holds the program when Chocolatey splits an app in two.
 var chocolateyVariant = regexp.MustCompile(`^(chocolatey:.+)\.(install|portable)$`)
 
-// isOwn says whether identity is that own package, or the variant that holds the program.
+// form is the package of the language that the uninstall entry app names, and what to ask when no package has that form.
+func (n moduleNames) form(app manifest.App) (pack, question string) {
+	language := arp.Language(app.DisplayName)
+	if len(n.languages) == 0 || language == "" {
+		return "", ""
+	}
+	if pack = n.languages[language]; pack == "" {
+		question = "The save has an app with this name in another language (" + language + "), and no package has it in that language. Endstate installs the English one only when you choose it."
+	}
+	return pack, question
+}
+
+// isOwn says whether identity is that own package, the one of another language, or the variant that holds the program.
 func (n moduleNames) isOwn(identity string) bool {
 	whole := func(identity string) string {
 		return chocolateyVariant.ReplaceAllString(strings.ToLower(identity), "$1")
+	}
+	for _, pack := range n.languages {
+		if strings.EqualFold(pack, identity) {
+			return true
+		}
 	}
 	return whole(identity) == whole(n.own)
 }
@@ -450,6 +474,8 @@ func (users moduleUsers) noPackage(app manifest.App, module string, mf *manifest
 		}
 	}
 	saved, n := slices.Clone(mf.Apps), users.names[module]
+	pack, _ := n.form(app)
+	pack = cmp.Or(pack, n.own)
 	for _, waiting := range mf.WaitingApps {
 		if other, ok := waiting.Entry(); ok {
 			saved = append(saved, other)
@@ -457,7 +483,7 @@ func (users moduleUsers) noPackage(app manifest.App, module string, mf *manifest
 	}
 	for i, other := range saved {
 		identity := modules.PackageIdentity(modules.PlatformWindows, other.Driver, other.Refs[modules.PlatformWindows])
-		if i < len(mf.Apps) && strings.EqualFold(identity, n.own) {
+		if i < len(mf.Apps) && strings.EqualFold(identity, pack) {
 			continue // the two rows share the package
 		}
 		// Without a name it can be another edition.

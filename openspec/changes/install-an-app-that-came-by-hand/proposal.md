@@ -7,6 +7,7 @@ Settings also stay behind when somebody removes an app. So a settings folder mus
 ## What Changes
 
 - **An uninstall entry that is the app itself installs the app.** On Windows, the app gets the package that its module names, and installs as any other app of the save. The entry has the name that the module, the package or the installer gives the app. A version, an architecture and a language code in the name do not count.
+- **The app comes in its language.** Firefox has a Winget package for each of 101 languages, and the name of its entry has the language code. So "Mozilla Firefox (x64 de)" brings `Mozilla.Firefox.de`, and "Mozilla Firefox (x64 en-GB)" brings `Mozilla.Firefox.en-GB`. For a language without a package, such as "bo", the row asks, and says that the package is the English one. The packages are data, in `languagePackages` of `catalog/app-facts.json`. No other module that names its package for Windows has one for each language.
 - **A name alone never installs.** The entry also has to show the maker: a publisher that the catalogue knows for the app. An entry with the right name and another publisher, with none, or with one that nobody described gives an offer with the question "Is this the app that you had?". This holds on Windows and on Linux, for each module and for each program of the facts. No other evidence of a save counts as much.
 - **A store and a web page come first.** The key of the entry shows that Steam, GOG or a browser installed the program. Such an entry never installs an app, whatever its name and publisher say.
 - **Every other entry gets what it gets today.** Another edition, an add-on, a driver or a tray program has a row without a package. Nothing is offered and nothing installs.
@@ -155,7 +156,7 @@ Each module of this table names exactly one Winget package, the package is in th
 
 A module of a common program stays outside when its uninstall entry does not say which program it is. Its entry then gives a row by hand, as before:
 
-- **Another channel or edition writes the same name and publisher, or no source shows that it does not**: VLC, qBittorrent, Thunderbird, Blender, Everything, OBS Studio, Telegram, ShareX, Bitwarden, WinSCP, Neovim, Joplin, WezTerm, Greenshot, Ferdium, RawTherapee, Godot, Android Studio, Arduino IDE, FreeCAD, Node.js, CCleaner, Acrobat Reader, KeePass, GIMP, WPS Office, Sublime Text, MediaMonkey, Python, Scribus and Betterbird. Firefox Beta has the name of Firefox too. Its entry brings the release.
+- **Another channel or edition writes the same name and publisher, or no source shows that it does not**: VLC, qBittorrent, Thunderbird, Blender, Everything, OBS Studio, Telegram, ShareX, Bitwarden, WinSCP, Neovim, Joplin, WezTerm, Greenshot, Ferdium, RawTherapee, Godot, Android Studio, Arduino IDE, FreeCAD, Node.js, CCleaner, Acrobat Reader, KeePass, GIMP, WPS Office, Sublime Text, MediaMonkey, Python, Scribus and Betterbird. Firefox is in the table although Firefox Beta writes the same entry: the same name, publisher and key, and a version without a sign of the beta. A save cannot tell them apart, so the entry of Firefox Beta brings the released Firefox, and the note of the module says so.
 - **Another program of the same maker has the name of the module**: Plex, the player, is not Plex Media Server.
 - **Two modules fit the entry**: Git and Git Bash.
 - **The name has more in it than the program**: ConEmu and Transmission write a build into it.
@@ -245,6 +246,8 @@ The page about 3ds Max is about its versions up to 2024, because the newer one c
 - **A left-out Chocolatey variant**: when a save leaves out `mpv.install`, an uninstall entry of mpv still brings mpv from Winget.
 - **A file that includes a save**: `leftOut` of the included save does not count in it. When such a file has `captureOS` `windows` itself, it installs a left-out app that still has its uninstall entry.
 - **A package of another system**: a save can have the Linux package of an app and leave out its Windows package. On Windows that row still installs the app, as before this change.
+- **For all users or for one**: Visual Studio Code, VSCodium and Cursor have an installer for all users and one for a single user. An entry of either brings the one for a single user, because the Winget package takes that one.
+- **What comes with it**: the installer of MSI Afterburner also installs RivaTuner Statistics Server. The note of the module says so.
 - **Names of installers**: only some modules, such as FileZilla, PowerToys, Ableton Live, PuTTY and Visual Studio Code, have a pattern for the whole name that their installer writes. An installer of another module that writes an unknown name brings nothing.
 - **An add-on beside settings**: most modules take an entry that begins with the name of their app as their own, as before. When a save has the settings of the app and only such an entry, the settings belong to that entry and give no offer.
 - **A copy without an uninstall entry**: a program that somebody only unpacked here, such as Ghidra, is not seen. The offer would install a second copy.

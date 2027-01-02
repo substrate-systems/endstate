@@ -408,6 +408,11 @@ func withOwnPackage(mf *manifest.Manifest, users moduleUsers) []manifest.App {
 			continue
 		}
 		apps[i].OwnPackage, apps[i].AnotherMaker = users.names[module].own, is < arp.Named
+		if !users.crossing {
+			if apps[i].LanguagePackage, apps[i].AnotherForm = users.names[module].form(app); apps[i].AnotherForm != "" {
+				is = min(is, arp.Named)
+			}
+		}
 		if is != arp.Proven {
 			apps[i].NamedLike = module
 		}
@@ -479,7 +484,7 @@ func markAppsHere(mf *manifest.Manifest, catalog map[string]*modules.Module) {
 		}
 		app.Installed, app.InstalledVersion = seen.Present, seen.Version
 		if p := catalog[module].PlatformFor(modules.PlatformWindows); !seen.Present && (app.StandsFor != "" || app.NamedLike != "") && p != nil && p.Install != nil {
-			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: p.Install.Ref}})
+			asked = append(asked, manifest.App{ID: strconv.Itoa(i), Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformWindows: cmp.Or(strings.TrimPrefix(app.LanguagePackage, "winget:"), p.Install.Ref)}})
 		}
 	}
 	for i, app := range mf.Apps {

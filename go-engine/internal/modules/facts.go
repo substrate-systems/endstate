@@ -213,10 +213,13 @@ func loadFacts(file, goos string) (index factsIndex, problems []string) {
 
 // factsFile is catalog/app-facts.json before somebody reads its entries.
 type factsFile struct {
-	Version     int                        `json:"version"`
-	Publishers  map[string]json.RawMessage `json:"publishers"` // by module ID, or by the package of an app without a module
-	Apps        []json.RawMessage          `json:"apps"`
-	Suggestions []json.RawMessage          `json:"suggestions"`
+	Version    int                        `json:"version"`
+	Publishers map[string]json.RawMessage `json:"publishers"` // by module ID, or by the package of an app without a module
+	// The Windows packages of an app that has one for each language, by module ID and language.
+	LanguagePackages map[string]map[string]string `json:"languagePackages"`
+
+	Apps        []json.RawMessage `json:"apps"`
+	Suggestions []json.RawMessage `json:"suggestions"`
 }
 
 func readFacts(file string) (facts factsFile, err error) {
@@ -244,6 +247,13 @@ func Publishers(root string) map[string][]string {
 		}
 	}
 	return known
+}
+
+// LanguagePackages gives the packages of each language that catalog/app-facts.json under root knows, by the ID of the
+// module. The one of "en-US" is the package that the module names itself.
+func LanguagePackages(root string) map[string]map[string]string {
+	facts, _ := readFacts(filepath.Join(root, "catalog", "app-facts.json"))
+	return facts.LanguagePackages
 }
 
 func parsePublishers(raw json.RawMessage) (keys []string, err error) {
@@ -391,10 +401,13 @@ func (p Preferences) offer(mod *Module, app manifest.App, identities []string, g
 	if app.NamedLike != "" {
 		note = "Is this the app that you had? The save has an app with this name, but does not show that it is this one: another app can have the same name. Endstate installs it only when you choose it."
 	}
+	if app.AnotherForm != "" {
+		note = app.AnotherForm
+	}
 	if platform.Note != "" {
 		note += " " + platform.Note
 	}
-	option := Alternative{ID: InventoryAppID(mod.ID), Name: mod.DisplayName, Note: note, Platform: goos, From: identities, ModuleID: mod.ID, Install: platform.Install}
+	option := Alternative{ID: InventoryAppID(mod.ID), Name: mod.DisplayName, Note: note, Platform: goos, From: identities, ModuleID: mod.ID, Install: installOf(app, platform)}
 	offer := p.suggest([]Alternative{option}, identities, goos)[0]
 	offer.SameApp = true
 	return offer

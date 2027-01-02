@@ -163,6 +163,25 @@ An uninstall entry SHALL be the app itself when its name is the ID or the displa
 - **WHEN** the installer of Example Notes writes "Example Notes Client 3.60", and a whole pattern of the module describes "Example Notes Client"
 - **THEN** the entry brings the package
 
+### Requirement: An app comes in the language of its entry
+
+When an app has a Windows package for each language, an uninstall entry on Windows SHALL bring the package of the language code in its name. When no package has that language, the row SHALL be a question that names the language and says that the English package comes. An entry without a language code SHALL bring the package that the module names.
+
+#### Scenario: The language has a package
+
+- **WHEN** the save holds "Example Browser (x64 de)" with the known publisher, and the app has a package for "de"
+- **THEN** that package installs without a question
+
+#### Scenario: The language has no package
+
+- **WHEN** the save holds "Example Browser (x64 bo)" with the known publisher, and the app has no package for "bo"
+- **THEN** nothing installs, and the row asks whether the English package comes
+
+#### Scenario: The setup has the app in another language
+
+- **WHEN** the save also has the app as the package of another language, or leaves that package out
+- **THEN** the entry installs nothing, and the note names that package
+
 ### Requirement: The version of an entry does not decide
 
 An old version, a whole number and a pre-release or nightly suffix that is joined to the version SHALL all bring the newest released version, except that a package with a major version as the last part of its ID SHALL need an entry of that version. A word of its own, such as Beta, SHALL count as a part of the name.
