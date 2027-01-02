@@ -44,7 +44,7 @@ Each settings file, each registry value, each typed value of `settings[]` and ea
 
 #### Scenario: A file beside the entries
 - **WHEN** the save holds a file in the folder of a module, and no entry reads it
-- **THEN** the folder of that program holds it, and its reason is `by_hand`
+- **THEN** the folder of that program holds it, with the reason that `plan` gives, or `by_hand` when `plan` does not name it
 
 #### Scenario: A module that the catalogue no longer has
 - **WHEN** the save holds files of a module that this Endstate does not know

@@ -67,7 +67,8 @@ func useExtractCatalog(t *testing.T, catalog map[string]*modules.Module) {
 	load, root := loadPlacementCatalogFn, resolveRepoRootFn
 	t.Cleanup(func() { loadPlacementCatalogFn, resolveRepoRootFn = load, root })
 	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) { return catalog, nil }
-	resolveRepoRootFn = func() string { return "/test-repo-root" }
+	here := t.TempDir()
+	resolveRepoRootFn = func() string { return here }
 	planSays(t, &PlanResult{}, nil)
 }
 
@@ -107,7 +108,7 @@ func programsSave() builtSave {
 		files: map[string]string{
 			"configs/paint/keys.ini": "[View]\n", "configs/paint/windows.ini": "[Window]\n", "configs/paint/stray.txt": "stray",
 			"configs/viewer/config": "viewer", "configs/viewer-two/config": "other viewer",
-			"configs/relic/keys.ini": "site=https://alex:example@host.example/\n", "configs/relic/Presets/soft.preset": "soft", "configs/relic/Presets/old/hard.preset": "hard",
+			"configs/relic/keys.ini": "site=http://ann:kite7@proxy.kites.test:8080\n", "configs/relic/Presets/soft.preset": "soft", "configs/relic/Presets/old/hard.preset": "hard",
 			"configs/relic/Profiles/card_1.cfg": "card", "configs/relic/options.reg": "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Relic]\r\n",
 			"configs/gone/gone.conf": "gone",
 		},
@@ -194,7 +195,7 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 					t.Errorf("the guide does not say %q:\n%s", said, guide)
 				}
 			}
-			for _, private := range []string{"alex", "ALEX-PC", "host.example"} {
+			for _, private := range []string{"alex", "ALEX-PC", "kites.test"} {
 				if text, _ := json.Marshal(result); strings.Contains(guide, private) || strings.Contains(string(text), private) {
 					t.Errorf("the guide or the answer has %q", private)
 				}
@@ -215,7 +216,7 @@ func TestExtractFromWindowsToLinux(t *testing.T) {
 				}
 			}
 			for id, want := range map[string]string{
-				"apps.paint": "by_hand no_place_on_this_system ", "apps.viewer-two": "no_place_on_this_system ", "": "by_hand ",
+				"apps.paint": "no_place_on_this_system ", "apps.viewer-two": "no_place_on_this_system ", "": "by_hand ",
 			} {
 				if reasons[id] != want {
 					t.Errorf("%q has the reasons %q, want %q", id, reasons[id], want)
@@ -608,8 +609,9 @@ func TestExtractNamesEverySettingsFile(t *testing.T) {
 		if listed != written || written+restorable+len(result.NotWritten) != len(save.files) {
 			t.Fatalf("round %d, %s to %s: %d files, %d in the folder (%d said), %d restored, %+v\n%+v\n%q", round, save.os, goos, len(save.files), written, listed, restorable, result.NotWritten, save, extractedNames(tree))
 		}
-		if _, whole := extractAt(t, ExtractSettingsFlags{From: from, All: true}); len(slices.DeleteFunc(slices.Collect(maps.Values(whole)), func(content string) bool { return save.files[content] == "" })) != len(save.files) {
-			t.Fatalf("round %d: --all has %q of %+v", round, extractedNames(whole), save.files)
+		all, whole := extractAt(t, ExtractSettingsFlags{From: from, All: true})
+		if len(slices.DeleteFunc(slices.Collect(maps.Values(whole)), func(content string) bool { return save.files[content] == "" }))+len(all.NotWritten) != len(save.files) {
+			t.Fatalf("round %d: --all has %q of %+v, and not written are %+v", round, extractedNames(whole), save.files, all.NotWritten)
 		}
 	}
 }
@@ -619,9 +621,9 @@ func TestExtractOfAConfigSetAndAnEarlierSave(t *testing.T) {
 	home := computerOf(t, runtime.GOOS)
 	config := filepath.Join(home, "configs-of-programs")
 	catalog := earlierSaveCatalog(config)
+	from := saveOfEachPart(t)
 	useExtractCatalog(t, catalog)
 
-	from := saveOfEachPart(t)
 	result, _ := extractAt(t, ExtractSettingsFlags{From: from})
 	if result.Folder != "" {
 		t.Errorf("the whole save comes, and the answer is %+v", result)
@@ -633,7 +635,7 @@ func TestExtractOfAConfigSetAndAnEarlierSave(t *testing.T) {
 	delete(catalog, "apps.example")
 	result, tree = extractAt(t, ExtractSettingsFlags{From: from})
 	if result.Folder == "" || !slices.Contains(slices.Collect(maps.Values(tree)), `{"theme":"dark"}`) {
-		t.Errorf("without its module, the set is not in %q", tree)
+		t.Errorf("without its module, the set is not in %q: %+v", tree, result)
 	}
 }
 

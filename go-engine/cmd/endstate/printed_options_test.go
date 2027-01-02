@@ -41,6 +41,7 @@ func TestTheOptionsAreReadAsTheProgramReadsThem(t *testing.T) {
 	swap(t, &runCaptureFn, func(f commands.CaptureFlags) (interface{}, *envelope.Error) { flags = f; return nil, nil })
 	swap(t, &runRollbackFn, func(f commands.RollbackFlags) (interface{}, *envelope.Error) { flags = f; return nil, nil })
 	swap(t, &runRevertFn, func(f commands.RevertFlags) (interface{}, *envelope.Error) { flags = f; return nil, nil })
+	swap(t, &runExtractSettingsFn, func(f commands.ExtractSettingsFlags) (interface{}, *envelope.Error) { flags = f; return nil, nil })
 	for line, want := range lines {
 		flags = nil
 		if _, envErr := dispatch(parseArgs(strings.Fields(line))); envErr != nil {

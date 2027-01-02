@@ -747,7 +747,8 @@ func parseExtractArgs(p *parsedArgs, args []string) {
 		case arg == "--dry-run":
 			p.dryRun = true
 		case value == nil && strings.HasPrefix(arg, "-"):
-			p.unknownFlag = cmp.Or(p.unknownFlag, arg)
+			name, _, _ := strings.Cut(arg, "=") // the value can be private
+			p.unknownFlag = cmp.Or(p.unknownFlag, name)
 		case value == nil:
 			p.positionalArgs = append(p.positionalArgs, arg)
 		case i+1 == len(args) || strings.HasPrefix(args[i+1], "--") || value == &p.extractAlso && namesNoID(args[i+1]) || args[i+1] == "":
@@ -1288,11 +1289,12 @@ var (
 	runInstallUpdatesFn = commands.RunInstallUpdates
 	runSavesFn          = commands.RunSaves
 
-	runApplyFn    = commands.RunApply
-	runVerifyFn   = commands.RunVerify
-	runRestoreFn  = commands.RunRestore
-	runRollbackFn = commands.RunRollback
-	runRevertFn   = commands.RunRevert
+	runApplyFn           = commands.RunApply
+	runVerifyFn          = commands.RunVerify
+	runRestoreFn         = commands.RunRestore
+	runRollbackFn        = commands.RunRollback
+	runRevertFn          = commands.RunRevert
+	runExtractSettingsFn = commands.RunExtractSettings
 )
 
 func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
@@ -1555,7 +1557,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.missingValue != "" {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
 		}
-		return commands.RunExtractSettings(commands.ExtractSettingsFlags{From: p.from, Out: p.out, All: p.extractAll, Also: p.extractAlso, DryRun: p.dryRun})
+		return runExtractSettingsFn(commands.ExtractSettingsFlags{From: p.from, Out: p.out, All: p.extractAll, Also: p.extractAlso, DryRun: p.dryRun})
 
 	case "doctor":
 		return commands.RunDoctor(commands.DoctorFlags{

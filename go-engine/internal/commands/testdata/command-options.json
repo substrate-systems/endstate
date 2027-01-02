@@ -6,5 +6,6 @@
   "verify --manifest S --choices C --only a --restore-filter m --no-restore --events jsonl": {"Only": "a", "Choices": "C", "Manifest": "S", "Events": "jsonl", "RestoreFilter": "m", "NoRestore": true},
   "capture --manifest S --out O --only a --exclude b --exclude c --name N --portable --sanitize --pin --share --update --events jsonl": {"Manifest": "S", "Out": "O", "Profile": "", "Name": "N", "Portable": true, "Sanitize": true, "Discover": false, "Update": true, "IncludeRuntimes": false, "IncludeStoreApps": false, "ExcludeStoreApps": false, "Minimize": false, "Pin": true, "Drivers": null, "Events": "jsonl", "Icons": false, "Only": "a", "Exclude": "b,c", "WithoutKept": "", "Share": true},
   "rollback --run-id R --remove-apps winget:A,chocolatey:b --enable-restore --confirm --dry-run --events jsonl": {"RunID": "R", "RemoveApps": "winget:A,chocolatey:b", "To": "", "Confirm": true, "DryRun": true, "EnableRestore": true, "Events": "jsonl"},
-  "revert --dry-run --events jsonl": {"Events": "jsonl", "DryRun": true, "SkipPending": false}
+  "revert --dry-run --events jsonl": {"Events": "jsonl", "DryRun": true, "SkipPending": false},
+  "extract-settings --from S --out O --also=a,b --all --dry-run": {"From": "S", "Out": "O", "Also": "a,b", "All": true, "DryRun": true}
 }

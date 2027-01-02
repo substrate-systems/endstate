@@ -243,6 +243,7 @@ const (
 	toUndoFiles  = "To undo the files and desktop settings that it wrote"
 	toRetry      = "To try again"
 	toLook       = "To see what would change"
+	toReadable   = "To get the settings that do not come, as ordinary files"
 	onlyApply    = "Only an apply sets the preferences, and it installs the apps too"
 )
 
@@ -314,6 +315,9 @@ func TestThePrintedCommandsOfASaveDoWhatTheySay(t *testing.T) {
 					for i, printed := range printedCommands(text) {
 						sentences = append(sentences, printed.sentence)
 						letters, known := c.then[printed.sentence]
+						if printed.sentence == toReadable { // it leaves the computer as the run left it
+							letters, known = c.first, world.carries != everything || c.broken
+						}
 						if !known {
 							t.Errorf("%s: the sentence %q is new in\n%s", c.command, printed.sentence, text)
 							continue
@@ -349,7 +353,7 @@ func TestThePrintedCommandsOfASaveDoWhatTheySay(t *testing.T) {
 								undone = undone[:1]
 							}
 							history = append(undone, history...)
-						} else {
+						} else if printed.sentence != toReadable {
 							history = append(b.runs(c.first, letters, world.carries), history...)
 						}
 						if got := b.history(t); !slices.Equal(got, history) {

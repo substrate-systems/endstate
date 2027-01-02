@@ -328,6 +328,7 @@ func (s *saveToExtract) ofArchive(archive *manifest.Bundle) {
 			s.files = append(s.files, extractSource{name: entry.Name, why: leftOutName})
 			continue
 		}
+		name = filepath.ToSlash(name)
 		if name == "metadata.json" {
 			if content, err := readArchived(entry)(); err == nil {
 				if data, err := io.ReadAll(io.LimitReader(content, manifest.MaxMetadataBytes)); err == nil {

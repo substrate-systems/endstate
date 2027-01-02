@@ -43,7 +43,7 @@ var optionOf = map[string]struct {
 	"--run-id": {"RunID", true}, "--remove-apps": {"RemoveApps", true}, "--out": {"Out", true}, "--exclude": {"Exclude", true}, "--name": {"Name", true},
 	"--enable-restore": {"EnableRestore", false}, "--no-restore": {"NoRestore", false}, "--dry-run": {"DryRun", false},
 	"--confirm": {"Confirm", false}, "--prune": {"Prune", false}, "--repin": {"Repin", false}, "--show-left-out": {"ShowLeftOut", false},
-	"--bootstrap-backends": {"BootstrapBackends", false}, "--no-bootstrap": {"NoBootstrap", false},
+	"--bootstrap-backends": {"BootstrapBackends", false}, "--no-bootstrap": {"NoBootstrap", false}, "--also": {"Also", true}, "--all": {"All", false},
 	"--portable": {"Portable", false}, "--sanitize": {"Sanitize", false}, "--pin": {"Pin", false}, "--share": {"Share", false}, "--update": {"Update", false},
 }
 
@@ -105,7 +105,7 @@ func optionLines(t *testing.T) map[string]json.RawMessage {
 // that name in cmd/endstate has the same lines.
 func TestTheOptionsAreReadAsTheProgramReadsThem(t *testing.T) {
 	flags := map[string]any{"plan": &PlanFlags{}, "apply": &ApplyFlags{}, "rebuild": &RebuildFlags{}, "restore": &RestoreFlags{},
-		"verify": &VerifyFlags{}, "capture": &CaptureFlags{}, "rollback": &RollbackFlags{}, "revert": &RevertFlags{}}
+		"verify": &VerifyFlags{}, "capture": &CaptureFlags{}, "rollback": &RollbackFlags{}, "revert": &RevertFlags{}, "extract-settings": &ExtractSettingsFlags{}}
 	lines := optionLines(t)
 	if len(lines) != len(flags) {
 		t.Errorf("the test data has %d commands, want %d", len(lines), len(flags))
@@ -182,6 +182,13 @@ func typedRun(words ...string) (result any, envErr *envelope.Error, err error) {
 			var f RevertFlags
 			if err = read(w, &f); err == nil {
 				result, envErr = RunRevert(f)
+			}
+		},
+		"extract-settings": func(w []string) {
+			var f ExtractSettingsFlags
+			if err = read(w, &f); err == nil {
+				result, envErr = RunExtractSettings(f)
+				err = os.RemoveAll(f.Out) // the next one of the test needs a new folder too
 			}
 		},
 	}
@@ -868,6 +875,8 @@ func (c boxCase) follow(t *testing.T, run boxRun, i int) (problem, kind string) 
 		return differ(want), kind
 	case "revert":
 		return differ(boxState{after.apps, before.files}), kind
+	case "extract-settings":
+		return differ(after), kind
 	case "verify", "plan":
 		if !now.same(after) {
 			return "it changed the computer", kind
